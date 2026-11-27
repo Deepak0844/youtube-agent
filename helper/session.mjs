@@ -9,6 +9,11 @@ import { fileURLToPath } from "node:url";
 
 export const MODELS = ["claude-sonnet-5-5", "claude-opus-5-5"];
 export const EFFORTS = ["medium", "high"];
+/** The only environment a Claude Code run gets from the helper. */
+export function claudeEnv(config) {
+  const user = os.userInfo();
+  return { HOME: os.homedir(), USER: user.username, SHELL: user.shell ?? "/bin/zsh", LANG: "en_US.UTF-8", TERM: "xterm-256color", PATH: config.path, LEMO_OPUSCAR_HOME: config.libDir };
+}
 export const FILM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SCROLLBACK = 2 * 1024 * 1024;
 const VOICE_SCRIPT = fileURLToPath(new URL("./lemo-voice.cjs", import.meta.url));
@@ -70,9 +75,7 @@ export function createSessions({ config, spawnPty, readCost, tickMs = 5000 }) {
     await ours("lemo-voice", async (f) => writeFile(f, await readFile(VOICE_SCRIPT), { mode: 0o700, flag: "wx" }));
     await ours(path.join("fonts", path.basename(config.fontFile)), (f) => copyFile(config.fontFile, f, constants.COPYFILE_EXCL));
     const args = ["--model", r.model, "--effort", r.effort, "--plugin-dir", `${config.libDir}/plugin`, r.resume ? "--resume" : "--session-id", sessionId, ...(r.resume ? [] : [r.prompt])];
-    const user = os.userInfo();
-    const env = { HOME: os.homedir(), USER: user.username, SHELL: user.shell ?? "/bin/zsh", LANG: "en_US.UTF-8", TERM: "xterm-256color", PATH: config.path, LEMO_OPUSCAR_HOME: config.libDir };
-    const pty = spawnPty(config.claudePath, args, { cwd: folder, env, cols: r.cols, rows: r.rows, name: "xterm-256color" });
+    const pty = spawnPty(config.claudePath, args, { cwd: folder, env: claudeEnv(config), cols: r.cols, rows: r.rows, name: "xterm-256color" });
 
     const s = { sessionId, pty, status: "running", costUsd: 0, capUsd: r.capUsd, exitCode: undefined, chunks: [], size: 0, listeners: new Set() };
     films.set(r.filmId, s);

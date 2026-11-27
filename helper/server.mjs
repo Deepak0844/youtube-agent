@@ -7,7 +7,8 @@ import http from "node:http";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { readSessionCost } from "./cost.mjs";
-import { createSessions, Refused } from "./session.mjs";
+import { askClaude, recommendStyles } from "./recommend.mjs";
+import { claudeEnv, createSessions, Refused } from "./session.mjs";
 
 export const PORT = 4300;
 const MAX_BODY = 64 * 1024;
@@ -28,7 +29,7 @@ async function readBody(req) {
   }
 }
 
-export function createServer({ sessions, secret, health }) {
+export function createServer({ sessions, secret, health, recommend = undefined }) {
   const want = digest(`Bearer ${secret}`);
   const reply = (res, status, body) => {
     res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
@@ -42,6 +43,7 @@ export function createServer({ sessions, secret, health }) {
       if (v !== "v1" || parts.length > 4) return reply(res, 404, { error: "not_found" });
       const get = req.method === "GET";
       if (get && what === "health" && !filmId) return reply(res, 200, { ...(await health()), running: sessions.running() });
+      if (what === "recommend" && !filmId && !get && recommend) return reply(res, 200, { picks: await recommend(await readBody(req)) });
       if (what !== "sessions") return reply(res, 404, { error: "not_found" });
       if (!filmId) {
         if (get) return reply(res, 404, { error: "not_found" });
@@ -87,7 +89,8 @@ async function main(configPath) {
     return { ok: missingTools.length === 0, claudeVersion, lemoCommit, missingTools };
   };
   const sessions = createSessions({ config, spawnPty: (cmd, args, opts) => pty.spawn(cmd, args, opts), readCost: readSessionCost });
-  createServer({ sessions, secret: config.secret, health }).listen(PORT, "127.0.0.1", () => console.log(`lemo helper on 127.0.0.1:${PORT}`));
+  const ask = askClaude(config, claudeEnv(config));
+  createServer({ sessions, secret: config.secret, health, recommend: (body) => recommendStyles(body, ask) }).listen(PORT, "127.0.0.1", () => console.log(`lemo helper on 127.0.0.1:${PORT}`));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv[2]);

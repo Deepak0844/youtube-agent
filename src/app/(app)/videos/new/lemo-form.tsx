@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { LEMO_CAP_INR, LEMO_DEFAULTS, type LemoStyle } from "@/server/core/lemo";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import { useUnsavedWarning } from "@/ui/states/use-unsaved-warning";
-import { createLemoAction } from "./lemo-actions";
+import { createLemoAction, recommendStylesAction, type RecommendState } from "./lemo-actions";
 import type { NewVideoState } from "./actions";
 
 const selectClass = cn("w-full rounded-control border border-control bg-surface px-3 text-body text-text disabled:opacity-50", control, fade, focusRing);
@@ -58,6 +58,11 @@ export function LemoForm({ styles, ideas, channels = [], routedVoice, blocked }:
     setTopic(idea.topic.slice(0, 200));
     setNotes(idea.notes.slice(0, 2000));
   };
+  const [style, setStyle] = useState(() => [...styles].sort((a, b) => a.category.localeCompare(b.category))[0]?.slug ?? "");
+  const [suggested, setSuggested] = useState<RecommendState>({});
+  const [asking, ask] = useTransition();
+  const recommend = () => ask(async () => setSuggested(await recommendStylesAction(topic, notes)));
+  const nameOf = (slug: string) => styles.find((s) => s.slug === slug)?.name ?? slug;
   const categories = [...new Set(styles.map((s) => s.category))];
   return (
     <form action={run} onChange={() => setDirty(true)} className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
@@ -92,7 +97,7 @@ export function LemoForm({ styles, ideas, channels = [], routedVoice, blocked }:
         {channels.length > 0 ? <Choice name="channel" label="Channel" options={[["", "Choose later"], ...channels.map((c) => [c.id, c.title] as const)]} /> : null}
         <div className="flex min-w-0 flex-col gap-2">
           <Label htmlFor="lemo-style">Style</Label>
-          <select id="lemo-style" name="style" required className={selectClass}>
+          <select id="lemo-style" name="style" required value={style} onChange={(e) => setStyle(e.target.value)} className={selectClass}>
             {categories.map((cat) => (
               <optgroup key={cat} label={cat}>
                 {styles.filter((s) => s.category === cat).map((s) => (
@@ -103,6 +108,25 @@ export function LemoForm({ styles, ideas, channels = [], routedVoice, blocked }:
               </optgroup>
             ))}
           </select>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="secondary" loading={asking} disabled={!topic.trim() || styles.length === 0} onClick={recommend}>
+              Recommend style
+            </Button>
+            <span className="text-small text-faint">Suggests 3 styles for your topic. Uses a little of your Claude plan.</span>
+          </div>
+          {suggested.message ? <p role="alert" className="m-0 text-small text-pill-negative-ink">{suggested.message}</p> : null}
+          {suggested.picks ? (
+            <ul aria-label="Suggested styles" className="m-0 flex list-none flex-col gap-2 p-0">
+              {suggested.picks.map((p) => (
+                <li key={p.slug}>
+                  <button type="button" aria-pressed={style === p.slug} onClick={() => setStyle(p.slug)} className={cn("flex min-h-11 w-full flex-col items-start gap-1 rounded-card border border-border bg-page p-3 text-left aria-pressed:outline-2 aria-pressed:outline", focusRing)}>
+                    <span className="text-body font-medium">{nameOf(p.slug)}</span>
+                    <span className="text-small text-muted">{p.why}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <p className="m-0 text-small text-faint">
             <a href="https://lemomo-ai.github.io/lemo-opuscar/" target="_blank" rel="noreferrer" className={cn("underline", focusRing)}>See every style as a short film</a>
           </p>

@@ -38,15 +38,18 @@ export interface LemoStyle {
   slug: string;
   name: string;
   category: string;
+  /** what the library says the style is good for */
+  uses?: string[];
 }
 
 /** The library's styles/<slug>/style.json files as a list for the form, by category then name. */
 export function parseLemoStyles(styleJsons: unknown[]): LemoStyle[] {
   const out: LemoStyle[] = [];
   for (const raw of styleJsons) {
-    const s = (raw ?? {}) as { slug?: unknown; en?: unknown; category_en?: unknown };
+    const s = (raw ?? {}) as { slug?: unknown; en?: unknown; category_en?: unknown; uses?: unknown };
     if (typeof s.slug !== "string" || typeof s.en !== "string" || LEMO_NO_IMAGE_STYLES.includes(s.slug) || !/^[a-z0-9-]{1,60}$/.test(s.slug)) continue;
-    out.push({ slug: s.slug, name: s.en, category: typeof s.category_en === "string" ? s.category_en : "Other" });
+    const uses = Array.isArray(s.uses) ? s.uses.filter((u): u is string => typeof u === "string") : [];
+    out.push({ slug: s.slug, name: s.en, category: typeof s.category_en === "string" ? s.category_en : "Other", ...(uses.length ? { uses } : {}) });
   }
   return out.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
 }

@@ -3,7 +3,10 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/app/(app)/videos/new/lemo-actions", () => ({ createLemoAction: async () => ({}) }));
+vi.mock("@/app/(app)/videos/new/lemo-actions", () => ({
+  createLemoAction: async () => ({}),
+  recommendStylesAction: async () => ({ picks: [{ slug: "blueprint", why: "Shows the inside." }] }),
+}));
 const { LemoForm } = await import("@/app/(app)/videos/new/lemo-form");
 
 afterEach(cleanup);
@@ -22,6 +25,17 @@ describe("Lemo tab form", () => {
     expect(value("Topic")).toBe("Why the sky is blue");
     await u.selectOptions(screen.getByLabelText("Voice from"), "elevenlabs");
     expect(value("Voice name")).toBe("");
+  });
+  it("recommends styles for the topic and selects the one clicked", async () => {
+    const u = userEvent.setup();
+    render(<LemoForm styles={[...styles, { slug: "blueprint", name: "Blueprint", category: "Line Diagrams" }]} ideas={[]} blocked={null} routedVoice={null} />);
+    const button = screen.getByRole("button", { name: "Recommend style" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true); // no topic yet
+    await u.type(screen.getByLabelText("Topic"), "How a microwave heats food");
+    await u.selectOptions(screen.getByLabelText("Style"), "whiteboard");
+    await u.click(button);
+    await u.click(await screen.findByRole("button", { name: /Blueprint/ }));
+    expect(value("Style")).toBe("blueprint");
   });
   it("says why and cannot be submitted when the helper is not there", () => {
     render(<LemoForm styles={[]} ideas={[]} blocked="The Mac helper is not running. Run helper/mac/setup.sh." routedVoice={null} />);

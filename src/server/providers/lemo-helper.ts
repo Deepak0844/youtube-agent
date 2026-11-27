@@ -52,6 +52,11 @@ export function createLemoHelper(o: { url: string; token: string; fetch?: typeof
   return {
     health: () => json<HelperHealth>("/v1/health"),
     state: (filmId: string) => json<SessionState>(film(filmId)),
+    /** Up to three styles for a topic, from a small model on the Mac. Null when it could not answer. */
+    recommend: async (topic: string, notes: string, styles: unknown[]): Promise<Array<{ slug: string; why: string }> | null> => {
+      const r = await request("/v1/recommend", { topic, notes, styles }, AbortSignal.timeout(75_000)).catch(() => null);
+      return r?.ok ? ((await r.json()) as { picks: Array<{ slug: string; why: string }> }).picks : null;
+    },
     start: (r: StartRequest) => send("/v1/sessions", r),
     input: (filmId: string, data: string) => send(`${film(filmId)}/input`, { data }),
     resize: (filmId: string, cols: number, rows: number) => send(`${film(filmId)}/resize`, { cols, rows }),
