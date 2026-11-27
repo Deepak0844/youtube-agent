@@ -65,3 +65,9 @@ export async function audioFilePaths(db: Db, ids: string[]): Promise<Map<string,
   const { rows } = await db.query<{ id: string; file_path: string }>("select id, file_path from audio_items where id::text = any($1::text[])", [ids]);
   return new Map(rows.map((r) => [r.id, r.file_path]));
 }
+
+/** The music track used least so far (then oldest), or null when the library has none. For a lemo film that asked for app music. */
+export async function leastUsedMusic(db: Db): Promise<{ id: string; filePath: string } | null> {
+  const { rows } = await db.query<{ id: string; filePath: string }>(`select id, file_path as "filePath" from audio_items where kind = 'music' order by jsonb_array_length(used_in), created_at, id limit 1`);
+  return rows[0] ?? null;
+}

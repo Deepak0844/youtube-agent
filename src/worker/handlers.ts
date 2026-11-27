@@ -46,6 +46,7 @@ import { reframeAttempt } from "./stages/reframe";
 import { deriveAttempt } from "./stages/derive";
 import { thumbnailAttempt } from "./stages/thumbnail";
 import { lemoVoiceAttempt } from "./stages/lemo-voice";
+import { lemoImportAttempt } from "./stages/lemo-import";
 import { replyDraftsAttempt } from "./stages/reply-drafts";
 import { seoAttempt } from "./stages/seo";
 import { clipsAttempt } from "./stages/clips";
@@ -278,6 +279,7 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
     }),
     seo: refuseDryRunVideos(pool, seo),
     lemo_voice: refuseDryRunVideos(pool, withAttempt(fin, lemoVoiceAttempt(deps))),
+    lemo_import: refuseDryRunVideos(pool, withAttempt(fin, lemoImportAttempt(deps))),
     reply_drafts: refuseDryRunVideos(pool, replyDrafts),
     build: refuseDryRunVideos(pool, build),
     tts: refuseDryRunVideos(pool, withAttempt(fin, ttsAttempt(deps))),

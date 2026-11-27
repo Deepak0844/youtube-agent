@@ -1,4 +1,4 @@
-// The two things a lemo film asks of the worker, as on-demand stages: voicing the session's lines, and (Task: import) bringing in the film.
+// The two things a lemo film asks of the worker, as on-demand stages: voicing the session's lines, and bringing in the finished film.
 import type pg from "pg";
 import { z } from "zod";
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
@@ -74,4 +74,22 @@ export async function lemoRunState(db: pg.Pool, videoId: string, runId: string):
   if (row.status === "succeeded") return { status: "done", lines: (row.result?.lines ?? []).map(({ id, seconds }) => ({ id, seconds })) };
   if (row.status === "queued" || row.status === "running") return { status: "running" };
   return { status: "failed", message: row.result?.error ?? "The step did not finish. Look at the video's log." };
+}
+
+/** The owner says the film is finished: bring out/final.mp4 into the video. Allowed again after more work, until it has been uploaded. */
+export async function requestLemoImport(db: pg.Pool, queue: EnqueueOnly, videoId: string): Promise<LemoRequested> {
+  return requestStage(db, queue, videoId, "lemo_import", {}, async (c) =>
+    (await c.query("select 1 from uploads where video_id = $1 and status <> 'upload_failed' limit 1", [videoId])).rowCount ? "This film has already been uploaded." : null,
+  );
+}
+
+/** Every line the film's voice runs have spoken, one per id (the newest text wins), in the order first asked for. */
+export async function spokenLines(db: pg.Pool, videoId: string): Promise<Array<{ id: string; text: string; seconds: number }>> {
+  const { rows } = await db.query<{ lines: Array<{ id: string; text: string; seconds: number }> | null }>(
+    "select result->'lines' as lines from stage_runs where video_id = $1 and name = 'lemo_voice' and status = 'succeeded' order by created_at, id",
+    [videoId],
+  );
+  const byId = new Map<string, { id: string; text: string; seconds: number }>();
+  for (const r of rows) for (const l of r.lines ?? []) byId.set(l.id, l);
+  return [...byId.values()];
 }
