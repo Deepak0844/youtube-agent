@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer as createHttp, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -116,6 +116,33 @@ describe("lemo helper", () => {
   it("never stops on an unknown cost, and says none for a film it has not seen", async () => {
     expect(await (await call(`/v1/sessions/${ID2}`)).json()).toMatchObject({ status: "none", sessionId: null });
     expect((await call("/v1/sessions", start({ filmId: ID2, resume: true }))).status).toBe(400);
+  });
+});
+
+describe("a film folder the session tampered with", () => {
+  const folder = () => path.join(dir, "films", ID);
+  it("is never written through: links are replaced, the files they point at stay", async () => {
+    const outside = path.join(dir, "outside.txt");
+    writeFileSync(outside, "mine");
+    for (const name of ["lemo-voice", ".lemo-session.json", "fonts/font.ttf"]) {
+      const before = name === ".lemo-session.json" ? readFileSync(path.join(folder(), name)) : null;
+      rmSync(path.join(folder(), name), { force: true });
+      if (before) writeFileSync(outside, before); // a plausible session file behind the link
+      symlinkSync(outside, path.join(folder(), name));
+      const want = readFileSync(outside, "utf8");
+      // A linked session file is not trusted to resume from; a new start replaces it.
+      if (name === ".lemo-session.json") expect((await call("/v1/sessions", start({ resume: true }))).status).toBe(400);
+      expect((await call("/v1/sessions", start({ resume: name !== ".lemo-session.json" }))).status).toBe(201);
+      expect(readFileSync(outside, "utf8"), name).toBe(want);
+      expect(lstatSync(path.join(folder(), name)).isSymbolicLink(), name).toBe(false);
+      await call(`/v1/sessions/${ID}/stop`, {});
+    }
+  });
+  it("cannot turn its saved session id into a command line flag", async () => {
+    writeFileSync(path.join(folder(), ".lemo-session.json"), JSON.stringify({ sessionId: "--dangerously-skip-permissions" }));
+    const before = spawned.length;
+    expect((await call("/v1/sessions", start({ resume: true }))).status).toBe(400);
+    expect(spawned).toHaveLength(before);
   });
 });
 

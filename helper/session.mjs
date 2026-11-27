@@ -1,7 +1,8 @@
 // One interactive Claude Code session at a time, in a pseudo-terminal inside the film's folder. The helper adds nothing to the session
 // but the model, effort, session id, the lemo plugin and the opening message: that is what makes it the same as the owner's own chat.
 import { randomUUID } from "node:crypto";
-import { chmod, copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { copyFile, lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,24 +29,46 @@ export function createSessions({ config, spawnPty, readCost, tickMs = 5000 }) {
     if (!FILM_ID.test(filmId)) throw new Refused(400, { error: "bad_film" });
     return path.join(config.filmsRoot, filmId);
   };
-  const saved = async (filmId) => JSON.parse(await readFile(path.join(folderOf(filmId), ".lemo-session.json"), "utf8").catch(() => "null"));
+  // The session can edit this file, and its session id becomes a command line argument: only a real id counts (never a flag).
+  const saved = async (filmId) => {
+    try {
+      const file = path.join(folderOf(filmId), ".lemo-session.json");
+      if (!(await lstat(file)).isFile()) return null;
+      const info = JSON.parse(await readFile(file, "utf8"));
+      return FILM_ID.test(info?.sessionId) ? info : null;
+    } catch (e) {
+      if (e instanceof Refused) throw e;
+      return null;
+    }
+  };
   const live = (filmId) => {
     const s = films.get(filmId);
     if (!s || s.status !== "running") throw new Refused(409, { error: "not_running" });
     return s;
   };
 
+  /** A real folder, whatever the session left under that name (a link would send our writes somewhere else). */
+  async function plainDir(dir) {
+    if (await lstat(dir).then((s) => !s.isDirectory(), () => false)) await rm(dir, { force: true });
+    await mkdir(dir, { recursive: true });
+  }
+
   async function launch(r, folder) {
+    // A link put where our own files go is removed first and nothing is ever written through one: the session writes this folder.
     const before = await saved(r.filmId);
     if (r.resume && !before) throw new Refused(400, { error: "nothing_to_resume" });
     const sessionId = r.resume ? before.sessionId : randomUUID();
-    await mkdir(path.join(folder, "out"), { recursive: true });
-    await mkdir(path.join(folder, "fonts"), { recursive: true });
-    await writeFile(path.join(folder, ".lemo-session.json"), JSON.stringify({ sessionId, voiceUrl: r.voice.url, voiceToken: r.voice.token }), { mode: 0o600 });
-    await chmod(path.join(folder, ".lemo-session.json"), 0o600);
-    await copyFile(VOICE_SCRIPT, path.join(folder, "lemo-voice"));
-    await chmod(path.join(folder, "lemo-voice"), 0o700);
-    await copyFile(config.fontFile, path.join(folder, "fonts", path.basename(config.fontFile)));
+    await plainDir(folder);
+    await plainDir(path.join(folder, "out"));
+    await plainDir(path.join(folder, "fonts"));
+    const ours = async (name, write) => {
+      const file = path.join(folder, name);
+      await rm(file, { force: true });
+      await write(file);
+    };
+    await ours(".lemo-session.json", (f) => writeFile(f, JSON.stringify({ sessionId, voiceUrl: r.voice.url, voiceToken: r.voice.token }), { mode: 0o600, flag: "wx" }));
+    await ours("lemo-voice", async (f) => writeFile(f, await readFile(VOICE_SCRIPT), { mode: 0o700, flag: "wx" }));
+    await ours(path.join("fonts", path.basename(config.fontFile)), (f) => copyFile(config.fontFile, f, constants.COPYFILE_EXCL));
     const args = ["--model", r.model, "--effort", r.effort, "--plugin-dir", `${config.libDir}/plugin`, r.resume ? "--resume" : "--session-id", sessionId, ...(r.resume ? [] : [r.prompt])];
     const user = os.userInfo();
     const env = { HOME: os.homedir(), USER: user.username, SHELL: user.shell ?? "/bin/zsh", LANG: "en_US.UTF-8", TERM: "xterm-256color", PATH: config.path, LEMO_OPUSCAR_HOME: config.libDir };
