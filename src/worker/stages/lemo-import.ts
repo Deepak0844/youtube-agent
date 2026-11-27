@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { open, rm } from "node:fs/promises";
 import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import { clipTitle } from "@/server/core/clip-inherit";
@@ -15,6 +15,18 @@ import { sha256File, type AttemptHandler } from "./attempt";
 import { loadVideo, type StageDeps } from "./deps";
 
 export const NO_FILM = "No finished film yet: out/final.mp4 is missing or not a complete video.";
+
+/** True when the file starts like an MP4. Anything else (a playlist naming other files, say) is never handed to ffmpeg. */
+async function looksLikeMp4(file: string): Promise<boolean> {
+  const fh = await open(file, "r");
+  try {
+    const head = Buffer.alloc(12);
+    await fh.read(head, 0, 12, 0);
+    return head.toString("latin1", 4, 8) === "ftyp";
+  } finally {
+    await fh.close();
+  }
+}
 
 /** App music under the film's own sound: looped to the film's length, ducked while the film speaks, one loudness step. */
 function musicArgs(film: string, music: string, out: string, seconds: number, hasAudio: boolean): string[] {
@@ -42,6 +54,7 @@ export function lemoImportAttempt(deps: StageDeps): AttemptHandler {
       .then(() => safeJoin(process.env.LEMO_FILMS_ROOT ?? "", video.id, "out", "final.mp4"))
       .catch(() => { throw new KnownFailure(NO_FILM); });
     await copyRegular(source, raw).catch(() => { throw new KnownFailure(NO_FILM); });
+    if (!(await looksLikeMp4(raw))) throw new KnownFailure(NO_FILM);
     const probed = await (deps.probe ?? probeVideo)(raw, ctx.signal, { storageRoot: deps.root, attemptDir: ctx.attemptDir }).catch((e: unknown) => {
       if (e instanceof ProbeError) throw new KnownFailure(NO_FILM);
       throw e;

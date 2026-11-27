@@ -40,6 +40,10 @@ export function lemoVoiceAttempt(deps: StageDeps, o: { helper?: LemoHelper | nul
     const dir = await safeJoin(root, video.id, out).catch(() => { throw new KnownFailure("The output folder is not inside this film."); });
     if (dir !== path.join(folder, out) || (await lstat(dir).then((s) => !s.isDirectory(), () => false))) throw new KnownFailure("The output folder is not a plain folder inside this film.");
 
+    // The whole request must fit in what is left (estimated as if every line were new): one big paid request must not run past the limit.
+    const quoted = lines.reduce((sum, l) => sum + choice.provider.quote({ text: l.text, lang: video.language, voice: choice.voice, ...(choice.model && { model: choice.model }) }), 0);
+    if (((film.voiceMicroUsd + quoted) / 1e6) * rate > film.capInr) throw new KnownFailure(`These lines would cost more than this film has left of its ₹${film.capInr} limit.`);
+
     const { rows, made, madeMicroUsd } = await speakLines(deps, ctx, video.language, choice, lines.map((l) => l.text));
     if (madeMicroUsd > 0) await deps.db.query("update lemo_films set voice_micro_usd = voice_micro_usd + $2 where video_id = $1", [video.id, madeMicroUsd]);
 

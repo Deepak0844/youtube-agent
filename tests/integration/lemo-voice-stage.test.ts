@@ -51,14 +51,14 @@ async function film() {
   mkdirSync(path.join(films, id), { recursive: true });
   return id;
 }
-async function run(id: string, request: unknown) {
+async function run(id: string, request: unknown, with_: StageDeps = deps()) {
   const asked = await requestLemoVoice(db.pool, queue, id, request);
   if (!asked.ok) throw new Error(asked.message);
   const { input_hash } = (await db.pool.query<{ input_hash: string }>("select input_hash from stage_runs where id = $1", [asked.stageRunId])).rows[0]!;
   const claim = (await claimStage(db.pool, { id: asked.stageRunId, inputHash: input_hash, workerId: "t", ttlMs: 600_000 }))!;
   const ctx = createStageContext({ stage: { id: asked.stageRunId, videoId: id, name: "lemo_voice", inputHash: input_hash }, claim, config, signal: new AbortController().signal, paid: createPgPaidCallPorts(db.pool) }).ctx;
   await prepareAttempt(ctx, root);
-  return { out: await lemoVoiceAttempt(deps(), { helper: null })(ctx), runId: asked.stageRunId };
+  return { out: await lemoVoiceAttempt(with_, { helper: null })(ctx), runId: asked.stageRunId };
 }
 const two = { lines: [{ id: "a", text: "One fine line." }, { id: "b", text: "Two fine lines here." }], out: "voice" };
 
@@ -89,6 +89,13 @@ describe("lemo_voice", () => {
     const id = await film();
     await db.pool.query("update lemo_films set voice_micro_usd = 10000000 where video_id = $1", [id]);
     await expect(run(id, two)).rejects.toThrow("The ₹300 limit for this film is used up.");
+  });
+
+  it("refuses a request that would cost more than the film has left, before paying", async () => {
+    const id = await film();
+    const dear = createFakeVoice({ priceMicroUsd: 2_000_000 }); // about ₹190 a line
+    await expect(run(id, two, { ...deps(), voiceFor: async (a) => ({ provider: dear.forScopes(a.budgetScopes), providerId: "fake", voice: "fake" }) })).rejects.toThrow("more than this film has left");
+    expect((await db.pool.query("select 1 from spend_intents")).rowCount).toBe(0);
   });
 
   it("only knows runs of its own video", async () => {

@@ -122,7 +122,10 @@ describe("lemo_import", () => {
     const linked = await film();
     symlinkSync(path.join(work, "one.mp4"), path.join(films, linked, "out", "final.mp4"));
     await expect(bringIn(linked)).rejects.toThrow(NO_FILM);
-    for (const id of [missing, half, linked]) expect(await latestContent(db.pool, id, "script")).toBeNull();
+    const playlist = await film();
+    writeFileSync(path.join(films, playlist, "out", "final.mp4"), "#EXTM3U\n#EXTINF:6,\nfile:///etc/hosts\n"); // not an MP4: never handed to ffmpeg
+    await expect(bringIn(playlist)).rejects.toThrow(NO_FILM);
+    for (const id of [missing, half, linked, playlist]) expect(await latestContent(db.pool, id, "script")).toBeNull();
   });
 
   it("voids the earlier approval when a new film is brought in", async () => {
