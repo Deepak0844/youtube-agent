@@ -1,4 +1,7 @@
 // The app's side of the Mac helper (helper/server.mjs). The secret stays on the server: the browser never talks to the helper.
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { parseLemoStyles, type LemoStyle } from "@/server/core/lemo";
 import { safeJoin } from "@/server/storage/paths";
 
 export const NO_HELPER = "The Mac helper is not running. Run helper/mac/setup.sh.";
@@ -69,4 +72,13 @@ export type LemoHelper = ReturnType<typeof createLemoHelper>;
 
 export function lemoHelperFromEnv(env: NodeJS.ProcessEnv = process.env): LemoHelper | null {
   return env.LEMO_HELPER_URL && env.LEMO_HELPER_TOKEN ? createLemoHelper({ url: env.LEMO_HELPER_URL, token: env.LEMO_HELPER_TOKEN }) : null;
+}
+
+/** The styles of the installed lemo library (the helper's installer puts it inside the films folder). Empty when it is not there. */
+export async function listLemoStyles(env: NodeJS.ProcessEnv = process.env): Promise<LemoStyle[]> {
+  if (!env.LEMO_FILMS_ROOT) return [];
+  const dir = path.join(env.LEMO_FILMS_ROOT, ".lemo-opuscar", "styles");
+  const names = await readdir(dir).catch(() => [] as string[]);
+  const jsons = await Promise.all(names.map((n) => readFile(path.join(dir, n, "style.json"), "utf8").then((t) => JSON.parse(t) as unknown).catch(() => null)));
+  return parseLemoStyles(jsons);
 }

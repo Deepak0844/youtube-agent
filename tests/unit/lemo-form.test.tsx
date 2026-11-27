@@ -1,0 +1,31 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/app/(app)/videos/new/lemo-actions", () => ({ createLemoAction: async () => ({}) }));
+const { LemoForm } = await import("@/app/(app)/videos/new/lemo-form");
+
+afterEach(cleanup);
+const styles = [{ slug: "whiteboard", name: "Whiteboard Explainer", category: "Sketch & Board" }];
+const value = (label: string) => (screen.getByLabelText(label) as HTMLSelectElement).value;
+
+describe("Lemo tab form", () => {
+  it("starts on Sonnet, medium, tall, English, VoiceStudio and lemo music, with the routed voice", () => {
+    render(<LemoForm styles={styles} ideas={[]} blocked={null} routedVoice={{ provider: "voicestudio", voice: "Demo Voice" }} />);
+    expect([value("Shape"), value("Language"), value("Voice from"), value("Music"), value("Model"), value("Effort"), value("Voice name")]).toEqual(["tall", "en", "voicestudio", "lemo", "claude-sonnet-5-5", "medium", "Demo Voice"]);
+  });
+  it("fills the topic from an idea and clears a voice that belongs to the other provider", async () => {
+    const u = userEvent.setup();
+    render(<LemoForm styles={styles} ideas={[{ id: "i1", topic: "Why the sky is blue", notes: "hook" }]} blocked={null} routedVoice={{ provider: "voicestudio", voice: "Demo Voice" }} />);
+    await u.selectOptions(screen.getByLabelText("Start from an idea (optional)"), "i1");
+    expect(value("Topic")).toBe("Why the sky is blue");
+    await u.selectOptions(screen.getByLabelText("Voice from"), "elevenlabs");
+    expect(value("Voice name")).toBe("");
+  });
+  it("says why and cannot be submitted when the helper is not there", () => {
+    render(<LemoForm styles={[]} ideas={[]} blocked="The Mac helper is not running. Run helper/mac/setup.sh." routedVoice={null} />);
+    expect(screen.getByRole("alert").textContent).toContain("helper/mac/setup.sh");
+    expect((screen.getByRole("button", { name: "Create film" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});

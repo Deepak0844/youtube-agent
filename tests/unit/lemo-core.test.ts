@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LEMO_DEFAULTS, openingMessage, parseLemoChoices, parseLemoStyles } from "@/server/core/lemo";
+import { LEMO_DEFAULTS, openingMessage, parseLemoChoices, parseLemoStyles, parseNewLemoForm } from "@/server/core/lemo";
 
 const base = { ...LEMO_DEFAULTS, style: "whiteboard", voice: "Demo Voice" };
 
@@ -53,5 +53,17 @@ describe("parseLemoStyles", () => {
       { slug: "blueprint", name: "Blueprint", category: "Line Diagrams" },
       { slug: "whiteboard", name: "Whiteboard Explainer", category: "Sketch & Board" },
     ]);
+  });
+});
+
+describe("parseNewLemoForm", () => {
+  const form = (over: Record<string, string> = {}) => ({ get: (k: string) => ({ topic: " How  a fridge works ", notes: "", channel: "", ...base, ...over })[k] ?? null });
+  it("reads the form", () => {
+    expect(parseNewLemoForm(form())).toMatchObject({ ok: true, value: { topic: "How a fridge works", notes: null, channelId: null, choices: { style: "whiteboard", voice: "Demo Voice" } } });
+  });
+  it("refuses with a plain sentence", () => {
+    expect(parseNewLemoForm(form({ topic: " " }))).toEqual({ ok: false, message: "Write a topic of 1 to 200 characters." });
+    expect(parseNewLemoForm(form({ voice: "" }))).toEqual({ ok: false, message: "Write the voice's name." });
+    expect(parseNewLemoForm(form({ model: "x" }))).toEqual({ ok: false, message: "Pick every option from its list." });
   });
 });

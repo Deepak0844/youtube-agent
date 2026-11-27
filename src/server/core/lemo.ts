@@ -63,3 +63,19 @@ export function openingMessage(a: { topic: string; notes: string | null; styleNa
     "Deliver the final film as out/final.mp4.",
   ].join("\n");
 }
+
+/** The Lemo tab's form. Failures are fixed sentences: nothing typed is echoed back. */
+export function parseNewLemoForm(form: { get(name: string): unknown }): { ok: true; value: { topic: string; notes: string | null; channelId: string | null; choices: LemoChoices } } | { ok: false; message: string } {
+  const text = (name: string): string => {
+    const v = form.get(name);
+    return typeof v === "string" ? v.trim() : "";
+  };
+  const topic = text("topic").replace(/\s+/g, " ");
+  if (topic.length < 1 || topic.length > 200) return { ok: false, message: "Write a topic of 1 to 200 characters." };
+  const notes = text("notes");
+  if (notes.length > 2000) return { ok: false, message: "Keep the notes under 2000 characters." };
+  if (!text("voice")) return { ok: false, message: "Write the voice's name." };
+  const choices = parseLemoChoices(Object.fromEntries(["style", "shape", "language", "voiceProvider", "voice", "music", "model", "effort"].map((k) => [k, text(k)])));
+  if (!choices) return { ok: false, message: "Pick every option from its list." };
+  return { ok: true, value: { topic, notes: notes || null, channelId: text("channel") || null, choices } };
+}
