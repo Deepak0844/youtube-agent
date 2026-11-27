@@ -19,7 +19,7 @@ export const STATUS_WORDS: Record<Status, { label: string; tone: "positive" | "n
   cancelled: { label: "Cancelled", tone: "neutral" },
 };
 export const FORMAT_WORDS = { short: "Short", long: "Long" } as const;
-export const KIND_WORDS = { tsx: "Custom animation", collage: "Collage", ai: "AI", montage: "Montage" } as const;
+export const KIND_WORDS = { tsx: "Custom animation", collage: "Collage", ai: "AI", montage: "Montage", lemo: "Lemo" } as const;
 export const LANGUAGE_WORDS = { en: "English", hi: "Hindi", ta: "Tamil", te: "Telugu", kn: "Kannada", ml: "Malayalam" } as const;
 /** Order shown in the New form. */
 export const LANGUAGE_ORDER = ["en", "hi", "ta", "te", "kn", "ml"] as const;
@@ -131,6 +131,7 @@ export interface VersionSource {
  * topic, notes and language only; nothing of the old video (its approvals, spend or files) is carried over. Or a plain sentence saying why not.
  */
 export function versionInput(src: VersionSource, kind: unknown): { ok: true; value: NewVideoInput } | { ok: false; message: string } {
+  if (src.kind === "lemo") return { ok: false, message: "A lemo film cannot be remade as another type." };
   if (src.format !== "short") return { ok: false, message: "Only a Short can be remade as another type." };
   if (typeof kind !== "string" || !(VERSION_KINDS as readonly string[]).includes(kind)) return { ok: false, message: "Pick a video type from the list." };
   if (kind === src.kind) return { ok: false, message: "That is the type this video already is. Pick a different one." };

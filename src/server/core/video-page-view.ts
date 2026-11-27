@@ -181,7 +181,7 @@ export function stepBar(stages: ReadonlyArray<{ label: string; state: UiState }>
   return stages.map((s) => ({ label: s.label, state: STEP_BAR[s.state] }));
 }
 
-const KIND_NAMES: Record<string, string> = { tsx: "Custom animation", collage: "Picture collage", ai: "AI video", montage: "Montage" };
+const KIND_NAMES: Record<string, string> = { tsx: "Custom animation", collage: "Picture collage", ai: "AI video", montage: "Montage", lemo: "Lemo film" };
 /** The engine's video-type suggestion stored on a finished draft step, as plain text for the Script tab. A suggestion only: it never changes the video's type. Anything unusable is null. */
 export function scriptSuggestion(result: unknown): { kind: string; name: string; reason: string } | null {
   const r = typeof result === "object" && result !== null ? (result as Record<string, unknown>) : {};

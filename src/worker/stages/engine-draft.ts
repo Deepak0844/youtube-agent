@@ -73,6 +73,7 @@ export function engineDraftHandler(d: EngineDraftDeps): StageHandler {
     if (!videoId) throw new KnownFailure("draft needs a video");
     const video = await loadDraftVideo(d.db, videoId);
     if (!video) throw new KnownFailure("The video for this draft no longer exists.");
+    if (video.kind === "lemo") throw new KnownFailure("A lemo film writes its own script.");
     // A long video's script follows the chapters the owner approved, inside the length range they chose.
     let long: { outline: Outline; range: { min: number; max: number; qaMinS?: number } } | undefined;
     if (video.format === "long") {
