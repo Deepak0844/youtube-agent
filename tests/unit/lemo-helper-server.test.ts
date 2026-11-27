@@ -1,0 +1,161 @@
+import { execFile } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer as createHttp, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+// @ts-expect-error plain Node modules, run on the Mac without a build
+import { createSessions } from "../../helper/session.mjs";
+// @ts-expect-error see above
+import { createServer } from "../../helper/server.mjs";
+
+const ID = "11111111-2222-4333-8444-555555555555";
+const ID2 = "99999999-2222-4333-8444-555555555555";
+type Spawned = { cmd: string; args: string[]; opts: { cwd: string; env: Record<string, string> }; written: string[]; killed: boolean; emit(s: string): void; exit(code: number): void };
+const spawned: Spawned[] = [];
+const spawnPty = (cmd: string, args: string[], opts: Spawned["opts"]) => {
+  let data: (s: string) => void = () => {};
+  let exit: (e: { exitCode: number }) => void = () => {};
+  const p: Spawned = { cmd, args, opts, written: [], killed: false, emit: (s) => data(s), exit: (c) => exit({ exitCode: c }) };
+  spawned.push(p);
+  return { onData: (f: typeof data) => (data = f), onExit: (f: typeof exit) => (exit = f), write: (s: string) => p.written.push(s), resize: () => {}, kill: () => { p.killed = true; exit({ exitCode: 0 }); } };
+};
+
+let dir: string;
+let server: Server;
+let base: string;
+let cost = 0;
+let sessions: ReturnType<typeof createSessions>;
+const config = () => ({ filmsRoot: path.join(dir, "films"), claudePath: "/bin/claude", libDir: "/lib/lemo", projectsDir: dir, path: "/usr/bin", fontFile: path.join(dir, "font.ttf") });
+beforeAll(async () => {
+  dir = mkdtempSync(path.join(tmpdir(), "helper-"));
+  writeFileSync(path.join(dir, "font.ttf"), "font");
+  sessions = createSessions({ config: config(), spawnPty, readCost: async () => ({ usd: cost, unknownModel: null }), tickMs: 20 });
+  server = createServer({ sessions, secret: "s3cret", health: async () => ({ ok: true }) });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+afterAll(() => {
+  server.closeAllConnections();
+  server.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const call = (route: string, body?: unknown, secret = "s3cret") => fetch(base + route, { method: body === undefined ? "GET" : "POST", headers: { authorization: `Bearer ${secret}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+const start = (over: object = {}) => ({ filmId: ID, prompt: "/lemo-opuscar hi", model: "claude-sonnet-5-5", effort: "medium", capUsd: 3, resume: false, voice: { url: "http://x/api/lemo/voice", token: "t" }, cols: 80, rows: 24, ...over });
+
+async function readUntil(res: Response, want: string): Promise<string> {
+  const reader = res.body!.getReader();
+  let text = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    text += new TextDecoder().decode(value);
+    const out = [...text.matchAll(/^data: (.*)$/gm)].map((m) => Buffer.from(m[1]!, "base64").toString()).join("");
+    if (out.includes(want)) { await reader.cancel(); return out; }
+  }
+  return text;
+}
+
+describe("lemo helper", () => {
+  it("refuses every route without the secret", async () => {
+    for (const [route, body] of [["/v1/health"], ["/v1/sessions", start()], [`/v1/sessions/${ID}`], [`/v1/sessions/${ID}/output`], [`/v1/sessions/${ID}/input`, { data: "x" }]] as const) expect((await call(route, body, "wrong")).status).toBe(401);
+    expect(spawned).toHaveLength(0);
+  });
+
+  it("refuses a bad film id, model or effort and creates nothing", async () => {
+    for (const bad of [{ filmId: "../a" }, { model: "claude-x" }, { effort: "max" }]) expect((await call("/v1/sessions", start(bad))).status).toBe(400);
+    expect(spawned).toHaveLength(0);
+    expect(existsSync(path.join(dir, "films"))).toBe(false);
+  });
+
+  it("starts claude with only the model, effort, session id, plugin and the opening message", async () => {
+    expect((await call("/v1/sessions", start())).status).toBe(201);
+    const p = spawned[0]!;
+    const folder = path.join(dir, "films", ID);
+    const info = JSON.parse(readFileSync(path.join(folder, ".lemo-session.json"), "utf8"));
+    expect(p.cmd).toBe("/bin/claude");
+    expect(p.args).toEqual(["--model", "claude-sonnet-5-5", "--effort", "medium", "--plugin-dir", "/lib/lemo/plugin", "--session-id", info.sessionId, "/lemo-opuscar hi"]);
+    expect(p.opts.cwd).toBe(folder);
+    expect(Object.keys(p.opts.env).sort()).toEqual(["HOME", "LANG", "LEMO_OPUSCAR_HOME", "PATH", "SHELL", "TERM", "USER"]);
+    expect(statSync(path.join(folder, ".lemo-session.json")).mode & 0o777).toBe(0o600);
+    expect(statSync(path.join(folder, "lemo-voice")).mode & 0o777).toBe(0o700);
+    expect(readFileSync(path.join(folder, "fonts", "font.ttf"), "utf8")).toBe("font");
+    expect(existsSync(path.join(folder, "out"))).toBe(true);
+  });
+
+  it("runs one film at a time", async () => {
+    const r = await call("/v1/sessions", start({ filmId: ID2 }));
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "busy", filmId: ID });
+  });
+
+  it("replays the screen to a client that connects again, and passes keys through", async () => {
+    spawned[0]!.emit("hello ");
+    await readUntil(await call(`/v1/sessions/${ID}/output`), "hello ");
+    spawned[0]!.emit("world");
+    expect(await readUntil(await call(`/v1/sessions/${ID}/output`), "world")).toBe("hello world");
+    expect((await call(`/v1/sessions/${ID}/input`, { data: "y\r" })).status).toBe(200);
+    expect(spawned[0]!.written).toEqual(["y\r"]);
+    expect(spawned[0]!.killed).toBe(false);
+  });
+
+  it("stops the session at the cap, and resume continues the same session id without the message", async () => {
+    cost = 3.01;
+    await new Promise((r) => setTimeout(r, 100));
+    const state = await (await call(`/v1/sessions/${ID}`)).json();
+    expect(state).toMatchObject({ status: "capped", costUsd: 3.01 });
+    expect(spawned[0]!.killed).toBe(true);
+    cost = 0;
+    expect((await call("/v1/sessions", start({ resume: true, capUsd: 6 }))).status).toBe(201);
+    expect(spawned[1]!.args).toEqual(["--model", "claude-sonnet-5-5", "--effort", "medium", "--plugin-dir", "/lib/lemo/plugin", "--resume", state.sessionId]);
+    await call(`/v1/sessions/${ID}/stop`, {});
+    expect(await (await call(`/v1/sessions/${ID}`)).json()).toMatchObject({ status: "stopped", sessionId: state.sessionId });
+  });
+
+  it("never stops on an unknown cost, and says none for a film it has not seen", async () => {
+    expect(await (await call(`/v1/sessions/${ID2}`)).json()).toMatchObject({ status: "none", sessionId: null });
+    expect((await call("/v1/sessions", start({ filmId: ID2, resume: true }))).status).toBe(400);
+  });
+});
+
+describe("lemo-voice", () => {
+  const run = async (answers: object[]) => {
+    const folder = mkdtempSync(path.join(tmpdir(), "voice-"));
+    const seen: Array<{ method: string; auth: string; body: string }> = [];
+    const app = createHttp((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        seen.push({ method: req.method!, auth: req.headers.authorization!, body });
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify(req.method === "POST" ? { run: "r1" } : answers.shift()));
+      });
+    });
+    await new Promise<void>((r) => app.listen(0, "127.0.0.1", r));
+    writeFileSync(path.join(folder, ".lemo-session.json"), JSON.stringify({ voiceUrl: `http://127.0.0.1:${(app.address() as AddressInfo).port}/api/lemo/voice`, voiceToken: "tok" }));
+    writeFileSync(path.join(folder, "lemo-voice"), readFileSync("helper/lemo-voice.cjs"));
+    writeFileSync(path.join(folder, "lines.json"), JSON.stringify([{ id: "a", text: "Hello", voice: "ignored" }]));
+    const result = await promisify(execFile)(process.execPath, [path.join(folder, "lemo-voice"), "lines.json", "voice"], { cwd: folder, env: { ...process.env, LEMO_VOICE_POLL_MS: "10" } }).then(
+      (r) => ({ code: 0, out: r.stdout + r.stderr }),
+      (e) => ({ code: e.code as number, out: String(e.stdout) + String(e.stderr) }),
+    );
+    app.close();
+    rmSync(folder, { recursive: true, force: true });
+    return { ...result, seen };
+  };
+
+  it("sends the lines and exits 0 when the app is done", async () => {
+    const r = await run([{ status: "running" }, { status: "done", lines: [{ id: "a", seconds: 1.2 }] }]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("a 1.2");
+    expect(r.seen[0]).toMatchObject({ method: "POST", auth: "Bearer tok", body: JSON.stringify({ lines: [{ id: "a", text: "Hello" }], out: "voice" }) });
+  });
+  it("exits 1 with the app's message when it failed", async () => {
+    const r = await run([{ status: "failed", message: "Pick a voice provider" }]);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Pick a voice provider");
+  });
+});
