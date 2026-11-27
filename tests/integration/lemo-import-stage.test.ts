@@ -11,7 +11,7 @@ import { IMPLEMENTED_GATES } from "@/server/core/approvals";
 import type { GateId } from "@/server/core/gates";
 import { createLemoVideo, getLemoFilm } from "@/server/db/lemo-films";
 import { requestLemoImport } from "@/server/db/lemo-requests";
-import { advanceVideo, readNextAction, type PipelineReaders } from "@/server/db/pipeline";
+import { advanceVideo, forceRerunStage, readNextAction, type PipelineReaders } from "@/server/db/pipeline";
 import { claimStage } from "@/server/db/stages";
 import { approvedScript } from "@/server/db/stage-content";
 import { latestContent } from "@/server/db/videos";
@@ -108,6 +108,10 @@ describe("lemo_import", () => {
     const qa = (await db.pool.query<{ id: string }>("select id from stage_runs where video_id = $1 and name = 'qa'", [id])).rows[0]!;
     await work1(id, qa.id, "qa");
     expect(await next(id)).toEqual({ kind: "wait_gate", gate: "video" });
+    // "Run again" on the check: it is the first step of this route, so there is no earlier step to chain from.
+    expect((await forceRerunStage(db.pool, queue, id, "qa", approvalReaders)).enqueued).toHaveLength(1);
+    const again = (await db.pool.query<{ id: string }>("select id from stage_runs where video_id = $1 and name = 'qa' and status = 'queued'", [id])).rows[0]!;
+    await work1(id, again.id, "qa");
     await approve(id, "video");
     expect(await next(id)).toEqual({ kind: "wait_gate", gate: "evidence" }); // evidence is required by default, as for any video
     expect((await getLemoFilm(db.pool, id))!.filmSha256).toMatch(/^[0-9a-f]{64}$/);
