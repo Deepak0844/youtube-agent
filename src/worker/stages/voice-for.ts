@@ -30,8 +30,9 @@ export const hostedFetch = makeHostedFetch(safeFetch);
  * Everything here refuses BEFORE any line is reserved. No route, no silent fallback to another provider.
  */
 export function createVoiceFor(db: pg.Pool, loader: () => Keyring, fetchFn: typeof hostedFetch = hostedFetch): StageDeps["voiceFor"] {
-  return async ({ lang, format, kind, budgetScopes }): Promise<VoiceChoice> => {
-    const route = await resolveRoute(db, "voice", { format, videoKind: kind });
+  return async ({ lang, format, kind, budgetScopes, override }): Promise<VoiceChoice> => {
+    // A lemo film names its own provider and voice (picked on its form); every refusal below applies to it just the same.
+    const route: { provider: string; voice?: string | null; model?: string | null } | null = override ?? (await resolveRoute(db, "voice", { format, videoKind: kind }));
     if (!route) throw new KnownFailure(`${PICK_VOICE} (no voice is chosen for this kind of video).`);
     const price = await getPriceRule(db, route.provider);
     if (!price) throw new KnownFailure(`${PICK_VOICE} (${route.provider} is off or has no price).`);

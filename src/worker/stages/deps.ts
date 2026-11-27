@@ -37,7 +37,7 @@ export interface StageDeps {
    * The routed narration voice for this video, or a KnownFailure("Pick a voice provider in Settings → Providers") BEFORE anything is
    * reserved. The adapter it returns reserves and pays inside its own ctx.paid, once per call, against `budgetScopes`.
    */
-  voiceFor(a: { lang: Lang; format: VideoFormat; kind: VideoKind; budgetScopes: string[] }): Promise<VoiceChoice>;
+  voiceFor(a: { lang: Lang; format: VideoFormat; kind: VideoKind; budgetScopes: string[]; override?: { provider: string; voice: string; model?: string } }): Promise<VoiceChoice>;
   /** Word times for audio whose provider gave none (whisper). Absent or failing = estimated times, never invented exact ones. */
   align?: (a: AlignArgs) => Promise<CaptionsBody>;
   image: ImageProvider;

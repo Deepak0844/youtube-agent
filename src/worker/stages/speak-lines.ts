@@ -1,0 +1,79 @@
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { KnownFailure } from "@/server/core/paid-call";
+import type { StageContext } from "@/server/core/stage-handler";
+import { lineCacheKey } from "@/server/core/voice-lines";
+import { dropLine, lookupLine, placeLineFile, storeLine, touchLine, type VoiceLineRow } from "@/server/db/voice-lines";
+import type { VideoLanguage } from "@/server/db/videos";
+import { hashStoredFile } from "@/server/storage/hash-file";
+import { safeJoin } from "@/server/storage/paths";
+import type { StageDeps, VoiceChoice } from "./deps";
+import { audioSeconds } from "./voice-audio";
+
+// Voicing a list of lines through the routed provider, shared by the narration step and a lemo session's lines.
+
+/** The cached row for this line, or null. A row whose file is missing or changed is dropped and counts as a miss. */
+async function cachedLine(deps: StageDeps, key: string): Promise<VoiceLineRow | null> {
+  const row = await lookupLine(deps.db, key);
+  if (!row) return null;
+  const ok = await hashStoredFile(deps.root, row.filePath).then((d) => d.sha256 === row.sha256 && d.bytes === row.bytes, () => false);
+  if (ok) return row;
+  await dropLine(deps.db, key);
+  return null;
+}
+
+/**
+ * A paid call replays by (stage run, step) only. The mark records which voice route paid for this line; a retry under a different
+ * route would store the old voice's audio under the new voice's cache key, so it refuses instead (the old audio stays put, never re-paid).
+ */
+export async function guardPaidLineVoice(pendingDir: string, lineIndex: number, key: string): Promise<void> {
+  const mark = path.join(pendingDir, `line-${lineIndex}.key`);
+  const prior = await readFile(mark, "utf8").catch(() => null);
+  if (prior === null) return writeFile(mark, key, { mode: 0o600 });
+  if (prior !== key) throw new KnownFailure("The voice changed after this line was paid for, so its saved audio belongs to the old voice. Switch the voice back, or check the provider's billing page before paying again.");
+}
+
+/**
+ * One cached line at a time. A line already in the cache is never paid for again; each MISSING line is made by the adapter, which reserves and
+ * pays inside its own ctx.paid, in order. A line's row is stored as soon as its audio is on disk, so a crash after line N resumes without
+ * repaying lines 1..N. `madeMicroUsd` is what this call newly spent.
+ */
+export async function speakLines(deps: StageDeps, ctx: StageContext, lang: VideoLanguage, choice: VoiceChoice, texts: string[]): Promise<{ rows: VoiceLineRow[]; made: number; madeMicroUsd: number }> {
+  const { provider, providerId, voice, model } = choice;
+  const rows: VoiceLineRow[] = [];
+  let made = 0;
+  let madeMicroUsd = 0;
+  for (const [lineIndex, text] of texts.entries()) {
+    // The provider is part of the key, so a different provider (or a fake) can never be served this provider's line.
+    // voice and provider:model are part of the key, so a changed voice can never reuse the old voice's saved audio
+    const key = lineCacheKey({ text, voice, model: `${providerId}:${model ?? ""}`, lang, settings: provider.cacheSettings?.({ model }) ?? {} });
+    const hit = await cachedLine(deps, key);
+    if (hit) {
+      ctx.nextStep(); // keep every line on the same step number whether it was a hit or a miss, so a resumed run replays the right call
+      await touchLine(deps.db, key);
+      rows.push(hit);
+      continue;
+    }
+    ctx.signal.throwIfAborted();
+    // The paid audio is written to a folder that does NOT depend on the attempt's fence, so a resumed attempt (higher fence, old
+    // attempt folder swept) replaying this paid step still finds the file. It is deleted only after the line's row is stored.
+    const pendingDir = await safeJoin(deps.root, "voice-pending", ctx.claim.stageRunId);
+    await mkdir(pendingDir, { recursive: true, mode: 0o700 });
+    await guardPaidLineVoice(pendingDir, lineIndex, key);
+    const r = await provider.synthesise({ ...ctx, attemptDir: pendingDir } as StageContext, { text, lang, voice, ...(model && { model }) });
+    if (!(await stat(r.audioPath).then((f) => f.isFile(), () => false))) {
+      throw new KnownFailure("The audio for a paid line is missing from disk. Check the provider's billing page before running this step again.");
+    }
+    // Into the content-addressed cache first, then measured: a measuring failure after paying leaves the audio findable on replay.
+    const rel = await placeLineFile(deps.root, key, path.extname(r.audioPath).slice(1).toLowerCase(), r.audioPath);
+    const durationS = await audioSeconds(deps.mix, ctx, await safeJoin(deps.root, ...rel.split("/")));
+    const d = await hashStoredFile(deps.root, rel);
+    const stored = await storeLine(deps.db, deps.root, { cacheKey: key, provider: providerId, bytes: d.bytes, sha256: d.sha256, durationS, wordTimings: r.wordTimings, timingsKind: r.timingsKind, filePath: rel, priceMicroUsd: r.priceMicroUsd });
+    await rm(path.join(pendingDir, `line-${lineIndex}.key`), { force: true });
+    await rm(r.audioPath, { force: true }); // the cache holds the copy and the row exists: a replay no longer needs the pending file
+    rows.push(stored.row);
+    made++;
+    madeMicroUsd += r.priceMicroUsd;
+  }
+  return { rows, made, madeMicroUsd };
+}
