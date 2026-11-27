@@ -7,7 +7,7 @@ import { parseNewLemoForm } from "@/server/core/lemo";
 import { recordAudit } from "@/server/db/audit";
 import { createLemoVideo } from "@/server/db/lemo-films";
 import { getPool } from "@/server/db/pool";
-import { listLemoStyles } from "@/server/providers/lemo-helper";
+import { listLemoStyles } from "@/server/storage/lemo-folder";
 import type { NewVideoState } from "./actions";
 
 // Session first, then the Origin check, then the form. Creating a lemo film starts nothing and spends nothing: the owner starts the session on the video page.

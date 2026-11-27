@@ -6,7 +6,7 @@ import { scriptSchema } from "@/server/core/script-contract";
 import { leastUsedMusic, markUsed } from "@/server/db/audio-library";
 import { spokenLines } from "@/server/db/lemo-requests";
 import { getLemoFilm } from "@/server/db/lemo-films";
-import { lemoDir } from "@/server/providers/lemo-helper";
+import { lemoDir } from "@/server/storage/lemo-folder";
 import { runMediaTool } from "@/server/render/mix";
 import { probeVideo, ProbeError } from "@/server/render/probe";
 import { copyRegular } from "@/server/storage/regular-file";

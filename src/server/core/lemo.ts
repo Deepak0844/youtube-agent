@@ -1,6 +1,7 @@
 // The Lemo tab (spec 2026-11-27): the choices of one film and the opening message of its Claude Code session. Pure: no IO.
 import { z } from "zod";
 
+export const NO_HELPER = "The Mac helper is not running. Run helper/mac/setup.sh.";
 export const LEMO_CAP_INR = 300;
 export const LEMO_MIN_S = 5;
 export const LEMO_MAX_S = 180;

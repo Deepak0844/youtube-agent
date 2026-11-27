@@ -1,0 +1,92 @@
+// Starting and resuming a film's Claude Code session on the Mac, and what the session screen shows.
+import { lstat, readdir } from "node:fs/promises";
+import path from "node:path";
+import type pg from "pg";
+import { NO_HELPER, openingMessage } from "@/server/core/lemo";
+import type { HelperResult, LemoHelper, SessionState } from "@/server/providers/lemo-helper";
+import { lemoDir, listLemoStyles } from "@/server/storage/lemo-folder";
+import { getLemoFilm, issueVoiceToken, type LemoFilm } from "./lemo-films";
+import { loadInrRate } from "./system-settings";
+
+export const MORE_INR = 300;
+
+/** What the session itself may still spend, in US dollars: the film's rupee limit less what the voice has used. */
+const capUsd = (film: LemoFilm, rate: number): number => film.capInr / rate - film.voiceMicroUsd / 1e6;
+
+export async function startLemoSession(db: pg.Pool, helper: LemoHelper | null, videoId: string, o: { resume: boolean; appUrl: string }): Promise<HelperResult> {
+  if (!helper) return { ok: false, message: NO_HELPER };
+  const v = (await db.query<{ status: string; topic: string; notes: string | null }>("select status, topic, notes from videos where id = $1 and kind = 'lemo'", [videoId])).rows[0];
+  const film = v ? await getLemoFilm(db, videoId) : null;
+  if (!v || !film) return { ok: false, message: "That film was not found." };
+  if (v.status === "cancelled") return { ok: false, message: "This video was cancelled." };
+  const before = await helper.state(videoId);
+  if (!before) return { ok: false, message: NO_HELPER };
+  if (before.status === "running") return { ok: false, message: "The session is already running." };
+  // A film with a session is always resumed: a second new session would start its cost again at zero.
+  if (!o.resume && before.sessionId) return { ok: false, message: "This film already has a session. Resume it." };
+  const rate = await loadInrRate(db);
+  const left = capUsd(film, rate);
+  if (left <= 0 || (before.costUsd ?? 0) >= left) return { ok: false, message: `This film has reached its ₹${film.capInr} limit.` };
+  const style = (await listLemoStyles()).find((s) => s.slug === film.style);
+  if (!style) return { ok: false, message: "This film's style is not in the installed lemo library." };
+  return helper.start({
+    filmId: videoId,
+    prompt: openingMessage({ topic: v.topic, notes: v.notes, styleName: style.name, choices: film }),
+    model: film.model,
+    effort: film.effort,
+    capUsd: left,
+    resume: o.resume,
+    voice: { url: `${o.appUrl}/api/lemo/voice`, token: await issueVoiceToken(db, videoId) },
+  });
+}
+
+/** The owner allows another ₹300 for this film (after it stopped at the limit). */
+export async function raiseLemoCap(db: pg.Pool, videoId: string): Promise<void> {
+  await db.query("update lemo_films set cap_inr = cap_inr + $2 where video_id = $1", [videoId, MORE_INR]);
+}
+
+export interface LemoSessionView {
+  /** null = the helper cannot be reached */
+  state: SessionState | null;
+  /** film spend so far in rupees (session at list price plus voice), or null when the session's cost is unknown */
+  spentInr: number | null;
+  capInr: number;
+  stills: string[];
+  hasFinal: boolean;
+  /** another film holds the one session slot */
+  busyWith: string | null;
+}
+
+const IMAGE = /\.(png|jpe?g|webp)$/i;
+const SKIP = new Set(["node_modules", "frames"]);
+
+/** The newest pictures lemo wrote in the film folder (storyboards, contact sheets, review frames). Links are never followed. */
+export async function newestStills(dir: string, limit = 60): Promise<string[]> {
+  const found: Array<{ rel: string; at: number }> = [];
+  let looked = 0;
+  const walk = async (rel: string, depth: number): Promise<void> => {
+    for (const e of await readdir(path.join(dir, rel), { withFileTypes: true }).catch(() => [])) {
+      if (++looked > 5000 || e.name.startsWith(".")) continue;
+      const child = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory() && depth < 4 && !SKIP.has(e.name)) await walk(child, depth + 1);
+      else if (e.isFile() && IMAGE.test(e.name)) found.push({ rel: child, at: (await lstat(path.join(dir, child)).catch(() => null))?.mtimeMs ?? 0 });
+    }
+  };
+  await walk("", 0);
+  return found.sort((a, b) => b.at - a.at).slice(0, limit).map((f) => f.rel);
+}
+
+export async function lemoSessionView(db: pg.Pool, helper: LemoHelper | null, videoId: string): Promise<LemoSessionView | null> {
+  const film = await getLemoFilm(db, videoId);
+  if (!film) return null;
+  const [state, health, rate, dir] = await Promise.all([helper?.state(videoId) ?? null, helper?.health() ?? null, loadInrRate(db), lemoDir(videoId).catch(() => null)]);
+  const voiceInr = (film.voiceMicroUsd / 1e6) * rate;
+  return {
+    state,
+    spentInr: state && state.costUsd !== null ? state.costUsd * rate + voiceInr : null,
+    capInr: film.capInr,
+    stills: dir ? await newestStills(dir) : [],
+    hasFinal: dir ? ((await lstat(path.join(dir, "out", "final.mp4")).catch(() => null))?.isFile() ?? false) : false,
+    busyWith: health?.running && health.running !== videoId ? health.running : null,
+  };
+}

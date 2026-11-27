@@ -19,12 +19,15 @@ export const TABS = [
   { id: "audit", label: "Audit" },
   { id: "log", label: "Log" },
 ] as const;
-export type TabId = (typeof TABS)[number]["id"];
+/** Only a lemo film has this one, in front of the others. */
+export const SESSION_TAB = { id: "session", label: "Session" } as const;
+export type TabId = (typeof TABS)[number]["id"] | typeof SESSION_TAB["id"];
 
 /** Anything unknown falls back to Script (never an error). */
-export function parseTab(raw: unknown): TabId {
+export function parseTab(raw: unknown, lemo?: { imported: boolean }): TabId {
   const v = Array.isArray(raw) ? raw[0] : raw;
-  return TABS.find((t) => t.id === v)?.id ?? "script";
+  if (lemo && v === SESSION_TAB.id) return SESSION_TAB.id;
+  return TABS.find((t) => t.id === v)?.id ?? (lemo && !lemo.imported ? SESSION_TAB.id : "script");
 }
 
 export const STAGE_LABELS: Record<StageName, string> = {
