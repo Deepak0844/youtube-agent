@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { COMPOSE_ENV_KEYS, renderComposeEnv } from "@/server/core/compose-env";
 
 let n = 0;
-const make = () => renderComposeEnv({ hostStorageRoot: "/srv/studio/data", uid: 1000, gid: 1000, dockerGid: 999, password: () => `pw${++n}`.padEnd(32, "x"), masterKey: () => "KEY=".padEnd(44, "k") });
+const make = () => renderComposeEnv({ hostStorageRoot: "/srv/studio/data", lemoFilmsDir: "/srv/films", uid: 1000, gid: 1000, dockerGid: 999, password: () => `pw${++n}`.padEnd(32, "x"), masterKey: () => "KEY=".padEnd(44, "k") });
 const parse = (text: string) => Object.fromEntries(text.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 
 describe("renderComposeEnv", () => {
@@ -24,6 +24,6 @@ describe("renderComposeEnv", () => {
     expect(env.VAULT_MASTER_KEY).toHaveLength(44);
   });
   it("refuses a relative storage root", () => {
-    expect(() => renderComposeEnv({ hostStorageRoot: "data", uid: 1, gid: 1, dockerGid: 0, password: () => "x".repeat(32), masterKey: () => "k" })).toThrow("absolute");
+    expect(() => renderComposeEnv({ hostStorageRoot: "data", lemoFilmsDir: "/f", uid: 1, gid: 1, dockerGid: 0, password: () => "x".repeat(32), masterKey: () => "k" })).toThrow("absolute");
   });
 });

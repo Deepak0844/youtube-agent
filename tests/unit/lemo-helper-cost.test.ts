@@ -2,7 +2,6 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-// @ts-expect-error plain Node module, run on the Mac without a build
 import { costUsd, readSessionCost } from "../../helper/cost.mjs";
 
 const line = (id: string, model: string, usage: object) => JSON.stringify({ type: "assistant", message: { id, model, usage } });

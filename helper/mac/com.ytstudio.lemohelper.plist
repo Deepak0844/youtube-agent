@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- A LaunchAgent (not a daemon): it runs as the signed-in person, so Claude Code can use their login in the Keychain. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.ytstudio.lemohelper</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE__</string>
+    <string>__REPO__/helper/server.mjs</string>
+    <string>__SUPPORT__/config.json</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>__SUPPORT__/helper.log</string>
+  <key>StandardErrorPath</key><string>__SUPPORT__/helper.log</string>
+</dict>
+</plist>

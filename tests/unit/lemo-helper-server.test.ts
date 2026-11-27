@@ -6,9 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-// @ts-expect-error plain Node modules, run on the Mac without a build
 import { createSessions } from "../../helper/session.mjs";
-// @ts-expect-error see above
 import { createServer } from "../../helper/server.mjs";
 
 const ID = "11111111-2222-4333-8444-555555555555";
