@@ -2,7 +2,7 @@
 // but the model, effort, session id, the lemo plugin and the opening message: that is what makes it the same as the owner's own chat.
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { copyFile, lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -112,11 +112,21 @@ export function createSessions({ config, spawnPty, readCost, tickMs = 5000, trus
     await mkdir(dir, { recursive: true });
   }
 
+  const hasTalked = async (sessionId) => {
+    for (const project of await readdir(config.projectsDir).catch(() => [])) {
+      if (await lstat(path.join(config.projectsDir, project, `${sessionId}.jsonl`)).then(() => true, () => false)) return true;
+    }
+    return false;
+  };
+
   async function launch(r, folder) {
     // A link put where our own files go is removed first and nothing is ever written through one: the session writes this folder.
     const before = await saved(r.filmId);
     if (r.resume && !before) throw new Refused(400, { error: "nothing_to_resume" });
     const sessionId = r.resume ? before.sessionId : randomUUID();
+    // A session that ended before it ever talked (at the trust question, say) has no conversation to resume: it starts over.
+    const resume = r.resume && (await hasTalked(sessionId));
+    if (r.resume && !resume && typeof r.prompt !== "string") throw new Refused(400, { error: "nothing_to_resume" });
     const justMade = !r.resume && (await lstat(folder).then(() => false, () => true));
     await plainDir(folder);
     await plainDir(path.join(folder, "out"));
@@ -129,7 +139,7 @@ export function createSessions({ config, spawnPty, readCost, tickMs = 5000, trus
     await ours(".lemo-session.json", (f) => writeFile(f, JSON.stringify({ sessionId, voiceUrl: r.voice.url, voiceToken: r.voice.token }), { mode: 0o600, flag: "wx" }));
     await ours("lemo-voice", async (f) => writeFile(f, await readFile(VOICE_SCRIPT), { mode: 0o700, flag: "wx" }));
     await ours(path.join("fonts", path.basename(config.fontFile)), (f) => copyFile(config.fontFile, f, constants.COPYFILE_EXCL));
-    const args = ["--model", r.model, "--effort", r.effort, "--plugin-dir", `${config.libDir}/plugin`, r.resume ? "--resume" : "--session-id", sessionId, ...(r.resume ? [] : [r.prompt])];
+    const args = ["--model", r.model, "--effort", r.effort, "--plugin-dir", `${config.libDir}/plugin`, resume ? "--resume" : "--session-id", sessionId, ...(resume ? [] : [r.prompt])];
     const pty = spawnPty(config.claudePath, args, { cwd: folder, env: claudeEnv(config), cols: r.cols, rows: r.rows, name: "xterm-256color" });
 
     const s = { sessionId, pty, status: "running", startedAt: Date.now(), costUsd: 0, capUsd: r.capUsd, exitCode: undefined, chunks: [], size: 0, listeners: new Set() };

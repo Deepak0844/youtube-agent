@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer as createHttp, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -30,6 +30,7 @@ const config = () => ({ filmsRoot: path.join(dir, "films"), claudePath: "/bin/cl
 beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), "helper-"));
   writeFileSync(path.join(dir, "font.ttf"), "font");
+  mkdirSync(path.join(dir, "project"));
   sessions = createSessions({ config: config(), spawnPty, readCost: async () => ({ usd: cost, unknownModel: null }), tickMs: 20, trustSettleMs: 10 });
   server = createServer({ sessions, secret: "s3cret", health: async () => ({ ok: true }) });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -40,6 +41,9 @@ afterAll(() => {
   server.close();
   rmSync(dir, { recursive: true, force: true });
 });
+
+/** What Claude Code leaves behind once a session has talked. */
+const talked = (filmId: string) => writeFileSync(path.join(dir, "project", `${JSON.parse(readFileSync(path.join(dir, "films", filmId, ".lemo-session.json"), "utf8")).sessionId}.jsonl`), "{}");
 
 const call = (route: string, body?: unknown, secret = "s3cret") => fetch(base + route, { method: body === undefined ? "GET" : "POST", headers: { authorization: `Bearer ${secret}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 const start = (over: object = {}) => ({ filmId: ID, prompt: "/lemo-opuscar hi", model: "claude-sonnet-5-5", effort: "medium", capUsd: 3, resume: false, voice: { url: "http://x/api/lemo/voice", token: "t" }, cols: 80, rows: 24, ...over });
@@ -100,7 +104,22 @@ describe("lemo helper", () => {
     expect(spawned[0]!.killed).toBe(false);
   });
 
+  it("starts over with the message when resuming a session that never got as far as talking", async () => {
+    const id = "33333333-2222-4333-8444-555555555555";
+    spawned[0]!.exit(0);
+    await call("/v1/sessions", start({ filmId: id }));
+    await call(`/v1/sessions/${id}/stop`, {});
+    expect((await call("/v1/sessions", start({ filmId: id, resume: true }))).status).toBe(201);
+    expect(spawned.at(-1)!.args.slice(-3)).toEqual(["--session-id", expect.any(String), "/lemo-opuscar hi"]);
+    await call(`/v1/sessions/${id}/stop`, {});
+    spawned.length = 1;
+    await call("/v1/sessions", start());
+    spawned.splice(0, 2, spawned[1]!);
+  });
+
   it("stops the session at the cap, and resume continues the same session id without the message", async () => {
+    // lemo has talked, so there is a conversation to resume.
+    writeFileSync(path.join(dir, "project", `${JSON.parse(readFileSync(path.join(dir, "films", ID, ".lemo-session.json"), "utf8")).sessionId}.jsonl`), "{}");
     cost = 3.01;
     await new Promise((r) => setTimeout(r, 100));
     const state = await (await call(`/v1/sessions/${ID}`)).json();
