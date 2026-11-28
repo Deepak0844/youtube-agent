@@ -6,6 +6,7 @@ import type { LemoSessionView } from "@/server/db/lemo-session";
 import { Button } from "@/ui/primitives/button";
 import { lemoSessionAction, type LemoActionState } from "./lemo-actions";
 import { LemoTerminal } from "./lemo-terminal";
+import { YouBuildCards } from "./you-build-cards";
 
 const STATUS: Record<string, string> = { running: "Running", stopped: "Stopped", capped: "Stopped at the limit", exited: "Ended", none: "Not started" };
 const card = "flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-pad";
@@ -109,6 +110,7 @@ export function LemoSession({ videoId, initial }: { videoId: string; initial: Le
           {activity.state === "waiting" ? <Reply videoId={videoId} /> : null}
         </div>
       ) : null}
+      {view.youBuild ? <YouBuildCards videoId={videoId} view={view.youBuild} running={running} action={action} pending={pending} /> : null}
       {status === "none" && !view.busyWith ? <p className="m-0 text-body text-muted">Not started yet.</p> : null}
       {status && status !== "none" ? (
         <div className="flex min-w-0 flex-col gap-3">

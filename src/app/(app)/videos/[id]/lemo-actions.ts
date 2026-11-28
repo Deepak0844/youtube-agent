@@ -8,13 +8,14 @@ import { recordAudit } from "@/server/db/audit";
 import { requestLemoImport } from "@/server/db/lemo-requests";
 import { raiseLemoCap, startLemoSession } from "@/server/db/lemo-session";
 import { getPool } from "@/server/db/pool";
+import { approveAndContinue, tellApproved } from "@/server/db/you-build";
 import type { ActionResult } from "@/server/db/queue-actions";
 import { lemoHelperFromEnv, NO_HELPER } from "@/server/providers/lemo-helper";
 import { webStageQueue } from "@/server/queue/web-queues";
 
 // The session screen's buttons. Same guard order as the other video page actions: requireOwner, Origin check, then the form.
 export type LemoActionState = Partial<ActionResult>;
-type Intent = "start" | "resume" | "more" | "stop" | "done";
+type Intent = "start" | "resume" | "more" | "stop" | "done" | "approve_script" | "approve_still" | "tell_approved";
 
 export async function lemoSessionAction(_prev: LemoActionState, form: FormData): Promise<LemoActionState> {
   const owner = await requireOwner();
@@ -22,12 +23,22 @@ export async function lemoSessionAction(_prev: LemoActionState, form: FormData):
   if (origin) return { ok: false, message: origin };
   const id = parseIdForm(form, "videoId");
   const intent = form.get("intent") as Intent;
-  if (!id.ok || !["start", "resume", "more", "stop", "done"].includes(intent)) return { ok: false, message: BAD_FORM };
+  if (!id.ok || !["start", "resume", "more", "stop", "done", "approve_script", "approve_still", "tell_approved"].includes(intent)) return { ok: false, message: BAD_FORM };
   const db = getPool();
   const videoId = id.value;
-  const audit = (event: "lemo.session_started" | "lemo.session_resumed" | "lemo.cap_raised" | "lemo.session_stopped" | "lemo.film_done") => recordAudit(db, event, { videoId, sessionId: owner.sessionId });
+  const audit = (event: "lemo.session_started" | "lemo.session_resumed" | "lemo.cap_raised" | "lemo.session_stopped" | "lemo.film_done" | "lemo.script_approved" | "lemo.still_approved") => recordAudit(db, event, { videoId, sessionId: owner.sessionId });
   const helper = lemoHelperFromEnv();
 
+  if (intent === "approve_script" || intent === "approve_still") {
+    const what = intent === "approve_script" ? "script" : "still";
+    const seen = form.get("seen");
+    if (typeof seen !== "string" || !/^[0-9a-f]{64}$/.test(seen)) return { ok: false, message: BAD_FORM };
+    const r = await approveAndContinue(db, helper, videoId, what, seen);
+    if (r.ok) await audit(what === "script" ? "lemo.script_approved" : "lemo.still_approved");
+    refresh();
+    return r;
+  }
+  if (intent === "tell_approved") return tellApproved(db, helper, videoId);
   if (intent === "done") {
     const r = await requestLemoImport(db, webStageQueue(), videoId);
     if (r.ok) await audit("lemo.film_done");

@@ -3,6 +3,7 @@
 import type pg from "pg";
 import { sha256Hex } from "@/server/core/content-hash";
 import { parseYouBuildScript, unapprovedLine, YOU_BUILD_FILES, youBuildScriptSchema, type YouBuildScript } from "@/server/core/you-build";
+import type { LemoHelper } from "@/server/providers/lemo-helper";
 import { readFilmFile } from "@/server/storage/lemo-folder";
 
 const SCRIPT_MAX = 100 * 1024;
@@ -105,4 +106,32 @@ export async function youBuildVoiceRefusal(db: Db, videoId: string, lines: Array
 export async function youBuildImportRefusal(db: Db, videoId: string): Promise<string | null> {
   const c = await current(db, videoId);
   return !c || (c.scriptApproved && c.stillApproved) ? null : "Approve the script and the picture in the app first.";
+}
+
+type Told = { ok: boolean; message: string };
+
+/**
+ * Types the "approved" sentence for the furthest approval into the film's session: words, then Enter as a second send, like the reply box.
+ * Nothing is typed unless the session is running and not showing a choice list (typed words could pick an item).
+ */
+export async function tellApproved(db: Db, helper: LemoHelper | null, videoId: string, waitMs = 300): Promise<Told> {
+  const c = await current(db, videoId);
+  if (!c?.scriptApproved) return { ok: false, message: "Nothing is approved yet." };
+  const words = c.stillApproved ? "Picture approved in the app. Make the voice and the film now." : "Script approved in the app. Make the sample picture now.";
+  const state = await helper?.state(videoId);
+  if (!helper || state?.status !== "running") return { ok: false, message: "The session is not running. Press Resume, then Tell lemo to continue." };
+  if (state.activity?.state === "choosing") return { ok: false, message: "lemo shows a list to choose from. Open the terminal." };
+  const typed = await helper.input(videoId, words);
+  if (!typed.ok) return { ok: false, message: typed.message };
+  await new Promise((r) => setTimeout(r, waitMs));
+  const sent = await helper.input(videoId, "\r");
+  return sent.ok ? { ok: true, message: "lemo was told to go on." } : { ok: false, message: sent.message };
+}
+
+/** The Approve button: record the approval, then tell the session. The approval stays even when the session cannot be told. */
+export async function approveAndContinue(db: Db, helper: LemoHelper | null, videoId: string, what: "script" | "still", seen: string, waitMs = 300): Promise<Told> {
+  const approved = await approveYouBuild(db, videoId, what, seen);
+  if (!approved.ok) return approved;
+  const told = await tellApproved(db, helper, videoId, waitMs);
+  return { ok: true, message: `Approved. ${told.message}` };
 }

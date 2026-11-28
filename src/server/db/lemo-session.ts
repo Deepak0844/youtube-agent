@@ -7,6 +7,7 @@ import type { HelperResult, LemoHelper, SessionState } from "@/server/providers/
 import { lemoDir, listLemoStyles } from "@/server/storage/lemo-folder";
 import { getLemoFilm, issueVoiceToken, type LemoFilm } from "./lemo-films";
 import { loadInrRate } from "./system-settings";
+import { youBuildView, type YouBuildView } from "./you-build";
 
 export const MORE_INR = 300;
 
@@ -52,6 +53,8 @@ export interface LemoSessionView {
   spentInr: number | null;
   capInr: number;
   stills: string[];
+  /** the two approvals of a You build film; null for a normal film */
+  youBuild: YouBuildView | null;
   hasFinal: boolean;
   /** another film holds the one session slot */
   busyWith: string | null;
@@ -86,6 +89,7 @@ export async function lemoSessionView(db: pg.Pool, helper: LemoHelper | null, vi
     spentInr: state && state.costUsd !== null ? state.costUsd * rate + voiceInr : null,
     capInr: film.capInr,
     stills: dir ? await newestStills(dir) : [],
+    youBuild: film.videoType === "you_build" ? await youBuildView(db, videoId) : null,
     hasFinal: dir ? ((await lstat(path.join(dir, "out", "final.mp4")).catch(() => null))?.isFile() ?? false) : false,
     busyWith: health?.running && health.running !== videoId ? health.running : null,
   };

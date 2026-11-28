@@ -5,7 +5,8 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { LEMO_DEFAULTS } from "@/server/core/lemo";
 import { createLemoVideo } from "@/server/db/lemo-films";
-import { approveYouBuild, youBuildImportRefusal, youBuildView, youBuildVoiceRefusal } from "@/server/db/you-build";
+import { approveAndContinue, approveYouBuild, tellApproved, youBuildImportRefusal, youBuildView, youBuildVoiceRefusal } from "@/server/db/you-build";
+import type { LemoHelper, SessionState } from "@/server/providers/lemo-helper";
 import { withTestDb, type TestDb } from "../support/db";
 
 let db: TestDb;
@@ -101,6 +102,43 @@ describe("You build approvals", () => {
     expect(await youBuildImportRefusal(db.pool, id)).toBe("Approve the script and the picture in the app first.");
     expect(await youBuildView(db.pool, id)).toMatchObject({ scriptApproved: false, stillApproved: false });
     expect(await youBuildVoiceRefusal(db.pool, id, LINES)).toBe("Approve the script in the app first.");
+  });
+
+  const helperIn = (state: Partial<SessionState> | null) => {
+    const typed: string[] = [];
+    return { typed, helper: { state: async () => state && { costUsd: 0, sessionId: "s", ...state }, input: async (_id: string, d: string) => (typed.push(d), { ok: true }) } as unknown as LemoHelper };
+  };
+  const waiting = { status: "running" as const, activity: { state: "waiting" as const, step: "", lastText: "", lastId: "m", quietS: 60 } };
+
+  it("after an approval tells the running session, words first and Enter second", async () => {
+    const id = await make();
+    const a = helperIn(waiting);
+    expect(await approveAndContinue(db.pool, a.helper, id, "script", put(id, "script.json", script()), 0)).toEqual({ ok: true, message: "Approved. lemo was told to go on." });
+    expect(a.typed).toEqual(["Script approved in the app. Make the sample picture now.", "\r"]);
+    const b = helperIn(waiting);
+    await approveAndContinue(db.pool, b.helper, id, "still", put(id, "still.png", "picture"), 0);
+    expect(b.typed[0]).toBe("Picture approved in the app. Make the voice and the film now.");
+    const again = helperIn(waiting);
+    expect((await tellApproved(db.pool, again.helper, id, 0)).ok).toBe(true);
+    expect(again.typed[0]).toBe("Picture approved in the app. Make the voice and the film now.");
+  });
+
+  it("keeps the approval and types nothing when the session cannot take words, and types nothing for a refused press", async () => {
+    for (const state of [{ status: "stopped" as const }, null, { status: "running" as const, activity: { ...waiting.activity, state: "choosing" as const } }]) {
+      const id = await make();
+      const h = helperIn(state);
+      const r = await approveAndContinue(db.pool, h.helper, id, "script", put(id, "script.json", script()), 0);
+      expect(r.ok).toBe(true);
+      expect(r.message).toContain("Approved.");
+      expect(h.typed).toEqual([]);
+      expect((await youBuildView(db.pool, id)).scriptApproved).toBe(true);
+    }
+    const id = await make();
+    put(id, "script.json", script());
+    const h = helperIn(waiting);
+    expect((await approveAndContinue(db.pool, h.helper, id, "script", "0".repeat(64), 0)).ok).toBe(false);
+    expect((await tellApproved(db.pool, h.helper, id, 0)).ok).toBe(false);
+    expect(h.typed).toEqual([]);
   });
 
   it("never blocks a normal film", async () => {
