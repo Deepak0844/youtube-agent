@@ -135,6 +135,7 @@ export function LemoForm({ styles, ideas, channels = [], routedVoice, blocked }:
       <section aria-labelledby="lemo-how-h" className={card}>
         <h2 id="lemo-how-h" className={cardTitle}>How it is made</h2>
         <div className="grid gap-4 sm:grid-cols-2">
+          <Choice name="length" label="Longest" value={LEMO_DEFAULTS.length} options={[["60", "60 seconds (cheapest)"], ["90", "90 seconds"], ["180", "3 minutes (costs the most)"]]} />
           <Choice name="shape" label="Shape" value={LEMO_DEFAULTS.shape} options={[["tall", "Short, 9:16"], ["wide", "Wide, 16:9"]]} />
           <Choice name="language" label="Language" value={LEMO_DEFAULTS.language} options={[["en", "English"], ["ta", "Tamil"]]} />
           <Choice name="voiceProvider" label="Voice from" value={provider} onChange={pickProvider} options={[["voicestudio", "VoiceStudio (on this Mac, free)"], ["elevenlabs", "ElevenLabs (paid)"]]} />
@@ -149,7 +150,7 @@ export function LemoForm({ styles, ideas, channels = [], routedVoice, blocked }:
           <Choice name="model" label="Model" value={LEMO_DEFAULTS.model} options={[["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-opus-5-5", "Opus 5.5 (about twice the cost)"]]} />
           <Choice name="effort" label="Effort" value={LEMO_DEFAULTS.effort} options={[["medium", "Medium"], ["high", "High (slower, costs more)"]]} />
         </div>
-        <p className="m-0 max-w-[68ch] text-small text-muted">lemo runs in a Claude Code session on your Mac and asks you its questions there. A film is at most 3 minutes and stops at ₹{LEMO_CAP_INR} (list price). One film at a time.</p>
+        <p className="m-0 max-w-[68ch] text-small text-muted">lemo runs in a Claude Code session on your Mac and asks you its questions there. A longer film costs more. It stops at ₹{LEMO_CAP_INR} (list price). One film at a time.</p>
       </section>
       <div className="flex flex-wrap items-center gap-3 xl:col-span-2">
         <Button type="submit" loading={pending} disabled={blocked !== null}>

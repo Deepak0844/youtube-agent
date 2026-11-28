@@ -20,8 +20,8 @@ export async function createLemoVideo(db: pg.Pool, i: { topic: string; notes: st
     await client.query("begin");
     const video = await createVideoRow(client, { format: c.shape === "tall" ? "short" : "long", kind: "lemo", language: c.language, topic: i.topic, notes: i.notes, channelId: i.channelId });
     await client.query(
-      "insert into lemo_films (video_id, style, shape, language, voice_provider, voice, music, model, effort) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
-      [video.id, c.style, c.shape, c.language, c.voiceProvider, c.voice, c.music, c.model, c.effort],
+      "insert into lemo_films (video_id, style, shape, language, voice_provider, voice, music, model, effort, max_seconds) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+      [video.id, c.style, c.shape, c.language, c.voiceProvider, c.voice, c.music, c.model, c.effort, Number(c.length)],
     );
     await client.query("commit");
     return video.id;
@@ -37,7 +37,7 @@ export async function getLemoFilm(db: Pick<pg.Pool, "query">, videoId: string): 
   const x = (await db.query("select * from lemo_films where video_id = $1", [videoId])).rows[0];
   if (!x) return null;
   return {
-    videoId: x.video_id, style: x.style, shape: x.shape, language: x.language, voiceProvider: x.voice_provider, voice: x.voice, music: x.music, model: x.model, effort: x.effort,
+    videoId: x.video_id, style: x.style, shape: x.shape, language: x.language, voiceProvider: x.voice_provider, voice: x.voice, music: x.music, model: x.model, effort: x.effort, length: String(x.max_seconds) as LemoFilm["length"],
     capInr: x.cap_inr, voiceMicroUsd: Number(x.voice_micro_usd), voiceTokenHash: x.voice_token_hash, filmSha256: x.film_sha256,
   };
 }

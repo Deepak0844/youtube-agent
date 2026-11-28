@@ -18,11 +18,11 @@ const choices = { ...LEMO_DEFAULTS, style: "whiteboard", voice: "Demo Voice" };
 describe("lemo films", () => {
   it("makes a Short for a tall film and a long video for a wide one", async () => {
     const tall = await createLemoVideo(db.pool, { topic: "A", notes: null, channelId: null, choices });
-    const wide = await createLemoVideo(db.pool, { topic: "B", notes: null, channelId: null, choices: { ...choices, shape: "wide", language: "ta" } });
+    const wide = await createLemoVideo(db.pool, { topic: "B", notes: null, channelId: null, choices: { ...choices, shape: "wide", language: "ta", length: "60" } });
     const rows = (await db.pool.query("select id, kind, format, language from videos")).rows;
     expect(rows.find((r) => r.id === tall)).toMatchObject({ kind: "lemo", format: "short", language: "en" });
     expect(rows.find((r) => r.id === wide)).toMatchObject({ kind: "lemo", format: "long", language: "ta" });
-    expect(await getLemoFilm(db.pool, wide)).toMatchObject({ style: "whiteboard", shape: "wide", capInr: 300, voiceMicroUsd: 0, filmSha256: null });
+    expect(await getLemoFilm(db.pool, wide)).toMatchObject({ style: "whiteboard", shape: "wide", capInr: 300, voiceMicroUsd: 0, filmSha256: null, length: "60" });
   });
 
   it("0110 also works on a database left over from the old lemo branches", async () => {

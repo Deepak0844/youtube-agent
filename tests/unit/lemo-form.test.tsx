@@ -16,7 +16,7 @@ const value = (label: string) => (screen.getByLabelText(label) as HTMLSelectElem
 describe("Lemo tab form", () => {
   it("starts on Sonnet, medium, tall, English, VoiceStudio and lemo music, with the routed voice", () => {
     render(<LemoForm styles={styles} ideas={[]} blocked={null} routedVoice={{ provider: "voicestudio", voice: "Demo Voice" }} />);
-    expect([value("Shape"), value("Language"), value("Voice from"), value("Music"), value("Model"), value("Effort"), value("Voice name")]).toEqual(["tall", "en", "voicestudio", "lemo", "claude-sonnet-5-5", "medium", "Demo Voice"]);
+    expect([value("Shape"), value("Language"), value("Voice from"), value("Music"), value("Model"), value("Effort"), value("Voice name"), value("Longest")]).toEqual(["tall", "en", "voicestudio", "lemo", "claude-sonnet-5-5", "medium", "Demo Voice", "90"]);
   });
   it("fills the topic from an idea and clears a voice that belongs to the other provider", async () => {
     const u = userEvent.setup();

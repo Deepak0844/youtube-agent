@@ -8,14 +8,14 @@ describe("openingMessage", () => {
     expect(openingMessage({ topic: "How a fridge works", notes: null, styleName: "Whiteboard Explainer", choices: base })).toBe(
       [
         "/lemo-opuscar Make a film about: How a fridge works",
-        "Style: Whiteboard Explainer (whiteboard). Size: 1080x1920. Language: English. At most 3 minutes.",
+        "Style: Whiteboard Explainer (whiteboard). Size: 1080x1920. Language: English. At most 90 seconds.",
         "For narration use ./lemo-voice instead of Kokoro: ./lemo-voice lines.json out_dir (same lines.json, same outputs as core/tts/tts.py).",
         "Deliver the final film as out/final.mp4.",
       ].join("\n"),
     );
   });
   it("adds notes, the Tamil line and the no-music line only when they apply", () => {
-    const m = openingMessage({ topic: "T", notes: "N", styleName: "Whiteboard Explainer", choices: { ...base, shape: "wide", language: "ta", music: "app" } });
+    const m = openingMessage({ topic: "T", notes: "N", styleName: "Whiteboard Explainer", choices: { ...base, shape: "wide", language: "ta", music: "app", length: "180" } });
     expect(m.split("\n")).toEqual([
       "/lemo-opuscar Make a film about: T",
       "Notes: N",
@@ -29,8 +29,12 @@ describe("openingMessage", () => {
 });
 
 describe("lemo choices", () => {
-  it("defaults to Sonnet, medium, tall, English, lemo music", () => {
-    expect(LEMO_DEFAULTS).toMatchObject({ model: "claude-sonnet-5-5", effort: "medium", shape: "tall", language: "en", music: "lemo" });
+  it("asks for at most the chosen length", () => {
+    expect(openingMessage({ topic: "T", notes: null, styleName: "W", choices: { ...base, length: "60" } })).toContain("At most 60 seconds.");
+    expect(parseLemoChoices({ ...base, length: "600" })).toBeNull();
+  });
+  it("defaults to Sonnet, medium, tall, English, lemo music, 90 seconds", () => {
+    expect(LEMO_DEFAULTS).toMatchObject({ model: "claude-sonnet-5-5", effort: "medium", shape: "tall", language: "en", music: "lemo", length: "90" });
   });
   it("refuses unknown values and an unsafe style name", () => {
     expect(parseLemoChoices(base)?.style).toBe("whiteboard");
