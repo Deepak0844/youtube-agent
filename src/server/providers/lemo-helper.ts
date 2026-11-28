@@ -7,6 +7,16 @@ export interface SessionState {
   costUsd: number | null;
   sessionId: string | null;
   exitCode?: number;
+  /** only while running */
+  startedAt?: number;
+  activity?: LemoActivity;
+}
+export interface LemoActivity {
+  state: "starting" | "working" | "waiting" | "choosing";
+  step: string;
+  lastText: string;
+  lastId: string;
+  quietS: number;
 }
 export interface HelperHealth {
   ok: boolean;

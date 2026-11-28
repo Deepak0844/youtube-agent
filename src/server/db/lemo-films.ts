@@ -13,15 +13,15 @@ export interface LemoFilm extends LemoChoices {
 }
 
 /** The video row (a tall film is a Short, a wide one a long video, so it gets a thumbnail step) and its film choices, in one transaction. Nothing runs yet. */
-export async function createLemoVideo(db: pg.Pool, i: { topic: string; notes: string | null; channelId: string | null; choices: LemoChoices }): Promise<string> {
+export async function createLemoVideo(db: pg.Pool, i: { topic: string; notes: string | null; channelId: string | null; choices: LemoChoices; handsOff?: boolean }): Promise<string> {
   const c = i.choices;
   const client = await db.connect();
   try {
     await client.query("begin");
     const video = await createVideoRow(client, { format: c.shape === "tall" ? "short" : "long", kind: "lemo", language: c.language, topic: i.topic, notes: i.notes, channelId: i.channelId });
     await client.query(
-      "insert into lemo_films (video_id, style, shape, language, voice_provider, voice, music, model, effort, max_seconds) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
-      [video.id, c.style, c.shape, c.language, c.voiceProvider, c.voice, c.music, c.model, c.effort, Number(c.length)],
+      "insert into lemo_films (video_id, style, shape, language, voice_provider, voice, music, model, effort, max_seconds, hands_off) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+      [video.id, c.style, c.shape, c.language, c.voiceProvider, c.voice, c.music, c.model, c.effort, Number(c.length), i.handsOff ?? false],
     );
     await client.query("commit");
     return video.id;

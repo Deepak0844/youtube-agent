@@ -10,6 +10,35 @@ import { LemoTerminal } from "./lemo-terminal";
 const STATUS: Record<string, string> = { running: "Running", stopped: "Stopped", capped: "Stopped at the limit", exited: "Ended", none: "Not started" };
 const card = "flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-pad";
 
+/** A reply without the terminal: the words, then Enter as a second request (sent together the terminal would take them as one paste). */
+function Reply({ videoId }: { videoId: string }) {
+  const [text, setText] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const post = (data: string) => fetch(`/api/lemo/${videoId}/input`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data }) }).then((r) => r.ok, () => false);
+  const send = async () => {
+    setBusy(true);
+    const typed = await post(text.replace(/[\r\n]+/g, " ").trim());
+    if (typed) await new Promise((r) => setTimeout(r, 300));
+    const ok = typed && (await post("\r"));
+    setBusy(false);
+    setNote(ok ? "Sent." : "Could not send. Open the terminal.");
+    if (ok) setText("");
+  };
+  return (
+    <form className="flex max-w-[60ch] flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      <label htmlFor="lemo-reply" className="text-body font-medium">Your reply</label>
+      <textarea id="lemo-reply" rows={2} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} className="min-h-20 w-full rounded-card border border-control bg-surface p-3 text-body text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text" />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" loading={busy} disabled={!text.trim()}>
+          Send reply
+        </Button>
+        {note ? <span role="status" className="text-small text-muted">{note}</span> : null}
+      </div>
+    </form>
+  );
+}
+
 export function LemoSession({ videoId, initial }: { videoId: string; initial: LemoSessionView }) {
   const [view, setView] = useState(initial);
   const [message, action, pending] = useActionState<LemoActionState, FormData>(lemoSessionAction, {});
@@ -30,6 +59,9 @@ export function LemoSession({ videoId, initial }: { videoId: string; initial: Le
 
   const status = view.state?.status ?? null;
   const running = status === "running";
+  const activity = running ? view.state?.activity : undefined;
+  const asking = activity?.state === "choosing" || (activity?.state === "waiting" && activity.quietS >= 20);
+  const [terminal, setTerminal] = useState(false); // hidden unless asked for: the film runs by itself
   const button = (intent: string, label: string, variant?: "secondary") => (
     <Button type="submit" name="intent" value={intent} loading={pending} {...(variant ? { variant } : {})}>
       {label}
@@ -66,7 +98,26 @@ export function LemoSession({ videoId, initial }: { videoId: string; initial: Le
         ) : null}
         {message.message ? <p role={message.ok ? "status" : "alert"} className="m-0 text-body text-muted">{message.message}</p> : null}
       </div>
-      {status && status !== "none" ? <LemoTerminal key={running ? "running" : "ended"} videoId={videoId} /> : null}
+      {activity ? (
+        <div className={card} data-testid="lemo-activity">
+          <p className="m-0 text-body" role="status">
+            <span className="font-medium">{activity.state === "choosing" ? "lemo is waiting for you" : asking ? "lemo is waiting for you" : activity.state === "starting" ? "Starting" : "Working"}</span>
+            {activity.step && !asking ? <span className="ml-3 text-muted">{activity.step}</span> : null}
+          </p>
+          {activity.lastText ? <p data-testid="lemo-said" className="m-0 max-h-48 max-w-[80ch] overflow-auto whitespace-pre-wrap text-body text-muted">{activity.lastText}</p> : null}
+          {activity.state === "choosing" ? <p className="m-0 text-body text-muted">It shows a list to choose from: open the terminal.</p> : null}
+          {activity.state === "waiting" ? <Reply videoId={videoId} /> : null}
+        </div>
+      ) : null}
+      {status === "none" && !view.busyWith ? <p className="m-0 text-body text-muted">Not started yet.</p> : null}
+      {status && status !== "none" ? (
+        <div className="flex min-w-0 flex-col gap-3">
+          <Button type="button" variant="secondary" aria-expanded={terminal} onClick={() => setTerminal((v) => !v)} className="w-fit">
+            {terminal ? "Hide terminal" : "Show terminal"}
+          </Button>
+          {terminal ? <LemoTerminal key={running ? "running" : "ended"} videoId={videoId} /> : null}
+        </div>
+      ) : null}
       {view.hasFinal ? (
         <div className={card}>
           <h3 className="m-0 text-section font-semibold">out/final.mp4</h3>

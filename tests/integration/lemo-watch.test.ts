@@ -1,0 +1,103 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { LEMO_DEFAULTS } from "@/server/core/lemo";
+import { createLemoVideo } from "@/server/db/lemo-films";
+import { watchLemoFilms } from "@/server/db/lemo-watch";
+import type { LemoHelper, SessionState } from "@/server/providers/lemo-helper";
+import type { TransitionInput } from "@/server/db/notify";
+import { withTestDb, type TestDb } from "../support/db";
+
+let db: TestDb;
+let films: string;
+beforeAll(async () => {
+  db = await withTestDb();
+  films = realpathSync(mkdtempSync(path.join(tmpdir(), "lemo-watch-")));
+  process.env.LEMO_FILMS_ROOT = films;
+  mkdirSync(path.join(films, ".lemo-opuscar", "styles", "whiteboard"), { recursive: true });
+  writeFileSync(path.join(films, ".lemo-opuscar", "styles", "whiteboard", "style.json"), JSON.stringify({ slug: "whiteboard", en: "Whiteboard" }));
+});
+afterAll(async () => {
+  rmSync(films, { recursive: true, force: true });
+  await db?.stop();
+});
+beforeEach(() => db.reset());
+
+const NOW = Date.parse("2026-11-28T12:00:00Z");
+const calls: string[] = [];
+const sent: TransitionInput[] = [];
+const queue = { enqueue: async (id: string) => id };
+
+function helperWith(states: Record<string, Partial<SessionState> | null>, running: string | null = null): LemoHelper {
+  return {
+    state: async (id: string) => (states[id] === null ? null : { status: "none", costUsd: 0, sessionId: null, ...states[id] }),
+    health: async () => ({ running }),
+    start: async (r: { filmId: string; resume: boolean }) => (running ? { ok: false, busyWith: running, message: "busy" } : (calls.push(`start ${r.filmId} ${r.resume}`), (running = r.filmId), { ok: true })),
+    stop: async (id: string) => (calls.push(`stop ${id}`), { ok: true }),
+  } as unknown as LemoHelper;
+}
+const watch = (helper: LemoHelper) => {
+  calls.length = 0;
+  sent.length = 0;
+  return watchLemoFilms(db.pool, { helper, queue, appUrl: "http://app", now: () => NOW, send: async (e) => void sent.push(e) });
+};
+const film = (handsOff = true) => createLemoVideo(db.pool, { topic: "t", notes: null, channelId: null, handsOff, choices: { ...LEMO_DEFAULTS, style: "whiteboard", voice: "v" } });
+const activity = (state: "starting" | "working" | "waiting" | "choosing", quietS: number, over: object = {}) => ({ status: "running" as const, sessionId: "s", startedAt: NOW - 3_600_000, activity: { state, quietS, step: "", lastText: "Which one?", lastId: "m1", ...over } });
+const finish = (id: string, agoS: number) => {
+  const dir = path.join(films, id, "out");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, "final.mp4"), "film");
+  utimesSync(path.join(dir, "final.mp4"), new Date(NOW - agoS * 1000), new Date(NOW - agoS * 1000));
+};
+const imports = async () => (await db.pool.query("select 1 from stage_runs where name = 'lemo_import'")).rowCount;
+
+describe("watching lemo films", () => {
+  it("starts the oldest hands-off film when the Mac is free, one at a time, and leaves older films alone", async () => {
+    await film(false);
+    const a = await film();
+    await film();
+    await watch(helperWith({}));
+    expect(calls).toEqual([`start ${a} false`]);
+    await watch(helperWith({}, "someone-else"));
+    expect(calls).toEqual([]);
+  });
+
+  it("brings a finished film in once lemo has been quiet, then ends the session", async () => {
+    const id = await film();
+    finish(id, 300);
+    await watch(helperWith({ [id]: activity("waiting", 200) }, id));
+    expect(await imports()).toBe(1);
+    expect(calls).toEqual([`stop ${id}`]);
+    expect(sent).toEqual([]);
+  });
+
+  it("does not bring in a film that is fresh, busy, or older than this run of the session", async () => {
+    const fresh = await film();
+    finish(fresh, 10);
+    await watch(helperWith({ [fresh]: activity("waiting", 200) }, fresh));
+    finish(fresh, 300);
+    await watch(helperWith({ [fresh]: activity("working", 5) }, fresh));
+    finish(fresh, 7200); // made before this session started: the owner resumed it to ask for changes
+    await watch(helperWith({ [fresh]: activity("waiting", 200) }, fresh));
+    expect(await imports()).toBe(0);
+    expect(calls).toEqual([]);
+  });
+
+  it("tells the owner once when lemo needs them", async () => {
+    const id = await film();
+    for (const state of [activity("waiting", 130), activity("choosing", 1), activity("starting", 100), activity("working", 400)]) {
+      await watch(helperWith({ [id]: state }, id));
+      expect(sent, state.activity.state).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ event: "lemo_needs_you", videoId: id, to: "lemo_waiting", transitionId: `lemo.${id}.m1` });
+    }
+    await watch(helperWith({ [id]: activity("working", 200) }, id)); // a long render is not a reason
+    expect(sent).toEqual([]);
+  });
+
+  it("does nothing when the helper cannot be reached", async () => {
+    const id = await film();
+    await watch(helperWith({ [id]: null }));
+    expect([calls, sent]).toEqual([[], []]);
+  });
+});

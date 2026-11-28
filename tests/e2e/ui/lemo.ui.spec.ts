@@ -21,13 +21,15 @@ test("make a lemo film, talk to its session, see its pictures and say it is done
   await page.getByRole("button", { name: "Create film" }).click();
   await page.waitForURL(/\/videos\/[0-9a-f-]{36}\?tab=session$/);
   const id = /videos\/([0-9a-f-]{36})/.exec(page.url())![1]!;
-  expect((await db().query("select 1 from stage_runs where video_id = $1", [id])).rowCount).toBe(0); // nothing runs by itself
+  expect((await db().query("select 1 from stage_runs where video_id = $1", [id])).rowCount).toBe(0); // no app step runs before the film is brought in
 
   await page.waitForLoadState("networkidle");
-  await expect(page.getByTestId("lemo-status")).toHaveText("Not started");
-  await page.getByRole("button", { name: "Start session" }).click();
+  // Create film starts the session by itself, with the terminal hidden.
   await expect(page.getByTestId("lemo-status")).toHaveText("Running", { timeout: 15_000 });
+  await expect(page.getByTestId("lemo-activity")).toContainText("Starting");
   const terminal = page.getByTestId("lemo-terminal");
+  await expect(terminal).toHaveCount(0);
+  await page.getByRole("button", { name: "Show terminal" }).click();
   await expect(terminal).toContainText("lemo asks: which story?", { timeout: 15_000 });
   await terminal.click();
   await page.keyboard.type("b");

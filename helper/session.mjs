@@ -6,6 +6,7 @@ import { copyFile, lstat, mkdir, readFile, rm, writeFile } from "node:fs/promise
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readActivity } from "./activity.mjs";
 
 export const MODELS = ["claude-sonnet-5-5", "claude-opus-5-5"];
 export const EFFORTS = ["medium", "high"];
@@ -77,7 +78,7 @@ export function createSessions({ config, spawnPty, readCost, tickMs = 5000 }) {
     const args = ["--model", r.model, "--effort", r.effort, "--plugin-dir", `${config.libDir}/plugin`, r.resume ? "--resume" : "--session-id", sessionId, ...(r.resume ? [] : [r.prompt])];
     const pty = spawnPty(config.claudePath, args, { cwd: folder, env: claudeEnv(config), cols: r.cols, rows: r.rows, name: "xterm-256color" });
 
-    const s = { sessionId, pty, status: "running", costUsd: 0, capUsd: r.capUsd, exitCode: undefined, chunks: [], size: 0, listeners: new Set() };
+    const s = { sessionId, pty, status: "running", startedAt: Date.now(), costUsd: 0, capUsd: r.capUsd, exitCode: undefined, chunks: [], size: 0, listeners: new Set() };
     films.set(r.filmId, s);
     pty.onData((data) => {
       const chunk = Buffer.from(data);
@@ -119,7 +120,10 @@ export function createSessions({ config, spawnPty, readCost, tickMs = 5000 }) {
     },
     async state(filmId) {
       const s = films.get(filmId);
-      if (s) return { status: s.status, costUsd: s.costUsd, sessionId: s.sessionId, ...(s.exitCode === undefined ? {} : { exitCode: s.exitCode }) };
+      if (s) {
+        const live = s.status === "running" ? { startedAt: s.startedAt, activity: await readActivity(config.projectsDir, s.sessionId, s.startedAt) } : {};
+        return { status: s.status, costUsd: s.costUsd, sessionId: s.sessionId, ...live, ...(s.exitCode === undefined ? {} : { exitCode: s.exitCode }) };
+      }
       const file = await saved(filmId);
       if (!file) return { status: "none", costUsd: 0, sessionId: null };
       return { status: "stopped", costUsd: (await readCost(config.projectsDir, file.sessionId)).usd, sessionId: file.sessionId };

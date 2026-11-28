@@ -150,7 +150,7 @@ export function LemoForm({ styles, ideas, channels = [], routedVoice, blocked }:
           <Choice name="model" label="Model" value={LEMO_DEFAULTS.model} options={[["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-opus-5-5", "Opus 5.5 (about twice the cost)"]]} />
           <Choice name="effort" label="Effort" value={LEMO_DEFAULTS.effort} options={[["medium", "Medium"], ["high", "High (slower, costs more)"]]} />
         </div>
-        <p className="m-0 max-w-[68ch] text-small text-muted">lemo runs in a Claude Code session on your Mac and asks you its questions there. A longer film costs more. It stops at ₹{LEMO_CAP_INR} (list price). One film at a time.</p>
+        <p className="m-0 max-w-[68ch] text-small text-muted">Create film starts it: lemo works on your Mac by itself, the film comes in when it is finished, and you are told if it needs you. A longer film costs more. It stops at ₹{LEMO_CAP_INR} (list price). One film at a time; others wait.</p>
       </section>
       <div className="flex flex-wrap items-center gap-3 xl:col-span-2">
         <Button type="submit" loading={pending} disabled={blocked !== null}>
