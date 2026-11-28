@@ -6,6 +6,7 @@ import { scriptSchema } from "@/server/core/script-contract";
 import { leastUsedMusic, markUsed } from "@/server/db/audio-library";
 import { spokenLines } from "@/server/db/lemo-requests";
 import { getLemoFilm } from "@/server/db/lemo-films";
+import { youBuildImportRefusal } from "@/server/db/you-build";
 import { lemoDir } from "@/server/storage/lemo-folder";
 import { runMediaTool } from "@/server/render/mix";
 import { probeVideo, ProbeError } from "@/server/render/probe";
@@ -48,6 +49,8 @@ export function lemoImportAttempt(deps: StageDeps): AttemptHandler {
     const video = await loadVideo(deps.db, ctx);
     const film = await getLemoFilm(deps.db, video.id);
     if (!film) throw new KnownFailure("This is not a lemo film.");
+    const refused = await youBuildImportRefusal(deps.db, video.id);
+    if (refused) throw new KnownFailure(refused);
     const final = path.join(ctx.attemptDir, "final.mp4");
     const raw = path.join(ctx.attemptDir, "session.mp4");
     const source = await lemoDir(video.id)

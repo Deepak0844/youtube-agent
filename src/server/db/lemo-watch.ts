@@ -8,6 +8,7 @@ import { lemoDir } from "@/server/storage/lemo-folder";
 import { recordAudit } from "./audit";
 import { requestLemoImport } from "./lemo-requests";
 import { startLemoSession } from "./lemo-session";
+import { youBuildImportRefusal, youBuildView } from "./you-build";
 import type { TransitionInput } from "./notify";
 import type { EnqueueOnly } from "./pipeline";
 
@@ -32,6 +33,17 @@ async function finishedNow(videoId: string, s: SessionState, now: number): Promi
   // Made in this run of the session (not the one the owner resumed to change), and no longer being written.
   return !!file?.isFile() && file.mtimeMs > s.startedAt && now - file.mtimeMs >= QUIET_S * 1000;
 }
+
+/** For a You build film: which of the two things the stopped session has saved and the owner has not approved yet. */
+async function waitingForOk(db: pg.Pool, videoId: string): Promise<{ why: string; key: string } | null> {
+  const v = await youBuildView(db, videoId); // all empty for a normal film
+  if (v.script && !v.scriptApproved) return { why: "Script ready for your OK.", key: `script.${v.script.sha256}` };
+  if (v.scriptApproved && v.still && !v.stillApproved) return { why: "Picture ready for your OK.", key: `still.${v.still.sha256}` };
+  return null;
+}
+
+const voicing = async (db: pg.Pool, videoId: string): Promise<boolean> =>
+  !!(await db.query("select 1 from stage_runs where video_id = $1 and name = 'lemo_voice' and status in ('queued', 'running') limit 1", [videoId])).rowCount;
 
 const needsOwner = (a: NonNullable<SessionState["activity"]>): string | null => {
   if (a.state === "choosing") return "lemo shows a list to choose from. Open the terminal on the film's Session tab.";
@@ -60,14 +72,22 @@ export async function watchLemoFilms(db: pg.Pool, w: LemoWatch): Promise<void> {
       }
     } else if (s.status === "running" && s.activity) {
       if (await finishedNow(id, s, now)) {
+        // A You build session that skipped a stop: say so and keep the session, so the owner can approve and the film comes in.
+        if (await youBuildImportRefusal(db, id)) {
+          await tell("lemo_needs_you", "lemo_waiting", `unapproved.${s.sessionId}`, "The film is finished but not approved. Open the Session tab.");
+          continue;
+        }
         const r = await requestLemoImport(db, w.queue, id);
         if (r.ok) {
           await recordAudit(db, "lemo.film_done", { videoId: id });
           await w.helper.stop(id); // frees the one session slot; Resume continues the same conversation
         }
       } else {
-        const why = needsOwner(s.activity);
-        if (why) await tell("lemo_needs_you", "lemo_waiting", s.activity.lastId || String(s.startedAt), why);
+        const a = s.activity;
+        let why = needsOwner(a);
+        if (why && a.state === "working" && (await voicing(db, id))) why = null; // a slow voice is not stuck
+        const ok = why && a.state === "waiting" ? await waitingForOk(db, id) : null;
+        if (why) await tell("lemo_needs_you", "lemo_waiting", ok?.key ?? (a.lastId || String(s.startedAt)), ok?.why ?? why);
       }
     } else if (s.status === "capped") {
       await tell("spend_cap_hit", "spend_cap_hit", `cap.${s.sessionId}.${s.costUsd}`, "A lemo film stopped at its rupee limit. Resume it from its Session tab.");

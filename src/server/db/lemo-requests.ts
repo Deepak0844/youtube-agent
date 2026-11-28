@@ -4,7 +4,7 @@ import { z } from "zod";
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
 import { uuidv7 } from "@/server/core/ids";
 import { inTx, type EnqueueOnly } from "./pipeline";
-import { youBuildVoiceRefusal } from "./you-build";
+import { youBuildImportRefusal, youBuildVoiceRefusal } from "./you-build";
 
 const NAME = /^[A-Za-z0-9_-]{1,40}$/;
 export const lemoVoiceRequestSchema = z
@@ -80,7 +80,7 @@ export async function lemoRunState(db: pg.Pool, videoId: string, runId: string):
 /** The owner says the film is finished: bring out/final.mp4 into the video. Allowed again after more work, until it has been uploaded. */
 export async function requestLemoImport(db: pg.Pool, queue: EnqueueOnly, videoId: string): Promise<LemoRequested> {
   return requestStage(db, queue, videoId, "lemo_import", {}, async (c) =>
-    (await c.query("select 1 from uploads where video_id = $1 and status <> 'upload_failed' limit 1", [videoId])).rowCount ? "This film has already been uploaded." : null,
+    (await c.query("select 1 from uploads where video_id = $1 and status <> 'upload_failed' limit 1", [videoId])).rowCount ? "This film has already been uploaded." : youBuildImportRefusal(c, videoId),
   );
 }
 

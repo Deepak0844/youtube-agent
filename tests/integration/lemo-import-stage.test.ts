@@ -117,6 +117,15 @@ describe("lemo_import", () => {
     expect((await getLemoFilm(db.pool, id))!.filmSha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it("You build: the step refuses when an approval is gone, and copies nothing", async () => {
+    const id = await film({ videoType: "you_build", length: "70" });
+    put(id, "one.mp4");
+    await db.pool.query("insert into stage_runs (id, video_id, name, status, input_hash) values ('01920000-0000-7000-8000-000000000001', $1, 'lemo_import', 'queued', 'h1')", [id]);
+    await expect(work1(id, "01920000-0000-7000-8000-000000000001", "lemo_import")).rejects.toThrow("Approve the script and the picture in the app first.");
+    expect((await getLemoFilm(db.pool, id))!.filmSha256).toBeNull();
+    expect(await latestContent(db.pool, id, "script")).toBeNull();
+  });
+
   it("says there is no film for a missing file, a half-written one and a link, and saves nothing", async () => {
     const missing = await film();
     await expect(bringIn(missing)).rejects.toThrow(NO_FILM);
