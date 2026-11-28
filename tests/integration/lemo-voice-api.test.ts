@@ -56,4 +56,10 @@ describe("the lemo voice endpoint", () => {
     expect(r.status).toBe(400);
     expect((await r.json()).message).toContain("unique ids");
   });
+  it("tells a You build session to get the script approved first", async () => {
+    const id = await createLemoVideo(db.pool, { topic: "t", notes: null, channelId: null, choices: { ...LEMO_DEFAULTS, style: "whiteboard", voice: "v", videoType: "you_build", length: "70" } });
+    const r = await post(await issueVoiceToken(db.pool, id), body);
+    expect([r.status, (await r.json()).message]).toEqual([400, "Approve the script in the app first."]);
+    expect((await db.pool.query("select 1 from stage_runs")).rowCount).toBe(0);
+  });
 });

@@ -4,11 +4,12 @@ import { z } from "zod";
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
 import { uuidv7 } from "@/server/core/ids";
 import { inTx, type EnqueueOnly } from "./pipeline";
+import { youBuildVoiceRefusal } from "./you-build";
 
 const NAME = /^[A-Za-z0-9_-]{1,40}$/;
 export const lemoVoiceRequestSchema = z
   .object({
-    lines: z.array(z.object({ id: z.string().regex(NAME), text: z.string().trim().min(1).max(1000) })).min(1).max(80),
+    lines: z.array(z.object({ id: z.string().regex(NAME), text: z.string().trim().min(1).max(1000), say: z.string().trim().min(1).max(1000).optional() })).min(1).max(80),
     out: z.string().regex(NAME),
   })
   .refine((r) => new Set(r.lines.map((l) => l.id)).size === r.lines.length, "line ids must be unique");
@@ -40,7 +41,7 @@ async function requestStage(db: pg.Pool, queue: EnqueueOnly, videoId: string, st
 export async function requestLemoVoice(db: pg.Pool, queue: EnqueueOnly, videoId: string, raw: unknown): Promise<LemoRequested> {
   const r = lemoVoiceRequestSchema.safeParse(raw);
   if (!r.success) return { ok: false, message: "Lines need unique ids (letters, digits, - and _) with 1-1000 characters of text, at most 80 lines, and a plain folder name." };
-  return requestStage(db, queue, videoId, "lemo_voice", r.data);
+  return requestStage(db, queue, videoId, "lemo_voice", r.data, (c) => youBuildVoiceRefusal(c, videoId, r.data.lines));
 }
 
 /** What was asked of this run. An automatic retry is a new row without the request, so walk back to the first try. */

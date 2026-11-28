@@ -9,7 +9,7 @@ async function main() {
   const [linesFile, out] = process.argv.slice(2);
   if (!linesFile || !out) throw new Error("usage: ./lemo-voice lines.json out_dir");
   const info = JSON.parse(fs.readFileSync(path.join(__dirname, ".lemo-session.json"), "utf8"));
-  const lines = JSON.parse(fs.readFileSync(linesFile, "utf8")).map((l) => ({ id: String(l.id), text: String(l.text) }));
+  const lines = JSON.parse(fs.readFileSync(linesFile, "utf8")).map((l) => ({ id: String(l.id), text: String(l.text), ...(l.say ? { say: String(l.say) } : {}) }));
   const headers = { authorization: `Bearer ${info.voiceToken}`, "content-type": "application/json" };
   const json = async (res) => {
     const body = await res.json().catch(() => ({}));

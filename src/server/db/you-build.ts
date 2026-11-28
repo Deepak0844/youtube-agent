@@ -54,7 +54,7 @@ export async function youBuildView(db: Db, videoId: string): Promise<YouBuildVie
   const c = await current(db, videoId);
   const says = (await db.query<{ id: string; text: string; say: string }>(
     `select distinct l->>'id' as id, l->>'text' as text, l->>'say' as say
-       from stage_runs s, jsonb_array_elements(s.result->'request'->'lines') l
+       from stage_runs s, jsonb_array_elements(coalesce(s.result->'request'->'lines', s.result->'lines')) l
       where s.video_id = $1 and s.name = 'lemo_voice' and l->>'say' is not null and l->>'say' <> l->>'text' order by 1, 3`,
     [videoId],
   )).rows;
