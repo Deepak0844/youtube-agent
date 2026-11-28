@@ -42,9 +42,6 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** What Claude Code leaves behind once a session has talked. */
-const talked = (filmId: string) => writeFileSync(path.join(dir, "project", `${JSON.parse(readFileSync(path.join(dir, "films", filmId, ".lemo-session.json"), "utf8")).sessionId}.jsonl`), "{}");
-
 const call = (route: string, body?: unknown, secret = "s3cret") => fetch(base + route, { method: body === undefined ? "GET" : "POST", headers: { authorization: `Bearer ${secret}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 const start = (over: object = {}) => ({ filmId: ID, prompt: "/lemo-opuscar hi", model: "claude-sonnet-5-5", effort: "medium", capUsd: 3, resume: false, voice: { url: "http://x/api/lemo/voice", token: "t" }, cols: 80, rows: 24, ...over });
 
