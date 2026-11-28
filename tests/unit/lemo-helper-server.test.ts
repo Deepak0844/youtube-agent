@@ -30,7 +30,7 @@ const config = () => ({ filmsRoot: path.join(dir, "films"), claudePath: "/bin/cl
 beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), "helper-"));
   writeFileSync(path.join(dir, "font.ttf"), "font");
-  sessions = createSessions({ config: config(), spawnPty, readCost: async () => ({ usd: cost, unknownModel: null }), tickMs: 20 });
+  sessions = createSessions({ config: config(), spawnPty, readCost: async () => ({ usd: cost, unknownModel: null }), tickMs: 20, trustSettleMs: 10 });
   server = createServer({ sessions, secret: "s3cret", health: async () => ({ ok: true }) });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -143,6 +143,56 @@ describe("a film folder the session tampered with", () => {
     const before = spawned.length;
     expect((await call("/v1/sessions", start({ resume: true }))).status).toBe(400);
     expect(spawned).toHaveLength(before);
+  });
+});
+
+describe("the folder trust question", () => {
+  const E = "\u001b[";
+  // As Claude Code draws it: words placed with cursor moves, "No, exit" highlighted first.
+  const screen = (folder: string, on: "no" | "yes") =>
+    `${E}1mAccessing${E}1Cworkspace:\r\n${folder}\r\nQuick${E}1Csafety${E}1Ccheck:\r\n${on === "no" ? "❯" : " "}No,${E}1Cexit\r\n${on === "yes" ? "❯" : " "}Yes,${E}1CI${E}1Ctrust${E}1Cthis${E}1Cfolder\r\n`;
+  const fresh = "22222222-2222-4333-8444-555555555555";
+  const wait = () => new Promise((r) => setTimeout(r, 40));
+  const stop = () => call(`/v1/sessions/${fresh}/stop`, {});
+
+  it("is answered for a folder just made: move to Yes, and press Enter only once Yes is highlighted", async () => {
+    expect((await call("/v1/sessions", start({ filmId: fresh }))).status).toBe(201);
+    const p = spawned.at(-1)!;
+    p.emit(screen(path.join(dir, "films", fresh), "no"));
+    await wait();
+    expect(p.written).toEqual(["\u001b[B"]);
+    p.emit(screen(path.join(dir, "films", fresh), "yes"));
+    await wait();
+    expect(p.written).toEqual(["\u001b[B", "\r"]);
+    // Seen on the real thing: the screen is redrawn with "No" highlighted again and Enter is lost. Only the two changed lines are redrawn.
+    p.emit("❯No, exit\r\n Yes, I trust this folder\r\n");
+    await wait();
+    p.emit(" No, exit\r\n❯Yes, I trust this folder\r\n");
+    await wait();
+    expect(p.written).toEqual(["\u001b[B", "\r", "\u001b[B", "\r"]);
+    p.emit("Welcome to Claude Code\r\n"); // accepted
+    await wait();
+    p.emit(screen(path.join(dir, "films", fresh), "no")); // anything printed later is never answered
+    await wait();
+    expect(p.written).toHaveLength(4);
+    await stop();
+  });
+
+  it("is left to the owner on resume, for another folder, and for any other question", async () => {
+    expect((await call("/v1/sessions", start({ filmId: fresh, resume: true }))).status).toBe(201);
+    const resumed = spawned.at(-1)!;
+    resumed.emit(screen(path.join(dir, "films", fresh), "no"));
+    await wait();
+    expect(resumed.written).toEqual([]);
+    await stop();
+    rmSync(path.join(dir, "films", fresh), { recursive: true, force: true });
+    await call("/v1/sessions", start({ filmId: fresh }));
+    const p = spawned.at(-1)!;
+    p.emit(screen("/Users/someone/else", "no"));
+    p.emit("Do you want to proceed?\r\n❯ Yes\r\n  No\r\n");
+    await wait();
+    expect(p.written).toEqual([]);
+    await stop();
   });
 });
 

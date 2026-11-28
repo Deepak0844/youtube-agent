@@ -19,6 +19,59 @@ export const FILM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const SCROLLBACK = 2 * 1024 * 1024;
 const VOICE_SCRIPT = fileURLToPath(new URL("./lemo-voice.cjs", import.meta.url));
 
+const DOWN = "\u001b[B";
+
+/** The screen's words with colours, cursor moves and spacing taken out. */
+const words = (text) => text.replace(/\u001b\][^\u0007]*\u0007/g, "").replace(/\u001b\[[0-9;?<>]*[a-zA-Z]/g, "").replace(/\s+/g, "");
+
+/**
+ * Answers Claude Code's "do you trust this folder?" for a folder the helper has just made itself, so it holds only the helper's own files.
+ * It answers that one question about that one folder, at the start only. "No, exit" is highlighted first, so Enter is pressed only when the
+ * latest screen shows "Yes" highlighted. Each key waits until the screen has been still: keys sent while it is still being set up are
+ * undone. Tool approvals and every other question stay with the owner.
+ */
+export function trustAnswerer(folder, write, { settleMs = 1200, forMs = 30_000 } = {}) {
+  const where = folder.replace(/\s+/g, "");
+  const until = Date.now() + forMs;
+  let fresh = ""; // output since the last key, so an old picture of the screen is never acted on
+  let asked = false;
+  let entered = false;
+  let keys = 0;
+  let done = false;
+  let timer;
+  const look = () => {
+    const text = words(fresh);
+    asked ||= text.includes("Quicksafetycheck") && text.includes(where);
+    if (!asked) return;
+    const yes = text.lastIndexOf("\u276fYes,Itrustthisfolder");
+    const no = text.lastIndexOf("\u276fNo,exit");
+    if (yes < 0 && no < 0) {
+      done = entered; // after Enter, a screen without the question means it was accepted
+      return;
+    }
+    fresh = "";
+    entered = yes > no;
+    done = ++keys >= 6;
+    write(entered ? "\r" : DOWN);
+  };
+  const answer = (chunk) => {
+    if (done) return;
+    if (Date.now() > until || fresh.length > 50_000) {
+      done = true;
+      return;
+    }
+    fresh += chunk;
+    clearTimeout(timer);
+    timer = setTimeout(() => !done && look(), settleMs);
+    timer.unref?.();
+  };
+  answer.stop = () => {
+    done = true;
+    clearTimeout(timer);
+  };
+  return answer;
+}
+
 export class Refused extends Error {
   constructor(status, body) {
     super(body.error);
@@ -27,7 +80,7 @@ export class Refused extends Error {
   }
 }
 
-export function createSessions({ config, spawnPty, readCost, tickMs = 5000 }) {
+export function createSessions({ config, spawnPty, readCost, tickMs = 5000, trustSettleMs }) {
   const films = new Map(); // filmId -> the live or last session of this helper run
   let busy = null; // filmId of the one running (or starting) session
 
@@ -64,6 +117,7 @@ export function createSessions({ config, spawnPty, readCost, tickMs = 5000 }) {
     const before = await saved(r.filmId);
     if (r.resume && !before) throw new Refused(400, { error: "nothing_to_resume" });
     const sessionId = r.resume ? before.sessionId : randomUUID();
+    const justMade = !r.resume && (await lstat(folder).then(() => false, () => true));
     await plainDir(folder);
     await plainDir(path.join(folder, "out"));
     await plainDir(path.join(folder, "fonts"));
@@ -80,7 +134,9 @@ export function createSessions({ config, spawnPty, readCost, tickMs = 5000 }) {
 
     const s = { sessionId, pty, status: "running", startedAt: Date.now(), costUsd: 0, capUsd: r.capUsd, exitCode: undefined, chunks: [], size: 0, listeners: new Set() };
     films.set(r.filmId, s);
+    const trust = justMade ? trustAnswerer(folder, (keys) => pty.write(keys), trustSettleMs ? { settleMs: trustSettleMs } : {}) : null;
     pty.onData((data) => {
+      trust?.(String(data));
       const chunk = Buffer.from(data);
       s.chunks.push(chunk);
       s.size += chunk.length;
@@ -98,6 +154,7 @@ export function createSessions({ config, spawnPty, readCost, tickMs = 5000 }) {
     }, tickMs);
     pty.onExit(({ exitCode }) => {
       clearInterval(timer);
+      trust?.stop();
       if (s.status === "running") s.status = "exited";
       s.exitCode = exitCode;
       if (busy === r.filmId) busy = null;
