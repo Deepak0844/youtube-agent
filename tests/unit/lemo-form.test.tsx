@@ -42,4 +42,24 @@ describe("Lemo tab form", () => {
     expect(screen.getByRole("alert").textContent).toContain("helper/mac/setup.sh");
     expect((screen.getByRole("button", { name: "Create film" }) as HTMLButtonElement).disabled).toBe(true);
   });
+  it("offers Normal and You build, and You build hides what it fixes", async () => {
+    const u = userEvent.setup();
+    const { container } = render(<LemoForm styles={styles} ideas={[]} blocked={null} routedVoice={null} />);
+    const type = screen.getByLabelText("Video type") as HTMLSelectElement;
+    expect([...type.options].map((o) => o.text)).toEqual(["Normal", "You build"]);
+    expect(type.value).toBe("normal");
+    expect(container.textContent).toContain("stops at ₹300");
+    await u.selectOptions(type, "you_build");
+    for (const label of ["Longest", "Shape", "Music", "Style"]) expect(screen.queryByLabelText(label), label).toBeNull();
+    expect(screen.queryByRole("button", { name: "Recommend style" })).toBeNull();
+    expect(container.textContent).toContain("About 70 seconds, 9:16, lemo's own music. You approve the script and one sample picture.");
+    expect(container.textContent).toContain("stops at ₹500");
+    expect(container.textContent).toContain('The title becomes "You build …"');
+    expect((screen.getByLabelText("Topic") as HTMLInputElement).placeholder).toBe("the Pamban sea bridge");
+    // the film still needs a style stored: the first installed one is sent, and the brief ignores it
+    expect((container.querySelector('input[type="hidden"][name="style"]') as HTMLInputElement).value).toBe("whiteboard");
+    await u.selectOptions(type, "normal");
+    expect(value("Longest")).toBe("90");
+    expect(value("Style")).toBe("whiteboard");
+  });
 });

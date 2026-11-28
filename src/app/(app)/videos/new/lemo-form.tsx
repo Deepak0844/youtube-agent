@@ -2,6 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { LEMO_CAP_INR, LEMO_DEFAULTS, type LemoStyle } from "@/server/core/lemo";
+import { YOU_BUILD_CAP_INR } from "@/server/core/you-build";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -43,6 +44,8 @@ export function LemoForm({ styles, ideas, channels = [], routedVoice, blocked }:
   const [state, run, pending] = useActionState<NewVideoState, FormData>(createLemoAction, {});
   const [dirty, setDirty] = useState(false);
   useUnsavedWarning(dirty && !pending);
+  const [videoType, setVideoType] = useState<string>(LEMO_DEFAULTS.videoType);
+  const youBuild = videoType === "you_build";
   const [topic, setTopic] = useState("");
   const [notes, setNotes] = useState("");
   const [provider, setProvider] = useState<string>(routedVoice?.provider === "elevenlabs" ? "elevenlabs" : LEMO_DEFAULTS.voiceProvider);
@@ -73,6 +76,7 @@ export function LemoForm({ styles, ideas, channels = [], routedVoice, blocked }:
       ) : null}
       <section aria-labelledby="lemo-film-h" className={card}>
         <h2 id="lemo-film-h" className={cardTitle}>The film</h2>
+        <Choice name="videoType" label="Video type" value={videoType} onChange={setVideoType} options={[["normal", "Normal"], ["you_build", "You build"]]} />
         {ideas.length > 0 ? (
           <div className="flex flex-col gap-2">
             <Label htmlFor="lemo-idea">Start from an idea (optional)</Label>
@@ -88,55 +92,60 @@ export function LemoForm({ styles, ideas, channels = [], routedVoice, blocked }:
         ) : null}
         <div className="flex flex-col gap-2">
           <Label htmlFor="lemo-topic">Topic</Label>
-          <Input id="lemo-topic" name="topic" required maxLength={200} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="How does a fridge keep things cold?" autoComplete="off" />
+          <Input id="lemo-topic" name="topic" required maxLength={200} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={youBuild ? "the Pamban sea bridge" : "How does a fridge keep things cold?"} autoComplete="off" />
+          {youBuild ? <p className="m-0 text-small text-faint">The title becomes &quot;You build …&quot;</p> : null}
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="lemo-notes">Notes (optional)</Label>
           <textarea id="lemo-notes" name="notes" rows={4} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} className={cn(selectClass, "py-2")} />
         </div>
         {channels.length > 0 ? <Choice name="channel" label="Channel" options={[["", "Choose later"], ...channels.map((c) => [c.id, c.title] as const)]} /> : null}
-        <div className="flex min-w-0 flex-col gap-2">
-          <Label htmlFor="lemo-style">Style</Label>
-          <select id="lemo-style" name="style" required value={style} onChange={(e) => setStyle(e.target.value)} className={selectClass}>
-            {categories.map((cat) => (
-              <optgroup key={cat} label={cat}>
-                {styles.filter((s) => s.category === cat).map((s) => (
-                  <option key={s.slug} value={s.slug}>
-                    {s.name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="secondary" loading={asking} disabled={!topic.trim() || styles.length === 0} onClick={recommend}>
-              Recommend style
-            </Button>
-            <span className="text-small text-faint">Suggests 3 styles for your topic. Uses a little of your Claude plan.</span>
-          </div>
-          {suggested.message ? <p role="alert" className="m-0 text-small text-pill-negative-ink">{suggested.message}</p> : null}
-          {suggested.picks ? (
-            <ul aria-label="Suggested styles" className="m-0 flex list-none flex-col gap-2 p-0">
-              {suggested.picks.map((p) => (
-                <li key={p.slug}>
-                  <button type="button" aria-pressed={style === p.slug} onClick={() => setStyle(p.slug)} className={cn("flex min-h-11 w-full flex-col items-start gap-1 rounded-card border border-border bg-page p-3 text-left aria-pressed:outline-2 aria-pressed:outline", focusRing)}>
-                    <span className="text-body font-medium">{nameOf(p.slug)}</span>
-                    <span className="text-small text-muted">{p.why}</span>
-                  </button>
-                </li>
+        {youBuild ? (
+          <input type="hidden" name="style" value={style} />
+        ) : (
+          <div className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor="lemo-style">Style</Label>
+            <select id="lemo-style" name="style" required value={style} onChange={(e) => setStyle(e.target.value)} className={selectClass}>
+              {categories.map((cat) => (
+                <optgroup key={cat} label={cat}>
+                  {styles.filter((s) => s.category === cat).map((s) => (
+                    <option key={s.slug} value={s.slug}>
+                      {s.name}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
-            </ul>
-          ) : null}
-          <p className="m-0 text-small text-faint">
-            <a href="https://lemomo-ai.github.io/lemo-opuscar/" target="_blank" rel="noreferrer" className={cn("underline", focusRing)}>See every style as a short film</a>
-          </p>
-        </div>
+            </select>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" variant="secondary" loading={asking} disabled={!topic.trim() || styles.length === 0} onClick={recommend}>
+                Recommend style
+              </Button>
+              <span className="text-small text-faint">Suggests 3 styles for your topic. Uses a little of your Claude plan.</span>
+            </div>
+            {suggested.message ? <p role="alert" className="m-0 text-small text-pill-negative-ink">{suggested.message}</p> : null}
+            {suggested.picks ? (
+              <ul aria-label="Suggested styles" className="m-0 flex list-none flex-col gap-2 p-0">
+                {suggested.picks.map((p) => (
+                  <li key={p.slug}>
+                    <button type="button" aria-pressed={style === p.slug} onClick={() => setStyle(p.slug)} className={cn("flex min-h-11 w-full flex-col items-start gap-1 rounded-card border border-border bg-page p-3 text-left aria-pressed:outline-2 aria-pressed:outline", focusRing)}>
+                      <span className="text-body font-medium">{nameOf(p.slug)}</span>
+                      <span className="text-small text-muted">{p.why}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <p className="m-0 text-small text-faint">
+              <a href="https://lemomo-ai.github.io/lemo-opuscar/" target="_blank" rel="noreferrer" className={cn("underline", focusRing)}>See every style as a short film</a>
+            </p>
+          </div>
+        )}
       </section>
       <section aria-labelledby="lemo-how-h" className={card}>
         <h2 id="lemo-how-h" className={cardTitle}>How it is made</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Choice name="length" label="Longest" value={LEMO_DEFAULTS.length} options={[["60", "60 seconds (cheapest)"], ["90", "90 seconds"], ["180", "3 minutes (costs the most)"]]} />
-          <Choice name="shape" label="Shape" value={LEMO_DEFAULTS.shape} options={[["tall", "Short, 9:16"], ["wide", "Wide, 16:9"]]} />
+          {youBuild ? null : <Choice name="length" label="Longest" value={LEMO_DEFAULTS.length} options={[["60", "60 seconds (cheapest)"], ["90", "90 seconds"], ["180", "3 minutes (costs the most)"]]} />}
+          {youBuild ? null : <Choice name="shape" label="Shape" value={LEMO_DEFAULTS.shape} options={[["tall", "Short, 9:16"], ["wide", "Wide, 16:9"]]} />}
           <Choice name="language" label="Language" value={LEMO_DEFAULTS.language} options={[["en", "English"], ["ta", "Tamil"]]} />
           <Choice name="voiceProvider" label="Voice from" value={provider} onChange={pickProvider} options={[["voicestudio", "VoiceStudio (on this Mac, free)"], ["elevenlabs", "ElevenLabs (paid)"]]} />
           <div className="flex min-w-0 flex-col gap-2">
@@ -146,11 +155,11 @@ export function LemoForm({ styles, ideas, channels = [], routedVoice, blocked }:
         </div>
         <p id="lemo-voice-help" className="m-0 text-small text-faint">VoiceStudio: a saved voice profile&apos;s name or id. ElevenLabs: the voice id.</p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Choice name="music" label="Music" value={LEMO_DEFAULTS.music} options={[["lemo", "lemo makes its own"], ["app", "From the app's audio library"]]} />
+          {youBuild ? null : <Choice name="music" label="Music" value={LEMO_DEFAULTS.music} options={[["lemo", "lemo makes its own"], ["app", "From the app's audio library"]]} />}
           <Choice name="model" label="Model" value={LEMO_DEFAULTS.model} options={[["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-opus-5-5", "Opus 5.5 (about twice the cost)"]]} />
           <Choice name="effort" label="Effort" value={LEMO_DEFAULTS.effort} options={[["medium", "Medium"], ["high", "High (slower, costs more)"]]} />
         </div>
-        <p className="m-0 max-w-[68ch] text-small text-muted">Create film starts it: lemo works on your Mac by itself, the film comes in when it is finished, and you are told if it needs you. A longer film costs more. It stops at ₹{LEMO_CAP_INR} (list price). One film at a time; others wait.</p>
+        <p className="m-0 max-w-[68ch] text-small text-muted">Create film starts it: lemo works on your Mac by itself, the film comes in when it is finished, and you are told if it needs you. {youBuild ? "About 70 seconds, 9:16, lemo's own music. You approve the script and one sample picture." : "A longer film costs more."} It stops at ₹{youBuild ? YOU_BUILD_CAP_INR : LEMO_CAP_INR} (list price). One film at a time; others wait.</p>
       </section>
       <div className="flex flex-wrap items-center gap-3 xl:col-span-2">
         <Button type="submit" loading={pending} disabled={blocked !== null}>
