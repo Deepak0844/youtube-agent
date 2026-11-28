@@ -25,6 +25,21 @@ describe("lemo films", () => {
     expect(await getLemoFilm(db.pool, wide)).toMatchObject({ style: "whiteboard", shape: "wide", capInr: 300, voiceMicroUsd: 0, filmSha256: null, length: "60" });
   });
 
+  it("a You build film gets the 500 rupee limit, a normal one keeps 300", async () => {
+    const you = await createLemoVideo(db.pool, { topic: "Y", notes: null, channelId: null, choices: { ...choices, videoType: "you_build", length: "70" } });
+    const normal = await createLemoVideo(db.pool, { topic: "N", notes: null, channelId: null, choices });
+    expect(await getLemoFilm(db.pool, you)).toMatchObject({ videoType: "you_build", capInr: 500, length: "70" });
+    expect(await getLemoFilm(db.pool, normal)).toMatchObject({ videoType: "normal", capInr: 300 });
+  });
+
+  it("0113 can run twice, refuses unknown types and lengths, and an older film is normal", async () => {
+    const id = await createLemoVideo(db.pool, { topic: "old", notes: null, channelId: null, choices });
+    await db.ownerPool.query(await readFile("src/server/db/migrations/0113_you_build.sql", "utf8"));
+    expect((await db.pool.query("select video_type from lemo_films where video_id = $1", [id])).rows[0]).toEqual({ video_type: "normal" });
+    await expect(db.pool.query("update lemo_films set video_type = 'cartoon' where video_id = $1", [id])).rejects.toThrow(/video_type/);
+    await expect(db.pool.query("update lemo_films set max_seconds = 75 where video_id = $1", [id])).rejects.toThrow(/max_seconds/);
+  });
+
   it("0110 also works on a database left over from the old lemo branches", async () => {
     await db.reset();
     // What 0105-0109 left behind: extra columns and a check that refuses a lemo video without them.

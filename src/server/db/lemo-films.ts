@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type pg from "pg";
 import { hashesEqual, hashToken } from "@/server/core/api-token";
-import type { LemoChoices } from "@/server/core/lemo";
+import { LEMO_CAP_INR, type LemoChoices } from "@/server/core/lemo";
+import { YOU_BUILD_CAP_INR } from "@/server/core/you-build";
 import { createVideoRow } from "./videos";
 
 export interface LemoFilm extends LemoChoices {
@@ -20,8 +21,8 @@ export async function createLemoVideo(db: pg.Pool, i: { topic: string; notes: st
     await client.query("begin");
     const video = await createVideoRow(client, { format: c.shape === "tall" ? "short" : "long", kind: "lemo", language: c.language, topic: i.topic, notes: i.notes, channelId: i.channelId });
     await client.query(
-      "insert into lemo_films (video_id, style, shape, language, voice_provider, voice, music, model, effort, max_seconds, hands_off) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
-      [video.id, c.style, c.shape, c.language, c.voiceProvider, c.voice, c.music, c.model, c.effort, Number(c.length), i.handsOff ?? false],
+      "insert into lemo_films (video_id, style, shape, language, voice_provider, voice, music, model, effort, max_seconds, hands_off, video_type, cap_inr) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+      [video.id, c.style, c.shape, c.language, c.voiceProvider, c.voice, c.music, c.model, c.effort, Number(c.length), i.handsOff ?? false, c.videoType, c.videoType === "you_build" ? YOU_BUILD_CAP_INR : LEMO_CAP_INR],
     );
     await client.query("commit");
     return video.id;
@@ -37,7 +38,7 @@ export async function getLemoFilm(db: Pick<pg.Pool, "query">, videoId: string): 
   const x = (await db.query("select * from lemo_films where video_id = $1", [videoId])).rows[0];
   if (!x) return null;
   return {
-    videoId: x.video_id, style: x.style, shape: x.shape, language: x.language, voiceProvider: x.voice_provider, voice: x.voice, music: x.music, model: x.model, effort: x.effort, length: String(x.max_seconds) as LemoFilm["length"],
+    videoId: x.video_id, style: x.style, shape: x.shape, language: x.language, voiceProvider: x.voice_provider, voice: x.voice, music: x.music, model: x.model, effort: x.effort, length: String(x.max_seconds) as LemoFilm["length"], videoType: x.video_type,
     capInr: x.cap_inr, voiceMicroUsd: Number(x.voice_micro_usd), voiceTokenHash: x.voice_token_hash, filmSha256: x.film_sha256,
   };
 }
