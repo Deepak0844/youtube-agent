@@ -40,6 +40,23 @@ describe("lemo session cost", () => {
     expect((await readSessionCost(dir, "s1")).usd).toBe(10);
     rmSync(dir, { recursive: true, force: true });
   });
+  it("counts every record in this film's own folders, so /clear or another claude run cannot escape the limit, and no other film's", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "cost-film-"));
+    const film = "11111111-2222-4333-8444-555555555555";
+    const put = (rel: string, ...lines: string[]) => {
+      mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      writeFileSync(path.join(dir, rel), lines.join("\n"));
+    };
+    const out = (id: string) => line(id, "claude-sonnet-5-5", { output_tokens: M });
+    put(`-Users-x-ytstudio-films-${film}/s1.jsonl`, out("a"));
+    put(`-Users-x-ytstudio-films-${film}/after-clear.jsonl`, out("b"), out("a")); // a copied message counts once
+    put(`-Users-x-ytstudio-films-${film}-youbuild/child.jsonl`, out("c")); // a claude run started in a folder inside the film
+    put(`-Users-x-ytstudio-films-${film}/after-clear/subagents/agent-1.jsonl`, out("d"));
+    put(`-Users-x-ytstudio-films-99999999-2222-4333-8444-555555555555/other.jsonl`, out("z"));
+    expect(await readSessionCost(dir, "s1", film)).toEqual({ usd: 40, unknownModel: null });
+    expect((await readSessionCost(dir, "s1")).usd).toBe(10); // without a film id: only the session, as before
+    rmSync(dir, { recursive: true, force: true });
+  });
   it("reads the session file and its subagent files", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "cost-"));
     const project = path.join(dir, "-Users-x-films");

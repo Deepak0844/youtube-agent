@@ -11,6 +11,7 @@ import { createServer } from "../../helper/server.mjs";
 
 const ID = "11111111-2222-4333-8444-555555555555";
 const ID2 = "99999999-2222-4333-8444-555555555555";
+const ID3 = "33333333-2222-4333-8444-555555555555";
 type Spawned = { cmd: string; args: string[]; opts: { cwd: string; env: Record<string, string> }; written: string[]; killed: boolean; emit(s: string): void; exit(code: number): void };
 const spawned: Spawned[] = [];
 const spawnPty = (cmd: string, args: string[], opts: Spawned["opts"]) => {
@@ -141,6 +142,31 @@ describe("lemo helper", () => {
     const fresh = createSessions({ config: config(), spawnPty, readCost: async () => ({ usd: null, unknownModel: "claude-new-9" }), trustSettleMs: 10 });
     expect(await fresh.state(ID)).toMatchObject({ status: "stopped", costUsd: null, unknownModel: "claude-new-9" });
     [cost, unpriced] = [0, null];
+  });
+
+  it("asks for the cost of the whole film, and a later cap can only lower the running one", async () => {
+    const asked: unknown[][] = [];
+    const one = createSessions({ config: config(), spawnPty, readCost: async (...a: unknown[]) => (asked.push(a), { usd: 1, unknownModel: null }), tickMs: 10, trustSettleMs: 10 });
+    await one.start(start({ filmId: ID3, capUsd: 3 }));
+    await new Promise((r) => setTimeout(r, 40));
+    expect(asked[0]![2]).toBe(ID3);
+    one.setCap(ID3, 50);
+    one.setCap(ID3, 0.5);
+    await new Promise((r) => setTimeout(r, 40));
+    expect((await one.state(ID3)).status).toBe("capped");
+    const two = createSessions({ config: config(), spawnPty, readCost: async () => ({ usd: 4, unknownModel: null }), tickMs: 10, trustSettleMs: 10 });
+    await two.start(start({ filmId: ID3, capUsd: 3 }));
+    two.setCap(ID3, 50);
+    await new Promise((r) => setTimeout(r, 40));
+    expect((await two.state(ID3)).status).toBe("capped");
+  });
+
+  // The app refuses a film whose cost went down, so a session stopped before the first 5 s check must not go on saying 0.
+  it("reads the cost again once a session has stopped, however soon that was", async () => {
+    const quick = createSessions({ config: config(), spawnPty, readCost: async () => ({ usd: 4, unknownModel: null }), tickMs: 60_000, trustSettleMs: 10 });
+    await quick.start(start({ filmId: ID3, capUsd: 9 }));
+    quick.stop(ID3);
+    expect(await quick.state(ID3)).toMatchObject({ status: "stopped", costUsd: 4 });
   });
 
   it("says none for a film it has not seen", async () => {
