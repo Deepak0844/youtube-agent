@@ -7,8 +7,8 @@ import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import type { ChildResult, ChildSpec } from "@/server/render/child";
 import { JOB_LABEL, daemonLimits, RENDER_IMAGE, type HostLimits } from "@/server/render/runner";
-import { mountable, NAME_PREFIX, parseRenderContainers, RENDER_NAME, renderLimits, renderPlan, WORKER_LABEL, type RenderJob, type RenderRequest } from "@/server/render/render-job";
-import { parseProgress, realDir, runRenderContainer } from "./run-container";
+import { imageFor, mountable, NAME_PREFIX, parseRenderContainers, RENDER_NAME, renderLimits, renderPlan, WORKER_LABEL, type RenderJob, type RenderRequest } from "@/server/render/render-job";
+import { parseProgress, realDir, resolveRenderImage, runRenderContainer } from "./run-container";
 
 // The one way the worker runs a render. A renderer describes a job (render-job.ts); a ContainerRunner runs it. Two adapters:
 //  - dockerRunner: the worker calls docker itself (native Mac setup, and compose before the render service);
@@ -64,7 +64,7 @@ export function createDockerRunner(deps: DockerRunnerDeps): ContainerRunner {
       const outDir = mountable(job.outDir);
       if (deps.kitDir !== undefined) await realDir(mountable(deps.kitDir), "kit"); // dev override only
       const host = await (deps.hostLimits ?? daemonLimits)();
-      const img = await image();
+      const img = job.kind === "thumbnail" ? await image() : await resolveRenderImage(imageFor(job.kind, process.env)); // film jobs have their own image
       if (!img.pinned) ctx.log(`render: image not pinned (could not resolve its id); running the tag ${img.ref}`);
       const plan = renderPlan(job, { host, imageRef: img.ref, inDir, outDir, ...(deps.kitDir !== undefined && { kitDir: deps.kitDir }), ...(deps.hostPath && { hostPath: deps.hostPath }) });
       const { r, tail } = await runRenderContainer(deps, ctx, { name: job.name, args: plan.args, timeoutMs: plan.timeoutMs, maxOutputBytes: plan.maxOutputBytes });

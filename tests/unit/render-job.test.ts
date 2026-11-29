@@ -29,14 +29,14 @@ describe("renderPlan", () => {
     expect(dev).toContain("/host/videos/v1/attempt-1/render-in:/in:ro");
   });
   it("covers every kind and nothing else", () => {
-    expect([...RENDER_KINDS]).toEqual(["thumbnail"]);
+    expect([...RENDER_KINDS]).toEqual(["thumbnail", "mango-sound"]);
   });
 });
 
 describe("renderJobSchema", () => {
   const ok = (over: Record<string, unknown> = {}) => renderJobSchema.safeParse({ ...job(), ...over });
   it("accepts a normal job of every kind", () => {
-    for (const kind of RENDER_KINDS) expect(ok({ kind }).success, kind).toBe(true);
+    for (const kind of RENDER_KINDS) expect(ok({ kind, ...(kind === "mango-sound" && { sound: { fps: 24, grain: 0 } }) }).success, kind).toBe(true);
   });
   it("name: needs the render prefix and a short safe tail", () => {
     for (const name of ["x", "ytstudio-render-", "ytstudio-render-a b", "ytstudio-render-" + "a".repeat(61), "evil-ytstudio-render-a", "ytstudio-render-a;rm"]) expect(ok({ name }).success, name).toBe(false);
