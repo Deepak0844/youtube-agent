@@ -128,6 +128,7 @@ services:
     environment:
       RENDER_IMAGE: ${RENDER_IMAGE:-ytstudio-render:dev}
       MANGO_SOUND_IMAGE: ${MANGO_SOUND_IMAGE:-ytstudio-mango-sound:dev}
+      MANGO_RENDER_IMAGE: ${MANGO_RENDER_IMAGE:-ytstudio-mango-render:dev}
       HOST_STORAGE_ROOT: ${HOST_STORAGE_ROOT} # the host-side path of /data: the prefix of every render mount
       RENDER_RUNNER_TOKEN: ${RENDER_RUNNER_TOKEN}
     volumes:

@@ -41,7 +41,7 @@ export const dockerDeps = (cfg: Pick<RunnerConfig, "token" | "root" | "hostRoot"
   dockerVersion: () => docker(["info", "--format", "{{.ServerVersion}}"]).then((o) => o.trim() || null, () => null),
   // Pinned by its sha256 id when docker can say it, else the tag (the worker did the same at its boot).
   image: async (kind = "thumbnail") => {
-    const name = imageFor(kind, { RENDER_IMAGE: cfg.image, MANGO_SOUND_IMAGE: process.env.MANGO_SOUND_IMAGE });
+    const name = imageFor(kind, { RENDER_IMAGE: cfg.image, MANGO_SOUND_IMAGE: process.env.MANGO_SOUND_IMAGE, MANGO_RENDER_IMAGE: process.env.MANGO_RENDER_IMAGE });
     const id = await docker(["image", "inspect", "-f", "{{.Id}}", name]).then((o) => o.trim(), () => "");
     return /^sha256:[0-9a-f]{64}$/.test(id) ? { ref: id, pinned: true } : { ref: name, pinned: false };
   },

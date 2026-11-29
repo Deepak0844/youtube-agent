@@ -31,8 +31,10 @@ if (!dry) {
 }
 
 if (!dry) {
-  say("Checking the film sound image is current (first run takes a few minutes)...");
-  if (docker(["build", "-f", "infra/Dockerfile.mango-sound", "-t", "ytstudio-mango-sound:dev", "."], true).status !== 0) stop("The film sound image did not build.");
+  for (const [what, name] of [["sound", "mango-sound"], ["drawing", "mango-render"]] as const) {
+    say(`Checking the film ${what} image is current (first run takes a few minutes)...`);
+    if (docker(["build", "-f", `infra/Dockerfile.${name}`, "-t", `ytstudio-${name}:dev`, "."], true).status !== 0) stop(`The film ${what} image did not build.`);
+  }
 }
 
 if (existsSync(envFile)) {

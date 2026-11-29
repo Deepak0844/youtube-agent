@@ -9,6 +9,7 @@ RUN node -e 'const p=require("./package-lock.json").packages; for (const n of ["
  && npm install --no-save --no-audit --no-fund $(cat deps.txt)
 COPY infra/render-runner/*.ts infra/render-runner/
 COPY src/server/render src/server/render
+COPY src/server/mango/jobs.ts src/server/mango/
 COPY src/server/core/paid-call.ts src/server/core/spend.ts src/server/core/
 RUN npx esbuild infra/render-runner/main.ts --bundle --platform=node --target=node22 --format=cjs --outfile=out/runner.js
 

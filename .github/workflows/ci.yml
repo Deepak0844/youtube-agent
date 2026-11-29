@@ -63,6 +63,7 @@ jobs:
           npm run image:render
           npm run image:egress-proxy
           npm run image:mango-sound
+          npm run image:mango-render
       - name: Install host ffmpeg and ffprobe
         timeout-minutes: 8
         run: |
