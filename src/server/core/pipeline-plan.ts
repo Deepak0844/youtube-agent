@@ -10,8 +10,7 @@ export type VideoFormat = "short" | "long";
 export type VideoKind = "tsx" | "collage" | "lemo";
 export type ContentKindName = "outline" | "script" | "beats" | "evidence" | "cost_plan" | "video" | "metadata" | "titles" | "narration" | "captions" | "scenes" | "tsx" | "thumbnail" | "clips" | "chapter_scene";
 
-// `repair_scenes` is on demand only (the owner asks for it): it is not in stagePlan, so nothing runs it automatically.
-export const STAGE_NAMES = ["outline", "draft", "pictures", "build", "generate", "tts", "render", "tsx_author", "voice", "sfx", "qa", "repair_scenes", "reframe", "thumbnail", "derive", "seo", "reply_drafts", "lemo_voice", "lemo_import"] as const; // seo = titles, description, tags: on demand, off the hash chain; reply_drafts = drafts for new comments, on demand
+export const STAGE_NAMES = ["outline", "draft", "pictures", "build", "generate", "tts", "render", "tsx_author", "voice", "sfx", "qa", "thumbnail", "seo", "reply_drafts", "lemo_voice", "lemo_import"] as const; // seo = titles, description, tags: on demand, off the hash chain; reply_drafts = drafts for new comments, on demand
 export type StageName = (typeof STAGE_NAMES)[number];
 
 export interface PlanStep {
@@ -114,10 +113,7 @@ export const STAGE_CONTENT_INPUTS: Readonly<Record<StageName, readonly ContentKi
   voice: [],
   sfx: [],
   qa: [],
-  repair_scenes: ["scenes", "script"],
-  reframe: [],
   thumbnail: [],
-  derive: [],
   seo: ["script"],
   reply_drafts: [],
   lemo_voice: [], // on demand (the running session asks for its lines)
@@ -212,10 +208,6 @@ export function expectedInputHash(view: PipelineView, stage: StageName, prevHash
   if (stage === "outline") {
     upstream.params = view.paramsHash;
     upstream.feedback = view.outlineFeedback ?? "";
-  } else if (stage === "derive") {
-    // The clip is made from the long video's finished content: a new version of any of it makes the clip (and everything after it) stale.
-    upstream.params = view.paramsHash;
-    upstream.source = view.derivedSource ?? "none";
   } else if (stage === "draft") {
     upstream.params = view.paramsHash;
     upstream.feedback = view.feedback ?? "";

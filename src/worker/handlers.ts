@@ -40,9 +40,6 @@ import { storageRoot } from "@/server/storage/paths";
 import { createVoiceFor, whisperAligner } from "./stages/voice-for";
 import { withAttempt } from "./stages/attempt";
 import { buildAttempt } from "./stages/build";
-import { repairScenesAttempt } from "./stages/repair-scenes";
-import { reframeAttempt } from "./stages/reframe";
-import { deriveAttempt } from "./stages/derive";
 import { thumbnailAttempt } from "./stages/thumbnail";
 import { lemoVoiceAttempt } from "./stages/lemo-voice";
 import { lemoImportAttempt } from "./stages/lemo-import";
@@ -109,10 +106,7 @@ export function dryRunHandlers(deps: StageDeps): StageHandlers {
     voice: withAttempt(fin, voiceAttempt(deps)),
     sfx: sfxHandler(fin, deps),
     qa: withAttempt(fin, qaAttempt(deps)),
-    repair_scenes: repairScenesAttempt(deps),
-    reframe: withAttempt(fin, reframeAttempt(deps)),
     thumbnail: withAttempt(fin, thumbnailAttempt(deps)),
-    derive: withAttempt(fin, deriveAttempt(deps)),
     seo: withAttempt(fin, seoAttempt(deps)),
   };
 }
@@ -214,11 +208,6 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
     const paidDeps = { ...deps, makeLlm: (scopes: string[]) => createLlmClient({ db: pool, ...models, budgetScopes: () => scopes }) };
     return withAttempt(fin, codeSceneAttempt(paidDeps, { root: defaultEngineRoot(), render: deps.tsxDeps!, registry: env.childRegistry }))(ctx);
   };
-  // On demand only (never in the route): same model wiring and budget scopes as Build; saves its own scenes version.
-  const repair: StageHandler = async (ctx) => {
-    const models = await defaultModelDeps(pool, () => loadKeyring());
-    return repairScenesAttempt({ ...deps, makeLlm: (scopes) => createLlmClient({ db: pool, ...models, budgetScopes: () => scopes }) })(ctx);
-  };
   // On demand only: the 'titles' model route, same wiring and budget scopes as Build.
   const seo: StageHandler = async (ctx) => {
     const models = await defaultModelDeps(pool, () => loadKeyring());
@@ -247,10 +236,7 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
         }
       },
     })),
-    repair_scenes: refuseDryRunVideos(pool, repair),
-    reframe: refuseDryRunVideos(pool, withAttempt(fin, reframeAttempt(deps))),
     thumbnail: refuseDryRunVideos(pool, withAttempt(fin, thumbnailAttempt(deps))),
-    derive: refuseDryRunVideos(pool, withAttempt(fin, deriveAttempt(deps))),
     seo: refuseDryRunVideos(pool, seo),
     lemo_voice: refuseDryRunVideos(pool, withAttempt(fin, lemoVoiceAttempt(deps, { transcriber: createTranscriberFor(pool, () => loadKeyring()) }))),
     lemo_import: refuseDryRunVideos(pool, withAttempt(fin, lemoImportAttempt(deps))),
