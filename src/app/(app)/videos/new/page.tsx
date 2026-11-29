@@ -20,7 +20,7 @@ async function Owned() {
         <h1 className="text-page-title font-semibold tracking-tight">New video</h1>
         <p className="m-0 max-w-prose text-body text-muted">Say what the video is about. The studio writes a script and stops to ask you before it spends money or publishes anything.</p>
       </header>
-      <p role="status" data-testid="no-engine" className="m-0 max-w-prose rounded-card border border-border bg-surface p-pad text-body">No video engine yet. The lemo engine is being built.</p>
+      <p role="status" data-testid="no-engine" className="m-0 max-w-prose rounded-card border border-border bg-surface p-pad text-body">No video engine yet. The new engine is being built.</p>
     </div>
   );
 }

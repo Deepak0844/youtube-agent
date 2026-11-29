@@ -31,7 +31,7 @@ export const hostedFetch = makeHostedFetch(safeFetch);
  */
 export function createVoiceFor(db: pg.Pool, loader: () => Keyring, fetchFn: typeof hostedFetch = hostedFetch): StageDeps["voiceFor"] {
   return async ({ lang, format, kind, budgetScopes, override }): Promise<VoiceChoice> => {
-    // A lemo film names its own provider and voice (picked on its form); every refusal below applies to it just the same.
+    // A film names its own provider and voice (picked on its form); every refusal below applies to it just the same.
     const route: { provider: string; voice?: string | null; model?: string | null } | null = override ?? (await resolveRoute(db, "voice", { format, videoKind: kind }));
     if (!route) throw new KnownFailure(`${PICK_VOICE} (no voice is chosen for this kind of video).`);
     const price = await getPriceRule(db, route.provider);

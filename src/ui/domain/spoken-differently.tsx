@@ -1,7 +1,7 @@
 import type { Beat } from "@/server/core/script-contract";
 
 /**
- * A lemo line can be sent to the voice with other words than the ones shown (a number or a hard name spelled out). The narration is
+ * A film line can be sent to the voice with other words than the ones shown (a number or a hard name spelled out). The narration is
  * approved from the shown words, so every difference is listed with them. The text comes from the session: shown as plain text.
  */
 export function SpokenDifferently({ beats }: { beats: Beat[] }) {

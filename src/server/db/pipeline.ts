@@ -305,7 +305,7 @@ export async function forceRerunStage(db: pg.Pool, queue: EnqueueOnly, videoId: 
       if (r?.status !== "succeeded" || r.inputHash !== expectedInputHash(view, step.stage, prevHash)) throw new Error("pipeline_not_settled");
       if (!OFF_CHAIN_STAGES.includes(step.stage)) prevHash = r.inputHash;
     }
-    const earlier = chainPrev(plan, idx); // none when the route starts with this step (a lemo film: only the check)
+    const earlier = chainPrev(plan, idx); // none when the route starts with this step (a Mango film: only the check)
     if ((await c.query("select 1 from uploads where video_id = $1 and status <> 'upload_failed' limit 1", [videoId])).rowCount) throw new Error("force_rerun_uploaded");
     if (stage === "tts") {
       const route = await resolveRoute(c, "voice", { format: v.format, videoKind: v.kind });

@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { StageContext } from "@/server/core/stage-handler";
 import { runChild, type ChildSpec } from "@/server/render/child";
-import { checkLine } from "@/worker/stages/lemo-line-check";
+import { checkLine } from "@/worker/stages/line-check";
 import { assertFfprobeAvailable } from "../support/tools";
 
 // The real ffmpeg measures the finished line; speech-to-text is a stand-in.

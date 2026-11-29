@@ -2,7 +2,7 @@
 
 A single-owner studio for faceless YouTube Shorts: topic in, finished video out, with a human gate before anything is built or published. It runs on your own machine: Next.js 16 (web app), a Postgres/Redis-backed worker, and locked-down Docker containers.
 
-**Status:** there is no video engine right now. The old engines are removed and one new engine, built on [lemo-opuscar](https://github.com/lemomo-ai/lemo-opuscar), is being written. The queue, spend limits, voice, checks and publishing stay. Personal, local use only: there is no server deployment.
+**Status:** there is no video engine right now. The old engines are removed and one new engine is being written. The queue, spend limits, voice, checks and publishing stay. Personal, local use only: there is no server deployment.
 
 ## Quick start
 
