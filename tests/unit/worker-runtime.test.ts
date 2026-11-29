@@ -309,5 +309,5 @@ describe("worker runtime", () => {
     expect(result.stderr).toContain("DATABASE_URL is not set");
     expect(result.stderr).toContain(".env.local");
     expect(result.stderr).not.toContain("at main");
-  });
+  }, 30_000); // a new process loads the whole worker through tsx: about 0.5 s on a Mac, over 5 s on a CI runner. This checks the message, not the speed
 });
