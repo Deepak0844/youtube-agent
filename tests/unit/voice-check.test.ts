@@ -52,3 +52,40 @@ describe("loudnessProblem", () => {
     for (const bad of [-43.3, -20.1, -11.9, -Infinity, NaN]) expect(loudnessProblem(bad)).not.toBeNull();
   });
 });
+
+describe("wordProblem: numbers and opposites matter even in the middle of a line", () => {
+  it.each([
+    ["The clay was about 14 degrees when dug.", "The clay was about 40 degrees when dug."],
+    ["The tunnel opened in 1843 for walkers.", "The tunnel opened in 1853 for walkers."],
+    ["It took seven years to finish the work.", "It took seventy years to finish the work."],
+    ["It has fourteen lamps along the wall.", "It has forty lamps along the wall."],
+    ["It weighs 660 tonnes when it is full.", "It weighs 650 tonnes when it is full."],
+    ["The pipe is 3.5 metres wide inside.", "The pipe is 35 metres wide inside."],
+    ["The water level began to increase", "The water level began to decrease"],
+    ["That makes it possible to dig here.", "That makes it impossible to dig here."],
+  ])("rejects %s heard as %s", (meant, heard) => {
+    expect(wordProblem([meant], heard)).not.toBeNull();
+  });
+  it("still passes the same number written another way", () => {
+    expect(wordProblem(["It weighs 1,000 tonnes when it is full."], "It weighs 1000 tonnes when it is full.")).toBeNull();
+    expect(wordProblem(["The pipe is 3.5 metres wide inside."], "The pipe is three point five metres wide inside.")).toBeNull();
+    expect(wordProblem(["It warmed to between 19 and 26 degrees."], "It warmed to between nineteen and twenty-six degrees.")).toBeNull();
+  });
+  // What speech-to-text heard on the twelve good lines of the live run on 2026-11-29.
+  it.each([
+    ["There's a hole in your street. You're turning it into a metro.", "There's a hole in your street. You're turning it into a metro."],
+    ["First plan: just keep digging. The dirt walls cave in.", "First plan, just keep digging the dirt walls cave in."],
+    ["So you wall the sides and wedge steel beams between them: retaining walls and struts.", "So you wall the sides and wedge steel beams between them, retaining walls and struts."],
+    ["Now your street's a pit. So you lay a temporary road across, build underneath, then bury it. That's cut-and-cover.", "Now your street's a pit, so you lay a temporary road across, build underneath, then bury it. That's cut and cover."],
+    ["But buildings and a river block your path. So you tunnel sideways, where soft ground can collapse.", "But buildings and a river block your path. So you tunnel sideways where soft ground can collapse."],
+    ["Engineer Marc Brunel designed a tunneling shield to protect diggers, reportedly inspired by shipworms.", "Engineer Mark Brunel designed a tunnelling shield to protect diggers reportedly inspired by shipworms."],
+    ["In 1828, under the Thames, the river burst in. Six men died. His son Isambard barely survived. The tunnel still opened in 1843.", "In 1828, under the temps, the river burst in. Six men died. His son Isambard barely survived. The tunnel still opened in 1843."],
+    ["Your machine packs dug soil against the front, pushing back. That's earth pressure balance.", "Your machine packs dug soil against the front, pushing back. That's earth pressure balance."],
+    ["Behind it, you build concrete rings. The machine pushes off them. That's segmental lining.", "Behind it, you build concrete rings. The machine pushes off them. That's segmental lining."],
+    ["Outside each ring is a gap. Fill it with grout, or your street can sink.", "Outside each ring is a gap. Fill it with grout or your street can sink."],
+    ["Then come trains, and heat. Surprise: London's deep Tube clay started near 14 degrees Celsius. It has warmed to between 19 and 26.", "Then come trains and heat. Surprise! London's deep-tripped clay started near 14 degrees Celsius. It has warmed to between 19 and 26."],
+    ["So you add vents, track and signals. That hole now carries a city. You have built it.", "So you add vents, track and signals. That hole now carries a city. You have built it."],
+  ])("passes the real good take of: %s", (meant, heard) => {
+    expect(wordProblem([meant], heard)).toBeNull();
+  });
+});

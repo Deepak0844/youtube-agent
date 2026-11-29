@@ -17,20 +17,30 @@ function spoken(digits: string): string[] {
   return [...small(Math.floor(n / 100)), ...(tail === 0 ? ["hundred"] : tail < 10 ? ["oh", ...small(tail)] : small(tail))];
 }
 
-interface Word { w: string; no: boolean }
+interface Word { w: string; no: boolean; num: boolean }
+
+// A wrong number or the opposite word changes a fact, so for these "close spelling" never counts, anywhere in the line.
+const NUMBER_WORDS = new Set([...ONES, ...TENS.slice(2), "hundred", "thousand", "million", "billion", "lakh", "crore"]);
+const isNumber = (w: string): boolean => NUMBER_WORDS.has(w) || /^\d+s?$/.test(w);
+const OPPOSITE_STARTS: Array<[string, string]> = [["", "un"], ["", "in"], ["", "im"], ["", "il"], ["", "ir"], ["", "dis"], ["", "non"], ["in", "de"], ["in", "ex"], ["im", "ex"]];
+const opposite = (a: string, b: string): boolean =>
+  OPPOSITE_STARTS.some(([x, y]) => [[a, b], [b, a]].some(([p, q]) => p!.startsWith(x) && q!.startsWith(y) && p!.length - x.length >= 4 && p!.slice(x.length) === q!.slice(y.length)));
 
 function words(text: string): Word[] {
-  return text.normalize("NFC").toLowerCase().split(/[\s\p{Pd}]+/u).flatMap((raw) => {
+  // "1,000" is one number and "3.5" is "three point five": without this, 3.5 would read the same as 35.
+  const plain = text.normalize("NFC").toLowerCase().replace(/(\d),(?=\d)/g, "$1").replace(/(\d)\.(?=\d)/g, "$1 point ");
+  return plain.split(/[\s\p{Pd}]+/u).flatMap((raw) => {
     const w = raw.replace(/[^\p{L}\p{M}\p{N}]/gu, "");
     if (!w) return [];
     const no = w === "not" || w === "no" || w === "never" || w === "cannot" || /n['’]t\P{L}*$/u.test(raw);
-    return /^\d+$/.test(w) ? spoken(w).map((x) => ({ w: x, no: false })) : [{ w, no }];
+    return /^\d+$/.test(w) ? spoken(w).map((x) => ({ w: x, no: false, num: true })) : [{ w, no, num: isNumber(w) }];
   });
 }
 
 const close = (a: string, b: string): boolean => a === b || (a.length >= 3 && b.length >= 3 && 1 - lev(a, b) / Math.max(a.length, b.length) >= 0.7);
-const same = (a: Word, b: Word): boolean => a.no === b.no && close(a.w, b.w);
+const same = (a: Word, b: Word): boolean => a.no === b.no && (a.num || b.num ? a.w === b.w : !opposite(a.w, b.w) && close(a.w, b.w));
 const negations = (list: Word[]): number => list.filter((x) => x.no).length;
+const numbers = (list: Word[]): string => list.filter((x) => x.num).map((x) => x.w).join(" ");
 
 /** True when `heard` differs from `meant` in a way that fails the line. */
 function differs(meant: Word[], heard: Word[]): boolean {
@@ -44,7 +54,7 @@ function differs(meant: Word[], heard: Word[]): boolean {
   const judge = () => {
     const a = meant.slice(i, endI), b = heard.slice(j, endJ);
     if (!a.length && !b.length) return;
-    if (negations(a) !== negations(b)) bad = true;
+    if (negations(a) !== negations(b) || numbers(a) !== numbers(b) || a.some((x) => b.some((y) => opposite(x.w, y.w)))) bad = true;
     else if (!close(a.map((x) => x.w).join(""), b.map((x) => x.w).join("")) && (i === 0 || endI === n || a.length > 1 || b.length > 1)) bad = true;
   };
   while (i > 0 || j > 0) {
