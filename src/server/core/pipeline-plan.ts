@@ -10,7 +10,7 @@ export type VideoFormat = "short" | "long";
 export type VideoKind = "tsx" | "collage" | "lemo";
 export type ContentKindName = "outline" | "script" | "beats" | "evidence" | "cost_plan" | "video" | "metadata" | "titles" | "narration" | "captions" | "scenes" | "tsx" | "thumbnail" | "clips" | "chapter_scene";
 
-export const STAGE_NAMES = ["outline", "draft", "pictures", "build", "generate", "tts", "render", "tsx_author", "voice", "sfx", "qa", "thumbnail", "seo", "reply_drafts", "lemo_voice", "lemo_import"] as const; // seo = titles, description, tags: on demand, off the hash chain; reply_drafts = drafts for new comments, on demand
+export const STAGE_NAMES = ["outline", "draft", "pictures", "build", "generate", "tts", "render", "tsx_author", "voice", "sfx", "qa", "thumbnail", "seo", "reply_drafts"] as const; // seo = titles, description, tags: on demand, off the hash chain; reply_drafts = drafts for new comments, on demand
 export type StageName = (typeof STAGE_NAMES)[number];
 
 export interface PlanStep {
@@ -37,7 +37,7 @@ export interface PlanFlags {
 }
 
 export function stagePlan(kind: VideoKind, format: VideoFormat, flags: PlanFlags): PlanStep[] {
-  // Lemo film: made in a Claude Code session on the owner's Mac, then brought in by the on-demand `lemo_import` step. final.mp4
+  // Lemo film: made in a Claude Code session on the owner's Mac, then checked. final.mp4
   // already exists, so only the check runs, after the owner approves the narration. Tall (short) and wide (long) alike.
   if (kind === "lemo") return [{ stage: "qa", gateBefore: "script", gateAfter: "video", resource: "cpu" }];
   // Derived short (Phase 6b.4) was made with the scene kit, which is removed: refused.
@@ -116,8 +116,6 @@ export const STAGE_CONTENT_INPUTS: Readonly<Record<StageName, readonly ContentKi
   thumbnail: [],
   seo: ["script"],
   reply_drafts: [],
-  lemo_voice: [], // on demand (the running session asks for its lines)
-  lemo_import: [], // on demand (the owner says the film is done)
 };
 
 /**

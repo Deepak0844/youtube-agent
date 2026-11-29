@@ -9,7 +9,7 @@ import { describeDetail } from "@/server/core/audit-view";
 import { microToUsd } from "@/server/core/llm-catalog";
 import { ttsRerunProblem, type StageName } from "@/server/core/pipeline-plan";
 import { scriptSchema } from "@/server/core/script-contract";
-import { estimateLabel, parseTab, forceRerunOffered, longDrawNote, voiceChanged, rerunCostNote, rerunOffered, SEVERITY_WORDS, STAGE_LABELS, STATE_WORDS, stepBar, TABS, SESSION_TAB, type StageView, type StepBarState, type TabId, type UiState } from "@/server/core/video-page-view";
+import { estimateLabel, parseTab, forceRerunOffered, longDrawNote, voiceChanged, rerunCostNote, rerunOffered, SEVERITY_WORDS, STAGE_LABELS, STATE_WORDS, stepBar, TABS, type StageView, type StepBarState, type TabId, type UiState } from "@/server/core/video-page-view";
 import { FORMAT_WORDS, KIND_WORDS, LANGUAGE_WORDS, STATUS_WORDS } from "@/server/core/videos-view";
 import { getPool } from "@/server/db/pool";
 import { jobCheckers } from "../../queue/job-checkers";
@@ -31,9 +31,6 @@ import { ForceRerunForm, RerunForm } from "./controls";
 import { SoundTabPanel } from "./sound-tab";
 import { EvidenceTabPanel } from "./evidence-tab";
 import { TitlesTabPanel } from "./titles-tab";
-import { LemoSession } from "./lemo-session";
-import { lemoSessionView } from "@/server/db/lemo-session";
-import { lemoHelperFromEnv } from "@/server/providers/lemo-helper";
 
 export const metadata = { title: "Video" };
 
@@ -60,10 +57,7 @@ async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]
   const db = getPool();
   const p = await loadVideoPage(db, id.data);
   if (!p) return <Missing />;
-  const lemo = p.head.kind === "lemo" && p.head.status !== "cancelled";
-  const tabs = lemo ? [SESSION_TAB, ...TABS] : TABS;
-  const tab = parseTab(rawTab, lemo ? { imported: p.videoSrc !== null } : undefined);
-  const session = tab === "session" ? await lemoSessionView(db, lemoHelperFromEnv(), id.data) : null; // only this tab asks the Mac
+  const tab = parseTab(rawTab);
   const live = p.head.status === "active" || p.head.status === "waiting";
   // The gate or parked-decision card is the /queue card for this one video: same buttons, same checks.
   const q = live && (p.openGate || p.stages.some((s) => s.state === "needs_you")) ? await loadQueue(db, new Set(Object.keys(jobCheckers())), { videoId: id.data }) : null;
@@ -116,14 +110,14 @@ async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]
       <StageStrip p={p} live={live} />
 
       <nav aria-label="Video sections" className="flex min-w-0 gap-4 overflow-x-auto border-b border-border">
-        {tabs.map((t) => (
+        {TABS.map((t) => (
           <Link key={t.id} href={`/videos/${p.head.id}?tab=${t.id}`} scroll={false} aria-current={tab === t.id ? "page" : undefined} className="-mb-px inline-flex min-h-11 items-center border-b-2 border-transparent text-body text-muted aria-[current=page]:border-text aria-[current=page]:text-text sm:min-h-9">
             {t.label}
           </Link>
         ))}
       </nav>
-      <section aria-label={tabs.find((t) => t.id === tab)!.label} data-testid="tab-panel" data-tab={tab} className="flex min-w-0 flex-col gap-4">
-        {tab === "session" ? session ? <LemoSession videoId={p.head.id} initial={session} /> : null : <Panel tab={tab} p={p} />}
+      <section aria-label={TABS.find((t) => t.id === tab)!.label} data-testid="tab-panel" data-tab={tab} className="flex min-w-0 flex-col gap-4">
+        <Panel tab={tab} p={p} />
       </section>
     </div>
   );

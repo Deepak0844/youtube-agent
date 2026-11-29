@@ -14,10 +14,9 @@ export const COMPOSE_ENV_KEYS = [
   "APP_UID",
   "APP_GID",
   "DOCKER_GID",
-  "LEMO_FILMS_HOST_DIR",
 ] as const;
 
-export function renderComposeEnv(o: { hostStorageRoot: string; lemoFilmsDir: string; uid: number; gid: number; dockerGid: number; password: () => string; masterKey: () => string }): string {
+export function renderComposeEnv(o: { hostStorageRoot: string; uid: number; gid: number; dockerGid: number; password: () => string; masterKey: () => string }): string {
   if (!path.isAbsolute(o.hostStorageRoot)) throw new Error("hostStorageRoot must be an absolute path.");
   const v: Record<(typeof COMPOSE_ENV_KEYS)[number], string> = {
     POSTGRES_PASSWORD: o.password(),
@@ -32,7 +31,6 @@ export function renderComposeEnv(o: { hostStorageRoot: string; lemoFilmsDir: str
     APP_UID: String(o.uid),
     APP_GID: String(o.gid),
     DOCKER_GID: String(o.dockerGid),
-    LEMO_FILMS_HOST_DIR: o.lemoFilmsDir,
   };
   return COMPOSE_ENV_KEYS.map((k) => `${k}=${v[k]}`).join("\n") + "\n";
 }

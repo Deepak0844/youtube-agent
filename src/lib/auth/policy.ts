@@ -63,7 +63,6 @@ export const PUBLIC_ROUTES: readonly PublicRoute[] = [
   { path: "/api/webhooks", match: "prefix" },
   { path: "/api/oauth", match: "prefix" }, // OAuth callback
   { path: "/api/v1", match: "prefix" }, // API token (Phase 2)
-  { path: "/api/lemo/voice", match: "exact" }, // a lemo session asking for its own lines, with that film's secret
 ];
 
 /**

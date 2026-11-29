@@ -75,12 +75,6 @@ function expectDenied(e: RouteEntry, method: string, state: string, r: Sent) {
 const CONTROL_STATUS: Record<string, number> = {
   "POST /api/uploads": 400, // valid session + same Origin, no batch id -> the route's own 400 (not 401, not 403)
   "GET /api/uploads/x": 404, // valid session, no such upload
-  // "x" is no lemo film: each route answers its own 404, which it reaches only past the session (and, for POST, the Origin) check
-  "GET /api/lemo/x/file": 404,
-  "GET /api/lemo/x/output": 404,
-  "GET /api/lemo/x/state": 404,
-  "POST /api/lemo/x/input": 404,
-  "POST /api/lemo/x/resize": 404,
 };
 // Routes that answer with a never-ending stream (server-sent events).
 const STREAMING = new Set(["GET /api/events"]);

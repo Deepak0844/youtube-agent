@@ -32,7 +32,7 @@ describe("public path policy", () => {
     ["/healthz", true], ["/healthz/x", false], ["/readyz", true],
     ["/manifest.webmanifest", true], ["/manifest.webmanifest/x", false], ["/icons/icon-192.png", true], ["/iconsx", false], ["/icons/../api/me", false],
     ["/api/v1", true], ["/api/v1/shorts", true], ["/api/v1x", false], ["/api/media/abc", true], ["/api/webhooks/stripe", true], ["/api/oauth/callback", true],
-    ["/api/lemo/voice", true], ["/api/lemo/voice/x", false], ["/api/lemo/abc/output", false],
+    ["/api/lemo/voice", false],
     ["/api/auth/login", true], ["/api/auth/logout", true], ["/api/auth/logout/x", false], ["/api/me", false], ["/", false], ["/shorts", false],
     ["//login", true], ["/login/../api/me", false], ["/api/v1/../me", false], ["/%6Cogin", true], ["/%6cogin/..%2Fapi/me", false],
     ["/Login", false], ["/LOGIN", false], ["/login%2F..%2Fapi%2Fme", false], ["/%2e%2e/login", true],

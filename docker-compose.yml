@@ -79,14 +79,9 @@ services:
     environment:
       <<: *env
       TOOLS_CHECKED_BY: worker # this container has no Docker access; System status shows what the worker last saw
-      # Lemo tab: films made by Claude Code on the Mac (helper/mac/setup.sh installs the helper and adds the token to .env).
-      LEMO_FILMS_ROOT: /lemo
-      LEMO_HELPER_URL: http://host.docker.internal:4300
-      LEMO_HELPER_TOKEN: ${LEMO_HELPER_TOKEN:-}
     volumes:
       - claude-home:/home/app
       - ${HOST_STORAGE_ROOT}:/data
-      - ${LEMO_FILMS_HOST_DIR:-${HOME}/ytstudio-films}:/lemo
     depends_on:
       init:
         condition: service_completed_successfully
@@ -102,14 +97,9 @@ services:
       # Renders go through the render service: this container has no Docker socket and no Docker CLI.
       RENDER_RUNNER_URL: http://render-runner:4100
       RENDER_RUNNER_TOKEN: ${RENDER_RUNNER_TOKEN}
-      # Lemo tab: films made by Claude Code on the Mac (helper/mac/setup.sh installs the helper and adds the token to .env).
-      LEMO_FILMS_ROOT: /lemo
-      LEMO_HELPER_URL: http://host.docker.internal:4300
-      LEMO_HELPER_TOKEN: ${LEMO_HELPER_TOKEN:-}
     volumes:
       - claude-home:/home/app
       - ${HOST_STORAGE_ROOT}:/data
-      - ${LEMO_FILMS_HOST_DIR:-${HOME}/ytstudio-films}:/lemo
     depends_on:
       init:
         condition: service_completed_successfully
