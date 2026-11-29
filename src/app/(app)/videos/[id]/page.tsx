@@ -16,11 +16,7 @@ import { jobCheckers } from "../../queue/job-checkers";
 import { loadQueue } from "@/server/db/queue-data";
 import { loadInrRate } from "@/server/db/system-settings";
 import { loadVideoPage, type VideoPage } from "@/server/db/video-page";
-import { loadPreview } from "@/server/db/video-preview";
-import type { PreviewData } from "@/shared/preview";
 import { presetOf } from "../../../../../remotion/kit/presets";
-import { LazyPreviewStage } from "@/ui/kit/kit-lazy";
-import { Button } from "@/ui/primitives/button";
 import { ageLabel, GateCard } from "../../queue/gate-card";
 import { DecisionCard } from "../../queue/decision-card";
 import { CancelForm } from "../../queue/forms";
@@ -73,7 +69,6 @@ async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]
   const q = live && (p.openGate || p.stages.some((s) => s.state === "needs_you")) ? await loadQueue(db, new Set(Object.keys(jobCheckers())), { videoId: id.data }) : null;
   const card = q?.items[0];
   const status = STATUS_WORDS[p.head.status];
-  const preview = tab === "preview" && p.head.kind !== "tsx" ? await loadPreview(db, id.data) : null; // read only; only this tab pays for it
 
   return (
     <div className="flex min-w-0 flex-col gap-layout">
@@ -128,7 +123,7 @@ async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]
         ))}
       </nav>
       <section aria-label={tabs.find((t) => t.id === tab)!.label} data-testid="tab-panel" data-tab={tab} className="flex min-w-0 flex-col gap-4">
-        {tab === "session" ? session ? <LemoSession videoId={p.head.id} initial={session} /> : null : <Panel tab={tab} p={p} preview={preview} />}
+        {tab === "session" ? session ? <LemoSession videoId={p.head.id} initial={session} /> : null : <Panel tab={tab} p={p} />}
       </section>
     </div>
   );
@@ -251,7 +246,7 @@ function EngineUsageSection({ p }: { p: VideoPage }) {
   );
 }
 
-function Panel({ tab, p, preview }: { tab: TabId; p: VideoPage; preview: PreviewData | null }) {
+function Panel({ tab, p }: { tab: TabId; p: VideoPage }) {
   const lang = p.head.language;
   switch (tab) {
     case "script": {
@@ -284,15 +279,6 @@ function Panel({ tab, p, preview }: { tab: TabId; p: VideoPage; preview: Preview
         </>
       );
     }
-    case "preview":
-      if (p.head.kind === "tsx") return <Empty>Preview is not available for custom animation; use the final render.</Empty>;
-      return !preview ? <Empty>No scenes yet. The preview appears once the build step has made them.</Empty> : (
-        <>
-          <p data-testid="preview-note" className="m-0 max-w-[68ch] text-body text-muted">Preview only. The final video is made by Render.</p>
-          <LazyPreviewStage data={preview} videoId={p.head.id} title={p.head.topic} style={p.head.style} captionStyle={p.head.captionStyle} />
-          <div><Button asChild variant="secondary"><a href="#stage-render">Go to the Render step</a></Button></div>
-        </>
-      );
     case "evidence":
       return <EvidenceTabPanel p={p} />;
     case "titles":
