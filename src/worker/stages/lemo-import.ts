@@ -1,7 +1,8 @@
-import { open, rm } from "node:fs/promises";
+import { open, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import { clipTitle } from "@/server/core/clip-inherit";
+import { draftClaims } from "@/server/core/evidence-edit";
 import { scriptSchema } from "@/server/core/script-contract";
 import { leastUsedMusic, markUsed } from "@/server/db/audio-library";
 import { spokenLines } from "@/server/db/lemo-requests";
@@ -26,6 +27,20 @@ async function looksLikeMp4(file: string): Promise<boolean> {
     return head.toString("latin1", 4, 8) === "ftyp";
   } finally {
     await fh.close();
+  }
+}
+
+const MAX_EVIDENCE_BYTES = 200_000;
+
+/** The session's out/evidence.json as claims for the Evidence tab. Optional: missing, linked, too big or unreadable means no claims. */
+async function sessionClaims(videoId: string, copyTo: string): Promise<Array<Record<string, unknown>>> {
+  try {
+    await copyRegular(await safeJoin(process.env.LEMO_FILMS_ROOT ?? "", videoId, "out", "evidence.json"), copyTo, MAX_EVIDENCE_BYTES);
+    return draftClaims(JSON.parse(await readFile(copyTo, "utf8")));
+  } catch {
+    return [];
+  } finally {
+    await rm(copyTo, { force: true });
   }
 }
 
@@ -82,6 +97,7 @@ export function lemoImportAttempt(deps: StageDeps): AttemptHandler {
     const beats = lines.map((l, i) => ({ id: `b${i + 1}`, text: l.text, ...(l.say && l.say !== l.text && { spoken_as: l.say }), est_start: at, est_end: (at += l.seconds) }));
     const script = { narration: beats.map((b) => b.text).join(" "), beats, title: clipTitle(topic), evidence: [] };
     if (!scriptSchema.safeParse(script).success) throw new KnownFailure("The film's narration could not be saved as a script.");
+    const claims = await sessionClaims(video.id, path.join(ctx.attemptDir, "session-evidence.json"));
     const sha = await sha256File(final);
     await deps.db.query("update lemo_films set film_sha256 = $2 where video_id = $1", [video.id, sha]);
     return {
@@ -89,10 +105,10 @@ export function lemoImportAttempt(deps: StageDeps): AttemptHandler {
       content: [
         { kind: "script", body: { ...script, film_sha256: sha } },
         { kind: "beats", body: { beats } },
-        { kind: "evidence", body: { claims: [] } },
+        { kind: "evidence", body: { claims } }, // not verified: only the owner's Save and verify does that
         { kind: "captions", body: { timings_kind: "estimated", words: [], needs_check: false, flags: [], approximate: false } },
       ],
-      result: { seconds: probed.durationS, spokenLines: spoken.length, music: film.music },
+      result: { seconds: probed.durationS, spokenLines: spoken.length, music: film.music, claims: claims.length },
     };
   };
 }

@@ -3,6 +3,9 @@ import { LEMO_DEFAULTS, openingMessage, parseLemoChoices, parseLemoStyles, parse
 
 const base = { ...LEMO_DEFAULTS, style: "whiteboard", voice: "Demo Voice" };
 
+const EVIDENCE_LINE =
+  'Also write out/evidence.json for the facts the film states: {"claims":[{"text":"...","kind":"sourced","source_url":"https://...","quote":"..."},{"text":"...","kind":"computed","method":"..."}]}. A quote is copied word for word from a page you opened; if you have none, leave it "". Never make one up.';
+
 describe("openingMessage", () => {
   it("is the short chat brief and nothing else (English, tall, lemo music)", () => {
     expect(openingMessage({ topic: "How a fridge works", notes: null, styleName: "Whiteboard Explainer", choices: base })).toBe(
@@ -11,6 +14,7 @@ describe("openingMessage", () => {
         "Style: Whiteboard Explainer (whiteboard). Size: 1080x1920. Language: English. At most 90 seconds.",
         "For narration use ./lemo-voice instead of Kokoro: ./lemo-voice lines.json out_dir (same lines.json, same outputs as core/tts/tts.py).",
         "Deliver the final film as out/final.mp4.",
+        EVIDENCE_LINE,
       ].join("\n"),
     );
   });
@@ -24,6 +28,7 @@ describe("openingMessage", () => {
       "Tamil fonts are in ./fonts/ (Noto Sans Tamil). Check the voice with asr_check.py --lang ta.",
       "Make no music; the app adds music later.",
       "Deliver the final film as out/final.mp4.",
+      EVIDENCE_LINE,
     ]);
   });
 });

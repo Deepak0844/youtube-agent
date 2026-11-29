@@ -70,10 +70,13 @@ export function openingMessage(a: { topic: string; notes: string | null; styleNa
   const language = c.language === "ta" ? "Tamil" : "English";
   const narration = "For narration use ./lemo-voice instead of Kokoro: ./lemo-voice lines.json out_dir (same lines.json, same outputs as core/tts/tts.py).";
   const tamil = c.language === "ta" ? ["Tamil fonts are in ./fonts/ (Noto Sans Tamil). Check the voice with asr_check.py --lang ta."] : [];
-  const deliver = "Deliver the final film as out/final.mp4.";
+  const deliver = [
+    "Deliver the final film as out/final.mp4.",
+    'Also write out/evidence.json for the facts the film states: {"claims":[{"text":"...","kind":"sourced","source_url":"https://...","quote":"..."},{"text":"...","kind":"computed","method":"..."}]}. A quote is copied word for word from a page you opened; if you have none, leave it "". Never make one up.',
+  ];
   if (c.videoType === "you_build") {
     const topic = /^you build\b/i.test(a.topic) ? a.topic : `You build ${a.topic}`;
-    return [`/lemo-opuscar Make a film about: ${topic}`, ...(a.notes ? [`Notes: ${a.notes}`] : []), `Size: 1080x1920. Language: ${language}. About ${LENGTH_WORDS[c.length]}.`, ...youBuildBrief(c.language), narration, ...tamil, deliver].join("\n");
+    return [`/lemo-opuscar Make a film about: ${topic}`, ...(a.notes ? [`Notes: ${a.notes}`] : []), `Size: 1080x1920. Language: ${language}. About ${LENGTH_WORDS[c.length]}.`, ...youBuildBrief(c.language), narration, ...tamil, ...deliver].join("\n");
   }
   return [
     `/lemo-opuscar Make a film about: ${a.topic}`,
@@ -82,7 +85,7 @@ export function openingMessage(a: { topic: string; notes: string | null; styleNa
     narration,
     ...tamil,
     ...(c.music === "app" ? ["Make no music; the app adds music later."] : []),
-    deliver,
+    ...deliver,
   ].join("\n");
 }
 

@@ -142,6 +142,26 @@ describe("lemo_import", () => {
     expect(await latestContent(db.pool, id, "script")).toBeNull();
   });
 
+  it("fills the Evidence form from the session's out/evidence.json, unverified; a bad or linked file leaves it empty", async () => {
+    const claim = { text: "The oven runs at 2.45 GHz.", kind: "sourced", source_url: "https://a.example/x", quote: "" };
+    const id = await film();
+    put(id, "one.mp4");
+    writeFileSync(path.join(films, id, "out", "evidence.json"), JSON.stringify({ claims: [claim], verification: { ok: true, by: "owner" } }));
+    await bringIn(id);
+    expect((await latestContent(db.pool, id, "evidence"))!.body).toEqual({ claims: [claim] });
+    const broken = await film();
+    put(broken, "one.mp4");
+    writeFileSync(path.join(films, broken, "out", "evidence.json"), "{not json");
+    const linked = await film();
+    put(linked, "one.mp4");
+    writeFileSync(path.join(work, "outside.json"), JSON.stringify({ claims: [claim] }));
+    symlinkSync(path.join(work, "outside.json"), path.join(films, linked, "out", "evidence.json"));
+    for (const other of [broken, linked]) {
+      await bringIn(other);
+      expect((await latestContent(db.pool, other, "evidence"))!.body).toEqual({ claims: [] });
+    }
+  });
+
   it("says there is no film for a missing file, a half-written one and a link, and saves nothing", async () => {
     const missing = await film();
     await expect(bringIn(missing)).rejects.toThrow(NO_FILM);
