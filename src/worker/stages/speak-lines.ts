@@ -64,14 +64,14 @@ export async function speakLines(deps: StageDeps, ctx: StageContext, lang: Video
   for (const [lineIndex, text] of texts.entries()) {
     // Every line uses exactly `takes` step numbers, used or not: a restarted run then replays the right call for each line and take.
     let steps = 0;
-    const useUpSteps = () => { for (; steps < takes; steps++) ctx.nextStep(); };
+    const fillSteps = () => { for (; steps < takes; steps++) ctx.nextStep(); };
     // The provider is part of the key, so a different provider (or a fake) can never be served this provider's line.
     // voice and provider:model are part of the key, so a changed voice can never reuse the old voice's saved audio
     const key = lineCacheKey({ text, voice, model: `${providerId}:${model ?? ""}`, lang, settings: provider.cacheSettings?.({ model }) ?? {} });
     const hit = await cachedLine(deps, key);
     if (hit) {
       if (!check || (await check.reject(await safeJoin(deps.root, ...hit.filePath.split("/")), lineIndex)) === null) {
-        useUpSteps();
+        fillSteps();
         await touchLine(deps.db, key);
         rows.push(hit);
         continue;
@@ -111,7 +111,7 @@ export async function speakLines(deps: StageDeps, ctx: StageContext, lang: Video
       await rm(r.audioPath, { force: true }); // the cache holds the copy and the row exists: a replay no longer needs the pending file
     }
     await rm(path.join(pendingDir, `line-${lineIndex}.key`), { force: true });
-    useUpSteps();
+    fillSteps();
     if (kept) rows.push(kept);
     else bad.push({ index: lineIndex, reason });
   }
