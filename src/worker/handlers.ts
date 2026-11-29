@@ -1,31 +1,27 @@
 import { hostPathFor, hostPathMapFrom } from "@/server/core/host-paths";
-import { lstatSync, realpathSync } from "node:fs";
 import { mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type pg from "pg";
-import { createDraftHandler } from "@/server/authoring/draft";
 import { DRY_RUN_NOTES } from "@/lib/dry-run";
 import { KnownFailure } from "@/server/core/paid-call";
 import { STAGE_NAMES, stagePlan, type StageName } from "@/server/core/pipeline-plan";
 import { createSemaphore } from "@/server/core/semaphore";
 import type { StageHandler } from "@/server/core/stage-handler";
-import { AssetRefused, getAsset, registerAsset } from "@/server/db/assets";
+import { AssetRefused, registerAsset } from "@/server/db/assets";
 import { recordAudit } from "@/server/db/audit";
 import { assetsForVideo } from "@/server/db/video-assets";
 import { assetForJob, claimIngestJob, expireReceiving, loadLimits, MAX_INGEST_TRIES, markDone, markRejected, requeueJob, runningIngestIds } from "@/server/db/ingest-jobs";
 import { loadKeyring } from "@/server/db/master-key";
 import { createLlmClient } from "@/server/llm/client";
 import { defaultModelDeps } from "@/server/llm/default-deps";
-import { createWebTools } from "@/server/llm/web-tools";
 import { createImageFor } from "@/server/wiring/image-wire";
 import { createFakeImage } from "@/server/providers/media/fake";
 import { createFakeRenderer } from "@/server/providers/renderer/fake";
 import { selectRunner, usesRenderService } from "@/server/providers/renderer/container-runner";
-import { createContainerRenderer, resolveRenderImage, sweepRenderContainers } from "@/server/providers/renderer/remotion-container";
+import { resolveRenderImage, sweepRenderContainers } from "@/server/providers/renderer/remotion-container";
 import { createThumbnailRenderer } from "@/server/providers/renderer/thumbnail-container";
 import { isWorkerAlive } from "@/server/db/child-processes";
 import type { WorkerHooks } from "./runtime";
-import { probeVideo } from "@/server/render/probe";
 import { createFakeVoice } from "@/server/providers/voice/fake";
 import { runChild, type ChildRegistry } from "@/server/render/child";
 import { scanVideo } from "@/server/render/qa-scan";
@@ -98,15 +94,6 @@ export function dryRunHandlers(deps: StageDeps): StageHandlers {
 }
 
 /**
- * remotion/kit next to this module (never the working directory). Symlinks on the way are resolved, but a kit folder that
- * is itself a symlink or is missing is passed as is, and the renderer refuses it (no docker -v ever creates a folder).
- */
-export function renderKitDir(here: string = import.meta.dirname): string {
-  const kit = path.resolve(here, "..", "..", "remotion", "kit");
-  return lstatSync(kit, { throwIfNoEntry: false })?.isDirectory() ? realpathSync(kit) : kit;
-}
-
-/**
  * Worker hooks for the real worker: after taking its lock it removes render containers whose worker is dead (a live
  * sibling's renders are kept). The dry run gets none, so it never touches Docker containers.
  */
@@ -116,6 +103,7 @@ export function workerHooksFor(pool: pg.Pool, env: Record<string, string | undef
   return { sweepRenderContainers: () => sweepRenderContainers({ runner, isAlive: (id) => isWorkerAlive(pool, id) }) };
 }
 
+export const NO_ENGINE_MESSAGE = "No video engine yet. The lemo engine is being built.";
 const notWired = (): never => { throw new KnownFailure("This step is not wired in production yet."); };
 
 /**
@@ -144,42 +132,19 @@ export function productionStageDeps(pool: pg.Pool, env: { childRegistry?: ChildR
     image: { capability: { id: "none", refImages: false, seed: false, aspects: [], maxRefs: 0 }, quote: notWired, generate: notWired },
     // The long-video thumbnail card: the same container locks, mode --thumbnail (thumbnail-container.ts).
     thumbnails: createThumbnailRenderer({ root, runner, workerId: env.workerId }),
-    // Render runs in the locked-down render container (remotion-container.ts). The scene kit is baked into the render image.
-    renderer: createContainerRenderer({
-      root, runner, workerId: env.workerId,
-      assetFile: async (id) => { const a = await getAsset(pool, id); return a && !a.deletedAt && (a.kind === "image" || a.kind === "video") ? a.storageRef : null; },
-      probe: (file, signal) => probeVideo(file, signal, { storageRoot: root }),
-    }),
+    renderer: { render: notWired }, // no engine draws video yet
   };
 }
 
 /**
- * The handlers the real worker runs: draft, build (no paid images), tts, render (container), voice (mux), sfx (mixer) and qa.
- * generate stays absent (refused as "missing stage handler"): paid image generation is gated until Phase 8.
+ * The handlers the real worker runs: tts, voice (mux), sfx (mixer), qa, thumbnail, SEO, reply drafts and the lemo steps.
+ * outline, draft, build and render refuse (NO_ENGINE_MESSAGE); pictures and generate are absent.
  */
 export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRegistry; workerId?: string } = {}): StageHandlers {
-  const draft: StageHandler = async (ctx) => {
-    const searxUrl = process.env.SEARXNG_URL;
-    if (!searxUrl) throw new KnownFailure("Web search is not set up (SEARXNG_URL), so a draft cannot be written.");
-    const models = await defaultModelDeps(pool, () => loadKeyring());
-    return createDraftHandler({
-      db: pool,
-      makeLlm: (scopes) => createLlmClient({ db: pool, ...models, budgetScopes: () => scopes }),
-      makeWeb: () => createWebTools({ searxUrl }),
-    })(ctx);
-  };
   const deps = productionStageDeps(pool, env);
   const fin = { db: deps.db, root: deps.root };
-  // Same model wiring as Draft, routed to 'build_scene_kit'. No route / unpriced model = a plain refusal before anything is reserved; no other model is tried.
-  const build: StageHandler = async (ctx) => {
-    const models = await defaultModelDeps(pool, () => loadKeyring());
-    return withAttempt(fin, buildAttempt({ ...deps, makeLlm: (scopes) => createLlmClient({ db: pool, ...models, budgetScopes: () => scopes }) }))(ctx);
-  };
-  // Long videos: the 'outline' model route and the video's budget scopes (the long-video cap); refuses before anything is reserved when none is routed.
-  const outline: StageHandler = async (ctx) => {
-    const models = await defaultModelDeps(pool, () => loadKeyring());
-    return withAttempt(fin, outlineAttempt({ ...deps, makeLlm: (scopes) => createLlmClient({ db: pool, ...models, budgetScopes: () => scopes }) }))(ctx);
-  };
+  // The old engines are removed and lemo is not built yet: their steps refuse before anything is reserved or spent.
+  const noEngine: StageHandler = async () => { throw new KnownFailure(NO_ENGINE_MESSAGE); };
   // On demand only: the 'titles' model route, same wiring and budget scopes as Build.
   const seo: StageHandler = async (ctx) => {
     const models = await defaultModelDeps(pool, () => loadKeyring());
@@ -191,16 +156,16 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
     return withAttempt(fin, replyDraftsAttempt({ ...deps, makeLlm: (scopes) => createLlmClient({ db: pool, ...models, budgetScopes: () => scopes }) }))(ctx);
   };
   return {
-    outline: refuseDryRunVideos(pool, outline),
-    draft: refuseDryRunVideos(pool, draft),
+    outline: refuseDryRunVideos(pool, noEngine),
+    draft: refuseDryRunVideos(pool, noEngine),
     thumbnail: refuseDryRunVideos(pool, withAttempt(fin, thumbnailAttempt(deps))),
     seo: refuseDryRunVideos(pool, seo),
     lemo_voice: refuseDryRunVideos(pool, withAttempt(fin, lemoVoiceAttempt(deps, { transcriber: createTranscriberFor(pool, () => loadKeyring()) }))),
     lemo_import: refuseDryRunVideos(pool, withAttempt(fin, lemoImportAttempt(deps))),
     reply_drafts: refuseDryRunVideos(pool, replyDrafts),
-    build: refuseDryRunVideos(pool, build),
+    build: refuseDryRunVideos(pool, noEngine),
     tts: refuseDryRunVideos(pool, withAttempt(fin, ttsAttempt(deps))),
-    render: refuseDryRunVideos(pool, withAttempt(fin, renderAttempt(deps))),
+    render: refuseDryRunVideos(pool, noEngine),
     voice: refuseDryRunVideos(pool, withAttempt(fin, voiceAttempt(deps))),
     sfx: refuseDryRunVideos(pool, sfxHandler(fin, deps)),
     qa: refuseDryRunVideos(pool, withAttempt(fin, qaAttempt(deps))),
