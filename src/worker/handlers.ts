@@ -28,7 +28,6 @@ import { createFakeRenderer } from "@/server/providers/renderer/fake";
 import { selectRunner, usesRenderService } from "@/server/providers/renderer/container-runner";
 import { createContainerRenderer, resolveRenderImage, sweepRenderContainers } from "@/server/providers/renderer/remotion-container";
 import { createThumbnailRenderer } from "@/server/providers/renderer/thumbnail-container";
-import { createTsxRenderer } from "@/server/providers/renderer/tsx-render";
 import { isWorkerAlive } from "@/server/db/child-processes";
 import type { WorkerHooks } from "./runtime";
 import { probeVideo } from "@/server/render/probe";
@@ -53,12 +52,6 @@ import { dryRunPicturesHandler, picturesHandler } from "./stages/pictures";
 import { outlineAttempt } from "./stages/outline";
 import { qaAttempt } from "./stages/qa";
 import { renderAttempt } from "./stages/render";
-import { tsxAuthorAttempt } from "./stages/tsx-author";
-import { codeSceneAttempt } from "./stages/engine-build";
-import { engineDraftHandler, usesEngineDraft } from "./stages/engine-draft";
-import { loadDraftVideo } from "@/server/db/draft-store";
-import { defaultEngineRoot } from "@/server/engine/workspace";
-import type { TsxRendererDeps } from "@/server/providers/renderer/tsx-render";
 import { sfxHandler } from "./stages/sfx";
 import { ttsAttempt } from "./stages/tts";
 import { voiceAttempt } from "./stages/voice";
@@ -102,7 +95,6 @@ export function dryRunHandlers(deps: StageDeps): StageHandlers {
     generate: withAttempt(fin, generateAttempt(deps)),
     tts: withAttempt(fin, ttsAttempt(deps)),
     render: withAttempt(fin, renderAttempt(deps)),
-    tsx_author: withAttempt(fin, tsxAuthorAttempt(deps)),
     voice: withAttempt(fin, voiceAttempt(deps)),
     sfx: sfxHandler(fin, deps),
     qa: withAttempt(fin, qaAttempt(deps)),
@@ -144,7 +136,6 @@ export function productionStageDeps(pool: pg.Pool, env: { childRegistry?: ChildR
   // at worker boot, and runs it by its sha256 id (tag fallback is logged); the service does that on its side.
   const image = usesRenderService(process.env) ? undefined : resolveRenderImage();
   const runner = selectRunner(process.env, { storageRoot: root, docker: { runChild: run, hostPath, ...(image && { image: () => image }) } }); // the kit, thumbnail, code-scene, OpenMontage and clip renderers run their containers through this
-  const tsxDeps: TsxRendererDeps = { runner, runChild: run, workerId: env.workerId, probe: (file, signal) => probeVideo(file, signal, { storageRoot: root }) };
   return {
     db: pool, root, voiceFor: createVoiceFor(pool, () => loadKeyring()), align: whisperAligner(run),
     qaScan: scanVideo,
@@ -157,9 +148,6 @@ export function productionStageDeps(pool: pg.Pool, env: { childRegistry?: ChildR
     imageFor: createImageFor(pool, () => loadKeyring(), root),
     ingest: { runChild: run },
     image: { capability: { id: "none", refImages: false, seed: false, aspects: [], maxRefs: 0 }, quote: notWired, generate: notWired },
-    // Code scenes (tsx_author): the same container locks plus tighter limits (render/render-job.ts); the model's file never touches the host shell.
-    tsx: createTsxRenderer(tsxDeps),
-    tsxDeps,
     // The long-video thumbnail card: the same container locks, mode --thumbnail (thumbnail-container.ts).
     thumbnails: createThumbnailRenderer({ root, runner, workerId: env.workerId }),
     // Render runs in the locked-down render container (remotion-container.ts). The scene kit is baked into the render image.
@@ -179,9 +167,6 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
   const draft: StageHandler = async (ctx) => {
     const searxUrl = process.env.SEARXNG_URL;
     if (!searxUrl) throw new KnownFailure("Web search is not set up (SEARXNG_URL), so a draft cannot be written.");
-    // With engine.enabled on (Settings), a Short's or a long video's script is written by the engine (engine-draft.ts); with the engine off the paid draft keeps it.
-    const format = ctx.stage.videoId ? (await loadDraftVideo(pool, ctx.stage.videoId))?.format : undefined;
-    if (usesEngineDraft(ctx.config, format ?? "")) return engineDraftHandler({ db: pool, root: defaultEngineRoot(), makeWeb: () => createWebTools({ searxUrl }), registry: env.childRegistry })(ctx);
     const models = await defaultModelDeps(pool, () => loadKeyring());
     return createDraftHandler({
       db: pool,
@@ -200,13 +185,6 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
   const outline: StageHandler = async (ctx) => {
     const models = await defaultModelDeps(pool, () => loadKeyring());
     return withAttempt(fin, outlineAttempt({ ...deps, makeLlm: (scopes) => createLlmClient({ db: pool, ...models, budgetScopes: () => scopes }) }))(ctx);
-  };
-  // Code scenes: the Build model route and budget scopes (so Claude Code at $0 or any priced model works); refuses before anything is reserved when none is routed.
-  // With engine.enabled on (Settings), the engine (Claude Code with the six engine tools, ADR 0015) writes the scene instead (engine-build.ts).
-  const tsxAuthor: StageHandler = async (ctx) => {
-    const models = await defaultModelDeps(pool, () => loadKeyring());
-    const paidDeps = { ...deps, makeLlm: (scopes: string[]) => createLlmClient({ db: pool, ...models, budgetScopes: () => scopes }) };
-    return withAttempt(fin, codeSceneAttempt(paidDeps, { root: defaultEngineRoot(), render: deps.tsxDeps!, registry: env.childRegistry }))(ctx);
   };
   // On demand only: the 'titles' model route, same wiring and budget scopes as Build.
   const seo: StageHandler = async (ctx) => {
@@ -244,7 +222,6 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
     build: refuseDryRunVideos(pool, build),
     tts: refuseDryRunVideos(pool, withAttempt(fin, ttsAttempt(deps))),
     render: refuseDryRunVideos(pool, withAttempt(fin, renderAttempt(deps))),
-    tsx_author: refuseDryRunVideos(pool, tsxAuthor),
     voice: refuseDryRunVideos(pool, withAttempt(fin, voiceAttempt(deps))),
     sfx: refuseDryRunVideos(pool, sfxHandler(fin, deps)),
     qa: refuseDryRunVideos(pool, withAttempt(fin, qaAttempt(deps))),

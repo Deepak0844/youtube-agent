@@ -24,7 +24,7 @@ const registry = () => {
 describe("production handlers", () => {
   it("wires every step of the routes that remain; paid generation is not wired", () => {
     const h = productionHandlers(db.pool);
-    expect(Object.keys(h).sort()).toEqual(["build", "draft", "lemo_import", "lemo_voice", "outline", "pictures", "qa", "render", "reply_drafts", "seo", "sfx", "thumbnail", "tsx_author", "tts", "voice"]);
+    expect(Object.keys(h).sort()).toEqual(["build", "draft", "lemo_import", "lemo_voice", "outline", "pictures", "qa", "render", "reply_drafts", "seo", "sfx", "thumbnail", "tts", "voice"]);
   });
 
   it("the kit folder comes from the code's own location, symlinks resolved; a symlinked kit is passed unresolved (and refused)", () => {
