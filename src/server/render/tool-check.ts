@@ -1,5 +1,6 @@
 import { badCheck, dockerVersion, ffVersion, okCheck, type ToolCheck } from "@/server/core/tool-check";
 import { cleanEnv, exec } from "./probe";
+import { helperFromEnv, mangoRenderer } from "@/server/mango/renderer";
 import type { ContainerRunner } from "@/server/providers/renderer/container-runner";
 import { RENDER_IMAGE } from "./runner";
 
@@ -19,6 +20,12 @@ async function run(ex: Exec, bin: string, args: string[], env: Record<string, st
 }
 
 /** With `runner` (compose), Docker and the render image are answered by the render service; the local docker is never asked. */
+/** Where films are drawn right now. The processor works too, so this row never asks for attention. */
+async function drawingRow(env: Record<string, string | undefined>): Promise<ToolCheck> {
+  const at = await mangoRenderer({ root: "", helper: helperFromEnv(env), runner: null as never }).where();
+  return okCheck("film_drawing", at.reason);
+}
+
 export async function runToolChecks(o: { exec?: Exec; env?: Record<string, string | undefined>; runner?: Pick<ContainerRunner, "info"> } = {}): Promise<ToolCheck[]> {
   const ex = o.exec ?? exec;
   const env = cleanEnv((o.env ?? process.env) as NodeJS.ProcessEnv);
@@ -42,6 +49,7 @@ export async function runToolChecks(o: { exec?: Exec; env?: Record<string, strin
       out.push(okCheck("docker", `version ${info.dockerVersion} (through the render service)`));
       out.push(info.image.pinned ? okCheck("render_image", "Built and ready.") : badCheck("render_image", "Not built on this computer (run npm run image:render)."));
     }
+    out.push(await drawingRow(o.env ?? process.env));
     return out;
   }
   const dockerOut = await run(ex, "docker", ["info", "--format", "{{.ServerVersion}}"], env);
@@ -53,6 +61,7 @@ export async function runToolChecks(o: { exec?: Exec; env?: Record<string, strin
     const image = await run(ex, "docker", ["image", "inspect", RENDER_IMAGE, "--format", "{{.Id}}"], env);
     out.push(image !== null && /^sha256:[0-9a-f]{12,}/.test(image.trim()) ? okCheck("render_image", "Built and ready.") : badCheck("render_image", "Not built on this computer."));
   }
+  out.push(await drawingRow(o.env ?? process.env));
   return out;
 }
 

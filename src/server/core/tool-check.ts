@@ -1,7 +1,7 @@
 // The tools a video needs on this computer (the old app's "doctor"): ffmpeg and ffprobe (sound, captions, QA, joining), Docker (the render
 // container) and the render image itself. Pure: no IO. The runner is src/server/render/tool-check.ts.
 
-export type ToolId = "ffmpeg" | "ffprobe" | "docker" | "render_image";
+export type ToolId = "ffmpeg" | "ffprobe" | "docker" | "render_image" | "film_drawing";
 export interface ToolCheck {
   id: ToolId;
   label: string;
@@ -12,13 +12,14 @@ export interface ToolCheck {
   fix: string | null;
 }
 
-export const TOOL_IDS: readonly ToolId[] = ["ffmpeg", "ffprobe", "docker", "render_image"];
-export const TOOL_LABELS: Readonly<Record<ToolId, string>> = { ffmpeg: "ffmpeg", ffprobe: "ffprobe", docker: "Docker", render_image: "Render image" };
+export const TOOL_IDS: readonly ToolId[] = ["ffmpeg", "ffprobe", "docker", "render_image", "film_drawing"];
+export const TOOL_LABELS: Readonly<Record<ToolId, string>> = { ffmpeg: "ffmpeg", ffprobe: "ffprobe", docker: "Docker", render_image: "Render image", film_drawing: "Film drawing" };
 const FIX: Readonly<Record<ToolId, string>> = {
   ffmpeg: "Install ffmpeg (on a Mac: brew install ffmpeg), then check again.",
   ffprobe: "Install ffmpeg, which includes ffprobe (on a Mac: brew install ffmpeg), then check again.",
   docker: "Start OrbStack (or Docker) and check again. Videos cannot be drawn without it.",
   render_image: "Build the render image: npm run image:render. Videos cannot be drawn without it.",
+  film_drawing: "Install the render helper: helper/mac/setup.sh",
 };
 
 /** "7.1.1" from the first line of `ffmpeg -version` / `ffprobe -version`, or null when it does not look like one. */
@@ -44,7 +45,7 @@ export function toolsSummary(checks: readonly ToolCheck[]): { ok: boolean; line:
 
 /** A worker report older than this is treated as missing. */
 export const WORKER_REPORT_STALE_MS = 15 * 60_000;
-const WORKER_ROWS: readonly ToolId[] = ["docker", "render_image"];
+const WORKER_ROWS: readonly ToolId[] = ["docker", "render_image", "film_drawing"];
 
 /**
  * When the web app has no Docker access (compose), Docker and the render image can only be checked by the worker. Replaces those two

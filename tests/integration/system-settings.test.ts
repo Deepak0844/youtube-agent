@@ -246,9 +246,9 @@ describe("system status", () => {
     expect(json).not.toMatch(/ytstudio_app|test-app-pw|postgres:\/\/|redis:\/\//);
   });
 
-  it("lists the four tools a video needs (ffmpeg, ffprobe, Docker, render image) as plain rows, with no paths or error text", async () => {
+  it("lists what a video needs (ffmpeg, ffprobe, Docker, render image, film drawing) as plain rows, with no paths or error text", async () => {
     const s = await getSystemStatus(db.pool, { redisUrl: db.redisUrl });
-    expect(s.tools.map((t) => t.id)).toEqual(["ffmpeg", "ffprobe", "docker", "render_image"]);
+    expect(s.tools.map((t) => t.id)).toEqual(["ffmpeg", "ffprobe", "docker", "render_image", "film_drawing"]);
     for (const t of s.tools) {
       expect(t.detail.length).toBeLessThan(80);
       // a failing row always says what to do; a working one says nothing (this must hold on a machine where a tool is missing too)
