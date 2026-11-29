@@ -154,11 +154,12 @@ export function createSessions({ config, spawnPty, readCost, tickMs = 5000, trus
       for (const send of s.listeners) send(chunk);
     });
     const timer = setInterval(async () => {
-      const { usd } = await readCost(config.projectsDir, s.sessionId);
+      const { usd, unknownModel } = await readCost(config.projectsDir, s.sessionId);
       s.costUsd = usd;
-      // An unknown cost never stops a film: the owner sees "cost unknown" and stops it by hand.
-      if (usd !== null && usd >= s.capUsd && s.status === "running") {
-        s.status = "capped";
+      if (unknownModel) s.unknownModel = unknownModel;
+      // A cost that cannot be worked out stops the film too: a limit that cannot be checked is no limit.
+      if ((usd === null || usd >= s.capUsd) && s.status === "running") {
+        s.status = usd === null ? "unpriced" : "capped";
         s.pty.kill();
       }
     }, tickMs);
@@ -189,11 +190,12 @@ export function createSessions({ config, spawnPty, readCost, tickMs = 5000, trus
       const s = films.get(filmId);
       if (s) {
         const live = s.status === "running" ? { startedAt: s.startedAt, activity: await readActivity(config.projectsDir, s.sessionId, s.startedAt) } : {};
-        return { status: s.status, costUsd: s.costUsd, sessionId: s.sessionId, ...live, ...(s.exitCode === undefined ? {} : { exitCode: s.exitCode }) };
+        return { status: s.status, costUsd: s.costUsd, sessionId: s.sessionId, ...(s.unknownModel && { unknownModel: s.unknownModel }), ...live, ...(s.exitCode === undefined ? {} : { exitCode: s.exitCode }) };
       }
       const file = await saved(filmId);
       if (!file) return { status: "none", costUsd: 0, sessionId: null };
-      return { status: "stopped", costUsd: (await readCost(config.projectsDir, file.sessionId)).usd, sessionId: file.sessionId };
+      const { usd, unknownModel } = await readCost(config.projectsDir, file.sessionId);
+      return { status: "stopped", costUsd: usd, sessionId: file.sessionId, ...(unknownModel && { unknownModel }) };
     },
     /** Replays what the screen has shown, then streams. Returns the unsubscribe; a client going away never stops the session. */
     subscribe(filmId, send) {

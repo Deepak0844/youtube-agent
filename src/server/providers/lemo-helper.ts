@@ -3,8 +3,11 @@ import { NO_HELPER } from "@/server/core/lemo";
 export { NO_HELPER };
 
 export interface SessionState {
-  status: "running" | "stopped" | "capped" | "exited" | "none";
+  /** unpriced = stopped because its cost could not be worked out */
+  status: "running" | "stopped" | "capped" | "unpriced" | "exited" | "none";
   costUsd: number | null;
+  /** a model the session used that has no price */
+  unknownModel?: string;
   sessionId: string | null;
   exitCode?: number;
   /** only while running */

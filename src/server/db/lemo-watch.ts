@@ -91,6 +91,8 @@ export async function watchLemoFilms(db: pg.Pool, w: LemoWatch): Promise<void> {
       }
     } else if (s.status === "capped") {
       await tell("spend_cap_hit", "spend_cap_hit", `cap.${s.sessionId}.${s.costUsd}`, "A lemo film stopped at its rupee limit. Resume it from its Session tab.");
+    } else if (s.status === "unpriced") {
+      await tell("lemo_needs_you", "lemo_waiting", `unpriced.${s.sessionId}`, `A lemo film was stopped: the app has no price for ${s.unknownModel ?? "a model it used"}, so its rupee limit could not be checked.`);
     } else if (s.status === "exited" && !imported) {
       await tell("lemo_needs_you", "lemo_waiting", `exited.${s.sessionId}`, "The lemo session ended before the film was brought in. Resume it from its Session tab.");
     }

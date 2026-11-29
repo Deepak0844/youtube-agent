@@ -24,14 +24,15 @@ const spawnPty = (cmd: string, args: string[], opts: Spawned["opts"]) => {
 let dir: string;
 let server: Server;
 let base: string;
-let cost = 0;
+let cost: number | null = 0;
+let unpriced: string | null = null;
 let sessions: ReturnType<typeof createSessions>;
 const config = () => ({ filmsRoot: path.join(dir, "films"), claudePath: "/bin/claude", libDir: "/lib/lemo", projectsDir: dir, path: "/usr/bin", fontFile: path.join(dir, "font.ttf") });
 beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), "helper-"));
   writeFileSync(path.join(dir, "font.ttf"), "font");
   mkdirSync(path.join(dir, "project"));
-  sessions = createSessions({ config: config(), spawnPty, readCost: async () => ({ usd: cost, unknownModel: null }), tickMs: 20, trustSettleMs: 10 });
+  sessions = createSessions({ config: config(), spawnPty, readCost: async () => ({ usd: cost, unknownModel: unpriced }), tickMs: 20, trustSettleMs: 10 });
   server = createServer({ sessions, secret: "s3cret", health: async () => ({ ok: true }) });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -129,7 +130,20 @@ describe("lemo helper", () => {
     expect(await (await call(`/v1/sessions/${ID}`)).json()).toMatchObject({ status: "stopped", sessionId: state.sessionId });
   });
 
-  it("never stops on an unknown cost, and says none for a film it has not seen", async () => {
+  it("stops a session that used a model with no price, and says which one, also after the helper restarts", async () => {
+    expect((await call("/v1/sessions", start({ resume: true }))).status).toBe(201);
+    const running = spawned.at(-1)!;
+    [cost, unpriced] = [null, "claude-new-9"];
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await (await call(`/v1/sessions/${ID}`)).json()).toMatchObject({ status: "unpriced", costUsd: null, unknownModel: "claude-new-9" });
+    expect(running.killed).toBe(true);
+    // a new helper has no memory of the stop: it reads the record again
+    const fresh = createSessions({ config: config(), spawnPty, readCost: async () => ({ usd: null, unknownModel: "claude-new-9" }), trustSettleMs: 10 });
+    expect(await fresh.state(ID)).toMatchObject({ status: "stopped", costUsd: null, unknownModel: "claude-new-9" });
+    [cost, unpriced] = [0, null];
+  });
+
+  it("says none for a film it has not seen", async () => {
     expect(await (await call(`/v1/sessions/${ID2}`)).json()).toMatchObject({ status: "none", sessionId: null });
     expect((await call("/v1/sessions", start({ filmId: ID2, resume: true }))).status).toBe(400);
   });

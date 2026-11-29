@@ -8,7 +8,7 @@ import { lemoSessionAction, type LemoActionState } from "./lemo-actions";
 import { LemoTerminal } from "./lemo-terminal";
 import { YouBuildCards } from "./you-build-cards";
 
-const STATUS: Record<string, string> = { running: "Running", stopped: "Stopped", capped: "Stopped at the limit", exited: "Ended", none: "Not started" };
+const STATUS: Record<string, string> = { running: "Running", stopped: "Stopped", capped: "Stopped at the limit", unpriced: "Stopped: cost unknown", exited: "Ended", none: "Not started" };
 const card = "flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-pad";
 
 /** A reply without the terminal: the words, then Enter as a second request (sent together the terminal would take them as one paste). */
@@ -60,6 +60,7 @@ export function LemoSession({ videoId, initial }: { videoId: string; initial: Le
 
   const status = view.state?.status ?? null;
   const running = status === "running";
+  const unpriced = view.state?.unknownModel;
   const activity = running ? view.state?.activity : undefined;
   const asking = activity?.state === "choosing" || (activity?.state === "waiting" && activity.quietS >= 20);
   const [terminal, setTerminal] = useState(false); // hidden unless asked for: the film runs by itself
@@ -79,7 +80,7 @@ export function LemoSession({ videoId, initial }: { videoId: string; initial: Le
           <form action={action} className="flex flex-wrap items-center gap-3">
             <input type="hidden" name="videoId" value={videoId} />
             {status === "none" ? button("start", "Start session") : null}
-            {status === "stopped" || status === "exited" ? button("resume", "Resume") : null}
+            {(status === "stopped" || status === "exited") && !unpriced ? button("resume", "Resume") : null}
             {status === "capped" ? (
               <>
                 <label className="flex items-center gap-2 text-body">
@@ -92,6 +93,11 @@ export function LemoSession({ videoId, initial }: { videoId: string; initial: Le
             {view.hasFinal ? button("done", "Film is done") : null}
           </form>
         </div>
+        {unpriced ? (
+          <p role="alert" className="m-0 text-body">
+            The app has no price for {unpriced}, so the ₹{view.capInr} limit cannot be checked. This film cannot be resumed until that price is added.
+          </p>
+        ) : null}
         {view.busyWith ? (
           <p className="m-0 text-small text-muted">
             Another lemo film is running: <Link className="underline" href={`/videos/${view.busyWith}?tab=session`}>open it</Link>. Start this one when it ends.

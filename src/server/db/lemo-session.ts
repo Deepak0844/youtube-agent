@@ -25,6 +25,11 @@ export async function startLemoSession(db: pg.Pool, helper: LemoHelper | null, v
   if (before.status === "running") return { ok: false, message: "The session is already running." };
   // A film with a session is always resumed: a second new session would start its cost again at zero.
   if (!o.resume && before.sessionId) return { ok: false, message: "This film already has a session. Resume it." };
+  // Unknown is never counted as zero (an older helper or a new model): without a cost the limit cannot be checked.
+  if (before.sessionId && before.costUsd === null) {
+    const why = before.unknownModel ? `the app has no price for ${before.unknownModel}` : "its cost is unknown";
+    return { ok: false, message: `This film cannot be resumed: ${why}, so its rupee limit cannot be checked.` };
+  }
   const rate = await loadInrRate(db);
   const left = capUsd(film, rate);
   if (left <= 0 || (before.costUsd ?? 0) >= left) return { ok: false, message: `This film has reached its ₹${film.capInr} limit.` };

@@ -56,6 +56,15 @@ const finish = (id: string, agoS: number) => {
 const imports = async () => (await db.pool.query("select 1 from stage_runs where name = 'lemo_import'")).rowCount;
 
 describe("watching lemo films", () => {
+  it("says why a session with no price was stopped, naming the model, and does not call it the rupee limit", async () => {
+    const id = await film();
+    await watch(helperWith({ [id]: { status: "unpriced", sessionId: "s9", costUsd: null, unknownModel: "claude-new-9" } }));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ event: "lemo_needs_you", videoId: id });
+    expect(sent[0]!.detail).toBe("A lemo film was stopped: the app has no price for claude-new-9, so its rupee limit could not be checked.");
+    expect(calls).toEqual([]);
+  });
+
   it("starts the oldest hands-off film when the Mac is free, one at a time, and leaves older films alone", async () => {
     await film(false);
     const a = await film();

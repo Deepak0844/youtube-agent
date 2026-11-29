@@ -2,7 +2,9 @@ import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LEMO_DEFAULTS } from "@/server/core/lemo";
 import { createLemoVideo, getLemoFilm } from "@/server/db/lemo-films";
+import { startLemoSession } from "@/server/db/lemo-session";
 import { createVideoRow } from "@/server/db/videos";
+import type { LemoHelper } from "@/server/providers/lemo-helper";
 import { withTestDb, type TestDb } from "../support/db";
 
 let db: TestDb;
@@ -48,5 +50,17 @@ describe("lemo films", () => {
     await createVideoRow(db.pool, { format: "short", kind: "tsx", language: "en", topic: "old" });
     await db.ownerPool.query(await readFile("src/server/db/migrations/0110_lemo_tab.sql", "utf8")); // idempotent, and clears the leftover check
     await expect(createLemoVideo(db.pool, { topic: "C", notes: null, channelId: null, choices })).resolves.toBeTruthy();
+  });
+});
+
+describe("resuming when the cost is unknown", () => {
+  it("is refused with the reason: unknown is never counted as zero", async () => {
+    const id = await createLemoVideo(db.pool, { topic: "t", notes: null, channelId: null, choices: { ...LEMO_DEFAULTS, style: "whiteboard", voice: "v" } });
+    let started = 0;
+    const helper = (state: object) => ({ state: async () => ({ sessionId: "s", ...state }), start: async () => (started++, { ok: true }) }) as unknown as LemoHelper;
+    const resume = (state: object) => startLemoSession(db.pool, helper(state), id, { resume: true, appUrl: "http://app" });
+    expect(await resume({ status: "stopped", costUsd: null, unknownModel: "claude-new-9" })).toEqual({ ok: false, message: "This film cannot be resumed: the app has no price for claude-new-9, so its rupee limit cannot be checked." });
+    expect(await resume({ status: "stopped", costUsd: null })).toEqual({ ok: false, message: "This film cannot be resumed: its cost is unknown, so its rupee limit cannot be checked." });
+    expect(started).toBe(0);
   });
 });
