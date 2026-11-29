@@ -4,7 +4,6 @@ import { buildMixGraph } from "@/server/core/mix-graph";
 import { bedAudibility, cueAudibility, type Verdict } from "@/server/core/sound-view";
 import { KnownFailure } from "@/server/core/paid-call";
 import { cutAudioArgs, type ClipWindow } from "@/server/core/derive-short";
-import { cutClipArgs, type ClipCut } from "@/server/core/clip-cut";
 import { montageArgs, type MontageEdit } from "@/server/core/montage-edit";
 import { cueSheet, SfxPlan } from "@/server/core/sfx-plan";
 import type { StageContext } from "@/server/core/stage-handler";
@@ -162,17 +161,6 @@ export async function montageFile(mix: MixDeps, ctx: StageContext, e: MontageEdi
   const s = await durationS(mix, ctx, e.out);
   const want = e.clips.reduce((a, c) => a + c.slotS, 0);
   if (Math.abs(s - want) > 0.7) throw new KnownFailure(`The edited film is ${s.toFixed(1)} s but the narration needs ${want.toFixed(1)} s. Run the step again.`);
-  return s;
-}
-
-/** Cuts one clip out of a finished video into a 1080x1920 portrait file (core/clip-cut.ts), then checks the cut's length. Throws a KnownFailure. */
-export async function cutClipFile(mix: MixDeps, ctx: StageContext, c: ClipCut): Promise<number> {
-  await run(mix, ctx, "ffmpeg", cutClipArgs(c), "Cutting a clip");
-  const s = await durationS(mix, ctx, c.outFile);
-  if (Math.abs(s - (c.endS - c.startS)) > 0.7) {
-    await rm(c.outFile, { force: true }).catch(() => undefined);
-    throw new KnownFailure(`The cut clip is ${s.toFixed(1)} s but was planned as ${(c.endS - c.startS).toFixed(1)} s. Nothing was kept.`);
-  }
   return s;
 }
 
