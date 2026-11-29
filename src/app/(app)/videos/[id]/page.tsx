@@ -36,8 +36,6 @@ import { MakeVersionForm } from "./version-form";
 import { SoundTabPanel } from "./sound-tab";
 import { EvidenceTabPanel } from "./evidence-tab";
 import { TitlesTabPanel } from "./titles-tab";
-import { FootagePanel } from "./footage-panel";
-import { FootageCredits } from "./footage-credits";
 import { LemoSession } from "./lemo-session";
 import { lemoSessionView } from "@/server/db/lemo-session";
 import { lemoHelperFromEnv } from "@/server/providers/lemo-helper";
@@ -119,7 +117,6 @@ async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]
             <Detail label="Spent"><span data-testid="total-spend" className="tabular-nums">{usd(p.spend.totalMicroUsd)} spent</span></Detail>
             <Detail label="Started"><span>{dt.format(new Date(p.head.createdAt))} UTC</span></Detail>
           </dl>
-          {p.head.kind === "montage" && card?.kind === "gate" && card.gate === "video" ? <FootageCredits videoId={p.head.id} /> : null}
           {card ? card.kind === "gate" ? <GateCard item={card} index={0} rate={await loadInrRate(db)} /> : <DecisionCard item={card} /> : null}
           {live && !card ? <CancelForm videoId={p.head.id} topic={p.head.topic} /> : null}
         </div>
@@ -288,7 +285,6 @@ function Panel({ tab, p, preview }: { tab: TabId; p: VideoPage; preview: Preview
       return (
         <>
           {Array.isArray(b) && b.length > 0 ? <BeatList beats={b} /> : <Empty>No beats yet. They are written together with the script.</Empty>}
-          {p.head.kind === "montage" ? <FootagePanel p={p} /> : null}
           <div data-testid="scene-actions" className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface p-pad">
             <H>Scenes</H>
             <p className="m-0 text-body text-muted">Both buttons are free: no model is called and nothing is spent.</p>

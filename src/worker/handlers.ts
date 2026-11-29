@@ -49,7 +49,6 @@ import { lemoVoiceAttempt } from "./stages/lemo-voice";
 import { lemoImportAttempt } from "./stages/lemo-import";
 import { replyDraftsAttempt } from "./stages/reply-drafts";
 import { seoAttempt } from "./stages/seo";
-import { montageAttempt } from "./stages/montage";
 import { createTranscriberFor } from "./stages/stt-for";
 import type { StageDeps } from "./stages/deps";
 import { dryRunDraftHandler } from "./stages/draft";
@@ -266,7 +265,6 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
     reframe: refuseDryRunVideos(pool, withAttempt(fin, reframeAttempt(deps))),
     thumbnail: refuseDryRunVideos(pool, withAttempt(fin, thumbnailAttempt(deps))),
     derive: refuseDryRunVideos(pool, withAttempt(fin, deriveAttempt(deps))),
-    montage: refuseDryRunVideos(pool, withAttempt(fin, montageAttempt(deps))), // a montage Short: footage clips edited and graded, captions on top (free, local)
     shots: refuseDryRunVideos(pool, withAttempt(fin, shotsAttempt(deps))),
     // Only AI videos buy anything in production (the clips of the approved cost plan); every other kind has no paid generation yet.
     generate: refuseDryRunVideos(pool, async (ctx) => {

@@ -79,7 +79,6 @@ interface VideoLocked {
   notes: string | null;
   style: string | null;
   caption_style: string | null;
-  grade: string | null;
   status: string;
   stage_nonces: Partial<Record<StageName, string>>;
   /** long videos only: the minutes range chosen in the New form */
@@ -91,7 +90,7 @@ interface VideoLocked {
   derive_to_scene: number | null;
 }
 
-const VIDEO_LOCK_COLS = "id, format, kind, kind_origin, language, topic, notes, style, caption_style, grade, status, stage_nonces, length_min_minutes, length_max_minutes, derived_from, derive_from_scene, derive_to_scene";
+const VIDEO_LOCK_COLS = "id, format, kind, kind_origin, language, topic, notes, style, caption_style, status, stage_nonces, length_min_minutes, length_max_minutes, derived_from, derive_from_scene, derive_to_scene";
 
 /** The finished content of a long video a clip is made from. A new version of any of these makes the derived short stale. */
 export const DERIVE_SOURCE_KINDS = ["script", "scenes", "beats", "evidence", "narration", "captions"] as const;
@@ -150,7 +149,6 @@ async function buildView(c: pg.PoolClient, v: VideoLocked, readers: PipelineRead
     runs,
     approved: await readers.approvedGates(c, v.id),
     nonces: v.stage_nonces ?? {},
-    ...(v.grade ? { grade: v.grade } : {}),
     ...(v.style || v.caption_style ? { style: { style: v.style, captionStyle: v.caption_style } } : {}),
   };
 }
@@ -335,28 +333,6 @@ export async function forceRerunStage(db: pg.Pool, queue: EnqueueOnly, videoId: 
     return { created: [{ id, inputHash: want }], held: undefined as BreakerHold | undefined };
   });
   return { ...(await deliver(queue, decided.created)), ...(routed && { routed }), action: null, ...(decided.held ? { held: decided.held } : {}) };
-}
-
-/**
- * Montage: the owner wants a different clip on one beat. The beat's stage-made link is marked stale (the footage step then
- * picks again for that beat only, and never the clip it had), and the footage and edit steps get new nonces so both run
- * again and the voice, sound and check steps after them follow. Free: no paid call. A finished approval no longer matches.
- */
-export async function swapMontageClip(db: pg.Pool, queue: EnqueueOnly, videoId: string, beatId: string, readers: PipelineReaders = NO_DECISIONS): Promise<AdvanceResult> {
-  await inTx(db, async (c) => {
-    const v = await lockVideo(c, videoId);
-    if (v.kind !== "montage") throw new Error("swap_not_montage");
-    if (!LIVE_VIDEO.includes(v.status)) throw new Error(`video is ${v.status}`);
-    const view = await buildView(c, v, readers);
-    if (Object.values(view.runs).some((r) => ACTIVE_STATUSES.includes(r.status))) throw new Error("cannot_rerun_while_job_active");
-    if (view.runs.pictures?.status !== "succeeded" || view.runs.montage?.status !== "succeeded") throw new Error("swap_needs_finished");
-    if ((await c.query("select 1 from uploads where video_id = $1 and status <> 'upload_failed' limit 1", [videoId])).rowCount) throw new Error("force_rerun_uploaded");
-    const marked = await c.query("update video_assets set brief_hash = 'swap' where video_id = $1 and beat_id = $2 and brief_hash is not null", [videoId, beatId]);
-    if (marked.rowCount === 0) throw new Error("swap_no_clip");
-    const nonces = { pictures: uuidv7(), montage: uuidv7() };
-    await c.query("update videos set stage_nonces = stage_nonces || $2::jsonb where id = $1", [videoId, JSON.stringify(nonces)]);
-  });
-  return advanceVideo(db, queue, videoId, readers);
 }
 
 /**

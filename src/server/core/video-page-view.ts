@@ -30,10 +30,10 @@ export function parseTab(raw: unknown, lemo?: { imported: boolean }): TabId {
 }
 
 export const STAGE_LABELS: Record<StageName, string> = {
-  outline: "Outline", draft: "Draft", pictures: "Pictures", build: "Build", generate: "Generate", shots: "Shots", tts: "Narration", render: "Render", tsx_author: "Code scene", montage: "Edit footage", voice: "Voice", sfx: "Sound", qa: "Check", repair_scenes: "Scene repair", reframe: "Re-frame", thumbnail: "Thumbnail", derive: "Clip from the long video", seo: "Titles", reply_drafts: "Reply drafts", lemo_voice: "Lemo narration", lemo_import: "Bring in the film",
+  outline: "Outline", draft: "Draft", pictures: "Pictures", build: "Build", generate: "Generate", shots: "Shots", tts: "Narration", render: "Render", tsx_author: "Code scene", voice: "Voice", sfx: "Sound", qa: "Check", repair_scenes: "Scene repair", reframe: "Re-frame", thumbnail: "Thumbnail", derive: "Clip from the long video", seo: "Titles", reply_drafts: "Reply drafts", lemo_voice: "Lemo narration", lemo_import: "Bring in the film",
 };
 const VERB: Record<StageName, string> = {
-  outline: "Planning the outline", draft: "Drafting", pictures: "Finding pictures", build: "Building", generate: "Generating", shots: "Planning the clips", tts: "Recording narration", render: "Rendering", tsx_author: "Writing and rendering the code scene", montage: "Editing the footage", voice: "Mixing voice", sfx: "Adding sound", qa: "Checking quality", repair_scenes: "Repairing scenes", reframe: "Re-framing", thumbnail: "Drawing the thumbnail", derive: "Cutting the clip", seo: "Writing titles", reply_drafts: "Drafting replies", lemo_voice: "Voicing the lines", lemo_import: "Bringing in the film",
+  outline: "Planning the outline", draft: "Drafting", pictures: "Finding pictures", build: "Building", generate: "Generating", shots: "Planning the clips", tts: "Recording narration", render: "Rendering", tsx_author: "Writing and rendering the code scene", voice: "Mixing voice", sfx: "Adding sound", qa: "Checking quality", repair_scenes: "Repairing scenes", reframe: "Re-framing", thumbnail: "Drawing the thumbnail", derive: "Cutting the clip", seo: "Writing titles", reply_drafts: "Drafting replies", lemo_voice: "Voicing the lines", lemo_import: "Bringing in the film",
 };
 
 /** Samples needed before a time estimate is shown. */
@@ -183,7 +183,7 @@ export function stepBar(stages: ReadonlyArray<{ label: string; state: UiState }>
   return stages.map((s) => ({ label: s.label, state: STEP_BAR[s.state] }));
 }
 
-const KIND_NAMES: Record<string, string> = { tsx: "Custom animation", collage: "Picture collage", ai: "AI video", montage: "Montage", lemo: "Lemo film" };
+const KIND_NAMES: Record<string, string> = { tsx: "Custom animation", collage: "Picture collage", ai: "AI video", lemo: "Lemo film" };
 /** The engine's video-type suggestion stored on a finished draft step, as plain text for the Script tab. A suggestion only: it never changes the video's type. Anything unusable is null. */
 export function scriptSuggestion(result: unknown): { kind: string; name: string; reason: string } | null {
   const r = typeof result === "object" && result !== null ? (result as Record<string, unknown>) : {};
