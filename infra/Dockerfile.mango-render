@@ -1,0 +1,23 @@
+# Film drawing container (build context: repo root): the same four tools the render helper runs, drawn on the processor
+# (software WebGL). Used when there is no helper. Runs with every lock of the render container. No Python.
+# Debian trixie for ffmpeg 7.
+FROM node:22-trixie-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg fontconfig \
+ && rm -rf /var/lib/apt/lists/*
+COPY infra/render/fonts/*.ttf /usr/share/fonts/truetype/vendored/
+COPY infra/render/fonts/OFL-*.txt infra/render/fonts/README.md /usr/share/doc/vendored-fonts/
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
+WORKDIR /opt/mango
+COPY engine-kit/mango/package.json engine-kit/mango/package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund \
+ && node node_modules/playwright-core/cli.js install --with-deps chromium-headless-shell \
+ && npm cache clean --force && rm -rf /var/lib/apt/lists/* /root/.npm
+COPY engine-kit/mango/core ./core
+COPY engine-kit/mango/LICENSE ./
+RUN fc-cache -f && chmod -R a+rX /opt/mango /opt/browsers \
+ && useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin render
+# The container is the lock for Chrome here (its own sandbox cannot start with every capability dropped).
+ENV MANGO_ANGLE=swiftshader MANGO_LOCK=container HOME=/tmp TMPDIR=/tmp NODE_ENV=production
+USER render
+WORKDIR /tmp

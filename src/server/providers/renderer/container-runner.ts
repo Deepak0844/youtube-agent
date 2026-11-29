@@ -5,6 +5,7 @@ import { NotProcessedError } from "@/server/core/error-class";
 import { redactLine } from "@/server/core/log-redact";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
+import { progressOf } from "@/server/mango/jobs";
 import type { ChildResult, ChildSpec } from "@/server/render/child";
 import { JOB_LABEL, daemonLimits, RENDER_IMAGE, type HostLimits } from "@/server/render/runner";
 import { imageFor, mountable, NAME_PREFIX, parseRenderContainers, RENDER_NAME, renderLimits, renderPlan, WORKER_LABEL, type RenderJob, type RenderRequest } from "@/server/render/render-job";
@@ -157,6 +158,7 @@ export function createHttpRunner(deps: HttpRunnerDeps): ContainerRunner {
       if (ctx.signal.aborted) onAbort();
       const timer = setTimeout(() => { timedOut = true; ac.abort(); }, limits.timeoutMs + margin);
       const tail: string[] = [];
+      const drawn = new Map<string, [number, number]>();
       const interrupted = (): RenderRunResult => ({ r: { code: null, signal: null, timedOut, truncated: false, aborted: stageAborted && !timedOut }, tail, image: image.ref });
       try {
         let res: Response;
@@ -174,7 +176,7 @@ export function createHttpRunner(deps: HttpRunnerDeps): ContainerRunner {
 
         let end: RenderRunResult["r"] | null = null;
         const onLine = (line: string) => {
-          const p = parseProgress(line);
+          const p = parseProgress(line) ?? progressOf(line, drawn);
           if (p !== null) { ctx.progress?.(p); return ctx.log(`render: ${p}%`); }
           const clean = redactLine(line).slice(0, 300);
           if (!clean.trim()) return;

@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { redactLine } from "@/server/core/log-redact";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
+import { progressOf } from "@/server/mango/jobs";
 import type { ChildResult, ChildSpec } from "@/server/render/child";
 import { assertRealDir, JOB_LABEL, RENDER_IMAGE } from "@/server/render/runner";
 import type { ContainerRunner } from "./container-runner";
@@ -88,13 +89,14 @@ export async function runRenderContainer(
   };
 
   const tail: string[] = [];
+  const drawn = new Map<string, [number, number]>(); // the film video tool counts frames per worker
   let r: ChildResult;
   try {
     r = await deps.runChild({
       command: "docker", args: o.args, cwd: ctx.attemptDir, cwdRoot: ctx.attemptDir, envAllow: ["PATH"],
       timeoutMs: o.timeoutMs, maxOutputBytes: o.maxOutputBytes, signal: ctx.signal, stageRunId: ctx.claim.stageRunId,
       onLine: (line) => {
-        const p = parseProgress(line);
+        const p = parseProgress(line) ?? progressOf(line, drawn);
         if (p !== null) { ctx.progress?.(p); return ctx.log(`render: ${p}%`); }
         const clean = redactLine(line).slice(0, 300);
         if (!clean.trim()) return;
