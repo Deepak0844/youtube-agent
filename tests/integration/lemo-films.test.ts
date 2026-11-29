@@ -93,11 +93,11 @@ describe("over the rupee limit", () => {
 
 describe("allowing another ₹300", () => {
   const cap = async (id: string) => (await getLemoFilm(db.pool, id))!.capInr;
-  async function overLimit(spentUsd: number, start: () => Promise<{ ok: boolean; message?: string; busyWith?: string }>) {
+  async function overLimit(spentUsd: number, start: () => Promise<{ ok: boolean; message?: string; busyWith?: string }>, asked: () => Promise<void> = async () => {}) {
     process.env.LEMO_FILMS_ROOT = films;
     const id = await createLemoVideo(db.pool, { topic: "t", notes: null, channelId: null, choices: { ...LEMO_DEFAULTS, style: "whiteboard", voice: "v" } });
     const given: number[] = [];
-    const helper = { state: async () => ({ status: "stopped", sessionId: "s", costUsd: spentUsd }), start: async (r: { capUsd: number }) => (given.push(r.capUsd), start()) } as unknown as LemoHelper;
+    const helper = { state: async () => (await asked(), { status: "stopped", sessionId: "s", costUsd: spentUsd }), start: async (r: { capUsd: number }) => (given.push(r.capUsd), start()) } as unknown as LemoHelper;
     const press = () => startLemoSession(db.pool, helper, id, { resume: true, more: true, appUrl: "http://app" });
     return { id, given, press, rate: await loadInrRate(db.pool) };
   }
@@ -116,7 +116,12 @@ describe("allowing another ₹300", () => {
     expect(o.given[1]).toBeCloseTo(600 / o.rate);
   });
   it("two presses at the same moment add ₹300 once", async () => {
-    const o = await overLimit(3.5, async () => ({ ok: true }));
+    // The helper is asked after the limit is read: holding both there makes both presses see the same ₹300. Without it a late second press reads ₹600,
+    // which the real helper then refuses (its session is running) but this stand-in would not.
+    let waiting = 0;
+    let release = () => {};
+    const both = new Promise<void>((r) => (release = r));
+    const o = await overLimit(3.5, async () => ({ ok: true }), () => (++waiting === 2 && release(), both));
     await Promise.all([o.press(), o.press()]);
     expect(await cap(o.id)).toBe(600);
   });
