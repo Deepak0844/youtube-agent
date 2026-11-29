@@ -61,6 +61,15 @@ npm run compose:up
  render container per video: no network, read-only, deleted after
 ```
 
+**Lemo tab (macOS only).** Films in the Lemo tab are made by [lemo-opuscar](https://github.com/lemomo-ai/lemo-opuscar) in a real Claude Code session on your Mac, shown as a terminal in the app. Install the small helper once, then restart the studio:
+
+```
+helper/mac/setup.sh
+npm run compose:up
+```
+
+The helper runs as you, listens on this computer only, and keeps films in `~/ytstudio-films`. That terminal is a real shell on your Mac, so anyone who can use your signed-in studio can use your Mac. `helper/mac/uninstall.sh` removes it.
+
 **First run, step by step**
 1. `npm run compose:up` prints a one-time setup link (`docker compose logs init` shows it again). Open it and create the owner account.
 2. **Settings → Models → Connect Claude:** open the sign-in link, sign in with your claude.ai subscription, paste the code. No terminal needed. It then says "Claude is connected".

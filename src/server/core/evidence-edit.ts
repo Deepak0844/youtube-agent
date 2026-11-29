@@ -56,6 +56,20 @@ export function evidenceVerificationProblem(requireEvidence: unknown, body: unkn
   return evidenceVerified(body) ? null : "the evidence must be verified (Evidence tab: Save and verify) before publishing";
 }
 
+const MAX_FIELD = 2000;
+
+/** Claims out of a file the app did not write (a lemo session's evidence.json): only the editor's own fields are kept, never a
+ * verification. An incomplete claim stays, blank where it is blank, for the owner to finish; verifying still needs every field. */
+export function draftClaims(raw: unknown): Array<Record<string, unknown>> {
+  if (!isObj(raw) || !Array.isArray(raw.claims)) return [];
+  const str = (v: unknown): string => (typeof v === "string" ? v.trim().slice(0, MAX_FIELD) : "");
+  return raw.claims.filter(isObj).filter((c) => str(c.text) !== "").slice(0, MAX_CLAIMS).map((c) => {
+    if (c.kind === "computed") return { text: str(c.text), kind: "computed", method: str(c.method) };
+    const url = str(c.source_url);
+    return { text: str(c.text), kind: "sourced", source_url: /^https?:\/\//i.test(url) ? url : "", quote: str(c.quote) };
+  });
+}
+
 /** Claims to start from: the script's own claims; if it has none, one empty computed claim per narration sentence with a number (the owner fills the method). */
 export function seedClaims(script: { evidence?: unknown; narration?: unknown }): Array<Record<string, unknown>> {
   const have = parseClaims(script.evidence);

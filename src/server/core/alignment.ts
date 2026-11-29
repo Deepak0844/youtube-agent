@@ -20,7 +20,7 @@ export const UNRELIABLE_LANGS: readonly Lang[] = ["te", "kn", "ml"];
 
 const norm = (s: string): string => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 
-function lev(a: string, b: string): number {
+export function lev(a: string, b: string): number {
   const p = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
     let prev = p[0]!;

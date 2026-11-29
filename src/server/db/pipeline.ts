@@ -317,7 +317,7 @@ export async function forceRerunStage(db: pg.Pool, queue: EnqueueOnly, videoId: 
       if (r?.status !== "succeeded" || r.inputHash !== expectedInputHash(view, step.stage, prevHash)) throw new Error("pipeline_not_settled");
       if (!OFF_CHAIN_STAGES.includes(step.stage)) prevHash = r.inputHash;
     }
-    const prior = view.runs[chainPrev(plan, idx)!.stage]!; // render/voice/sfx/qa always have an earlier step
+    const earlier = chainPrev(plan, idx); // none when the route starts with this step (a clip Short or a lemo film: only the check)
     if ((await c.query("select 1 from uploads where video_id = $1 and status <> 'upload_failed' limit 1", [videoId])).rowCount) throw new Error("force_rerun_uploaded");
     if (stage === "tts") {
       const route = await resolveRoute(c, "voice", { format: v.format, videoKind: v.kind });
@@ -328,7 +328,7 @@ export async function forceRerunStage(db: pg.Pool, queue: EnqueueOnly, videoId: 
     }
     const nonce = uuidv7();
     await c.query("update videos set stage_nonces = stage_nonces || jsonb_build_object($2::text, $3::text) where id = $1", [videoId, stage, nonce]);
-    const want = expectedInputHash({ ...view, nonces: { ...view.nonces, [stage]: nonce } }, stage, prior.inputHash);
+    const want = expectedInputHash({ ...view, nonces: { ...view.nonces, [stage]: nonce } }, stage, earlier ? view.runs[earlier.stage]!.inputHash : null);
     const gate = await admitStage(c, stage);
     if (!gate.allowed) return { created: [] as Array<{ id: string; inputHash: string }>, held: { stage, until: gate.until } as BreakerHold | undefined };
     const id = await insertRun(c, videoId, stage, want);

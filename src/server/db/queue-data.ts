@@ -4,7 +4,7 @@ import type pg from "pg";
 import { STAGE_NAMES, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
 import { BREAKER_STAGES, versionsKey, type BreakerStage, type QueueGate, QUEUE_GATES } from "@/server/core/queue-input";
 import { buildBeatRows, type BeatRow } from "@/server/core/beat-rows";
-import { scriptSchema } from "@/server/core/script-contract";
+import { type Beat, scriptSchema } from "@/server/core/script-contract";
 import { wordCount, isLang } from "@/server/core/lang";
 import { getDecision, type DecisionDetail } from "@/server/db/decision";
 import { readSnapshot } from "@/server/db/approvals";
@@ -30,7 +30,7 @@ export type GateContent =
       /** null when the stored outline could not be read in its usual shape */
       outline: { chapters: Array<{ title: string; line: string; targetS: number; words: number }>; totalS: number; words: number; minMinutes: number; maxMinutes: number } | null;
     }
-  | { kind: "script"; title: string; description: string | null; narration: string; words: number; beats: number; beatRows: BeatRow[]; shownForReal: string | null; style: string | null; claims: GateClaim[]; readable: boolean }
+  | { kind: "script"; title: string; description: string | null; narration: string; words: number; beats: number; beatRows: BeatRow[]; shownForReal: string | null; style: string | null; claims: GateClaim[]; readable: boolean; /** the beats whose voice was given other words than the ones shown */ spoken: Beat[] }
   | { kind: "cost"; totalMicroUsd: number; path: string; models: Array<[string, string]>; items: Array<{ kind: string; provider: string; quoteMicroUsd: number }>; /** AI videos: what each clip asks the video model for, and whether every clip starts from a locked character picture. */ shots?: Array<{ beatId: string; seconds: number; prompt: string }>; character?: boolean }
   | { kind: "video"; src: string | null; shaPrefix: string; captions: "exact" | "approximate" | "check" | "checked"; rewriteLines: number[] }
   | { kind: "evidence"; claims: GateClaim[]; fileSrc: string | null; shaPrefix: string }
@@ -162,9 +162,9 @@ async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<Re
   }
   if (gate === "script") {
     const { parsed } = claimsOf(c.script?.body);
-    if (!parsed.success) return { kind: "script", title: "Script", description: null, narration: JSON.stringify(c.script?.body ?? null), words: 0, beats: 0, beatRows: [], shownForReal: null, style, claims: [], readable: false };
+    if (!parsed.success) return { kind: "script", title: "Script", description: null, narration: JSON.stringify(c.script?.body ?? null), words: 0, beats: 0, beatRows: [], shownForReal: null, style, claims: [], readable: false, spoken: [] };
     const s = parsed.data;
-    return { kind: "script", title: s.title, description: s.description ?? null, narration: s.narration, words: isLang(lang) ? wordCount(s.narration) : s.narration.split(/\s+/).filter(Boolean).length, beats: s.beats.length, beatRows: buildBeatRows(s.beats), shownForReal: s.shown_for_real ?? null, style, claims: claimsOf(s).claims, readable: true };
+    return { kind: "script", title: s.title, description: s.description ?? null, narration: s.narration, words: isLang(lang) ? wordCount(s.narration) : s.narration.split(/\s+/).filter(Boolean).length, beats: s.beats.length, beatRows: buildBeatRows(s.beats), shownForReal: s.shown_for_real ?? null, style, claims: claimsOf(s).claims, readable: true, spoken: s.beats.filter((b) => typeof b.spoken_as === "string") };
   }
   if (gate === "cost") return costGateContent(c.cost_plan?.body);
   if (gate === "video") {

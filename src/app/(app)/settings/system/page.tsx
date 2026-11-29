@@ -6,6 +6,7 @@ import { getPool } from "@/server/db/pool";
 import { FX_SOURCES, fxNote } from "@/server/core/fx-rate";
 import { loadEngineModel, loadEngineSwitch, loadInrAuto, loadInrRate, loadSystemSettings } from "@/server/db/system-settings";
 import { getSystemStatus, type SystemStatus } from "@/server/db/system-status";
+import { lemoHelperFromEnv, type HelperHealth } from "@/server/providers/lemo-helper";
 import { engineUsageSummary } from "@/server/db/engine-runs";
 import { Pill } from "@/ui/primitives/pill";
 import { EngineNumbersSection } from "./engine-numbers-section";
@@ -34,7 +35,7 @@ async function rateCard(db: ReturnType<typeof getPool>) {
 async function Owned() {
   await requireOwner();
   const db = getPool();
-  const [status, view, engine, engineOn, engineModel] = await Promise.all([getSystemStatus(db), loadSystemSettings(db), engineUsageSummary(db).catch(() => null), loadEngineSwitch(db), loadEngineModel(db)]);
+  const [status, view, engine, engineOn, engineModel, lemo] = await Promise.all([getSystemStatus(db), loadSystemSettings(db), engineUsageSummary(db).catch(() => null), loadEngineSwitch(db), loadEngineModel(db), lemoHelperFromEnv()?.health() ?? null]);
   const { renders, jobs, warnGb, longMinutes, services } = view;
   const blockers = localServiceBlockers();
   const configProblem = ownServiceConfigProblem();
@@ -42,7 +43,7 @@ async function Owned() {
     // Wide screens: two columns of cards; Status and the two long forms span both (UI redesign: no half-empty pages).
     <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
       <h1 className="text-page-title font-semibold tracking-tight xl:col-span-2">System</h1>
-      <div className="min-w-0 xl:col-span-2"><Status s={status} engine={engine} /></div>
+      <div className="min-w-0 xl:col-span-2"><Status s={status} engine={engine} lemo={lemo} /></div>
       <BackupSection />
       <RateForm rate={await loadInrRate(db)} {...await rateCard(db)} />
       <section aria-labelledby="limits-h" className="rounded-card border border-border bg-surface p-pad xl:col-span-2">
@@ -130,7 +131,7 @@ function Up({ ok, ms }: { ok: boolean; ms: number | null }) {
   );
 }
 
-function Status({ s, engine }: { s: SystemStatus; engine: Awaited<ReturnType<typeof engineUsageSummary>> | null }) {
+function Status({ s, engine, lemo }: { s: SystemStatus; engine: Awaited<ReturnType<typeof engineUsageSummary>> | null; lemo: HelperHealth | null }) {
   const v = VAULT[s.vault.status];
   const used = s.disk.totalBytes > 0 ? 1 - s.disk.freeBytes / s.disk.totalBytes : 0;
   return (
@@ -140,6 +141,16 @@ function Status({ s, engine }: { s: SystemStatus; engine: Awaited<ReturnType<typ
       <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(230px,100%),1fr))] gap-2">
         <Row label="Database"><Up ok={s.db.ok} ms={s.db.ms} /></Row>
         <Row label="Redis"><Up ok={s.redis.ok} ms={s.redis.ms} /></Row>
+        <Row label="Lemo helper">
+          {lemo ? (
+            <>
+              <span className="text-small text-faint">{lemo.ok ? `lemo ${lemo.lemoCommit?.slice(0, 7)} · Claude ${lemo.claudeVersion?.split(" ")[0]}` : `missing: ${lemo.missingTools.join(", ")}`}</span>
+              <Pill tone={lemo.ok ? "positive" : "negative"}>{lemo.ok ? "Connected" : "Needs setup"}</Pill>
+            </>
+          ) : (
+            <Pill tone="neutral">Not running</Pill>
+          )}
+        </Row>
         <Row label="Key vault"><Pill tone={v.tone}>{v.label}</Pill></Row>
         <Row label="Disk free">
           <span className="tabular-nums">{gb(s.disk.freeBytes)}</span>

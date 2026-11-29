@@ -18,6 +18,7 @@ export interface VoiceProvider {
   cacheSettings?(a: { model?: string }): Record<string, string | number>;
   synthesise(
     ctx: StageContext,
-    a: { text: string; lang: Lang; voice: string; model?: string; settings?: Record<string, string | number> },
+    /** `seed`: a retake asks for different audio; providers without a seed ignore it. */
+    a: { text: string; lang: Lang; voice: string; model?: string; settings?: Record<string, string | number>; seed?: number },
   ): Promise<{ audioPath: string; wordTimings: WordTiming[] | null; timingsKind: TimingsKind; priceMicroUsd: number; quoted: boolean }>;
 }

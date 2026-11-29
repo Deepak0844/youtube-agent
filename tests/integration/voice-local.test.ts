@@ -128,6 +128,18 @@ describe("voicestudio", () => {
     await expect(v.synthesise(ctx(), { text: "x", lang: "en", voice: "v" })).rejects.toThrow(/key/i);
     expect(seen).toHaveLength(0);
   });
+  it("a retake's own seed is sent; a saved profile otherwise gets none", async () => {
+    handler = (req, res) => (req.url === "/v1/audio/speech" ? ok(res, wav(2)) : (res.writeHead(200, { "content-type": "application/json" }), res.end(JSON.stringify({ words: [{ word: "x", start: 0, end: 1 }] }))));
+    const v = createVoiceStudioVoice({ budgetScopes: SC, baseUrl: base, localServices: listed(), voice: "My profile" });
+    const sent = async (seed?: number) => {
+      seen.length = 0;
+      await v.synthesise(ctx(), { text: "x", lang: "en", voice: "My profile", ...(seed !== undefined && { seed }) });
+      return (JSON.parse(seen[0]!.body) as { seed?: number }).seed;
+    };
+    expect(await sent(7)).toBe(7);
+    expect(await sent()).toBeUndefined();
+  });
+
   it("chunks_use_same_voice_seed_speed and times words with the same server", async () => {
     await cleanDir();
     const sentence = "The quick brown fox jumps over the lazy dog. ";

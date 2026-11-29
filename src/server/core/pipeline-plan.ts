@@ -7,11 +7,11 @@ import type { GateId } from "@/server/core/gates";
 // covers the hash of the stage before it, so rerunning an early stage makes every later one stale automatically.
 
 export type VideoFormat = "short" | "long";
-export type VideoKind = "tsx" | "collage" | "ai" | "montage";
+export type VideoKind = "tsx" | "collage" | "ai" | "montage" | "lemo";
 export type ContentKindName = "outline" | "script" | "beats" | "evidence" | "cost_plan" | "video" | "metadata" | "titles" | "narration" | "captions" | "scenes" | "tsx" | "thumbnail" | "clips" | "clip_batch" | "chapter_scene";
 
 // `repair_scenes` is on demand only (the owner asks for it): it is not in stagePlan, so nothing runs it automatically.
-export const STAGE_NAMES = ["outline", "draft", "pictures", "build", "generate", "tts", "render", "tsx_author", "voice", "sfx", "qa", "repair_scenes", "reframe", "thumbnail", "derive", "shots", "seo", "reply_drafts", "clips", "ingest_source", "montage"] as const; // seo = titles, description, tags: on demand, off the hash chain; reply_drafts = drafts for new comments, on demand
+export const STAGE_NAMES = ["outline", "draft", "pictures", "build", "generate", "tts", "render", "tsx_author", "voice", "sfx", "qa", "repair_scenes", "reframe", "thumbnail", "derive", "shots", "seo", "reply_drafts", "clips", "ingest_source", "montage", "lemo_voice", "lemo_import"] as const; // seo = titles, description, tags: on demand, off the hash chain; reply_drafts = drafts for new comments, on demand
 export type StageName = (typeof STAGE_NAMES)[number];
 
 export interface PlanStep {
@@ -45,6 +45,9 @@ export function stagePlan(kind: VideoKind, format: VideoFormat, flags: PlanFlags
     if (kind !== "tsx" || format !== "short") throw new Error("a clip Short is a code-scene short");
     return [{ stage: "qa", gateBefore: "script", gateAfter: "video", resource: "cpu" }];
   }
+  // Lemo film: made in a Claude Code session on the owner's Mac, then brought in by the on-demand `lemo_import` step. Like a clip Short, final.mp4
+  // already exists, so only the check runs, after the owner approves the narration. Tall (short) and wide (long) alike.
+  if (kind === "lemo") return [{ stage: "qa", gateBefore: "script", gateAfter: "video", resource: "cpu" }];
   // Derived short (Phase 6b.4) was made with the scene kit, which is removed: refused. (Clip Factory shorts use `flags.clip` above.)
   if (flags.derived) throw new Error("clips from a long video are not available: they were made with the scene kit, which is removed");
   // Long code-scene video: the outline (the owner approves the chapters), the script that follows them (the owner approves it), the narration of the whole
@@ -157,6 +160,8 @@ export const STAGE_CONTENT_INPUTS: Readonly<Record<StageName, readonly ContentKi
   reply_drafts: [],
   ingest_source: [], // on demand (Clip Factory upload source)
   montage: ["script", "beats", "narration"], // the footage links come from Pictures (the previous stage), which its hash covers
+  lemo_voice: [], // on demand (the running session asks for its lines)
+  lemo_import: [], // on demand (the owner says the film is done)
   clips: [], // on demand (Clip Factory), off the hash chain: its own input hash is the request count
 };
 
@@ -274,6 +279,7 @@ export function expectedInputHash(view: PipelineView, stage: StageName, prevHash
     upstream.prev = prevHash ?? "";
   }
   for (const k of STAGE_CONTENT_INPUTS[stage]) upstream[k] = view.content[k] ?? "none";
+  if (view.kind === "lemo" && stage === "qa") upstream.film = view.content.script ?? "none"; // the script carries the film's own hash, so a new film is checked again
   if (view.kind === "ai" && stage === "build") upstream.clips = view.content.clips ?? "none"; // the generated clips Build lays out; only AI videos, so no other hash changes
   const nonce = view.nonces?.[stage];
   if (view.style && (stage === "build" || stage === "render")) Object.assign(upstream, styleHashParts(view.style.style, view.style.captionStyle)); // only when chosen: older hashes stay identical
@@ -286,6 +292,7 @@ export function expectedInputHash(view: PipelineView, stage: StageName, prevHash
 /** Exactly one next action for a video (the route is sequential). Never reruns a stage that has an active run and never
  *  touches anything after the last stage except to say which owner gate is open. */
 export function nextActions(view: PipelineView): Action[] {
+  if (view.kind === "lemo" && !view.content.script) return []; // the film is still being made in its session: no gate, no job
   const plan = routeFor(view);
   let prevHash: string | null = null;
   let prev: PlanStep | undefined;

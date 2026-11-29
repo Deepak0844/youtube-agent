@@ -28,6 +28,7 @@ export const NOTIFY_EVENTS = Object.freeze({
   evidence_signoff: ev("needs_you", "Evidence needs sign-off", "gate.evidence"),
   publish_approval: ev("needs_you", "Publish approval needed", "gate.publish"),
   comment_replies: ev("needs_you", "Comment replies waiting", "gate.comment_reply"),
+  lemo_needs_you: ev("needs_you", "lemo is waiting for you", "lemo_waiting"),
   needs_decision: ev("needs_you", "Needs your decision: a paid call may have run", "needs_decision", true),
   // Problems
   video_failed: ev("problems", "Video failed", "failed"),

@@ -70,6 +70,8 @@
     "@remotion/player": "4.0.542",
     "@remotion/shapes": "4.0.542",
     "@types/react": "^19",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "ai": "^7.0.153",
     "bullmq": "^6.4.2",
     "clsx": "^2.1.1",

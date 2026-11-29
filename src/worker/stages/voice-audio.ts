@@ -50,6 +50,26 @@ export async function prepareLine(mix: MixDeps | undefined, ctx: StageContext, s
   return parseWav(await readFile(out));
 }
 
+/** How loud a finished line is: LUFS, or the mean level for a clip under a second (too short for LUFS). NaN when ffmpeg gives no figure. */
+export async function loudnessDb(mix: MixDeps, ctx: StageContext, file: string, seconds: number): Promise<number> {
+  const [filter, figure] = seconds >= 1 ? ["ebur128=framelog=verbose", /^\s+I:\s+(-?[\d.]+|-inf) LUFS/] : ["volumedetect", /mean_volume:\s+(-?[\d.]+|-inf) dB/];
+  const log = await tool(mix, ctx, "ffmpeg", ["-nostdin", "-hide_banner", "-nostats", "-protocol_whitelist", "file", "-i", file, "-vn", "-af", filter as string, "-f", "null", "-"]);
+  const found = log.flatMap((l) => (figure as RegExp).exec(l)?.[1] ?? []).at(-1);
+  return found === undefined ? NaN : found === "-inf" ? -Infinity : Number(found);
+}
+
+/** A line as lemo's own tts.py leaves it: 24 kHz mono, quiet ends cut off. Returns its length in seconds. */
+export async function trimmedWav(mix: MixDeps, ctx: StageContext, src: string, out: string): Promise<number> {
+  const edge = "silenceremove=start_periods=1:start_threshold=-34dB:start_silence=0.05";
+  const make = async (trim: string[]) => {
+    // Level first, then trim: the app image's ffmpeg (5.1) turned a trimmed 2.9 s line down to -43 LUFS when it levelled last.
+    await tool(mix, ctx, "ffmpeg", ["-nostdin", "-hide_banner", "-y", "-protocol_whitelist", "file", "-i", src, "-vn", "-af", ["loudnorm=I=-16:TP=-1.5:LRA=11", "aresample=24000", ...trim].join(","), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", out]);
+    return wavSeconds(parseWav(await readFile(out)));
+  };
+  // Like tts.py: a clip that is quiet from end to end is kept as it is rather than trimmed away.
+  return (await make([edge, "areverse", edge, "areverse"])) || make([]);
+}
+
 /** Lines joined with a fixed 120 ms of silence between them. */
 export function joinWithGaps(parts: Wav[]): Buffer {
   const first = parts[0]!;

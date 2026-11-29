@@ -104,6 +104,7 @@ describe("hard rules: what a token can never do", () => {
     for (const f of src) {
       const n = norm(f);
       if (n.startsWith("src/app/api/v1/") || n === "src/lib/auth/require-token.ts" || n === "src/server/core/api-token.ts") continue;
+      if (n === "src/app/api/lemo/voice/route.ts") continue; // a per-film secret, not an API token: it only lets that film's session ask for its lines
       if (/headers\.get\(\s*["']authorization["']\s*\)/i.test(text(f))) {
         // other callers send their own provider Authorization headers; none may be an inbound request read
         expect(text(f), f).not.toMatch(/request\.headers\.get\(\s*["']authorization["']/i);

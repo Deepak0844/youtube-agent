@@ -1,43 +1,21 @@
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { captionsBody, estimateTimings, flagLanguage, pickTimingsKind, splitForAlignment, type AlignFlag, type CaptionWord, type TimingsKind } from "@/server/core/alignment";
 import { speakingRate, wordCount, wordRange } from "@/server/core/lang";
 import { KnownFailure } from "@/server/core/paid-call";
-import type { StageContext } from "@/server/core/stage-handler";
-import { lineCacheKey, splitLines, tempoFitFactor } from "@/server/core/voice-lines";
+import { splitLines, tempoFitFactor } from "@/server/core/voice-lines";
 import { approvedScript } from "@/server/db/stage-content";
-import { dropLine, lookupLine, placeLineFile, storeLine, touchLine, type VoiceLineRow } from "@/server/db/voice-lines";
 import { parseWav, wavSeconds, type Wav } from "@/server/providers/voice/wav";
-import { hashStoredFile } from "@/server/storage/hash-file";
 import { safeJoin } from "@/server/storage/paths";
 import { sha256File, type AttemptHandler } from "./attempt";
 import { loadVideo, videoMoneyScopes, type StageDeps } from "./deps";
-import { audioSeconds, GAP_S, joinWithGaps, prepareLine } from "./voice-audio";
+import { speakLines } from "./speak-lines";
+export { guardPaidLineVoice } from "./speak-lines";
+import { GAP_S, joinWithGaps, prepareLine } from "./voice-audio";
 
 const FLAGS: readonly string[] = ["low_confidence", "too_short", "too_long", "loop", "count_mismatch", "language_unreliable", "interpolated"];
 const RANK: Record<TimingsKind, number> = { native: 0, aligned: 1, estimated: 2 };
 const CHUNK_S = 15;
-
-/** The cached row for this line, or null. A row whose file is missing or changed is dropped and counts as a miss. */
-async function cachedLine(deps: StageDeps, key: string): Promise<VoiceLineRow | null> {
-  const row = await lookupLine(deps.db, key);
-  if (!row) return null;
-  const ok = await hashStoredFile(deps.root, row.filePath).then((d) => d.sha256 === row.sha256 && d.bytes === row.bytes, () => false);
-  if (ok) return row;
-  await dropLine(deps.db, key);
-  return null;
-}
-
-/**
- * A paid call replays by (stage run, step) only. The mark records which voice route paid for this line; a retry under a different
- * route would store the old voice's audio under the new voice's cache key, so it refuses instead (the old audio stays put, never re-paid).
- */
-export async function guardPaidLineVoice(pendingDir: string, lineIndex: number, key: string): Promise<void> {
-  const mark = path.join(pendingDir, `line-${lineIndex}.key`);
-  const prior = await readFile(mark, "utf8").catch(() => null);
-  if (prior === null) return writeFile(mark, key, { mode: 0o600 });
-  if (prior !== key) throw new KnownFailure("The voice changed after this line was paid for, so its saved audio belongs to the old voice. Switch the voice back, or check the provider's billing page before paying again.");
-}
 
 /**
  * TTS: narrates the APPROVED script, one cached line at a time. A line already in the cache is never paid for again; each
@@ -67,39 +45,7 @@ export function ttsAttempt(deps: StageDeps): AttemptHandler {
     const lines = splitLines(text, video.language, cap.maxChars);
     if (lines.length === 0) throw new KnownFailure("The script has no narration to read out.");
 
-    const rows: VoiceLineRow[] = [];
-    let made = 0;
-    for (const [lineIndex, line] of lines.entries()) {
-      // The provider is part of the key, so a different provider (or a fake) can never be served this provider's line.
-      // voice and provider:model are part of the key, so a changed voice can never reuse the old voice's saved audio
-      const key = lineCacheKey({ text: line.text, voice, model: `${providerId}:${model ?? ""}`, lang: video.language, settings: provider.cacheSettings?.({ model }) ?? {} });
-      const hit = await cachedLine(deps, key);
-      if (hit) {
-        ctx.nextStep(); // keep every line on the same step number whether it was a hit or a miss, so a resumed run replays the right call
-        await touchLine(deps.db, key);
-        rows.push(hit);
-        continue;
-      }
-      ctx.signal.throwIfAborted();
-      // The paid audio is written to a folder that does NOT depend on the attempt's fence, so a resumed attempt (higher fence, old
-      // attempt folder swept) replaying this paid step still finds the file. It is deleted only after the line's row is stored.
-      const pendingDir = await safeJoin(deps.root, "voice-pending", ctx.claim.stageRunId);
-      await mkdir(pendingDir, { recursive: true, mode: 0o700 });
-      await guardPaidLineVoice(pendingDir, lineIndex, key);
-      const r = await provider.synthesise({ ...ctx, attemptDir: pendingDir } as StageContext, { text: line.text, lang: video.language, voice, ...(model && { model }) });
-      if (!(await stat(r.audioPath).then((f) => f.isFile(), () => false))) {
-        throw new KnownFailure("The audio for a paid line is missing from disk. Check the provider's billing page before running this step again.");
-      }
-      // Into the content-addressed cache first, then measured: a measuring failure after paying leaves the audio findable on replay.
-      const rel = await placeLineFile(deps.root, key, path.extname(r.audioPath).slice(1).toLowerCase(), r.audioPath);
-      const durationS = await audioSeconds(deps.mix, ctx, await safeJoin(deps.root, ...rel.split("/")));
-      const d = await hashStoredFile(deps.root, rel);
-      const stored = await storeLine(deps.db, deps.root, { cacheKey: key, provider: providerId, bytes: d.bytes, sha256: d.sha256, durationS, wordTimings: r.wordTimings, timingsKind: r.timingsKind, filePath: rel, priceMicroUsd: r.priceMicroUsd });
-      await rm(path.join(pendingDir, `line-${lineIndex}.key`), { force: true });
-      await rm(r.audioPath, { force: true }); // the cache holds the copy and the row exists: a replay no longer needs the pending file
-      rows.push(stored.row);
-      made++;
-    }
+    const { rows, made } = await speakLines(deps, ctx, video.language, { provider, providerId, voice, model }, lines.map((l) => l.text));
 
     // Tempo fit: only when the whole audio is longer than the video's window (script words at the language's pace).
     const lineWords = lines.map((l) => wordCount(l.text));

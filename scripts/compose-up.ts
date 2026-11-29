@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { renderComposeEnv } from "@/server/core/compose-env";
 import { generateMasterKey } from "@/server/core/vault-crypto";
@@ -10,6 +11,8 @@ import { generateMasterKey } from "@/server/core/vault-crypto";
 const envFile = path.resolve(process.env.COMPOSE_ENV_FILE ?? ".env");
 const dataDir = path.resolve(process.env.COMPOSE_DATA_DIR ?? "data");
 const dry = process.env.COMPOSE_UP_DRY_RUN === "1";
+// Lemo films live outside the repository, so a Claude Code session there never loads this project's own instructions.
+const filmsDir = path.resolve(process.env.COMPOSE_LEMO_FILMS_DIR ?? path.join(homedir(), "ytstudio-films"));
 const RENDER_IMAGE = "ytstudio-render:dev";
 const say = (s: string) => process.stdout.write(`${s}\n`);
 const docker = (args: string[], inherit = false) => spawnSync("docker", args, { encoding: "utf8", stdio: inherit ? "inherit" : ["ignore", "pipe", "pipe"] });
@@ -21,6 +24,7 @@ function stop(msg: string): never {
 
 if (!dry && docker(["info", "--format", "{{.ServerVersion}}"]).status !== 0) stop("Docker is not running. Start Docker (or OrbStack) and run this again.");
 mkdirSync(dataDir, { recursive: true });
+if (!dry) mkdirSync(filmsDir, { recursive: true }); // else Docker makes it, owned by root
 
 // Every run: the render image holds its own copy of the video kit (captions, scenes), so an old image keeps rendering old code after an update.
 // Docker's layer cache makes this a few seconds when nothing changed.
@@ -52,6 +56,7 @@ if (existsSync(envFile)) {
   }
   const text = renderComposeEnv({
     hostStorageRoot: dataDir,
+    lemoFilmsDir: filmsDir,
     uid: linux ? process.getuid!() : 10002,
     gid: linux ? process.getgid!() : 10002,
     dockerGid,

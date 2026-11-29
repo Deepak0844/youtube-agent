@@ -19,7 +19,9 @@ export interface Scan {
   narrationS: number | null;
 }
 export interface FindingOpts {
-  minS: number; maxS: number; maxBytes: number; stillMaxS: number; width: number; height: number; fps: number;
+  minS: number; maxS: number; maxBytes: number; stillMaxS: number; width: number; height: number;
+  /** the expected frame rate, or each rate that is fine */
+  fps: number | readonly number[];
   lufsMin: number; lufsMax: number; truePeakMax: number; audibleDb: number; narrationToleranceS: number;
 }
 export const FINDING_DEFAULTS: FindingOpts = {
@@ -82,7 +84,8 @@ export function qaFindings(s: Scan, o: FindingOpts = FINDING_DEFAULTS): Finding[
   else {
     if (f.video.codec !== "h264") add("video_codec", "block", `Video is ${f.video.codec}, it must be h264.`);
     if (f.video.width !== o.width || f.video.height !== o.height) add("size", "block", `Size is ${f.video.width}x${f.video.height}, it must be ${o.width}x${o.height}.`);
-    if (Math.abs(f.video.fps - o.fps) > 0.5) add("fps", "warn", `Frame rate is ${f.video.fps.toFixed(1)}, expected ${o.fps}.`);
+    const rates = ([] as number[]).concat(o.fps);
+    if (rates.every((r) => Math.abs(f.video!.fps - r) > 0.5)) add("fps", "warn", `Frame rate is ${f.video.fps.toFixed(1)}, expected ${rates.join(" or ")}.`);
   }
   if (!f.audioCodec) add("audio_present", "block", "The video has no audio track.");
   else if (f.audioCodec !== "aac") add("audio_codec", "block", `Audio is ${f.audioCodec}, it must be aac.`);
