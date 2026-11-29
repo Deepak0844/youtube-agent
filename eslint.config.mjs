@@ -73,8 +73,6 @@ const eslintConfig = defineConfig([
     ".claude/**",
     // Plan docs and the frozen old-app snapshot (gitignored, not app code).
     "docs/**",
-    // The old app's shorts and skills, copied as read-only references for engine runs (old-kit-import); never built by the app.
-    "engine-kit/**",
     // The old app's drawing libraries and their generated declarations: copied as written (old style), bundled only in the render box.
     "remotion/kit/oldlib/**",
     // OpenMontage's composer (AGPL-3.0), copied as written plus patches (engine-kit/openmontage); bundled only in the render box.
