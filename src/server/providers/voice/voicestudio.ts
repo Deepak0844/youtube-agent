@@ -81,7 +81,7 @@ export function createVoiceStudioVoice(cfg: VoiceStudioCfg): VoiceProvider {
     async synthesise(ctx: StageContext, a) {
       assertVoiceStudioUrl(cfg.baseUrl, Boolean(await cfg.getKey?.()));
       const chunks = chunkText(a.text);
-      const seed = voiceStudioSeed(a.voice || cfg.voice, ctx.stage?.videoId ?? undefined, cfg.seed);
+      const seed = a.seed ?? voiceStudioSeed(a.voice || cfg.voice, ctx.stage?.videoId ?? undefined, cfg.seed);
       const stem = path.join(ctx.attemptDir, `voice-${createHash("sha256").update(`${a.lang}\0${a.voice}\0${a.text}`).digest("hex").slice(0, 12)}`);
       const audioPath = `${stem}.wav`;
       const partPaths = chunks.map((_c, i) => `${stem}-${i}.part`);
