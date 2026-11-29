@@ -5,6 +5,7 @@ import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
 import { uuidv7 } from "@/server/core/ids";
 import { inTx, type EnqueueOnly } from "./pipeline";
 import { youBuildImportRefusal, youBuildVoiceRefusal } from "./you-build";
+import { youBuildScriptSchema } from "@/server/core/you-build";
 
 const NAME = /^[A-Za-z0-9_-]{1,40}$/;
 export const lemoVoiceRequestSchema = z
@@ -84,13 +85,43 @@ export async function requestLemoImport(db: pg.Pool, queue: EnqueueOnly, videoId
   );
 }
 
-/** Every line the film's voice runs have spoken, one per id (the newest text wins), in the order first asked for. */
-export async function spokenLines(db: pg.Pool, videoId: string): Promise<Array<{ id: string; text: string; say?: string; seconds: number }>> {
-  const { rows } = await db.query<{ lines: Array<{ id: string; text: string; say?: string; seconds: number }> | null }>(
-    "select result->'lines' as lines from stage_runs where video_id = $1 and name = 'lemo_voice' and status = 'succeeded' order by created_at, id",
-    [videoId],
-  );
-  const byId = new Map<string, { id: string; text: string; say?: string; seconds: number }>();
-  for (const r of rows) for (const l of r.lines ?? []) byId.set(l.id, l);
-  return [...byId.values()];
+type Spoken = { id: string; text: string; say?: string; seconds: number };
+
+/**
+ * The lines the narration approval shows, from the film's successful voice runs. `say` lists every other spelling the voice was given for
+ * the line's present words, because the app cannot tell which take is in the film.
+ *
+ * You build: the approved script says which lines there are, so only those, in its order. Another film has no such list: a newer run that
+ * covers nearly all (80%) of its folder's lines replaces them, so a dropped draft line goes. A smaller run is a retake and removes nothing:
+ * showing a line too many is safer than hiding one the film speaks.
+ */
+export async function spokenLines(db: pg.Pool, videoId: string): Promise<Spoken[]> {
+  const [runs, film] = await Promise.all([
+    db.query<{ result: { out?: string; lines?: Spoken[] } | null }>("select result from stage_runs where video_id = $1 and name = 'lemo_voice' and status = 'succeeded' order by created_at, id", [videoId]),
+    db.query<{ script_approved: unknown }>("select script_approved from lemo_films where video_id = $1", [videoId]),
+  ]);
+  const heard: Array<Spoken & { folder: string }> = runs.rows.flatMap((r) => (r.result?.lines ?? []).map((l) => ({ ...l, folder: r.result?.out ?? "" })));
+  const withSpellings = (latest: Spoken, text: string): Spoken => {
+    const says = [...new Set(heard.flatMap((l) => (l.id === latest.id && l.text === text && l.say && l.say !== text ? [l.say] : [])))];
+    return { id: latest.id, text, ...(says.length > 0 && { say: says.join(" / ") }), seconds: latest.seconds };
+  };
+
+  const approved = youBuildScriptSchema.safeParse(film.rows[0]?.script_approved);
+  if (approved.success) {
+    return approved.data.lines.flatMap((line) => {
+      const latest = heard.findLast((l) => l.id === line.id && l.text === line.text);
+      return latest ? [withSpellings(latest, line.text)] : [];
+    });
+  }
+
+  const current = new Map<string, Spoken & { folder: string }>();
+  for (const r of runs.rows) {
+    const folder = r.result?.out ?? "";
+    const lines = r.result?.lines ?? [];
+    const here = [...current.values()].filter((l) => l.folder === folder);
+    if (lines.length * 5 >= here.length * 4) for (const old of here) if (!lines.some((l) => l.id === old.id)) current.delete(old.id);
+    // A retake in another folder keeps the line where it first was, so a folder of tries never takes lines away from the main one.
+    for (const l of lines) current.set(l.id, { ...l, folder: current.get(l.id)?.folder ?? folder });
+  }
+  return [...current.values()].map((l) => withSpellings(l, l.text));
 }

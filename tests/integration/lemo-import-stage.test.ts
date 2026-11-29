@@ -10,7 +10,7 @@ import { approvalState, approveGate, liveGateHash } from "@/server/db/approvals"
 import { IMPLEMENTED_GATES } from "@/server/core/approvals";
 import type { GateId } from "@/server/core/gates";
 import { createLemoVideo, getLemoFilm } from "@/server/db/lemo-films";
-import { requestLemoImport } from "@/server/db/lemo-requests";
+import { requestLemoImport, spokenLines } from "@/server/db/lemo-requests";
 import { loadQueue } from "@/server/db/queue-data";
 import { advanceVideo, forceRerunStage, readNextAction, type PipelineReaders } from "@/server/db/pipeline";
 import { claimStage } from "@/server/db/stages";
@@ -92,6 +92,51 @@ async function approve(id: string, gate: "script" | "video") {
   const r = await approveGate(db.pool, { videoId: id, gate, actor: SESSION, seenHash: (await liveGateHash(db.pool, id, gate))!.hash });
   expect(r.ok ? "" : r.reason).toBe("");
 }
+
+describe("the lines the narration approval shows", () => {
+  let n = 0;
+  const ran = (id: string, out: string, lines: Array<{ id: string; text: string; say?: string }>) =>
+    db.pool.query("insert into stage_runs (id, video_id, name, status, input_hash, result, created_at) values (gen_random_uuid(), $1, 'lemo_voice', 'succeeded', $2, $3, now() + make_interval(secs => $4))",
+      [id, `h${++n}`, JSON.stringify({ out, lines: lines.map((l) => ({ ...l, seconds: 1 })) }), n]);
+  const told = async (id: string) => (await spokenLines(db.pool, id)).map((l) => [l.id, l.text, l.say]);
+
+  const five = ["a", "b", "c", "d", "e"].map((id) => ({ id, text: `Line ${id}.` }));
+  const without = (drop: string) => five.filter((l) => l.id !== drop);
+
+  it("drops a line a later nearly-full run no longer has, and lists every spelling a line was given", async () => {
+    const id = await film();
+    await ran(id, "voice", five);
+    await ran(id, "voice", without("c").map((l) => (l.id === "b" ? { ...l, say: "Buy this now." } : l)));
+    await ran(id, "voice", [{ id: "b", text: "Line b.", say: "Line bee." }]);
+    await ran(id, "voice", [{ id: "b", text: "Line b." }]);
+    expect(await told(id)).toEqual([["a", "Line a.", undefined], ["b", "Line b.", "Buy this now. / Line bee."], ["d", "Line d.", undefined], ["e", "Line e.", undefined]]);
+  });
+
+  // Hiding a line that is in the film is worse than showing one that is not, so a smaller run never removes anything.
+  it("keeps every line after a retake of a few, in the same folder or another", async () => {
+    const id = await film();
+    await ran(id, "voice", five);
+    await ran(id, "voice", five.slice(0, 3));
+    await ran(id, "tries", [{ id: "a", text: "Line a." }]);
+    expect((await told(id)).map((l) => l[0])).toEqual(["a", "b", "c", "d", "e"]);
+  });
+
+  it("forgets the spellings of words a line no longer has", async () => {
+    const id = await film();
+    await ran(id, "voice", [{ id: "a", text: "Old words.", say: "Olde words." }]);
+    await ran(id, "voice", [{ id: "a", text: "New words." }]);
+    expect(await told(id)).toEqual([["a", "New words.", undefined]]);
+  });
+
+  it("You build: shows the approved script's lines, in its order, and nothing else", async () => {
+    const id = await film({ videoType: "you_build", length: "70" });
+    await db.pool.query("update lemo_films set script_approved = $2 where video_id = $1", [id, JSON.stringify({ lines: [{ id: "L1", text: "First." }, { id: "L2", text: "Second." }, { id: "L3", text: "Never voiced." }], sources: [{ claim: "c", confidence: "good", url: "https://example.org" }], invented: [] })]);
+    await ran(id, "voice", [{ id: "L2", text: "Second, old." }, { id: "X9", text: "From an older script." }]);
+    await ran(id, "voice", [{ id: "L2", text: "Second." }, { id: "L1", text: "First." }]);
+    await ran(id, "tries", [{ id: "L2", text: "Second.", say: "Secund." }]);
+    expect(await told(id)).toEqual([["L1", "First.", undefined], ["L2", "Second.", "Secund."]]);
+  });
+});
 
 describe("lemo_import", () => {
   it("keeps what the voice was given when it differs from the shown words, inside what the owner approves", async () => {
