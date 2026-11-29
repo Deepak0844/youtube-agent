@@ -93,6 +93,13 @@ describe("render helper", () => {
     expect(calls[0]!.args[0]).toBe("/kit/core/render/video.mjs");
     expect(calls[0]!.args[1]).toBe(film());
   });
+  it("passes on only so many lines, so a page cannot flood the logs, and still reports progress and the end", async () => {
+    await start(async (_, o) => { for (let i = 0; i < 5000; i++) o.onLine(`[page] spam ${i}`); o.onLine("done /f/video.mp4 72 frames 2s"); return { code: 0, timedOut: false }; });
+    const res = await events(await post(body({ job: { kind: "video", fps: 24, workers: 1 } })));
+    expect(res.filter((e) => e.t === "line")).toHaveLength(501);
+    expect(res.at(-3)).toEqual({ t: "line", s: "(more lines are not shown)" });
+    expect(res.slice(-2)).toEqual([{ t: "progress", pct: 100 }, { t: "end", code: 0, timedOut: false }]);
+  });
   it("runs one job at a time", async () => {
     let running = 0, most = 0;
     await start(async () => { most = Math.max(most, ++running); await new Promise((r) => setTimeout(r, 60)); running--; return { code: 0, timedOut: false }; });
