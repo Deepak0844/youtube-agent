@@ -56,6 +56,19 @@ const finish = (id: string, agoS: number) => {
 const imports = async () => (await db.pool.query("select 1 from stage_runs where name = 'lemo_import'")).rowCount;
 
 describe("watching lemo films", () => {
+  it("says why a waiting film cannot start, but not when the Mac is only busy", async () => {
+    const id = await film();
+    const refusing = (r: object): LemoHelper => ({ ...helperWith({}), start: async () => r }) as unknown as LemoHelper;
+    await watch(refusing({ ok: false, message: "The Mac helper refused that (bad_request)." }));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ event: "lemo_needs_you", videoId: id, detail: "A lemo film could not start: The Mac helper refused that (bad_request)." });
+    const key = sent[0]!.transitionId;
+    await watch(refusing({ ok: false, message: "The Mac helper refused that (bad_request)." }));
+    expect(sent[0]!.transitionId).toBe(key); // the same reason keeps the same key, so it is delivered once
+    await watch(refusing({ ok: false, busyWith: "other", message: "Another lemo film is running." }));
+    expect(sent).toEqual([]);
+  });
+
   it("says why a session with no price was stopped, naming the model, and does not call it the rupee limit", async () => {
     const id = await film();
     await watch(helperWith({ [id]: { status: "unpriced", sessionId: "s9", costUsd: null, unknownModel: "claude-new-9" } }));

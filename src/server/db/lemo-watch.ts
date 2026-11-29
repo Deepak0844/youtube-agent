@@ -69,6 +69,9 @@ export async function watchLemoFilms(db: pg.Pool, w: LemoWatch): Promise<void> {
       if (r.ok) {
         started = true;
         await recordAudit(db, "lemo.session_started", { videoId: id });
+      } else if (!r.busyWith) {
+        // Waiting for the Mac is normal; anything else would otherwise be retried in silence. One notice per reason.
+        await tell("lemo_needs_you", "lemo_waiting", `start.${r.message}`, `A lemo film could not start: ${r.message}`);
       }
     } else if (s.status === "running" && s.activity) {
       if (await finishedNow(id, s, now)) {
