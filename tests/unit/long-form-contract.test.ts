@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { writeMessages } from "@/server/authoring/draft/prompts";
 import { longDraftMaxOutputTokens } from "@/server/authoring/draft/shared";
@@ -8,31 +6,6 @@ import { buildEngineConfig } from "@/server/core/engine-config";
 import { longWordRange, validateOutline } from "@/server/core/long-form";
 import { evaluateQa } from "@/server/core/qa";
 import { validateScript } from "@/server/core/script-contract";
-import { retimeScenes } from "@/shared/scene/retime";
-import { validateScenes } from "@/shared/scene";
-
-const terminal = (i: number, startMs: number, durationMs = 20_000) => ({ id: `s${i}`, beat: `b${i}`, kind: "terminal", startMs, durationMs, lines: [{ text: "ls" }] });
-const scenes = (n: number, durationMs = 20_000) => ({ version: 1, scenes: Array.from({ length: n }, (_, i) => terminal(i + 1, i * durationMs, durationMs)) });
-
-describe("scene limits: a long video's scenes are wider, a short's are not", () => {
-  it("200 s of scenes: refused for a short, accepted for a long", () => {
-    expect(validateScenes(scenes(10)).ok).toBe(false);
-    expect(validateScenes(scenes(10), { long: true }).ok).toBe(true);
-  });
-  it("more than 40 scenes: refused for a short, accepted for a long; the long ceiling still holds", () => {
-    expect(validateScenes(scenes(41, 1000)).ok).toBe(false);
-    expect(validateScenes(scenes(41, 1000), { long: true }).ok).toBe(true);
-    expect(validateScenes(scenes(401, 1000), { long: true }).ok).toBe(false);
-    expect(validateScenes(scenes(91, 20_000), { long: true }).ok).toBe(false); // 30 minutes is the most
-  });
-  it("retiming to a 3 minute narration is a long-only job", () => {
-    const doc = validateScenes(scenes(10, 10_000), { long: true });
-    if (!doc.ok) throw new Error("doc");
-    const inp = { words: [], beats: [], narrationDurationS: 190 };
-    expect(retimeScenes(doc.doc, inp)).toMatchObject({ ok: false });
-    expect(retimeScenes(doc.doc, { ...inp, long: true })).toMatchObject({ ok: true });
-  });
-});
 
 describe("the long script contract", () => {
   const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(" ");
@@ -89,20 +62,6 @@ describe("QA uses the long bounds for a long video", () => {
   });
 });
 
-describe("render-entry.mjs landscape mode", () => {
-  const src = readFileSync(path.join(process.cwd(), "remotion/kit/render-entry.mjs"), "utf8");
-  it("is a kit-style mode that picks the kit-video-landscape composition", () => {
-    expect(src).toContain('mode === "--landscape" ? "kit-video-landscape"');
-    expect(src).toContain('["kit", "--landscape", "--thumbnail", "--tsx", "--tsx-stills", "--om", "--om-stills", "--clip"]');
-  });
-  it("takes a chapter chunk only in landscape mode, in one exact form, and checks the range against the composition", () => {
-    expect(src).toContain('const chunkArgs = mode === "--landscape" && CHUNK !== null && (extra.length === 1 || (extra.length === 2 && extra[1] === "--muted"));');
-    expect(src).toContain("(extra.length > 0 && !chunkArgs)");
-    expect(src).toContain("chunk.from > to || to > composition.durationInFrames - 1");
-    expect(src).toContain("frameRange, muted: chunk.muted");
-  });
-});
-
 describe("long drafts: beat length and output size", () => {
   const long = { min: 3, max: 8 };
   const n = (k: number) => Array.from({ length: k }, (_, i) => `w${i}`).join(" ");
@@ -111,7 +70,7 @@ describe("long drafts: beat length and output size", () => {
     return { title: "T", narration: n(min + 10), beats: [{ id: "c1_b1", text: n(beatWords) }], evidence: [{ text: "a", kind: "computed", method: "m" }] };
   };
   const opts = { longWords: longWordRange("en", long), requireEvidence: true };
-  it("refuses a beat too long to fit one scene, so Render can re-time it", () => {
+  it("refuses a beat too long to fit one scene, one picture per beat", () => {
     const r = validateScript(body(80), "en", "long", opts);
     expect(r.ok === false && r.problems.join(" ")).toMatch(/beat 1 \(80 words\) too long/);
   });
@@ -125,15 +84,5 @@ describe("long drafts: beat length and output size", () => {
     expect(en).toBe(24_000);
     expect(ta).toBeGreaterThan(en);
     expect(ta).toBeLessThanOrEqual(48_000);
-  });
-});
-
-describe("render-entry.mjs thumbnail mode", () => {
-  const src = readFileSync(path.join(process.cwd(), "remotion/kit/render-entry.mjs"), "utf8");
-  it("is a kit-style mode that takes no extra arguments and draws one 1280x720 png", () => {
-    expect(src).toContain('mode === "--thumbnail" ? "thumbnail"');
-    expect(src).toContain("(extra.length > 0 && !chunkArgs)"); // so any extra argument after --thumbnail is refused
-    expect(src).toContain('composition.width !== 1280 || composition.height !== 720');
-    expect(src).toContain('imageFormat: "png", inputProps');
   });
 });

@@ -26,7 +26,7 @@ let execs: string[][];
 let removed: string[];
 
 const req = (over: Partial<RenderRequest> = {}): RenderRequest => ({
-  kind: "kit", name: "ytstudio-render-run1-abcd1234", inDir: path.join(root, "videos/v1/a1/render-in"), outDir: path.join(root, "videos/v1/a1/render-out"),
+  kind: "thumbnail", name: "ytstudio-render-run1-abcd1234", inDir: path.join(root, "videos/v1/a1/render-in"), outDir: path.join(root, "videos/v1/a1/render-out"),
   worker: "w-1", config: { timeoutS: 600, cpus: 2, memoryMb: 3000, pids: 512 }, ...over,
 });
 function ctxOf(signal = new AbortController().signal) {

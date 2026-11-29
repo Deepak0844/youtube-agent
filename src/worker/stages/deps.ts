@@ -63,12 +63,8 @@ export interface StageDeps {
   paidImages?: boolean;
   /** How many beat images Build plans at most (default 3). */
   maxImages?: number;
-  /** Build only: the model client for scene JSON, given the budget scopes its calls reserve against. Absent = no scenes are made (old stub only). */
+  /** The model client for outline, SEO and reply drafts, given the budget scopes its calls reserve against. */
   makeLlm?: (budgetScopes: string[]) => LlmClient;
-  /** Build only: asset ids that exist for this video. Scenes may use only these; none = image kinds are not offered. */
-  sceneAssets?: (videoId: string) => Promise<string[]>;
-  /** Build only: pictures linked to beats (video_assets). When given, those beats get story_kenburns/collage from the app and sceneAssets is not used by Build. */
-  scenePictures?: (videoId: string) => Promise<Array<{ assetId: string; beatId: string; kind?: string; cutout?: boolean }>>;
   /** Real sound pass (ffmpeg). Absent = dry run: Voice and Sfx copy the file on. */
   mix?: MixDeps;
 }
@@ -76,7 +72,7 @@ export interface StageDeps {
 export const DEFAULTS = { imageProvider: "fake-image", imageModel: "fake", imageQuoteMicroUsd: 4000, maxImages: 3 } as const;
 
 export const SIZE = { width: 1080, height: 1920 } as const;
-/** A long video is 16:9 (the landscape scene kit). */
+/** A long video is 16:9. */
 export const LANDSCAPE_SIZE = { width: 1920, height: 1080 } as const;
 
 export interface VideoInfo {

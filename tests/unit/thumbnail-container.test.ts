@@ -64,14 +64,14 @@ describe("pngProblem", () => {
 });
 
 describe("thumbnail renderer", () => {
-  it("runs the --thumbnail mode in the sandbox with the title staged, and returns the card inside the attempt folder", async () => {
+  it("runs in the sandbox with the title staged, and returns the card inside the attempt folder", async () => {
     let props: unknown;
     const r = await renderer((outDir, inDir) => {
       props = JSON.parse(readFileSync(path.join(inDir, "props.json"), "utf8"));
       writeFileSync(path.join(outDir, "out.png"), pngHead(1280, 720));
     }).draw(ctx(), { title: "  Why the sea is salty ", seed: "v1", outFile: "thumbnail.png" });
     expect(r).toEqual({ outPath: path.join(attemptDir, "thumbnail.png"), image: IMAGE_ID });
-    expect(runs()[0]!.args.slice(-4)).toEqual(["/opt/render/kit/render-entry.mjs", "/in", "/out/out.png", "--thumbnail"]);
+    expect(runs()[0]!.args.slice(-3)).toEqual(["/opt/render/kit/render-entry.mjs", "/in", "/out/out.png"]);
     expect(runs()[0]!.args).toContain("--network");
     expect(props).toEqual({ title: "Why the sea is salty", seed: "v1" });
     expect(readdirSync(attemptDir)).toEqual(["thumbnail.png"]); // the staging folders are gone

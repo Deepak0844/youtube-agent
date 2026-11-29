@@ -10,13 +10,13 @@ const inImage = (name: string) => {
 };
 
 describe("render image pins match package.json", () => {
-  it.each(["remotion", "@remotion/shapes", "@remotion/paths", "react", "react-dom"])("%s", (name) => {
+  it.each(["remotion", "react", "react-dom"])("%s", (name) => {
     expect(inImage(name)).toBeDefined();
     expect(pkg.dependencies[name]).toBe(inImage(name));
   });
 });
 
-describe("render image carries the scene kit", () => {
+describe("render image carries the kit", () => {
   it("copies remotion/kit into /opt/render/kit after the npm layer (kit edits rebuild in seconds)", () => {
     const copyAt = docker.indexOf("COPY remotion/kit /opt/render/kit");
     expect(copyAt).toBeGreaterThan(docker.indexOf("npm i --omit=dev"));

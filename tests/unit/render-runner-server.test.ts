@@ -14,7 +14,7 @@ const IMAGE = "sha256:" + "c".repeat(64);
 const HOST = { cpus: 2, memoryMb: 3000 };
 const HOST_ROOT = "/host/data";
 const job: RenderJob = {
-  kind: "kit", name: "ytstudio-render-run1-abcd1234", inDir: "videos/v1/a1/render-in", outDir: "videos/v1/a1/render-out",
+  kind: "thumbnail", name: "ytstudio-render-run1-abcd1234", inDir: "videos/v1/a1/render-in", outDir: "videos/v1/a1/render-out",
   worker: "w-1", config: { timeoutS: 600, cpus: 2, memoryMb: 3000, pids: 512 },
 };
 type ExecOpts = { onLine?(l: string): void; signal?: AbortSignal; timeoutMs: number; maxOutputBytes: number };

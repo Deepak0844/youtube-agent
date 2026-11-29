@@ -1,10 +1,12 @@
 // The shape a drafted script must have before it is stored. Pure: no IO. Anything the model says about its own
 // verification (verified / verified_by) is dropped: only the system verifies evidence.
 import { z } from "zod";
-import { LIMITS, LONG_LIMITS } from "@/shared/scene/kinds/common";
 import { speakingRate as paceOf, wordCount, wordRange, type Lang } from "./lang";
 
 const MAX_BYTES = 256 * 1024;
+/** A long video: at most this many beats, and a beat must be speakable inside this long. */
+const LONG_MAX_BEATS = 400;
+const MAX_BEAT_MS = 20_000;
 /** A long script (narration, the same text as beats, visuals) in a 3-byte script can pass 256 KB. */
 const LONG_MAX_BYTES = 768 * 1024;
 const CTA = /(comment below|let me know in the comments|subscribe|follow (me|for)|like (and|&) |smash that|hit the (bell|like)|which one should i|what should i (do|break down) next)/i;
@@ -87,9 +89,9 @@ export function validateScript(
   if (format === "long" && opts.longWords) {
     const words = wordCount(s.narration);
     if (words < opts.longWords.min || words > opts.longWords.max) problems.push(`${words} spoken words (want ${opts.longWords.min}-${opts.longWords.max} for the chosen length)`);
-    if (s.beats.length > LONG_LIMITS.maxScenes) problems.push(`${s.beats.length} beats (at most ${LONG_LIMITS.maxScenes})`);
-    // A beat becomes one scene, and a scene cannot run longer than the scene limit: Render's re-timing would fail and the picture would drift from the voice.
-    const maxBeatWords = Math.floor(LIMITS.maxSceneMs / 1000 * paceOf(lang) * 0.8);
+    if (s.beats.length > LONG_MAX_BEATS) problems.push(`${s.beats.length} beats (at most ${LONG_MAX_BEATS})`);
+    // One beat is one picture on screen: a very long one would drift from the voice.
+    const maxBeatWords = Math.floor(MAX_BEAT_MS / 1000 * paceOf(lang) * 0.8);
     const longBeats = s.beats.map((b, i) => ({ n: i + 1, w: wordCount(typeof b.text === "string" ? b.text : "") })).filter((b) => b.w > maxBeatWords);
     if (longBeats.length > 0) problems.push(`beat ${longBeats.slice(0, 3).map((b) => `${b.n} (${b.w} words)`).join(", ")} too long: split into beats of at most ${maxBeatWords} spoken words`);
   }

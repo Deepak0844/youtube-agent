@@ -1,4 +1,4 @@
-import { withTimeEstimates } from "@/shared/scene/beat-roles";
+import { withTimeEstimates } from "@/server/core/beat-times";
 import type pg from "pg";
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
 import type { Script } from "@/server/core/script-contract";
