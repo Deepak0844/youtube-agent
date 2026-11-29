@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { parsePalette } from "@/server/core/sfx-palette";
-import { readFileSync } from "node:fs";
 import { cueSheet, planFromCueSheet, sanitizeCueSheet, SfxPlan } from "@/server/core/sfx-plan";
 
 const cue = (id: string, atS: number, optional = false) => ({ id, itemId: "i" + id, atS, gainDb: -12, optional });
@@ -52,13 +51,5 @@ describe("sanitizing an engine's cue sheet", () => {
     expect(sanitizeCueSheet({ cues: many }, 100).cues).toHaveLength(60);
     for (const bad of [null, "x", 3, {}, { cues: "no" }]) expect(sanitizeCueSheet(bad, 40).cues).toEqual([]);
     expect(sanitizeCueSheet({ cues: [c({})] }, 0).cues).toEqual([]);
-  });
-  it("every sound the engine skill names is a palette recipe with a clip in the library catalog", () => {
-    const skill = readFileSync("engine-kit/skills/suggest-sfx/SKILL.md", "utf8").split("Sounds you can name:")[1]!;
-    const named = [...skill.matchAll(/`([a-z][a-z-]+)`/g)].map((m) => m[1]!);
-    const recipes = new Set((JSON.parse(readFileSync("assets-builtin/audio/sfx/palette.json", "utf8")) as { sounds: { id: string }[] }).sounds.map((s) => s.id));
-    const clipped = new Set((JSON.parse(readFileSync("assets-builtin/audio/sfx/catalog.json", "utf8")) as { clips: { recipe?: string }[] }).clips.map((x) => x.recipe));
-    expect(named.length).toBeGreaterThan(10);
-    for (const n of named) { expect(recipes.has(n), n).toBe(true); expect(clipped.has(n), n).toBe(true); }
   });
 });

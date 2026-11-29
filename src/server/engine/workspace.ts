@@ -151,17 +151,3 @@ export function checkAfterRun(before: Snapshot, after: Snapshot): string[] {
   if (after.workFiles > WORK_LIMITS.maxFiles) problems.push("the work folder has more than 5000 files");
   return problems;
 }
-
-/** The default seeds of every engine run: the skills, brand rules, old shorts and library index from engine-kit/ (old-kit-import), and OpenMontage's pipelines, guides, schemas and styles (engine-kit/openmontage/ref, AGPL-3.0) as ref/openmontage. */
-export function engineKitSeeds(repoRoot: string): WorkspaceSeeds {
-  const kit = path.join(repoRoot, "engine-kit");
-  return {
-    skillsDir: path.join(kit, "skills"),
-    refDirs: [
-      { from: path.join(kit, "brand"), to: "brand" },
-      { from: path.join(kit, "examples"), to: "examples" },
-      { from: path.join(kit, "lib"), to: "lib" },
-      { from: path.join(kit, "openmontage", "ref"), to: "openmontage" },
-    ],
-  };
-}
