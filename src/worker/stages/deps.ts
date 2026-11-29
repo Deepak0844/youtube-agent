@@ -11,7 +11,6 @@ import type { ThumbnailRenderer } from "@/server/providers/renderer/thumbnail-co
 import type { CaptionsBody } from "@/server/core/alignment";
 import type { Lang } from "@/server/core/lang";
 import type { VoiceProvider } from "@/server/providers/voice";
-import type { VideoProvider } from "@/server/providers/video";
 import type { IngestDeps, ingestClip } from "@/server/render/ingest";
 import type { AlignArgs } from "@/server/render/whisper";
 import type { MixDeps } from "@/server/render/mix";
@@ -45,7 +44,6 @@ export interface StageDeps {
   imageFor?: (providerId: string) => Promise<ImageProvider>;
   renderer: Renderer;
   /** The routed AI video provider by registry id (production, or a fake in tests). Refuses before any money is reserved when it is off, unpriced or has no key. Absent = AI videos refuse with a plain sentence. */
-  videoFor?: (providerId: string) => Promise<VideoProvider>;
   /** The sandboxed file check for generated clips (generate, AI videos). Absent = that stage refuses with a plain sentence. */
   ingest?: IngestDeps;
   /** Test seam for the clip check. */

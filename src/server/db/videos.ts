@@ -1,7 +1,7 @@
 import type pg from "pg";
 
 export type VideoFormat = "short" | "long";
-export type VideoKind = "tsx" | "collage" | "ai" | "lemo";
+export type VideoKind = "tsx" | "collage" | "lemo";
 export type VideoLanguage = "en" | "hi" | "ta" | "te" | "ml" | "kn";
 export type ContentKind = "script" | "beats" | "evidence" | "cost_plan" | "video" | "metadata" | "titles" | "narration" | "captions" | "scenes" | "tsx" | "frame_review" | "previews" | "review" | "outline" | "thumbnail" | "clips" | "clip_batch" | "chapter_scene";
 

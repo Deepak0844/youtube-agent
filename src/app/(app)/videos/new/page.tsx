@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { getPool } from "@/server/db/pool";
 import { resolveRoute } from "@/server/db/media-registry";
-import { characterCandidates } from "@/server/db/video-characters";
 import { listAccounts } from "@/server/db/youtube-channels";
 import { maxLongMinutes as readMaxLongMinutes } from "@/server/db/system-settings";
 import { LONG_HARD_MAX_MINUTES } from "@/server/core/long-form";
@@ -31,10 +30,6 @@ async function Owned({ searchParams }: Pick<PageProps<"/videos/new">, "searchPar
   const initialFormat = query.format === "long" ? "long" : "short"; // "New long video" links here with ?format=long
   const lemo = await lemoData();
   const maxLongMinutes = Math.min(await readMaxLongMinutes(getPool()), LONG_HARD_MAX_MINUTES);
-  // AI videos: say plainly when no provider and model are chosen yet, and offer the library pictures that can be a character.
-  const route = await resolveRoute(getPool(), "video", { format: "short", videoKind: "ai" }).catch(() => null);
-  const aiNote = route?.model ? null : "No AI video provider and model are chosen yet (Settings > Providers). The script and the narration can be made, but the clips wait for one.";
-  const characters = await characterCandidates(getPool()).catch(() => []);
   // Connected channels for the optional Channel picker; each carries its default language and look to prefill the form.
   const channels = (await listAccounts(getPool()).catch(() => [])).flatMap((a) => a.channels).map((c) => ({ id: c.channelId, title: c.title, language: c.settings.language, style: c.settings.defaultStyle }));
   return (
@@ -49,7 +44,7 @@ async function Owned({ searchParams }: Pick<PageProps<"/videos/new">, "searchPar
           <TabsTrigger value="lemo">Lemo</TabsTrigger>
         </TabsList>
         <TabsContent value="app">
-          <NewForm initialFormat={initialFormat} maxLongMinutes={maxLongMinutes} aiNote={aiNote} characters={characters} channels={channels} />
+          <NewForm initialFormat={initialFormat} maxLongMinutes={maxLongMinutes} channels={channels} />
         </TabsContent>
         <TabsContent value="lemo">
           <LemoForm {...lemo} channels={channels.map((c) => ({ id: c.id, title: c.title }))} />

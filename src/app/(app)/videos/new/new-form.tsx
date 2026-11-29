@@ -18,9 +18,9 @@ const selectClass = cn("w-full rounded-control border border-control bg-surface 
 const card = "m-0 flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-pad";
 const cardTitle = "text-section font-semibold";
 
-export function NewForm({ maxLongMinutes, aiNote, characters, channels = [], initialFormat = "short" }: { maxLongMinutes: number; aiNote: string | null; characters: Array<{ id: string; name: string }>; channels?: Array<{ id: string; title: string; language: string; style: string | null }>; initialFormat?: "short" | "long" }) {
+export function NewForm({ maxLongMinutes, channels = [], initialFormat = "short" }: { maxLongMinutes: number; channels?: Array<{ id: string; title: string; language: string; style: string | null }>; initialFormat?: "short" | "long" }) {
   const [state, run, pending] = useActionState<NewVideoState, FormData>(createVideoAction, {});
-  const [kind, setKind] = useState<"tsx" | "collage" | "ai">("tsx");
+  const [kind, setKind] = useState<"tsx" | "collage">("tsx");
   const [format, setFormat] = useState<"short" | "long">(initialFormat);
   const [dirty, setDirty] = useState(false);
   useUnsavedWarning(dirty && !pending);
@@ -112,7 +112,6 @@ export function NewForm({ maxLongMinutes, aiNote, characters, channels = [], ini
           [
             ["tsx", "Custom animation (TSX, experimental)", "Claude writes the animation code. Slower; if the code does not pass the safety checks, the step fails and you run it again."],
             ["collage", "Collage (cut-out layers, Shorts)", "Free pictures are found for each beat, the background is removed with the background remover, and the cut-outs are layered over the look. Free: no money. Needs the worker running; a picture whose cut-out fails is used as it is."],
-            ["ai", "AI video (paid clips, Shorts)", "A video model draws a short clip for every beat, as long as that beat of narration. The voice is made first, then you see the price of every clip and approve it before anything is bought. Optionally keep one character the same in every clip."],
           ] as const
         ).map(([id, title, help]) => (
           <label key={id} className={cn("flex min-h-11 cursor-pointer items-start gap-3 rounded-card border border-border bg-page p-3 has-checked:outline-2 has-checked:outline", long && id !== "tsx" && "opacity-50")}>
@@ -124,21 +123,6 @@ export function NewForm({ maxLongMinutes, aiNote, characters, channels = [], ini
           </label>
         ))}
       </fieldset>
-      {kind === "ai" ? (
-        <fieldset data-testid="ai-options" className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-          <legend className="mb-1 text-body font-medium">Character (optional)</legend>
-          <select id="character" name="character" defaultValue="" aria-label="Character picture" className={selectClass}>
-            <option value="">No locked character</option>
-            {characters.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <p className="m-0 max-w-[68ch] text-small text-muted">Every clip starts from this picture, so the character looks the same. Needs a video model that can start from a picture. Add pictures on the Assets page (PNG or JPEG, at least 300 pixels).</p>
-          {aiNote ? <p role="note" data-testid="ai-route-note" className="m-0 max-w-[68ch] rounded-card bg-pill-warning-bg p-4 text-body text-pill-warning-ink">{aiNote}</p> : null}
-        </fieldset>
-      ) : null}
       <fieldset className={cn(card, "xl:col-span-2")}>
         <legend className="sr-only">Style</legend>
         <p aria-hidden className={cardTitle}>Look</p>

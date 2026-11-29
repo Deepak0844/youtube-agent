@@ -8,7 +8,7 @@ import { LONG_DEFAULT_RANGE } from "@/server/core/long-form";
 export const PAGE_SIZE = 25;
 export const STATUSES = ["active", "waiting", "done", "failed", "cancelled"] as const;
 export const FORMATS = ["short", "long"] as const;
-export const KINDS = ["tsx", "collage", "ai"] as const;
+export const KINDS = ["tsx", "collage"] as const;
 export type Status = (typeof STATUSES)[number];
 
 export const STATUS_WORDS: Record<Status, { label: string; tone: "positive" | "negative" | "warning" | "neutral" }> = {
@@ -19,7 +19,7 @@ export const STATUS_WORDS: Record<Status, { label: string; tone: "positive" | "n
   cancelled: { label: "Cancelled", tone: "neutral" },
 };
 export const FORMAT_WORDS = { short: "Short", long: "Long" } as const;
-export const KIND_WORDS = { tsx: "Custom animation", collage: "Collage", ai: "AI", lemo: "Lemo" } as const;
+export const KIND_WORDS = { tsx: "Custom animation", collage: "Collage", lemo: "Lemo" } as const;
 export const LANGUAGE_WORDS = { en: "English", hi: "Hindi", ta: "Tamil", te: "Telugu", kn: "Kannada", ml: "Malayalam" } as const;
 /** Order shown in the New form. */
 export const LANGUAGE_ORDER = ["en", "hi", "ta", "te", "kn", "ml"] as const;
@@ -66,7 +66,7 @@ export function ageLabel(then: Date, now: Date = new Date()): string {
 export const newVideoSchema = z.object({
   topic: z.string().trim().min(1, "Enter a topic.").max(200, "Keep the topic to 200 characters or fewer."),
   language: z.enum(LANGS, "Pick a narration language."),
-  kind: z.enum(["tsx", "collage", "ai"], "Pick a video type."),
+  kind: z.enum(["tsx", "collage"], "Pick a video type."),
   format: z.enum(["short", "long"], "Pick Short or Long."),
   // Long only: the length range in whole minutes (blank = the default 3 to 8). Checked against the max-length setting in parseNewVideoForm.
   minMinutes: z.coerce.number().optional(),
@@ -75,21 +75,17 @@ export const newVideoSchema = z.object({
   // Empty or missing = the default look (stored as null).
   style: z.enum(STYLE_IDS, "Pick one of the listed styles.").optional(),
   captionStyle: z.enum(CAPTION_STYLE_IDS, "Pick a listed caption style.").optional(),
-  // AI videos only: the library picture every clip starts from (a locked character). Empty = none.
-  character: z.string().uuid("Pick a picture from the list.").optional(),
 });
 export type NewVideoInput = Omit<z.infer<typeof newVideoSchema>, "minMinutes" | "maxMinutes"> & {
   /** Long only: the chosen minutes range (already checked against the max-length setting). Absent for shorts. */
   lengthMin?: number;
   lengthMax?: number;
-  /** AI videos only: the library picture every clip starts from. */
-  characterAssetId?: string;
 };
 
 /** `maxLongMinutes` is the video.max_long_minutes setting. */
 export function parseNewVideoForm(form: FormData): { ok: true; value: NewVideoInput } | { ok: false; message: string } {
   const g = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : undefined);
-  const r = newVideoSchema.safeParse({ topic: g("topic"), language: g("language"), kind: g("kind") ?? "tsx", format: g("format") ?? "short", notes: g("notes") || undefined, character: g("character") || undefined, style: g("style") || undefined, captionStyle: g("captionStyle") || undefined, minMinutes: g("minMinutes") || undefined, maxMinutes: g("maxMinutes") || undefined });
+  const r = newVideoSchema.safeParse({ topic: g("topic"), language: g("language"), kind: g("kind") ?? "tsx", format: g("format") ?? "short", notes: g("notes") || undefined, style: g("style") || undefined, captionStyle: g("captionStyle") || undefined, minMinutes: g("minMinutes") || undefined, maxMinutes: g("maxMinutes") || undefined });
   // A long video is a Custom animation only (one code scene per chapter). The other types stay Shorts.
   if (r.success && r.data.format === "long" && r.data.kind !== "tsx") return { ok: false, message: "Only a Custom animation can be a long video. Pick that type, or pick Short." };
   // Custom animation (tsx) burns its own captions: the caption picker does not apply. The style does (it shapes the TSX look).
@@ -98,11 +94,6 @@ export function parseNewVideoForm(form: FormData): { ok: true; value: NewVideoIn
     // A long video carries its length range (blank = the default). Whether the range is allowed is checked where the settings are read (startVideo).
     const length = format === "long" ? { lengthMin: minMinutes ?? LONG_DEFAULT_RANGE.min, lengthMax: maxMinutes ?? LONG_DEFAULT_RANGE.max } : {};
     return { ok: true, value: { topic, language, kind, format, notes, ...(style ? { style } : {}), ...length } };
-  }
-  // An AI video: a look and captions, and optionally a locked character. Shorts only.
-  if (r.success && r.data.kind === "ai") {
-    const { topic, language, kind, format, notes, style, captionStyle, character } = r.data;
-    return { ok: true, value: { topic, language, kind, format, notes, ...(style ? { style } : {}), ...(captionStyle ? { captionStyle } : {}), ...(character ? { characterAssetId: character } : {}) } };
   }
   if (!r.success) return { ok: false, message: r.error.issues[0]?.message ?? "Check the form and try again." };
   // A Short has no length range: it is dropped, so the value is exactly what it always was.
