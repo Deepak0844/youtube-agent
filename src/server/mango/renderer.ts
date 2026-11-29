@@ -40,6 +40,7 @@ export function helperFromEnv(env: Record<string, string | undefined>, doFetch: 
     },
     async run(req, on, signal) {
       const res = await doFetch(`${url}/v1/jobs`, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(req), redirect: "error", signal });
+      if (res.status === 400) throw new KnownFailure("The render helper refused this film folder.");
       if (!res.ok || !res.body) throw new Error("job refused");
       const decoder = new TextDecoder();
       let buf = "";
@@ -152,8 +153,9 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
               lines.push(s);
               if (lines.length > 40) lines.shift();
             }, ctx.signal);
-          } catch {
+          } catch (e) {
             if (ctx.signal.aborted) throw ctx.signal.reason ?? new Error("drawing aborted");
+            if (e instanceof KnownFailure) throw e;
             throw new NotProcessedError("The render helper stopped. Press retry.");
           }
           if (end.error) throw new NotProcessedError("The render helper could not run the job. Press retry.");
