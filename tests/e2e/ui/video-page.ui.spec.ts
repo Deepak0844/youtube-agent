@@ -36,7 +36,6 @@ test("a seeded video shows its script, beats and cost", async ({ page }) => {
   await expect(page.getByTestId("script-text")).toContainText("air scatters blue light");
   await page.goto(`/videos/${v.id}?tab=beats`);
   await expect(page.getByTestId("beat-list").locator("li")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "Re-check scenes (free)" })).toBeVisible();
   await page.goto(`/videos/${v.id}?tab=cost`);
   await expect(page.getByTestId("tab-panel")).toContainText("$2.5");
   await noPageScroll(page);

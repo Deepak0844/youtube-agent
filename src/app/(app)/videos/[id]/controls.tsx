@@ -1,9 +1,8 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/ui/primitives/button";
-import { recheckScenesAction, requestSceneRepairAction, undoScenesAction, type SceneActionState } from "../../queue/scenes-actions";
-import { forceRerunStageAction, reframeAction, rerunStageAction, saveTsxToLibraryAction, type RerunState } from "./actions";
+import { forceRerunStageAction, rerunStageAction, saveTsxToLibraryAction, type RerunState } from "./actions";
 
 /** "Run again" for one failed or cancelled step, with the time and cost stated before the click. */
 export function RerunForm({ videoId, stage, label, estimate, costNote }: { videoId: string; stage: string; label: string; estimate: string; costNote: string }) {
@@ -37,50 +36,6 @@ export function ForceRerunForm({ videoId, stage, label, hint, changed }: { video
         {state.message ? <p role={state.ok ? "status" : "alert"} className={state.ok ? "m-0 text-body text-pill-positive-ink" : "m-0 text-body text-pill-negative-ink"}>{state.message}</p> : null}
       </div>
     </form>
-  );
-}
-
-/** "Make 16:9 / 1:1 version" of the finished video (free, local; the approved video is not changed). */
-export function ReframeButtons({ videoId, links = {} }: { videoId: string; links?: Partial<Record<"16x9" | "1x1", string>> }) {
-  const [state, run, pending] = useActionState<RerunState, FormData>(reframeAction, {});
-  return (
-    <form action={run} className="flex min-w-0 flex-col gap-2">
-      <input type="hidden" name="videoId" value={videoId} />
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" name="format" value="16x9" variant="secondary" loading={pending}>Make 16:9 version</Button>
-        <Button type="submit" name="format" value="1x1" variant="secondary" loading={pending}>Make 1:1 version</Button>
-        {links["16x9"] ? <a href={links["16x9"]} download="final-16x9.mp4" className="text-small underline">Open 16:9 file</a> : null}
-        {links["1x1"] ? <a href={links["1x1"]} download="final-1x1.mp4" className="text-small underline">Open 1:1 file</a> : null}
-        {state.message ? <p role={state.ok ? "status" : "alert"} className={state.ok ? "m-0 text-body text-pill-positive-ink" : "m-0 text-body text-pill-negative-ink"}>{state.message}</p> : null}
-      </div>
-    </form>
-  );
-}
-
-/** Free scene actions (no model call, no money). */
-export function SceneButtons({ videoId }: { videoId: string }) {
-  const [res, setRes] = useState<SceneActionState | null>(null);
-  const [pending, start] = useTransition();
-  const [failed, setFailed] = useState(false);
-  const go = (f: (id: string) => Promise<SceneActionState>) => start(async () => {
-    const r = await f(videoId);
-    if (f === recheckScenesAction) setFailed(!r.ok && (r.problems?.length ?? 0) > 0);
-    setRes(r);
-  });
-  return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap gap-3">
-        <Button type="button" variant="secondary" disabled={pending} onClick={() => go(recheckScenesAction)}>Re-check scenes (free)</Button>
-        {failed ? <Button type="button" variant="secondary" disabled={pending} onClick={() => go((id) => requestSceneRepairAction(id))}>Repair failing scenes</Button> : null}
-        <Button type="button" variant="secondary" disabled={pending} onClick={() => go(undoScenesAction)}>Undo last scene change</Button>
-      </div>
-      {res ? (
-        <div role={res.ok ? "status" : "alert"} className="text-body">
-          <p className={res.ok ? "m-0 text-pill-positive-ink" : "m-0 text-pill-negative-ink"}>{res.message}</p>
-          {res.problems?.length ? <ul className="m-0 mt-1 pl-5 text-muted">{res.problems.map((p, i) => <li key={i} className="[overflow-wrap:anywhere]">{p}</li>)}</ul> : null}
-        </div>
-      ) : null}
-    </div>
   );
 }
 

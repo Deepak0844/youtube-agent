@@ -1,7 +1,6 @@
 import type { GateId } from "@/server/core/gates";
 import { FORCE_RERUN_LONG_ONLY, FORCE_RERUN_STAGES, ttsRerunProblem, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
 import { microToUsd } from "@/server/core/llm-catalog";
-import { isReframeFormat, REFRAME_FORMATS, type ReframeFormat } from "./reframe";
 
 // Pure view-model for the video page (/videos/[id]). No IO: tab parsing, the stage strip's plain words, the time estimate
 // rule, and the QA findings shape. Nothing here invents a number: no estimate unless there are enough past runs.
@@ -30,10 +29,10 @@ export function parseTab(raw: unknown, lemo?: { imported: boolean }): TabId {
 }
 
 export const STAGE_LABELS: Record<StageName, string> = {
-  outline: "Outline", draft: "Draft", pictures: "Pictures", build: "Build", generate: "Generate", tts: "Narration", render: "Render", tsx_author: "Code scene", voice: "Voice", sfx: "Sound", qa: "Check", repair_scenes: "Scene repair", reframe: "Re-frame", thumbnail: "Thumbnail", derive: "Clip from the long video", seo: "Titles", reply_drafts: "Reply drafts", lemo_voice: "Lemo narration", lemo_import: "Bring in the film",
+  outline: "Outline", draft: "Draft", pictures: "Pictures", build: "Build", generate: "Generate", tts: "Narration", render: "Render", tsx_author: "Code scene", voice: "Voice", sfx: "Sound", qa: "Check", thumbnail: "Thumbnail", seo: "Titles", reply_drafts: "Reply drafts", lemo_voice: "Lemo narration", lemo_import: "Bring in the film",
 };
 const VERB: Record<StageName, string> = {
-  outline: "Planning the outline", draft: "Drafting", pictures: "Finding pictures", build: "Building", generate: "Generating", tts: "Recording narration", render: "Rendering", tsx_author: "Writing and rendering the code scene", voice: "Mixing voice", sfx: "Adding sound", qa: "Checking quality", repair_scenes: "Repairing scenes", reframe: "Re-framing", thumbnail: "Drawing the thumbnail", derive: "Cutting the clip", seo: "Writing titles", reply_drafts: "Drafting replies", lemo_voice: "Voicing the lines", lemo_import: "Bringing in the film",
+  outline: "Planning the outline", draft: "Drafting", pictures: "Finding pictures", build: "Building", generate: "Generating", tts: "Recording narration", render: "Rendering", tsx_author: "Writing and rendering the code scene", voice: "Mixing voice", sfx: "Adding sound", qa: "Checking quality", thumbnail: "Drawing the thumbnail", seo: "Writing titles", reply_drafts: "Drafting replies", lemo_voice: "Voicing the lines", lemo_import: "Bringing in the film",
 };
 
 /** Samples needed before a time estimate is shown. */
@@ -164,16 +163,6 @@ export function parseFindings(raw: unknown): QaFinding[] {
     }
   }
   return out;
-}
-
-/** Formats that have a finished re-framed file: any succeeded `reframe` run whose result names it. */
-export function reframedFormats(runs: ReadonlyArray<{ name: string; status: string; result: unknown }>): ReframeFormat[] {
-  const done = new Set<string>();
-  for (const r of runs) {
-    const f = r.name === "reframe" && r.status === "succeeded" && typeof r.result === "object" && r.result !== null ? (r.result as { format?: unknown }).format : undefined;
-    if (isReframeFormat(f)) done.add(f);
-  }
-  return REFRAME_FORMATS.filter((f) => done.has(f));
 }
 
 /** The step bar under the video title (UI redesign spec §4.3): one cell per step, told apart by word and shape. */
