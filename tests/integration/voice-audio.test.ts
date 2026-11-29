@@ -1,12 +1,12 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { StageContext } from "@/server/core/stage-handler";
 import { parseWav, wavSeconds } from "@/server/providers/voice/wav";
 import { runChild, type ChildSpec } from "@/server/render/child";
-import { audioSeconds, GAP_S, joinWithGaps, prepareLine } from "@/worker/stages/voice-audio";
+import { audioSeconds, GAP_S, joinWithGaps, prepareLine, trimmedWav } from "@/worker/stages/voice-audio";
 import { assertFfprobeAvailable } from "../support/tools";
 
 // The real ffmpeg/ffprobe through the real child runner: argument shapes are checked by what the files really become.
@@ -42,5 +42,32 @@ describe("voice audio with the real ffmpeg", () => {
     const joined = parseWav(joinWithGaps([a, a]));
     expect(wavSeconds(joined)).toBeCloseTo(2 * wavSeconds(a) + GAP_S, 2);
     expect(readFileSync(path.join(dir, "a.wav")).length).toBeGreaterThan(44);
+  });
+});
+
+/** Integrated loudness of a file, as ffmpeg's ebur128 sums it up. */
+const lufs = (file: string): number => {
+  const log = spawnSync("ffmpeg", ["-nostdin", "-hide_banner", "-i", file, "-af", "ebur128", "-f", "null", "-"], { encoding: "utf8" }).stderr;
+  return Number([...log.matchAll(/^\s+I:\s+(-?[\d.]+) LUFS/gm)].at(-1)?.[1]);
+};
+
+describe("trimmedWav (a lemo line)", () => {
+  it("keeps a short line at normal loudness and cuts its quiet end", async () => {
+    ff("-f", "lavfi", "-i", "anoisesrc=c=pink:r=24000:d=2.9:a=0.3:s=3", "-af", "volume='0.35+0.65*abs(sin(7*t))':eval=frame,apad=pad_dur=0.5", "-ac", "1", path.join(dir, "line.wav"));
+    const seconds = await trimmedWav(mix, ctx(), path.join(dir, "line.wav"), path.join(dir, "t.wav"));
+    expect(seconds).toBeLessThan(3.2);
+    expect(Math.abs(lufs(path.join(dir, "t.wav")) + 16)).toBeLessThan(4);
+  });
+
+  // The real recording that came out almost silent (2026-11-29). Made-up audio does not trigger it, and only the app image's
+  // ffmpeg (5.1) shows it, so this runs there. The recording is a real voice: it is never committed.
+  it.skipIf(!process.env.LEMO_L02_WAV)("keeps the recorded line that came out silent at normal loudness", async () => {
+    copyFileSync(process.env.LEMO_L02_WAV!, path.join(dir, "real.wav"));
+    const inImage = {
+      audioRoot: "",
+      runChild: (s: ChildSpec) => runChild({ ...s, command: "docker", args: ["run", "--rm", "--network", "none", "--user", `${process.getuid!()}`, "-v", `${dir}:${dir}`, "-w", dir, "--entrypoint", s.command, "ytstudio-app:dev", ...s.args] }),
+    };
+    await trimmedWav(inImage as typeof mix, ctx(), path.join(dir, "real.wav"), path.join(dir, "real-out.wav"));
+    expect(Math.abs(lufs(path.join(dir, "real-out.wav")) + 16)).toBeLessThan(4);
   });
 });

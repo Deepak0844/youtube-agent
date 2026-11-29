@@ -54,7 +54,8 @@ export async function prepareLine(mix: MixDeps | undefined, ctx: StageContext, s
 export async function trimmedWav(mix: MixDeps, ctx: StageContext, src: string, out: string): Promise<number> {
   const edge = "silenceremove=start_periods=1:start_threshold=-34dB:start_silence=0.05";
   const make = async (trim: string[]) => {
-    await tool(mix, ctx, "ffmpeg", ["-nostdin", "-hide_banner", "-y", "-protocol_whitelist", "file", "-i", src, "-vn", "-af", [...trim, "loudnorm=I=-16:TP=-1.5:LRA=11", "aresample=24000"].join(","), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", out]);
+    // Level first, then trim: the app image's ffmpeg (5.1) turned a trimmed 2.9 s line down to -43 LUFS when it levelled last.
+    await tool(mix, ctx, "ffmpeg", ["-nostdin", "-hide_banner", "-y", "-protocol_whitelist", "file", "-i", src, "-vn", "-af", ["loudnorm=I=-16:TP=-1.5:LRA=11", "aresample=24000", ...trim].join(","), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", out]);
     return wavSeconds(parseWav(await readFile(out)));
   };
   // Like tts.py: a clip that is quiet from end to end is kept as it is rather than trimmed away.
