@@ -16,7 +16,8 @@ const capUsd = (film: LemoFilm, rate: number): number => film.capInr / rate - fi
 /** `left` is what the session may still spend. The same test refuses a start and offers more money on the screen. */
 const usedUp = (sessionUsd: number | null, left: number): boolean => left <= 0 || (sessionUsd ?? 0) >= left;
 
-export async function startLemoSession(db: pg.Pool, helper: LemoHelper | null, videoId: string, o: { resume: boolean; appUrl: string }): Promise<HelperResult> {
+/** `more`: the owner allows another ₹300. It is saved only once the session has really started. */
+export async function startLemoSession(db: pg.Pool, helper: LemoHelper | null, videoId: string, o: { resume: boolean; appUrl: string; more?: boolean }): Promise<HelperResult> {
   if (!helper) return { ok: false, message: NO_HELPER };
   const v = (await db.query<{ status: string; topic: string; notes: string | null }>("select status, topic, notes from videos where id = $1 and kind = 'lemo'", [videoId])).rows[0];
   const film = v ? await getLemoFilm(db, videoId) : null;
@@ -33,11 +34,12 @@ export async function startLemoSession(db: pg.Pool, helper: LemoHelper | null, v
     return { ok: false, message: `This film cannot be resumed: ${why}, so its rupee limit cannot be checked.` };
   }
   const rate = await loadInrRate(db);
-  const left = capUsd(film, rate);
+  const capInr = o.more ? raisedCap(film.capInr, (before.costUsd ?? 0) * rate + (film.voiceMicroUsd / 1e6) * rate) : film.capInr;
+  const left = capUsd({ ...film, capInr }, rate);
   if (usedUp(before.costUsd, left)) return { ok: false, message: `This film has reached its ₹${film.capInr} limit.` };
   const style = (await listLemoStyles()).find((s) => s.slug === film.style);
   if (!style) return { ok: false, message: "This film's style is not in the installed lemo library." };
-  return helper.start({
+  const started = await helper.start({
     filmId: videoId,
     prompt: openingMessage({ topic: v.topic, notes: v.notes, styleName: style.name, choices: film }),
     model: film.model,
@@ -46,12 +48,13 @@ export async function startLemoSession(db: pg.Pool, helper: LemoHelper | null, v
     resume: o.resume,
     voice: { url: `${o.appUrl}/api/lemo/voice`, token: await issueVoiceToken(db, videoId) },
   });
+  // Only from the limit this press saw: two presses at once add the money once.
+  if (started.ok && capInr !== film.capInr) await db.query("update lemo_films set cap_inr = $3 where video_id = $1 and cap_inr = $2", [videoId, film.capInr, capInr]);
+  return started;
 }
 
-/** The owner allows another ₹300 for this film (after it stopped at the limit). */
-export async function raiseLemoCap(db: pg.Pool, videoId: string): Promise<void> {
-  await db.query("update lemo_films set cap_inr = cap_inr + $2 where video_id = $1", [videoId, MORE_INR]);
-}
+/** Another ₹300 on the limit; for a film already further over than that, ₹300 beyond what it has spent, so it can go on. */
+const raisedCap = (capInr: number, spentInr: number): number => (capInr + MORE_INR > spentInr ? capInr : Math.ceil(spentInr)) + MORE_INR;
 
 export interface LemoSessionView {
   /** null = the helper cannot be reached */

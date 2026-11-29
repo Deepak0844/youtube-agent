@@ -1,13 +1,24 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LEMO_DEFAULTS } from "@/server/core/lemo";
 import { createLemoVideo, getLemoFilm } from "@/server/db/lemo-films";
 import { lemoSessionView, startLemoSession } from "@/server/db/lemo-session";
 import { createVideoRow } from "@/server/db/videos";
+import { loadInrRate } from "@/server/db/system-settings";
 import type { LemoHelper } from "@/server/providers/lemo-helper";
 import { withTestDb, type TestDb } from "../support/db";
 
 let db: TestDb;
+let films: string;
+beforeAll(() => {
+  films = realpathSync(mkdtempSync(path.join(tmpdir(), "lemo-films-more-")));
+  mkdirSync(path.join(films, ".lemo-opuscar", "styles", "whiteboard"), { recursive: true });
+  writeFileSync(path.join(films, ".lemo-opuscar", "styles", "whiteboard", "style.json"), JSON.stringify({ slug: "whiteboard", en: "Whiteboard" }));
+});
+afterAll(() => rmSync(films, { recursive: true, force: true }));
 beforeAll(async () => {
   db = await withTestDb();
 });
@@ -77,5 +88,41 @@ describe("over the rupee limit", () => {
     // voice spend counts against the same limit
     await db.pool.query("update lemo_films set voice_micro_usd = 3000000 where video_id = $1", [id]);
     expect(await over({ status: "stopped", sessionId: "s", costUsd: 1 })).toBe(true);
+  });
+});
+
+describe("allowing another ₹300", () => {
+  const cap = async (id: string) => (await getLemoFilm(db.pool, id))!.capInr;
+  async function overLimit(spentUsd: number, start: () => Promise<{ ok: boolean; message?: string; busyWith?: string }>) {
+    process.env.LEMO_FILMS_ROOT = films;
+    const id = await createLemoVideo(db.pool, { topic: "t", notes: null, channelId: null, choices: { ...LEMO_DEFAULTS, style: "whiteboard", voice: "v" } });
+    const given: number[] = [];
+    const helper = { state: async () => ({ status: "stopped", sessionId: "s", costUsd: spentUsd }), start: async (r: { capUsd: number }) => (given.push(r.capUsd), start()) } as unknown as LemoHelper;
+    const press = () => startLemoSession(db.pool, helper, id, { resume: true, more: true, appUrl: "http://app" });
+    return { id, given, press, rate: await loadInrRate(db.pool) };
+  }
+  it("raises the limit once the session has started", async () => {
+    const o = await overLimit(3.5, async () => ({ ok: true }));
+    expect((await o.press()).ok).toBe(true);
+    expect(await cap(o.id)).toBe(600);
+    expect(o.given[0]).toBeCloseTo(600 / o.rate);
+  });
+  it("leaves the limit alone when the session cannot start, however often it is pressed", async () => {
+    const o = await overLimit(3.5, async () => ({ ok: false, busyWith: "x", message: "Another lemo film is running." }));
+    await o.press();
+    await o.press();
+    expect(await cap(o.id)).toBe(300);
+    expect(o.given).toHaveLength(2);
+    expect(o.given[1]).toBeCloseTo(600 / o.rate);
+  });
+  it("two presses at the same moment add ₹300 once", async () => {
+    const o = await overLimit(3.5, async () => ({ ok: true }));
+    await Promise.all([o.press(), o.press()]);
+    expect(await cap(o.id)).toBe(600);
+  });
+  it("a film more than ₹300 over gets ₹300 beyond what it has spent, so it is never stuck", async () => {
+    const o = await overLimit(10, async () => ({ ok: true }));
+    expect((await o.press()).ok).toBe(true);
+    expect(await cap(o.id)).toBe(Math.ceil(10 * o.rate) + 300);
   });
 });

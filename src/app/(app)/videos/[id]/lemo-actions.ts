@@ -6,7 +6,7 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { BAD_FORM, parseIdForm } from "@/server/core/queue-input";
 import { recordAudit } from "@/server/db/audit";
 import { requestLemoImport } from "@/server/db/lemo-requests";
-import { raiseLemoCap, startLemoSession } from "@/server/db/lemo-session";
+import { startLemoSession } from "@/server/db/lemo-session";
 import { getPool } from "@/server/db/pool";
 import { approveAndContinue, tellApproved } from "@/server/db/you-build";
 import type { ActionResult } from "@/server/db/queue-actions";
@@ -51,12 +51,9 @@ export async function lemoSessionAction(_prev: LemoActionState, form: FormData):
     return r.ok ? { ok: true, message: "Stopped. Resume continues the same session." } : { ok: false, message: r.message };
   }
   // The owner ticked a confirmation for more money; the form sends it as its own intent.
-  if (intent === "more") {
-    if (form.get("confirm") !== "yes") return { ok: false, message: "Tick the box to allow another ₹300." };
-    await raiseLemoCap(db, videoId);
-    await audit("lemo.cap_raised");
-  }
-  const r = await startLemoSession(db, helper, videoId, { resume: intent !== "start", appUrl: process.env.APP_URL ?? "http://localhost:3000" });
+  if (intent === "more" && form.get("confirm") !== "yes") return { ok: false, message: "Tick the box to allow another ₹300." };
+  const r = await startLemoSession(db, helper, videoId, { resume: intent !== "start", more: intent === "more", appUrl: process.env.APP_URL ?? "http://localhost:3000" });
+  if (r.ok && intent === "more") await audit("lemo.cap_raised");
   if (r.ok) await audit(intent === "start" ? "lemo.session_started" : "lemo.session_resumed");
   return r.ok ? { ok: true, message: "The session is starting." } : { ok: false, message: r.message };
 }
