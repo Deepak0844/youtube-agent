@@ -5,8 +5,6 @@ import { captionStyleOf, CAPTION_STYLES, DEFAULT_STYLE, LEGACY_STYLE_IDS, PRESET
 import { defaultTheme } from "../../remotion/kit/theme";
 import { TRANSITION_FRAMES, type CaptionWord } from "../../remotion/kit/timeline";
 import { expectedInputHash, type PipelineView } from "@/server/core/pipeline-plan";
-import { slideshowRisk } from "@/shared/scene/slideshow";
-import { buildVideoProps } from "@/shared/scene/video-props";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const w = (word: string, startS: number, endS = startS + 0.3): CaptionWord => ({ word, startS, endS });
@@ -130,19 +128,6 @@ describe("hashes", () => {
   });
 });
 
-describe("render props", () => {
-  const scenes = JSON.stringify({ version: 1, scenes: [{ id: "s1", kind: "terminal", beat: "b1", startMs: 0, durationMs: 3000, lines: [{ text: "ls", prompt: "$", output: false }] }] });
-  it("carries a known style and drops unknown or null ones", () => {
-    const on = buildVideoProps(scenes, { fps: 30, style: "neon_flat", captionStyle: "punchy_captions" });
-    expect(on.ok && on.props).toMatchObject({ style: "neon_flat", captionStyle: "punchy_captions" });
-    for (const style of [null, undefined, "bogus"]) {
-      const off = buildVideoProps(scenes, { fps: 30, style, captionStyle: null });
-      expect(off.ok && "style" in off.props).toBe(false);
-      expect(off.ok && "captionStyle" in off.props).toBe(false);
-    }
-  });
-});
-
 describe("caption paging", () => {
   it("caps a page at the word limit", () => {
     const ws = ["a", "b", "c", "d", "e", "f", "g"].map((x, i) => w(x, i * 0.3));
@@ -155,25 +140,5 @@ describe("caption paging", () => {
   });
   it("handles empty input", () => {
     expect(pageWords([], 3)).toEqual([]);
-  });
-});
-
-describe("slideshowRisk", () => {
-  const sc = (kind: string, n: number) => ({ kind, text: `t${n}` });
-  it("is quiet for a varied list and for short lists", () => {
-    expect(slideshowRisk([sc("chart", 1), sc("terminal", 2), sc("network", 3), sc("orbit", 4), sc("chat_thread", 5)])).toEqual([]);
-    expect(slideshowRisk([sc("chart", 1), sc("chart", 2)])).toEqual([]);
-  });
-  it("flags one kind over 70%", () => {
-    const r = slideshowRisk([sc("chart", 1), sc("chart", 2), sc("chart", 3), sc("chart", 4), sc("orbit", 5)]);
-    expect(r.some((x) => x.includes('"chart"'))).toBe(true);
-  });
-  it("flags too many text or number cards", () => {
-    const r = slideshowRisk([sc("pause_card", 1), sc("browser", 2), sc("spreadsheet", 3), sc("chart", 4), sc("orbit", 5)]);
-    expect(r.some((x) => x.includes("text or number cards"))).toBe(true);
-  });
-  it("flags repeated descriptions, by scene content or by brief", () => {
-    expect(slideshowRisk([{ kind: "chart", t: "same" }, { kind: "chart", t: "same" }, sc("orbit", 3), sc("network", 4)]).some((x) => x.includes("repeat"))).toBe(true);
-    expect(slideshowRisk([sc("chart", 1), sc("orbit", 2), sc("network", 3), sc("terminal", 4)], ["a ball", "A ball ", "x", "y"]).some((x) => x.includes("repeat"))).toBe(true);
   });
 });

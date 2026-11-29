@@ -186,14 +186,9 @@ After migrating the local database and configuring `.env.local`:
 | `npm run check:phase3` | Owner-run listening sheet: prints the produced audio files, captions with their flags and the mix to check by ear, from the local database and storage. No network, no paid call. |
 | `npm run check:phase4` | Owner-run Phase 4 exit helper: `-- --preflight` (default) readiness checklist, `-- --plan [--lang hi]` what a real run would do and cost, `-- --check <videoId>` read-only report on a finished run. Local checks only, no spend, starts no video. |
 
-### Portrait kit (needs `npm run image:render` once, Docker/OrbStack running)
+### Render image (needs `npm run image:render` once, Docker/OrbStack running)
 
-The scene kit (`remotion/kit`) is built into the render image. After editing it, run `npm run image:render` again (a few seconds: only the kit layer rebuilds). The `kit:*` scripts below mount your working copy over it, so they show edits without a rebuild.
-
-- `npm run kit:studio` opens Remotion Studio for `remotion/kit` at http://127.0.0.1:3100 (loopback only, kit mounted read-only, no secrets).
-- `npm run kit:sheet` renders frame 60 of every kit piece (same locked-down container as kit:studio) and tiles them into one grid (row-major; order printed in the terminal and captioned in `index.html`) at `.data/kit-sheet/contact-sheet.png`.
-- `npm run kit:video -- scenes.json [--audio file.wav] [--captions captions.json]` validates a scene file and renders one short MP4 to `.data/kit-video/out.mp4` in the same container.
-- `npm run kit:preview -- scene.json` checks a scene file, then saves frame 0 / middle / last stills to `.data/kit-preview/`. Image ids show as coloured placeholders.
+The thumbnail card is drawn in the render image from `remotion/kit`. After editing it, run `npm run image:render` again.
 
 ## Database
 

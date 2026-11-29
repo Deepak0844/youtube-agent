@@ -9,7 +9,6 @@ import { createSemaphore } from "@/server/core/semaphore";
 import type { StageHandler } from "@/server/core/stage-handler";
 import { AssetRefused, registerAsset } from "@/server/db/assets";
 import { recordAudit } from "@/server/db/audit";
-import { assetsForVideo } from "@/server/db/video-assets";
 import { assetForJob, claimIngestJob, expireReceiving, loadLimits, MAX_INGEST_TRIES, markDone, markRejected, requeueJob, runningIngestIds } from "@/server/db/ingest-jobs";
 import { loadKeyring } from "@/server/db/master-key";
 import { createLlmClient } from "@/server/llm/client";
@@ -18,7 +17,7 @@ import { createImageFor } from "@/server/wiring/image-wire";
 import { createFakeImage } from "@/server/providers/media/fake";
 import { createFakeRenderer } from "@/server/providers/renderer/fake";
 import { selectRunner, usesRenderService } from "@/server/providers/renderer/container-runner";
-import { resolveRenderImage, sweepRenderContainers } from "@/server/providers/renderer/remotion-container";
+import { resolveRenderImage, sweepRenderContainers } from "@/server/providers/renderer/run-container";
 import { createThumbnailRenderer } from "@/server/providers/renderer/thumbnail-container";
 import { isWorkerAlive } from "@/server/db/child-processes";
 import type { WorkerHooks } from "./runtime";
@@ -117,20 +116,17 @@ export function productionStageDeps(pool: pg.Pool, env: { childRegistry?: ChildR
   // The render service (compose) when RENDER_RUNNER_URL and RENDER_RUNNER_TOKEN are set, else docker itself. Docker mode resolves the image id once,
   // at worker boot, and runs it by its sha256 id (tag fallback is logged); the service does that on its side.
   const image = usesRenderService(process.env) ? undefined : resolveRenderImage();
-  const runner = selectRunner(process.env, { storageRoot: root, docker: { runChild: run, hostPath, ...(image && { image: () => image }) } }); // the kit, thumbnail, code-scene, OpenMontage and clip renderers run their containers through this
+  const runner = selectRunner(process.env, { storageRoot: root, docker: { runChild: run, hostPath, ...(image && { image: () => image }) } }); // the thumbnail renderer runs its container through this
   return {
     db: pool, root, voiceFor: createVoiceFor(pool, () => loadKeyring()), align: whisperAligner(run),
     qaScan: scanVideo,
     mix: { runChild: run, audioRoot: path.join(root, "audio") },
     // Build plans no paid images (empty cost plan); generate is not wired. Nothing calls image, and if it did it refuses.
     paidImages: false,
-    // Pictures linked to beats (video_assets): Build plans those beats itself; repair sees the same ids.
-    sceneAssets: async (videoId) => [...new Set((await assetsForVideo(pool, videoId)).map((a) => a.assetId))],
-    scenePictures: (videoId) => assetsForVideo(pool, videoId),
     imageFor: createImageFor(pool, () => loadKeyring(), root),
     ingest: { runChild: run },
     image: { capability: { id: "none", refImages: false, seed: false, aspects: [], maxRefs: 0 }, quote: notWired, generate: notWired },
-    // The long-video thumbnail card: the same container locks, mode --thumbnail (thumbnail-container.ts).
+    // The long-video thumbnail card, drawn in the locked render container (thumbnail-container.ts).
     thumbnails: createThumbnailRenderer({ root, runner, workerId: env.workerId }),
     renderer: { render: notWired }, // no engine draws video yet
   };

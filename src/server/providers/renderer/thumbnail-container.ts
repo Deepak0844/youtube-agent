@@ -4,7 +4,8 @@ import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import { safeJoin } from "@/server/storage/paths";
-import { ASSET_EXT, realDir, type ContainerRendererDeps } from "./remotion-container";
+import type { ContainerRunner } from "./container-runner";
+import { realDir } from "./run-container";
 import { mountable, NAME_PREFIX, renderConfig } from "@/server/render/render-job";
 import { THUMBNAIL_PNG_MAX_BYTES } from "@/server/core/asset-rules";
 import { copyRegular } from "@/server/storage/regular-file";
@@ -12,6 +13,17 @@ import { copyRegular } from "@/server/storage/regular-file";
 // The long-video thumbnail card (1280x720 png), drawn in the same sandbox as every render: no network, read-only root, the kit mounted read-only,
 // the title and an optional picture staged in a private input folder. The picture is a plain image file from the storage root (never a path the
 // caller made up): the caller passes the storageRef of an asset it already looked up.
+
+const PICTURE_EXT: ReadonlySet<string> = new Set([".png", ".jpg", ".jpeg", ".webp"]);
+
+export interface ThumbnailDeps {
+  /** Storage root: the picture is copied from here (never mounted). */
+  root: string;
+  /** Runs the render container (docker here, or the render service). */
+  runner: ContainerRunner;
+  /** This worker's id, put on every container as ytstudio.worker so the boot sweep spares a live worker's renders. */
+  workerId?: string;
+}
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -35,7 +47,7 @@ export function pngProblem(head: Buffer): string | null {
 
 export type ThumbnailRenderer = { draw(ctx: StageContext, a: ThumbnailInput): Promise<{ outPath: string; image: string }> };
 
-export function createThumbnailRenderer(deps: Pick<ContainerRendererDeps, "root" | "runner" | "workerId">) {
+export function createThumbnailRenderer(deps: ThumbnailDeps) {
   const renderer: ThumbnailRenderer = {
     async draw(ctx: StageContext, a: ThumbnailInput): Promise<{ outPath: string; image: string }> {
       if (a.outFile === "" || a.outFile !== path.basename(a.outFile) || a.outFile.startsWith(".") || !a.outFile.endsWith(".png")) throw new Error("outFile must be a plain .png file name");
@@ -53,7 +65,7 @@ export function createThumbnailRenderer(deps: Pick<ContainerRendererDeps, "root"
         let src: string | undefined;
         if (a.pictureRef !== undefined) {
           const ext = path.extname(a.pictureRef).toLowerCase();
-          if (!ASSET_EXT.has(ext) || ext === ".mp4") throw new KnownFailure("The thumbnail picture has a file type the renderer does not take.");
+          if (!PICTURE_EXT.has(ext)) throw new KnownFailure("The thumbnail picture has a file type the renderer does not take.");
           let file: string;
           try {
             file = await safeJoin(deps.root, a.pictureRef);

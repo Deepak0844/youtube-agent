@@ -8,7 +8,7 @@ import type { StageContext } from "@/server/core/stage-handler";
 import type { ChildResult, ChildSpec } from "@/server/render/child";
 import { JOB_LABEL, daemonLimits, RENDER_IMAGE, type HostLimits } from "@/server/render/runner";
 import { mountable, NAME_PREFIX, parseRenderContainers, RENDER_NAME, renderLimits, renderPlan, WORKER_LABEL, type RenderJob, type RenderRequest } from "@/server/render/render-job";
-import { parseProgress, realDir, runRenderContainer } from "./remotion-container";
+import { parseProgress, realDir, runRenderContainer } from "./run-container";
 
 // The one way the worker runs a render. A renderer describes a job (render-job.ts); a ContainerRunner runs it. Two adapters:
 //  - dockerRunner: the worker calls docker itself (native Mac setup, and compose before the render service);

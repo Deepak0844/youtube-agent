@@ -3,7 +3,7 @@ import type { Message } from "@/server/core/agent-loop";
 import { isLang } from "@/server/core/lang";
 import { TSX_CHAPTER_MAX_S, validateOutline } from "@/server/core/long-form";
 import { KnownFailure } from "@/server/core/paid-call";
-import { parseJson, withRetries } from "@/server/core/scene-build";
+import { parseJson, withRetries } from "@/server/core/model-json";
 import { pendingOutlineFeedback } from "@/server/db/draft-store";
 import type { AttemptHandler } from "./attempt";
 import { loadVideo, videoMoneyScopes, type StageDeps } from "./deps";

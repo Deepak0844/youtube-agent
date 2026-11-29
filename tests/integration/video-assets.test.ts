@@ -1,10 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { RIGHTS_TEXT } from "@/server/core/asset-rules";
-import { buildSceneDoc } from "@/server/core/scene-build";
 import { registerAsset, type RegisterInput } from "@/server/db/assets";
 import { assetsForVideo, creditsForVideo, linkAsset, LinkRefused, unlinkAll } from "@/server/db/video-assets";
 import { createVideoRow } from "@/server/db/videos";
-import { productionStageDeps } from "@/worker/handlers";
 import { withTestDb, type TestDb } from "../support/db";
 
 let db: TestDb;
@@ -57,28 +55,5 @@ describe("video_assets", () => {
     await expect(linkAsset(db.pool, { videoId: v, assetId: imgs[40]!.id, beatId: "b9" })).rejects.toBeInstanceOf(LinkRefused);
     await unlinkAll(db.pool, v);
     expect(await assetsForVideo(db.pool, v)).toEqual([]);
-  });
-  it("Build uses linked pictures: story_kenburns with the right id and one fewer model call", async () => {
-    const v = await video();
-    const a = await make();
-    await linkAsset(db.pool, { videoId: v, assetId: a.id, beatId: "b1" });
-    const links = await assetsForVideo(db.pool, v);
-    const calls: string[] = [];
-    const ask = async (m: Array<{ content: string }>) => {
-      calls.push(m[0]!.content);
-      return JSON.stringify({ version: 1, scenes: [{ id: "s1", kind: "story_kenburns", beat: "b1", startMs: 0, durationMs: 3000, image: a.id, caption: "A cat" }] });
-    };
-    const doc = await buildSceneDoc([{ id: "b1", text: "Cats purr softly." }], ask as never, { pictures: { b1: links.map((l) => l.assetId) }, language: "en" });
-    expect(calls).toHaveLength(1);
-    expect(doc.scenes[0]).toMatchObject({ kind: "story_kenburns", image: a.id });
-  });
-  it("production deps expose the linked ids to Build and repair; none gives []", async () => {
-    const v = await video();
-    const deps = productionStageDeps(db.pool);
-    expect(await deps.sceneAssets!(v)).toEqual([]);
-    const a = await make();
-    await linkAsset(db.pool, { videoId: v, assetId: a.id, beatId: "b1" });
-    expect(await deps.sceneAssets!(v)).toEqual([a.id]);
-    expect(await deps.scenePictures!(v)).toMatchObject([{ assetId: a.id, beatId: "b1" }]);
   });
 });

@@ -2,7 +2,7 @@ import type { Message } from "@/server/core/agent-loop";
 import { replyMessages, validateReplies } from "@/server/core/comments";
 import { langName } from "@/server/core/lang";
 import { KnownFailure } from "@/server/core/paid-call";
-import { parseJson, withRetries } from "@/server/core/scene-build";
+import { parseJson, withRetries } from "@/server/core/model-json";
 import { loadDraftInput, saveDrafts } from "@/server/db/comments";
 import type { AttemptHandler } from "./attempt";
 import { loadVideo, videoMoneyScopes, type StageDeps } from "./deps";

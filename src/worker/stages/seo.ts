@@ -1,6 +1,6 @@
 import type { Message } from "@/server/core/agent-loop";
 import { KnownFailure } from "@/server/core/paid-call";
-import { parseJson, withRetries } from "@/server/core/scene-build";
+import { parseJson, withRetries } from "@/server/core/model-json";
 import { seoMessages, validateSeo, type SeoContext } from "@/server/core/seo";
 import { approvedScript } from "@/server/db/stage-content";
 import type { AttemptHandler } from "./attempt";
