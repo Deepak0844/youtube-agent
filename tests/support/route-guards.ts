@@ -218,7 +218,7 @@ export function checkRoute(o: { url: string; file: string; src: string; isPublic
       }
     }
     if (o.isPublic) {
-      const own = ["/api/v1", "/api/webhooks", "/api/oauth", "/api/lemo/voice"].some((p) => o.url === p || o.url.startsWith(p + "/"));
+      const own = ["/api/v1", "/api/webhooks", "/api/oauth"].some((p) => o.url === p || o.url.startsWith(p + "/"));
       const need = own ? "assertAllowedHost" : "assertSameOrigin";
       for (const h of handlers.filter((x) => ["POST", "PUT", "PATCH", "DELETE"].includes(x.name))) {
         const inner = h.body?.slice(1, -1) ?? "";

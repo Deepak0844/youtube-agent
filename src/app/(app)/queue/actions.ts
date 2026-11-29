@@ -7,7 +7,6 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { dryRunAllowed } from "@/lib/dry-run";
 import { BAD_FORM, parseDecisionForm, parseGateForm, parseIdForm, parseOutlineEditForm, parseStageForm } from "@/server/core/queue-input";
 import { getPool } from "@/server/db/pool";
-import { lemoHelperFromEnv } from "@/server/providers/lemo-helper";
 import { cancelVideoById, decideGate, decideParkedStage, editOutline, resetBreakerFor, sendUploadAgain, startDryRun, type ActionResult } from "@/server/db/queue-actions";
 import { jobCheckers } from "./job-checkers";
 import { loadKeyring } from "@/server/db/master-key";
@@ -90,8 +89,6 @@ export async function cancelVideoAction(_prev: QueueState, form: FormData): Prom
   const p = parseIdForm(form, "videoId");
   if (!p.ok) return bad(p.message);
   const r = await cancelVideoById(getPool(), { kind: "session", sessionId: owner.sessionId }, p.value);
-  // A cancelled lemo film must not go on spending in its session. Best effort: there is nothing to stop for any other video.
-  if (r.ok) await lemoHelperFromEnv()?.stop(p.value);
   return done(r);
 }
 

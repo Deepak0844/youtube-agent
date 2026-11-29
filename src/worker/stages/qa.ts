@@ -1,5 +1,4 @@
 import { KnownFailure } from "@/server/core/paid-call";
-import { LEMO_MAX_S, LEMO_MIN_S } from "@/server/core/lemo";
 import { evaluateQa } from "@/server/core/qa";
 import { tsxCaptionsStatus } from "@/server/core/tsx-captions";
 import { qaFindings, FINDING_DEFAULTS, type Finding } from "@/server/core/qa-findings";
@@ -17,6 +16,9 @@ export function qaSizeFor(qa: StageContext["config"]["qa"], format: "short" | "l
   const size = { width: from.width, height: from.height };
   return { size, qaConfig: { ...qa, [format]: { ...qa[format], width: size.width, height: size.height } } };
 }
+
+const LEMO_MIN_S = 5;
+const LEMO_MAX_S = 180;
 
 /** A lemo film is 5 to 180 seconds, tall or wide, whatever the Short and long-video limits say. */
 export function lemoQa(qa: StageContext["config"]["qa"], format: "short" | "long"): StageContext["config"]["qa"] {

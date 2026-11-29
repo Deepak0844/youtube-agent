@@ -78,8 +78,6 @@ describe("stageTimeoutS", () => {
     expect(stageTimeoutS(on, "tsx_author")).toBe(5400 + 900); // a long video draws all its chapters in this one step
     expect(stageTimeoutS(on, "render")).toBe(1800);
     expect(stageTimeoutS(off, "draft")).toBe(1800);
-    expect(stageTimeoutS(off, "lemo_voice")).toBe(3600); // 12 lines of up to 3 takes at about a minute each
-    expect(stageTimeoutS(buildEngineConfig(new Map<string, unknown>([["engine.timeout_stage_s", 7200]])), "lemo_voice")).toBe(7200);
     expect(stageTimeoutS(on, "draft")).toBe(2700 + 300); // the research run's limit plus a little to judge and save
     expect(stageTimeoutS(buildEngineConfig(new Map<string, unknown>([["engine.enabled", true], ["engine.build_timeout_s", 600], ["engine.long_build_timeout_s", 600]])), "tsx_author")).toBe(1800); // never shorter than the stage limit
   });

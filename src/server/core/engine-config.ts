@@ -73,6 +73,5 @@ export function buildEngineConfig(stored: ReadonlyMap<string, unknown>): EngineC
 export function stageTimeoutS(config: EngineConfig, stageName: string): number {
   if (stageName === "tsx_author" && config.engine.enabled) return Math.max(config.timeoutStageS, Math.max(config.engine.buildTimeoutS, config.engine.longBuildTimeoutS) + 900);
   if (stageName === "draft" && config.engine.enabled) return Math.max(config.timeoutStageS, config.engine.buildTimeoutS + 300);
-  if (stageName === "lemo_voice") return Math.max(config.timeoutStageS, 3600); // every line is checked, and a bad one gets up to 3 takes
   return config.timeoutStageS;
 }

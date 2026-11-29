@@ -16,22 +16,19 @@ export const TABS = [
   { id: "audit", label: "Audit" },
   { id: "log", label: "Log" },
 ] as const;
-/** Only a lemo film has this one, in front of the others. */
-export const SESSION_TAB = { id: "session", label: "Session" } as const;
-export type TabId = (typeof TABS)[number]["id"] | typeof SESSION_TAB["id"];
+export type TabId = (typeof TABS)[number]["id"];
 
 /** Anything unknown falls back to Script (never an error). */
-export function parseTab(raw: unknown, lemo?: { imported: boolean }): TabId {
+export function parseTab(raw: unknown): TabId {
   const v = Array.isArray(raw) ? raw[0] : raw;
-  if (lemo && v === SESSION_TAB.id) return SESSION_TAB.id;
-  return TABS.find((t) => t.id === v)?.id ?? (lemo && !lemo.imported ? SESSION_TAB.id : "script");
+  return TABS.find((t) => t.id === v)?.id ?? "script";
 }
 
 export const STAGE_LABELS: Record<StageName, string> = {
-  outline: "Outline", draft: "Draft", pictures: "Pictures", build: "Build", generate: "Generate", tts: "Narration", render: "Render", tsx_author: "Code scene", voice: "Voice", sfx: "Sound", qa: "Check", thumbnail: "Thumbnail", seo: "Titles", reply_drafts: "Reply drafts", lemo_voice: "Lemo narration", lemo_import: "Bring in the film",
+  outline: "Outline", draft: "Draft", pictures: "Pictures", build: "Build", generate: "Generate", tts: "Narration", render: "Render", tsx_author: "Code scene", voice: "Voice", sfx: "Sound", qa: "Check", thumbnail: "Thumbnail", seo: "Titles", reply_drafts: "Reply drafts",
 };
 const VERB: Record<StageName, string> = {
-  outline: "Planning the outline", draft: "Drafting", pictures: "Finding pictures", build: "Building", generate: "Generating", tts: "Recording narration", render: "Rendering", tsx_author: "Writing and rendering the code scene", voice: "Mixing voice", sfx: "Adding sound", qa: "Checking quality", thumbnail: "Drawing the thumbnail", seo: "Writing titles", reply_drafts: "Drafting replies", lemo_voice: "Voicing the lines", lemo_import: "Bringing in the film",
+  outline: "Planning the outline", draft: "Drafting", pictures: "Finding pictures", build: "Building", generate: "Generating", tts: "Recording narration", render: "Rendering", tsx_author: "Writing and rendering the code scene", voice: "Mixing voice", sfx: "Adding sound", qa: "Checking quality", thumbnail: "Drawing the thumbnail", seo: "Writing titles", reply_drafts: "Drafting replies",
 };
 
 /** Samples needed before a time estimate is shown. */

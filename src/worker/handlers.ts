@@ -30,11 +30,8 @@ import { createVoiceFor, whisperAligner } from "./stages/voice-for";
 import { withAttempt } from "./stages/attempt";
 import { buildAttempt } from "./stages/build";
 import { thumbnailAttempt } from "./stages/thumbnail";
-import { lemoVoiceAttempt } from "./stages/lemo-voice";
-import { lemoImportAttempt } from "./stages/lemo-import";
 import { replyDraftsAttempt } from "./stages/reply-drafts";
 import { seoAttempt } from "./stages/seo";
-import { createTranscriberFor } from "./stages/stt-for";
 import type { StageDeps } from "./stages/deps";
 import { dryRunDraftHandler } from "./stages/draft";
 import { generateAttempt } from "./stages/generate";
@@ -133,7 +130,7 @@ export function productionStageDeps(pool: pg.Pool, env: { childRegistry?: ChildR
 }
 
 /**
- * The handlers the real worker runs: tts, voice (mux), sfx (mixer), qa, thumbnail, SEO, reply drafts and the lemo steps.
+ * The handlers the real worker runs: tts, voice (mux), sfx (mixer), qa, thumbnail, SEO and reply drafts.
  * outline, draft, build and render refuse (NO_ENGINE_MESSAGE); pictures and generate are absent.
  */
 export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRegistry; workerId?: string } = {}): StageHandlers {
@@ -156,8 +153,6 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
     draft: refuseDryRunVideos(pool, noEngine),
     thumbnail: refuseDryRunVideos(pool, withAttempt(fin, thumbnailAttempt(deps))),
     seo: refuseDryRunVideos(pool, seo),
-    lemo_voice: refuseDryRunVideos(pool, withAttempt(fin, lemoVoiceAttempt(deps, { transcriber: createTranscriberFor(pool, () => loadKeyring()) }))),
-    lemo_import: refuseDryRunVideos(pool, withAttempt(fin, lemoImportAttempt(deps))),
     reply_drafts: refuseDryRunVideos(pool, replyDrafts),
     build: refuseDryRunVideos(pool, noEngine),
     tts: refuseDryRunVideos(pool, withAttempt(fin, ttsAttempt(deps))),

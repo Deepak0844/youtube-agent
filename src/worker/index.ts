@@ -12,8 +12,6 @@ import { youtubeStore } from "@/server/db/youtube-store";
 import { createYouTubeUploader } from "@/server/providers/uploader/youtube";
 import { throttledCommentSync } from "@/server/db/comments";
 import { pullAnalytics, pullMessage } from "@/server/db/analytics";
-import { watchLemoFilms } from "@/server/db/lemo-watch";
-import { lemoHelperFromEnv } from "@/server/providers/lemo-helper";
 import { runCompetitorsJob, throttledResearchPurge } from "@/server/db/research";
 import { runOptimizer, runWeeklyReview } from "@/server/db/insights";
 import { refreshChannelDescription } from "@/server/db/channel-description";
@@ -92,16 +90,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
             .catch(() => undefined)
             .finally(() => { cutoutBusy = false; });
         };
-        // Hands-off lemo films: start, bring in, or ask the owner. One pass at a time; a helper that is not running is skipped.
-        const lemoHelper = lemoHelperFromEnv();
-        let lemoBusy = false;
-        const lemoTick = (queue: Parameters<typeof advanceAll>[1], send: Parameters<typeof watchLemoFilms>[1]["send"]) => {
-          if (!lemoHelper || lemoBusy) return;
-          lemoBusy = true;
-          void watchLemoFilms(pool, { helper: lemoHelper, queue, appUrl: process.env.APP_URL ?? "http://localhost:3000", send })
-            .catch((e: unknown) => log(`lemo watch failed: ${e instanceof Error ? e.name : "error"}`))
-            .finally(() => { lemoBusy = false; });
-        };
         hooks.advanceAll = async (p, queue, readers, send) => {
           const r = await advanceAll(p, queue, readers, { send });
           await autoSeoSweep(p, queue).catch(() => undefined);
@@ -138,7 +126,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           fxTick ??= throttledFxRate(p);
           void fxTick();
           cutoutTick();
-          if (send) lemoTick(queue, send);
           return r;
         };
       }
