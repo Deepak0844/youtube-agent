@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
@@ -33,47 +34,86 @@ export async function guardPaidLineVoice(pendingDir: string, lineIndex: number, 
   if (prior !== key) throw new KnownFailure("The voice changed after this line was paid for, so its saved audio belongs to the old voice. Switch the voice back, or check the provider's billing page before paying again.");
 }
 
+/** Judges every take before it is kept. A rejected take is never saved, so it can never be served again. */
+export interface LineCheck {
+  /** Null = good. Gets the audio file of a saved line or of a new take. A throw stops the step: it does not use up a take. */
+  reject(file: string, lineIndex: number): Promise<string | null>;
+  /** Takes allowed per line. Only free voices may have more than 1. */
+  maxTakes: number;
+  /** Called as soon as a take has cost money, before it is judged, so a later failure cannot lose the spend. */
+  paid?(microUsd: number): Promise<void>;
+}
+
+/** A retake needs its own seed: a saved voice profile otherwise repeats its own. New for each run, the same on a restart. */
+const retakeSeed = (stageRunId: string, lineIndex: number, take: number): number =>
+  parseInt(createHash("sha256").update(`retake\0${stageRunId}\0${lineIndex}\0${take}`).digest("hex").slice(0, 8), 16) % 2_147_483_647;
+
 /**
  * One cached line at a time. A line already in the cache is never paid for again; each MISSING line is made by the adapter, which reserves and
  * pays inside its own ctx.paid, in order. A line's row is stored as soon as its audio is on disk, so a crash after line N resumes without
- * repaying lines 1..N. `madeMicroUsd` is what this call newly spent.
+ * repaying lines 1..N. `madeMicroUsd` is what this call newly spent. With a `check`, a line that never passes is listed in `bad` and left out
+ * of `rows`, so `rows` lines up with `texts` only when `bad` is empty.
  */
-export async function speakLines(deps: StageDeps, ctx: StageContext, lang: VideoLanguage, choice: VoiceChoice, texts: string[]): Promise<{ rows: VoiceLineRow[]; made: number; madeMicroUsd: number }> {
+export async function speakLines(deps: StageDeps, ctx: StageContext, lang: VideoLanguage, choice: VoiceChoice, texts: string[], check?: LineCheck): Promise<{ rows: VoiceLineRow[]; made: number; madeMicroUsd: number; bad: Array<{ index: number; reason: string }> }> {
   const { provider, providerId, voice, model } = choice;
   const rows: VoiceLineRow[] = [];
+  const bad: Array<{ index: number; reason: string }> = [];
+  const takes = check?.maxTakes ?? 1;
   let made = 0;
   let madeMicroUsd = 0;
   for (const [lineIndex, text] of texts.entries()) {
+    // Every line uses exactly `takes` step numbers, used or not: a restarted run then replays the right call for each line and take.
+    let steps = 0;
+    const useUpSteps = () => { for (; steps < takes; steps++) ctx.nextStep(); };
     // The provider is part of the key, so a different provider (or a fake) can never be served this provider's line.
     // voice and provider:model are part of the key, so a changed voice can never reuse the old voice's saved audio
     const key = lineCacheKey({ text, voice, model: `${providerId}:${model ?? ""}`, lang, settings: provider.cacheSettings?.({ model }) ?? {} });
     const hit = await cachedLine(deps, key);
     if (hit) {
-      ctx.nextStep(); // keep every line on the same step number whether it was a hit or a miss, so a resumed run replays the right call
-      await touchLine(deps.db, key);
-      rows.push(hit);
-      continue;
+      if (!check || (await check.reject(await safeJoin(deps.root, ...hit.filePath.split("/")), lineIndex)) === null) {
+        useUpSteps();
+        await touchLine(deps.db, key);
+        rows.push(hit);
+        continue;
+      }
+      await dropLine(deps.db, key);
     }
-    ctx.signal.throwIfAborted();
     // The paid audio is written to a folder that does NOT depend on the attempt's fence, so a resumed attempt (higher fence, old
     // attempt folder swept) replaying this paid step still finds the file. It is deleted only after the line's row is stored.
     const pendingDir = await safeJoin(deps.root, "voice-pending", ctx.claim.stageRunId);
     await mkdir(pendingDir, { recursive: true, mode: 0o700 });
-    await guardPaidLineVoice(pendingDir, lineIndex, key);
-    const r = await provider.synthesise({ ...ctx, attemptDir: pendingDir } as StageContext, { text, lang, voice, ...(model && { model }) });
-    if (!(await stat(r.audioPath).then((f) => f.isFile(), () => false))) {
-      throw new KnownFailure("The audio for a paid line is missing from disk. Check the provider's billing page before running this step again.");
+    let kept: VoiceLineRow | null = null;
+    let reason = "";
+    for (let take = 0; take < takes && !kept; take++) {
+      ctx.signal.throwIfAborted();
+      await guardPaidLineVoice(pendingDir, lineIndex, key);
+      steps++;
+      const r = await provider.synthesise({ ...ctx, attemptDir: pendingDir } as StageContext, { text, lang, voice, ...(model && { model }), ...(take > 0 && { seed: retakeSeed(ctx.claim.stageRunId, lineIndex, take) }) });
+      if (!(await stat(r.audioPath).then((f) => f.isFile(), () => false))) {
+        // A restart replays an earlier take whose audio was thrown away after it failed the check. Only a free voice has retakes.
+        if (check && provider.quote({ text, lang, voice, ...(model && { model }) }) === 0) { reason ||= "an earlier take was thrown away"; continue; }
+        throw new KnownFailure("The audio for a paid line is missing from disk. Check the provider's billing page before running this step again.");
+      }
+      made++;
+      madeMicroUsd += r.priceMicroUsd;
+      if (r.priceMicroUsd > 0) await check?.paid?.(r.priceMicroUsd);
+      const rejected = check ? await check.reject(r.audioPath, lineIndex) : null;
+      if (rejected !== null) {
+        reason = rejected;
+        await rm(r.audioPath, { force: true });
+        continue;
+      }
+      // Into the content-addressed cache first, then measured: a measuring failure after paying leaves the audio findable on replay.
+      const rel = await placeLineFile(deps.root, key, path.extname(r.audioPath).slice(1).toLowerCase(), r.audioPath);
+      const durationS = await audioSeconds(deps.mix, ctx, await safeJoin(deps.root, ...rel.split("/")));
+      const d = await hashStoredFile(deps.root, rel);
+      kept = (await storeLine(deps.db, deps.root, { cacheKey: key, provider: providerId, bytes: d.bytes, sha256: d.sha256, durationS, wordTimings: r.wordTimings, timingsKind: r.timingsKind, filePath: rel, priceMicroUsd: r.priceMicroUsd })).row;
+      await rm(r.audioPath, { force: true }); // the cache holds the copy and the row exists: a replay no longer needs the pending file
     }
-    // Into the content-addressed cache first, then measured: a measuring failure after paying leaves the audio findable on replay.
-    const rel = await placeLineFile(deps.root, key, path.extname(r.audioPath).slice(1).toLowerCase(), r.audioPath);
-    const durationS = await audioSeconds(deps.mix, ctx, await safeJoin(deps.root, ...rel.split("/")));
-    const d = await hashStoredFile(deps.root, rel);
-    const stored = await storeLine(deps.db, deps.root, { cacheKey: key, provider: providerId, bytes: d.bytes, sha256: d.sha256, durationS, wordTimings: r.wordTimings, timingsKind: r.timingsKind, filePath: rel, priceMicroUsd: r.priceMicroUsd });
     await rm(path.join(pendingDir, `line-${lineIndex}.key`), { force: true });
-    await rm(r.audioPath, { force: true }); // the cache holds the copy and the row exists: a replay no longer needs the pending file
-    rows.push(stored.row);
-    made++;
-    madeMicroUsd += r.priceMicroUsd;
+    useUpSteps();
+    if (kept) rows.push(kept);
+    else bad.push({ index: lineIndex, reason });
   }
-  return { rows, made, madeMicroUsd };
+  return { rows, made, madeMicroUsd, bad };
 }
