@@ -22,9 +22,23 @@ const state = async () => {
 
 describe("migration 0115", () => {
   it("drops the old tables, columns, spend caps and switch, keeps the other caps, and is safe to run twice", async () => {
-    const want = { tables: [], columns: [], caps: ["video:collage", "video:lemo", "video:long", "video:tsx"], lemoSwitch: [] };
+    const want = { tables: [], columns: [], caps: ["video:collage", "video:long", "video:mango", "video:tsx"], lemoSwitch: [] };
     expect(await state()).toEqual(want);
     await db.ownerPool.query(SQL);
     expect(await state()).toEqual(want);
+  });
+});
+
+describe("migration 0116", () => {
+  const rename = readFileSync("src/server/db/migrations/0116_rename_engine.sql", "utf8");
+  it("moves the cap to the new name, keeps its figure, accepts the new video kind only, and is safe to run twice", async () => {
+    await db.ownerPool.query("update budgets set scope = 'video:lemo', cap_micro_usd = 1234 where scope = 'video:mango'"); // as it was before 0116
+    await db.ownerPool.query(rename);
+    await db.ownerPool.query(rename);
+    const cap = await db.ownerPool.query("select scope, cap_micro_usd::text as c from budgets where scope in ('video:lemo', 'video:mango')");
+    expect(cap.rows).toEqual([{ scope: "video:mango", c: "1234" }]);
+    const def = await db.ownerPool.query<{ d: string }>("select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'videos_kind_check'");
+    expect(def.rows[0]!.d).toContain("'mango'");
+    expect(def.rows[0]!.d).not.toContain("'lemo'");
   });
 });
