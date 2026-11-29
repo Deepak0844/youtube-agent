@@ -14,3 +14,4 @@ test-results
 .superpowers
 .scratch*
 *.tsbuildinfo
+engine-kit/mango/node_modules

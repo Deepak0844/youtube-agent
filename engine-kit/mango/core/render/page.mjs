@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core';
 import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 import { serve, pageURL } from './serve.mjs';
 import { createRequire } from 'module';
-import { EXE, ARGS, warnIfSoftwareGL, WATCH_GL_LOST, GL_LOST_HELP, glLost } from './browser.mjs';
+import { EXE, ARGS, SANDBOX, lockArgs, warnIfSoftwareGL, WATCH_GL_LOST, GL_LOST_HELP, glLost } from './browser.mjs';
 export { GL_LOST_HELP, glLost };
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 let srv = null;
@@ -40,7 +40,7 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
   requireDemo(dir);
   const { port } = await server();
   let browser;
-  try { browser = await chromium.launch({ executablePath: EXE, args: ARGS }); }
+  try { browser = await chromium.launch({ executablePath: EXE, args: [...ARGS, ...lockArgs(port)], chromiumSandbox: SANDBOX }); }
   catch (e) {   // playwright's own advice (npx playwright install) fetches the browser of another playwright version
     if (!EXE && /Executable doesn't exist|playwright install/i.test(String(e.message))) {
       const v = createRequire(import.meta.url)('playwright-core/package.json').version;

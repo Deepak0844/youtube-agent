@@ -54,6 +54,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Install the video engine's drawing tools
+        run: |
+          npm run mango:setup
+          node engine-kit/mango/node_modules/playwright-core/cli.js install --with-deps chromium-headless-shell
       - name: Build sandbox images
         run: |
           npm run image:render
