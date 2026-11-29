@@ -150,6 +150,7 @@ Money is never spent twice: a paid call that may have been charged and nobody ca
 | `npm run vault:init` / `vault:check` / `vault:rotate` | Create, check or rotate the vault master key. |
 | `npm run backup:list` / `backup:restore` | List or restore database backups. |
 | `npm run auth:purge` | Delete old sessions, login attempts and audit rows (run daily). |
+| `npm run helper:install` / `helper:uninstall` | macOS only: add or remove the render helper, a background service that draws films with the graphics chip (run `npm run compose:up` first). |
 | `npm run image:render` | Build the sandboxed render container (once, and after render changes). |
 | `npm run check` | Check that the required tools (ffmpeg, Docker, ...) are installed. |
 | `npm run lint` / `npm run typecheck` | ESLint / TypeScript checks. |

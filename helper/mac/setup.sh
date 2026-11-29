@@ -21,4 +21,4 @@ mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
 sed -e "s|@NODE@|$(command -v node)|g" -e "s|@REPO@|$REPO|g" -e "s|@PATH@|$(dirname "$(command -v ffmpeg)"):$(dirname "$(command -v node)"):/usr/bin:/bin|g" -e "s|@LOG@|$HOME/Library/Logs/ytstudio-render.log|g" "$REPO/helper/mac/com.ytstudio.render.plist" > "$PLIST"
 launchctl bootout "gui/$(id -u)/com.ytstudio.render" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-echo "render helper installed. Remove it with helper/mac/uninstall.sh"
+echo "render helper installed. Remove it with: npm run helper:uninstall"
