@@ -22,7 +22,7 @@ async function main() {
   const giveUp = Date.now() + 15 * 60_000;
   for (;;) {
     const state = await json(await fetch(`${info.voiceUrl}?run=${encodeURIComponent(run)}`, { headers }));
-    if (state.status === "done") return (state.lines || []).forEach((l) => console.log(`${l.id} ${l.seconds}`));
+    if (state.status === "done") return (state.lines || []).forEach((l) => console.log(`${l.id} ${l.seconds}${l.warning ? `  CHECK: ${l.warning}` : ""}`));
     if (state.status === "failed") throw new Error(state.message || "the voice step failed");
     if (Date.now() > giveUp) throw new Error("the app did not finish the voice in 15 minutes");
     await new Promise((r) => setTimeout(r, every));

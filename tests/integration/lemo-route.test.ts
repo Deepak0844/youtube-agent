@@ -125,7 +125,7 @@ async function workOne(videoId: string): Promise<boolean> {
   if (!run) return false;
   const claim = (await claimStage(db.pool, { id: run.id, inputHash: run.input_hash, workerId: "t", ttlMs: 600_000 }))!;
   const ctx = createStageContext({ stage: { id: run.id, videoId, name: run.name, inputHash: run.input_hash }, claim, config, signal: new AbortController().signal, paid: createPgPaidCallPorts(db.pool) }).ctx;
-  const attempt: AttemptHandler = run.name === "lemo_voice" ? lemoVoiceAttempt(deps(), { helper: null }) : run.name === "lemo_import" ? lemoImportAttempt(deps()) : qaAttempt(deps());
+  const attempt: AttemptHandler = run.name === "lemo_voice" ? lemoVoiceAttempt(deps(), { helper: null, check: async () => ({ problem: null, warning: null }) }) : run.name === "lemo_import" ? lemoImportAttempt(deps()) : qaAttempt(deps());
   const result = await withAttempt({ db: db.pool, root }, attempt)(ctx);
   await db.pool.query("update stage_runs set status = 'succeeded', result = $2 where id = $1", [run.id, JSON.stringify(result)]);
   return true;

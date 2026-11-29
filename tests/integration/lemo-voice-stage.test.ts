@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildEngineConfig } from "@/server/core/engine-config";
 import { LEMO_DEFAULTS } from "@/server/core/lemo";
+import { KnownFailure, safeReason } from "@/server/core/paid-call";
 import { createStageContext } from "@/server/core/stage-handler";
 import { createPgPaidCallPorts } from "@/server/db/paid-call-adapter";
 import { createLemoVideo, getLemoFilm } from "@/server/db/lemo-films";
@@ -53,15 +54,16 @@ async function film() {
   mkdirSync(path.join(films, id), { recursive: true });
   return id;
 }
-async function run(id: string, request: unknown, with_: StageDeps = deps()) {
+async function run(id: string, request: unknown, with_: StageDeps = deps(), opts: Partial<Parameters<typeof lemoVoiceAttempt>[1]> = {}) {
   const asked = await requestLemoVoice(db.pool, queue, id, request);
   if (!asked.ok) throw new Error(asked.message);
   const { input_hash } = (await db.pool.query<{ input_hash: string }>("select input_hash from stage_runs where id = $1", [asked.stageRunId])).rows[0]!;
   const claim = (await claimStage(db.pool, { id: asked.stageRunId, inputHash: input_hash, workerId: "t", ttlMs: 600_000 }))!;
   const ctx = createStageContext({ stage: { id: asked.stageRunId, videoId: id, name: "lemo_voice", inputHash: input_hash }, claim, config, signal: new AbortController().signal, paid: createPgPaidCallPorts(db.pool) }).ctx;
   await prepareAttempt(ctx, root);
-  return { out: await lemoVoiceAttempt(with_, { helper: null })(ctx), runId: asked.stageRunId };
+  return { out: await lemoVoiceAttempt(with_, { helper: null, check: accept, ...opts })(ctx), runId: asked.stageRunId };
 }
+const accept = async () => ({ problem: null, warning: null });
 const two = { lines: [{ id: "a", text: "One fine line." }, { id: "b", text: "Two fine lines here." }], out: "voice" };
 
 describe("lemo_voice", () => {
@@ -98,6 +100,49 @@ describe("lemo_voice", () => {
     const dear = createFakeVoice({ priceMicroUsd: 2_000_000 }); // about ₹190 a line
     await expect(run(id, two, { ...deps(), voiceFor: async (a) => ({ provider: dear.forScopes(a.budgetScopes), providerId: "fake", voice: "fake" }) })).rejects.toThrow("more than this film has left");
     expect((await db.pool.query("select 1 from spend_intents")).rowCount).toBe(0);
+  });
+
+  it("a line that never passes fails the step by name, writes no files, and keeps the good lines", async () => {
+    const id = await film();
+    const check = async (a: { expected: string[] }) => ({ problem: a.expected.includes("Two fine lines here.") ? 'wrong words, heard: "bus"' : null, warning: null });
+    await expect(run(id, two, deps(), { check })).rejects.toThrow(/^Voice check failed: b\. Change "say".*b: wrong words, heard: "bus"/);
+    expect(existsSync(path.join(films, id, "voice"))).toBe(false);
+    expect((await db.pool.query("select 1 from voice_lines")).rowCount).toBe(1);
+  });
+
+  it("a paid voice gets one take, and its spend counts even when the line fails", async () => {
+    const id = await film();
+    const paid = createFakeVoice({ priceMicroUsd: 1000 });
+    let looked = 0;
+    const check = async () => (looked++, { problem: "wrong words", warning: null });
+    const limits: number[] = [];
+    const helper = { setCap: async (_id: string, usd: number) => void limits.push(usd) } as never;
+    await expect(run(id, { ...two, lines: [two.lines[0]] }, { ...deps(), voiceFor: async (a) => ({ provider: paid.forScopes(a.budgetScopes), providerId: "fake", voice: "fake" }) }, { check, helper })).rejects.toThrow("Voice check failed: a.");
+    expect(looked).toBe(1);
+    expect((await getLemoFilm(db.pool, id))!.voiceMicroUsd).toBe(1000);
+    expect(limits).toHaveLength(1);
+  });
+
+  it("without speech-to-text nothing is voiced or paid", async () => {
+    const id = await film();
+    const spy: StageDeps = { ...deps(), voiceFor: async () => { throw new Error("must not get this far"); } };
+    await expect(run(id, two, spy, { check: undefined })).rejects.toThrow("speech-to-text");
+    await expect(run(await film(), two, spy, { check: undefined, transcriber: async () => { throw new KnownFailure("Set the VoiceStudio address."); } })).rejects.toThrow("Set the VoiceStudio address.");
+    expect((await db.pool.query("select 1 from spend_intents")).rowCount).toBe(0);
+  });
+
+  it("names every failed line even though a stored error is cut at 200 characters", async () => {
+    const lines = Array.from({ length: 12 }, (_, i) => ({ id: `L${String(i + 1).padStart(2, "0")}`, text: `Line number ${i + 1} here.` }));
+    const err = await run(await film(), { lines, out: "voice" }, deps(), { check: async () => ({ problem: `wrong words, heard: "${"x".repeat(120)}"`, warning: null }) }).catch((e: Error) => e);
+    for (const l of lines) expect(safeReason(err)).toContain(l.id);
+    expect(safeReason(err)).toContain('Change "say"');
+  });
+
+  it("a warning reaches the session", async () => {
+    const id = await film();
+    const { out, runId } = await run(id, two, deps(), { check: async () => ({ problem: null, warning: "check this one" }) });
+    await db.pool.query("update stage_runs set status = 'succeeded', result = $2 where id = $1", [runId, JSON.stringify(out.result)]);
+    expect(await lemoRunState(db.pool, id, runId)).toMatchObject({ status: "done", lines: [{ id: "a", warning: "check this one" }, { id: "b" }] });
   });
 
   it("only knows runs of its own video", async () => {
@@ -150,6 +195,6 @@ describe("lemo_voice", () => {
     const claim = (await claimStage(db.pool, { id: asked.stageRunId, inputHash: input_hash, workerId: "t", ttlMs: 600_000 }))!;
     const ctx = createStageContext({ stage: { id: asked.stageRunId, videoId: id, name: "lemo_voice", inputHash: input_hash }, claim, config, signal: new AbortController().signal, paid: createPgPaidCallPorts(db.pool) }).ctx;
     await prepareAttempt(ctx, root);
-    await expect(lemoVoiceAttempt(spy, { helper: null })(ctx)).rejects.toThrow("Approve the script in the app first.");
+    await expect(lemoVoiceAttempt(spy, { helper: null, check: accept })(ctx)).rejects.toThrow("Approve the script in the app first.");
   });
 });

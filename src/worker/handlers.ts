@@ -278,7 +278,7 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
       return withAttempt(fin, generateClipsAttempt(deps))(ctx);
     }),
     seo: refuseDryRunVideos(pool, seo),
-    lemo_voice: refuseDryRunVideos(pool, withAttempt(fin, lemoVoiceAttempt(deps))),
+    lemo_voice: refuseDryRunVideos(pool, withAttempt(fin, lemoVoiceAttempt(deps, { transcriber: createTranscriberFor(pool, () => loadKeyring()) }))),
     lemo_import: refuseDryRunVideos(pool, withAttempt(fin, lemoImportAttempt(deps))),
     reply_drafts: refuseDryRunVideos(pool, replyDrafts),
     build: refuseDryRunVideos(pool, build),

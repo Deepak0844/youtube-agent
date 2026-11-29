@@ -50,6 +50,14 @@ export async function prepareLine(mix: MixDeps | undefined, ctx: StageContext, s
   return parseWav(await readFile(out));
 }
 
+/** How loud a finished line is: LUFS, or the mean level for a clip under a second (too short for LUFS). NaN when ffmpeg gives no figure. */
+export async function loudnessDb(mix: MixDeps, ctx: StageContext, file: string, seconds: number): Promise<number> {
+  const [filter, figure] = seconds >= 1 ? ["ebur128=framelog=verbose", /^\s+I:\s+(-?[\d.]+|-inf) LUFS/] : ["volumedetect", /mean_volume:\s+(-?[\d.]+|-inf) dB/];
+  const log = await tool(mix, ctx, "ffmpeg", ["-nostdin", "-hide_banner", "-nostats", "-protocol_whitelist", "file", "-i", file, "-vn", "-af", filter as string, "-f", "null", "-"]);
+  const found = log.flatMap((l) => (figure as RegExp).exec(l)?.[1] ?? []).at(-1);
+  return found === undefined ? NaN : found === "-inf" ? -Infinity : Number(found);
+}
+
 /** A line as lemo's own tts.py leaves it: 24 kHz mono, quiet ends cut off. Returns its length in seconds. */
 export async function trimmedWav(mix: MixDeps, ctx: StageContext, src: string, out: string): Promise<number> {
   const edge = "silenceremove=start_periods=1:start_threshold=-34dB:start_silence=0.05";

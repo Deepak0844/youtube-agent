@@ -57,12 +57,12 @@ export async function requestOfRun(db: pg.Pool, stageRunId: string): Promise<unk
   return r.rows[0]?.request ?? null;
 }
 
-export type LemoRunState = { status: "running" } | { status: "done"; lines: Array<{ id: string; seconds: number }> } | { status: "failed"; message: string };
+export type LemoRunState = { status: "running" } | { status: "done"; lines: Array<{ id: string; seconds: number; warning?: string }> } | { status: "failed"; message: string };
 
 /** How the request that began with `runId` is going, following automatic retries. Null = no such run on this video. */
 export async function lemoRunState(db: pg.Pool, videoId: string, runId: string): Promise<LemoRunState | null> {
   if (!z.uuid().safeParse(runId).success) return null;
-  const r = await db.query<{ status: string; result: { lines?: Array<{ id: string; seconds: number }>; error?: string } | null }>(
+  const r = await db.query<{ status: string; result: { lines?: Array<{ id: string; seconds: number; warning?: string }>; error?: string } | null }>(
     `with recursive chain as (
        select id, status, result, 0 as depth from stage_runs where id = $1 and video_id = $2 and name in ('lemo_voice', 'lemo_import')
        union all
@@ -72,7 +72,7 @@ export async function lemoRunState(db: pg.Pool, videoId: string, runId: string):
   );
   const row = r.rows[0];
   if (!row) return null;
-  if (row.status === "succeeded") return { status: "done", lines: (row.result?.lines ?? []).map(({ id, seconds }) => ({ id, seconds })) };
+  if (row.status === "succeeded") return { status: "done", lines: (row.result?.lines ?? []).map(({ id, seconds, warning }) => ({ id, seconds, ...(warning && { warning }) })) };
   if (row.status === "queued" || row.status === "running") return { status: "running" };
   return { status: "failed", message: row.result?.error ?? "The step did not finish. Look at the video's log." };
 }
