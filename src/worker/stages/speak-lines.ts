@@ -70,10 +70,18 @@ export async function speakLines(deps: StageDeps, ctx: StageContext, lang: Video
     const key = lineCacheKey({ text, voice, model: `${providerId}:${model ?? ""}`, lang, settings: provider.cacheSettings?.({ model }) ?? {} });
     const hit = await cachedLine(deps, key);
     if (hit) {
-      if (!check || (await check.reject(await safeJoin(deps.root, ...hit.filePath.split("/")), lineIndex)) === null) {
+      const rejectedHit = check ? await check.reject(await safeJoin(deps.root, ...hit.filePath.split("/")), lineIndex) : null;
+      if (rejectedHit === null) {
         fillSteps();
         await touchLine(deps.db, key);
         rows.push(hit);
+        continue;
+      }
+      // A saved PAID line is never bought again by itself (speech-to-text can mishear): it is kept and reported, and the session
+      // decides whether to send other words.
+      if (provider.quote({ text, lang, voice, ...(model && { model }) }) > 0) {
+        fillSteps();
+        bad.push({ index: lineIndex, reason: rejectedHit });
         continue;
       }
       await dropLine(deps.db, key);

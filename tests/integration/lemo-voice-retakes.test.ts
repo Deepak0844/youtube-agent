@@ -91,6 +91,15 @@ describe("speakLines with a check", () => {
     expect([v.calls.length, r.madeMicroUsd, paid, await saved()]).toEqual([1, 1000, [1000], 0]);
   });
 
+  it("never buys a saved paid line again by itself: it is reported, kept, and nothing is called", async () => {
+    const v = voice(1000);
+    await speakLines(deps(), await (await claimed())(), "en", v.choice, ["One line."]);
+    v.calls.length = 0;
+    const paid: number[] = [];
+    const r = await speakLines(deps(), await (await claimed())(), "en", v.choice, ["One line."], rejecting(9, 1, { paid: async (m) => void paid.push(m) }));
+    expect([v.calls.length, r.madeMicroUsd, paid, r.bad, r.rows.length, await saved()]).toEqual([0, 0, [], [{ index: 0, reason: "wrong words" }], 0, 1]);
+  });
+
   it("checks a saved line too: a bad one is dropped and made again", async () => {
     const v = voice();
     await speakLines(deps(), await (await claimed())(), "en", v.choice, ["One line."]);
