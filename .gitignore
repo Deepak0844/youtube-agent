@@ -59,3 +59,4 @@ docs
 
 # docker compose: the studio's storage (videos, uploads, attempts) lives here
 /data
+/engine-kit/mango/node_modules/

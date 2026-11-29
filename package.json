@@ -41,7 +41,9 @@
     "image:render": "docker build -f infra/Dockerfile.render -t ytstudio-render:dev .",
     "test:ui": "playwright test --project=ui-desktop --project=ui-phone",
     "image:render-runner": "docker build -f infra/Dockerfile.render-runner -t ytstudio-render-runner:dev .",
-    "image:egress-proxy": "docker build -f infra/Dockerfile.egress-proxy -t ytstudio-egress-proxy:dev ."
+    "image:egress-proxy": "docker build -f infra/Dockerfile.egress-proxy -t ytstudio-egress-proxy:dev .",
+    "mango:update": "tsx scripts/mango-update.ts",
+    "mango:setup": "npm ci --prefix engine-kit/mango --no-audit --no-fund"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.88",
