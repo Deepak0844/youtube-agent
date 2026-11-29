@@ -14,6 +14,7 @@ export const COMPOSE_ENV_KEYS = [
   "APP_UID",
   "APP_GID",
   "DOCKER_GID",
+  "RENDER_HELPER_TOKEN",
 ] as const;
 
 export function renderComposeEnv(o: { hostStorageRoot: string; uid: number; gid: number; dockerGid: number; password: () => string; masterKey: () => string }): string {
@@ -31,6 +32,7 @@ export function renderComposeEnv(o: { hostStorageRoot: string; uid: number; gid:
     APP_UID: String(o.uid),
     APP_GID: String(o.gid),
     DOCKER_GID: String(o.dockerGid),
+    RENDER_HELPER_TOKEN: o.password(),
   };
   return COMPOSE_ENV_KEYS.map((k) => `${k}=${v[k]}`).join("\n") + "\n";
 }
