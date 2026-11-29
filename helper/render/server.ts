@@ -24,6 +24,8 @@ export interface HelperDeps {
 }
 
 const NOT_ALLOWED = "film folder not allowed";
+/** A drawing page can print without end; the app logs every line it gets. */
+const MAX_LINES = 500;
 
 async function noLinks(dir: string, left = { files: 20_000 }): Promise<void> {
   for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -70,11 +72,14 @@ export function createHelper(deps: HelperDeps): http.Server {
         const dir = await filmFolder(deps.root, request.videoId); // again: the folder may have changed while the job waited
         const { args, timeoutMs } = toolRun(deps.kitDir, dir, dir, request);
         const seen = new Map<string, [number, number]>();
+        let lines = 0;
         end = await deps.run(args, {
           signal: ac.signal, timeoutMs,
           onLine: (line) => {
             const pct = request.job.kind === "video" ? progressOf(line, seen) : null;
-            write(pct === null ? { t: "line", s: line.slice(0, 2000) } : { t: "progress", pct });
+            if (pct !== null) write({ t: "progress", pct });
+            else if (++lines <= MAX_LINES) write({ t: "line", s: line.slice(0, 2000) });
+            else if (lines === MAX_LINES + 1) write({ t: "line", s: "(more lines are not shown)" });
           },
         });
       } catch {
