@@ -19,12 +19,12 @@ async function main() {
   const folder = path.relative(__dirname, path.resolve(out));
   const { run } = await json(await fetch(info.voiceUrl, { method: "POST", headers, body: JSON.stringify({ lines, out: folder }) }));
   const every = Number(process.env.LEMO_VOICE_POLL_MS || 3000);
-  const giveUp = Date.now() + 15 * 60_000;
+  const giveUp = Date.now() + 60 * 60_000;
   for (;;) {
     const state = await json(await fetch(`${info.voiceUrl}?run=${encodeURIComponent(run)}`, { headers }));
     if (state.status === "done") return (state.lines || []).forEach((l) => console.log(`${l.id} ${l.seconds}${l.warning ? `  CHECK: ${l.warning}` : ""}`));
     if (state.status === "failed") throw new Error(state.message || "the voice step failed");
-    if (Date.now() > giveUp) throw new Error("the app did not finish the voice in 15 minutes");
+    if (Date.now() > giveUp) throw new Error("the app did not finish the voice in 60 minutes");
     await new Promise((r) => setTimeout(r, every));
   }
 }
