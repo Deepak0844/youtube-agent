@@ -12,7 +12,6 @@ export const TABS = [
   { id: "preview", label: "Preview" },
   { id: "evidence", label: "Evidence" },
   { id: "titles", label: "Titles" },
-  { id: "clips", label: "Clips" },
   { id: "cost", label: "Cost" },
   { id: "qa", label: "QA" },
   { id: "sound", label: "Sound" },
@@ -31,10 +30,10 @@ export function parseTab(raw: unknown, lemo?: { imported: boolean }): TabId {
 }
 
 export const STAGE_LABELS: Record<StageName, string> = {
-  outline: "Outline", draft: "Draft", pictures: "Pictures", build: "Build", generate: "Generate", shots: "Shots", tts: "Narration", render: "Render", tsx_author: "Code scene", montage: "Edit footage", voice: "Voice", sfx: "Sound", qa: "Check", repair_scenes: "Scene repair", reframe: "Re-frame", thumbnail: "Thumbnail", derive: "Clip from the long video", seo: "Titles", reply_drafts: "Reply drafts", clips: "Clips", ingest_source: "Prepare uploaded video", lemo_voice: "Lemo narration", lemo_import: "Bring in the film",
+  outline: "Outline", draft: "Draft", pictures: "Pictures", build: "Build", generate: "Generate", shots: "Shots", tts: "Narration", render: "Render", tsx_author: "Code scene", montage: "Edit footage", voice: "Voice", sfx: "Sound", qa: "Check", repair_scenes: "Scene repair", reframe: "Re-frame", thumbnail: "Thumbnail", derive: "Clip from the long video", seo: "Titles", reply_drafts: "Reply drafts", lemo_voice: "Lemo narration", lemo_import: "Bring in the film",
 };
 const VERB: Record<StageName, string> = {
-  outline: "Planning the outline", draft: "Drafting", pictures: "Finding pictures", build: "Building", generate: "Generating", shots: "Planning the clips", tts: "Recording narration", render: "Rendering", tsx_author: "Writing and rendering the code scene", montage: "Editing the footage", voice: "Mixing voice", sfx: "Adding sound", qa: "Checking quality", repair_scenes: "Repairing scenes", reframe: "Re-framing", thumbnail: "Drawing the thumbnail", derive: "Cutting the clip", seo: "Writing titles", reply_drafts: "Drafting replies", clips: "Cutting clips", ingest_source: "Preparing the uploaded video", lemo_voice: "Voicing the lines", lemo_import: "Bringing in the film",
+  outline: "Planning the outline", draft: "Drafting", pictures: "Finding pictures", build: "Building", generate: "Generating", shots: "Planning the clips", tts: "Recording narration", render: "Rendering", tsx_author: "Writing and rendering the code scene", montage: "Editing the footage", voice: "Mixing voice", sfx: "Adding sound", qa: "Checking quality", repair_scenes: "Repairing scenes", reframe: "Re-framing", thumbnail: "Drawing the thumbnail", derive: "Cutting the clip", seo: "Writing titles", reply_drafts: "Drafting replies", lemo_voice: "Voicing the lines", lemo_import: "Bringing in the film",
 };
 
 /** Samples needed before a time estimate is shown. */

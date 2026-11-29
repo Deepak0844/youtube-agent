@@ -89,11 +89,9 @@ interface VideoLocked {
   derived_from: string | null;
   derive_from_scene: number | null;
   derive_to_scene: number | null;
-  /** Clip Shorts: which batch of the source video it was cut in (null = not a clip Short) */
-  clip_batch: number | null;
 }
 
-const VIDEO_LOCK_COLS = "id, format, kind, kind_origin, language, topic, notes, style, caption_style, grade, status, stage_nonces, length_min_minutes, length_max_minutes, derived_from, derive_from_scene, derive_to_scene, clip_batch";
+const VIDEO_LOCK_COLS = "id, format, kind, kind_origin, language, topic, notes, style, caption_style, grade, status, stage_nonces, length_min_minutes, length_max_minutes, derived_from, derive_from_scene, derive_to_scene";
 
 /** The finished content of a long video a clip is made from. A new version of any of these makes the derived short stale. */
 export const DERIVE_SOURCE_KINDS = ["script", "scenes", "beats", "evidence", "narration", "captions"] as const;
@@ -141,7 +139,7 @@ async function buildView(c: pg.PoolClient, v: VideoLocked, readers: PipelineRead
   return {
     kind: v.kind,
     format: v.format,
-    flags: { requireEvidence, paidGeneration: paid, ...(v.derive_from_scene !== null ? { derived: true } : {}), ...(v.clip_batch !== null ? { clip: true } : {}) },
+    flags: { requireEvidence, paidGeneration: paid, ...(v.derive_from_scene !== null ? { derived: true } : {}) },
     // A long video's chosen length range is part of its parameters (a short adds nothing, so every short hash stays what it was).
     paramsHash: sha256Hex(canonicalJson({ format: v.format, kind: v.kind_origin ?? v.kind, language: v.language, topic: v.topic, notes: v.notes, ...(v.format === "long" ? { length: [v.length_min_minutes, v.length_max_minutes] } : {}), ...(v.derive_from_scene !== null ? { derive: [v.derived_from, v.derive_from_scene, v.derive_to_scene] } : {}) })),
     ...(v.derive_from_scene !== null ? { derivedSource: await derivedSourceDigest(c, v.derived_from) } : {}),
@@ -317,7 +315,7 @@ export async function forceRerunStage(db: pg.Pool, queue: EnqueueOnly, videoId: 
       if (r?.status !== "succeeded" || r.inputHash !== expectedInputHash(view, step.stage, prevHash)) throw new Error("pipeline_not_settled");
       if (!OFF_CHAIN_STAGES.includes(step.stage)) prevHash = r.inputHash;
     }
-    const earlier = chainPrev(plan, idx); // none when the route starts with this step (a clip Short or a lemo film: only the check)
+    const earlier = chainPrev(plan, idx); // none when the route starts with this step (a lemo film: only the check)
     if ((await c.query("select 1 from uploads where video_id = $1 and status <> 'upload_failed' limit 1", [videoId])).rowCount) throw new Error("force_rerun_uploaded");
     if (stage === "tts") {
       const route = await resolveRoute(c, "voice", { format: v.format, videoKind: v.kind });

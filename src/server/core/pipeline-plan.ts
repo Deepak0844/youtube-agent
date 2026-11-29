@@ -8,10 +8,10 @@ import type { GateId } from "@/server/core/gates";
 
 export type VideoFormat = "short" | "long";
 export type VideoKind = "tsx" | "collage" | "ai" | "montage" | "lemo";
-export type ContentKindName = "outline" | "script" | "beats" | "evidence" | "cost_plan" | "video" | "metadata" | "titles" | "narration" | "captions" | "scenes" | "tsx" | "thumbnail" | "clips" | "clip_batch" | "chapter_scene";
+export type ContentKindName = "outline" | "script" | "beats" | "evidence" | "cost_plan" | "video" | "metadata" | "titles" | "narration" | "captions" | "scenes" | "tsx" | "thumbnail" | "clips" | "chapter_scene";
 
 // `repair_scenes` is on demand only (the owner asks for it): it is not in stagePlan, so nothing runs it automatically.
-export const STAGE_NAMES = ["outline", "draft", "pictures", "build", "generate", "tts", "render", "tsx_author", "voice", "sfx", "qa", "repair_scenes", "reframe", "thumbnail", "derive", "shots", "seo", "reply_drafts", "clips", "ingest_source", "montage", "lemo_voice", "lemo_import"] as const; // seo = titles, description, tags: on demand, off the hash chain; reply_drafts = drafts for new comments, on demand
+export const STAGE_NAMES = ["outline", "draft", "pictures", "build", "generate", "tts", "render", "tsx_author", "voice", "sfx", "qa", "repair_scenes", "reframe", "thumbnail", "derive", "shots", "seo", "reply_drafts", "montage", "lemo_voice", "lemo_import"] as const; // seo = titles, description, tags: on demand, off the hash chain; reply_drafts = drafts for new comments, on demand
 export type StageName = (typeof STAGE_NAMES)[number];
 
 export interface PlanStep {
@@ -35,20 +35,13 @@ export interface PlanFlags {
    * step (no model, no voice), the owner still approves the script, and the video goes on through Render, Voice, Sound and QA.
    */
   derived?: boolean;
-  /** A Short made from a clip of a finished video (Clip Factory): the clip file is already its final video, so only the QA check runs, after the owner approves the inherited script. */
-  clip?: boolean;
 }
 
 export function stagePlan(kind: VideoKind, format: VideoFormat, flags: PlanFlags): PlanStep[] {
-  // Clip Short (Clip Factory CF4b): nothing is drafted, narrated, drawn or mixed. The clip is final.mp4 already; the owner approves its (inherited) script, QA checks the file, then the normal video, evidence and publish gates apply.
-  if (flags.clip) {
-    if (kind !== "tsx" || format !== "short") throw new Error("a clip Short is a code-scene short");
-    return [{ stage: "qa", gateBefore: "script", gateAfter: "video", resource: "cpu" }];
-  }
-  // Lemo film: made in a Claude Code session on the owner's Mac, then brought in by the on-demand `lemo_import` step. Like a clip Short, final.mp4
+  // Lemo film: made in a Claude Code session on the owner's Mac, then brought in by the on-demand `lemo_import` step. final.mp4
   // already exists, so only the check runs, after the owner approves the narration. Tall (short) and wide (long) alike.
   if (kind === "lemo") return [{ stage: "qa", gateBefore: "script", gateAfter: "video", resource: "cpu" }];
-  // Derived short (Phase 6b.4) was made with the scene kit, which is removed: refused. (Clip Factory shorts use `flags.clip` above.)
+  // Derived short (Phase 6b.4) was made with the scene kit, which is removed: refused.
   if (flags.derived) throw new Error("clips from a long video are not available: they were made with the scene kit, which is removed");
   // Long code-scene video: the outline (the owner approves the chapters), the script that follows them (the owner approves it), the narration of the whole
   // script, one code scene per chapter joined into one video (L3), then voice, sound and QA exactly as for a Short. The New video screen keeps refusing a
@@ -158,11 +151,9 @@ export const STAGE_CONTENT_INPUTS: Readonly<Record<StageName, readonly ContentKi
   derive: [],
   seo: ["script"],
   reply_drafts: [],
-  ingest_source: [], // on demand (Clip Factory upload source)
   montage: ["script", "beats", "narration"], // the footage links come from Pictures (the previous stage), which its hash covers
   lemo_voice: [], // on demand (the running session asks for its lines)
   lemo_import: [], // on demand (the owner says the film is done)
-  clips: [], // on demand (Clip Factory), off the hash chain: its own input hash is the request count
 };
 
 /**

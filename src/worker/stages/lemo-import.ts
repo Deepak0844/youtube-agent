@@ -1,7 +1,6 @@
 import { open, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
-import { clipTitle } from "@/server/core/clip-inherit";
 import { draftClaims } from "@/server/core/evidence-edit";
 import { scriptSchema } from "@/server/core/script-contract";
 import { leastUsedMusic, markUsed } from "@/server/db/audio-library";
@@ -95,7 +94,7 @@ export function lemoImportAttempt(deps: StageDeps): AttemptHandler {
     // `spoken_as` is part of what the owner approves: the voice may have been given other words than the ones shown.
     const lines: Array<{ text: string; say?: string; seconds: number }> = spoken.length > 0 ? spoken : [{ text: topic, seconds: probed.durationS }];
     const beats = lines.map((l, i) => ({ id: `b${i + 1}`, text: l.text, ...(l.say && l.say !== l.text && { spoken_as: l.say }), est_start: at, est_end: (at += l.seconds) }));
-    const script = { narration: beats.map((b) => b.text).join(" "), beats, title: clipTitle(topic), evidence: [] };
+    const script = { narration: beats.map((b) => b.text).join(" "), beats, title: topic.replace(/\s+/g, " ").trim().slice(0, 100) || "Film", evidence: [] };
     if (!scriptSchema.safeParse(script).success) throw new KnownFailure("The film's narration could not be saved as a script.");
     const claims = await sessionClaims(video.id, path.join(ctx.attemptDir, "session-evidence.json"));
     const sha = await sha256File(final);
