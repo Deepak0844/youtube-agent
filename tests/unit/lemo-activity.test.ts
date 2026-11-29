@@ -28,6 +28,19 @@ describe("what a lemo session is doing", () => {
     expect(activityOf(lines, now, T).state).toBe("working");
     expect(activityOf([...lines, result(60, "<task-notification><tool-use-id>bg1</tool-use-id></task-notification>"), say(70, "end_turn", text("Done."))], now, T).state).toBe("waiting");
   });
+  it("counts a background job as ended when its notice arrived while lemo was busy", () => {
+    // Claude Code saves that notice as an attachment, not as a user message.
+    const queued = JSON.stringify({ type: "attachment", timestamp: at(12), attachment: { type: "queued_command", commandMode: "task-notification", prompt: "<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>bg1</tool-use-id>\n</task-notification>" } });
+    const lines = [say(10, "tool_use", use("Bash", { description: "Voice", run_in_background: true }, "bg1")), result(11, [{ type: "tool_result", tool_use_id: "bg1" }]), queued, say(13, "end_turn", text("The film is finished."))];
+    expect(activityOf(lines, now, T).state).toBe("waiting");
+  });
+
+  it("does not take a message the owner queued as the end of a job", () => {
+    const typed = JSON.stringify({ type: "attachment", timestamp: at(12), attachment: { type: "queued_command", commandMode: "prompt", prompt: "<tool-use-id>bg1</tool-use-id>" } });
+    const lines = [say(10, "tool_use", use("Bash", { description: "Voice", run_in_background: true }, "bg1")), typed, say(13, "end_turn", text("Still waiting."))];
+    expect(activityOf(lines, now, T).state).toBe("working");
+  });
+
   it("says a choice list is open, which only the terminal can answer", () => {
     expect(activityOf([say(10, "tool_use", use("AskUserQuestion", {}))], now, T).state).toBe("choosing");
   });

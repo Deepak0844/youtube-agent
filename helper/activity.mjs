@@ -19,6 +19,9 @@ export function activityOf(lines, now, startedAt) {
   let lastId = "";
   let at = startedAt;
   const background = new Set();
+  const ended = (text) => {
+    for (const m of text.matchAll(/<tool-use-id>([^<]+)<\/tool-use-id>/g)) background.delete(m[1]);
+  };
   for (const line of lines) {
     let e;
     try {
@@ -26,12 +29,14 @@ export function activityOf(lines, now, startedAt) {
     } catch {
       continue;
     }
+    // A job that ends while lemo is busy is handed over as a queued notice, not as a user message.
+    if (e.type === "attachment" && e.attachment?.type === "queued_command" && e.attachment.commandMode === "task-notification") ended(String(e.attachment.prompt ?? ""));
     if (e.type !== "assistant" && e.type !== "user") continue;
     const content = e.message?.content;
     at = Math.max(at, Date.parse(e.timestamp) || 0);
     if (e.type === "user") {
       const text = typeof content === "string" ? content : "";
-      for (const m of text.matchAll(/<tool-use-id>([^<]+)<\/tool-use-id>/g)) background.delete(m[1]);
+      ended(text);
       state = "working";
       continue;
     }
