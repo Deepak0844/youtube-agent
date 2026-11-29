@@ -97,6 +97,9 @@ services:
       # Renders go through the render service: this container has no Docker socket and no Docker CLI.
       RENDER_RUNNER_URL: http://render-runner:4100
       RENDER_RUNNER_TOKEN: ${RENDER_RUNNER_TOKEN}
+      # The render helper on this computer (helper/mac/setup.sh). Not installed = films are drawn on the processor.
+      RENDER_HELPER_URL: http://host.docker.internal:4300
+      RENDER_HELPER_TOKEN: ${RENDER_HELPER_TOKEN:-}
     volumes:
       - claude-home:/home/app
       - ${HOST_STORAGE_ROOT}:/data
