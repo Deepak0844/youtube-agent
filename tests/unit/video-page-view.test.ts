@@ -142,7 +142,7 @@ describe("stepBar (UI redesign step bar)", async () => {
 describe("scriptSuggestion", () => {
   it("shows_a_known_kind_with_a_short_reason", () => {
     expect(scriptSuggestion({ suggestedKind: "tsx", suggestedReason: "  Objects explain it.\n" })).toEqual({ kind: "tsx", name: "Custom animation", reason: "Objects explain it." });
-    expect(scriptSuggestion({ suggestedKind: "ai", suggestedReason: "x".repeat(400) })!.reason).toHaveLength(160);
+    expect(scriptSuggestion({ suggestedKind: "collage", suggestedReason: "x".repeat(400) })!.reason).toHaveLength(160);
   });
   it("drops_anything_unusable", () => {
     for (const bad of [null, undefined, "x", {}, { suggestedKind: "evil", suggestedReason: "r" }, { suggestedKind: "tsx" }, { suggestedKind: "tsx", suggestedReason: "  " }, { suggestedKind: "__proto__", suggestedReason: "r" }]) expect(scriptSuggestion(bad)).toBeNull();

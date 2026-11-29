@@ -22,9 +22,9 @@ const registry = () => {
 };
 
 describe("production handlers", () => {
-  it("wires outline, draft, build, tts, render, voice, sfx, qa and shots; generate is wired for AI videos only", () => {
+  it("wires every step of the routes that remain; paid generation is not wired", () => {
     const h = productionHandlers(db.pool);
-    expect(Object.keys(h).sort()).toEqual(["build", "derive", "draft", "generate", "lemo_import", "lemo_voice", "outline", "pictures", "qa", "reframe", "render", "repair_scenes", "reply_drafts", "seo", "sfx", "shots", "thumbnail", "tsx_author", "tts", "voice"]);
+    expect(Object.keys(h).sort()).toEqual(["build", "derive", "draft", "lemo_import", "lemo_voice", "outline", "pictures", "qa", "reframe", "render", "repair_scenes", "reply_drafts", "seo", "sfx", "thumbnail", "tsx_author", "tts", "voice"]);
   });
 
   it("the kit folder comes from the code's own location, symlinks resolved; a symlinked kit is passed unresolved (and refused)", () => {

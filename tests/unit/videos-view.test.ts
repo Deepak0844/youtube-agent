@@ -46,21 +46,6 @@ describe("parseNewVideoForm: collage", () => {
   });
 });
 
-describe("parseNewVideoForm: AI videos", () => {
-  const id = "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91";
-  it("is a Short with an optional locked character and the usual look", () => {
-    expect(parseNewVideoForm(form({ topic: "A fox", language: "en", kind: "ai" }))).toEqual({ ok: true, value: { topic: "A fox", language: "en", kind: "ai", format: "short", notes: undefined } });
-    const r = parseNewVideoForm(form({ topic: "A fox", language: "en", kind: "ai", character: id, style: "flat_motion", captionStyle: "punchy_captions" }));
-    expect(r).toMatchObject({ ok: true, value: { kind: "ai", characterAssetId: id, style: "flat_motion", captionStyle: "punchy_captions" } });
-  });
-  it("refuses a character that is not an id, and a long AI video; other kinds never carry a character", () => {
-    expect(parseNewVideoForm(form({ topic: "x", language: "en", kind: "ai", character: "../../etc" }))).toMatchObject({ ok: false });
-    expect(parseNewVideoForm(form({ topic: "x", language: "en", kind: "ai", format: "long", minMinutes: "3", maxMinutes: "8" }))).toMatchObject({ ok: false, message: expect.stringMatching(/Only a Custom animation/) });
-    const sk = parseNewVideoForm(form({ topic: "x", language: "en", kind: "collage", character: id }));
-    expect(sk.ok && "characterAssetId" in sk.value).toBe(false);
-  });
-});
-
 describe("parseNewVideoForm", () => {
   it("accepts a topic and each of the six languages, trimming the topic", () => {
     for (const language of ["en", "hi", "ta", "te", "kn", "ml"]) {
@@ -86,7 +71,7 @@ describe("parseNewVideoForm", () => {
     expect(parseNewVideoForm(form({ language: "en" })).ok).toBe(false);
   });
   it("a long video is a Custom animation only: the other types are refused with a plain sentence", () => {
-    for (const kind of ["collage", "ai"]) expect(parseNewVideoForm(form({ topic: "x", language: "en", kind, format: "long" }))).toMatchObject({ ok: false, message: expect.stringContaining("Only a Custom animation") });
+    for (const kind of ["collage"]) expect(parseNewVideoForm(form({ topic: "x", language: "en", kind, format: "long" }))).toMatchObject({ ok: false, message: expect.stringContaining("Only a Custom animation") });
   });
   it("a long Custom animation keeps its style and its length range (blank = 3 to 8)", () => {
     expect(parseNewVideoForm(form({ topic: "x", language: "en", kind: "tsx", format: "long", style: "clean_professional", minMinutes: "4", maxMinutes: "6" }))).toEqual({ ok: true, value: { topic: "x", language: "en", kind: "tsx", format: "long", notes: undefined, style: "clean_professional", lengthMin: 4, lengthMax: 6 } });

@@ -105,8 +105,8 @@ describe("stagePlan", () => {
     expect(p.some((s) => s.gateBefore === "cost")).toBe(false);
     expect(postStageGates(p, f)).toEqual(["video", "publish"]);
   });
-  it("long_format_is_refused_for_collage_and_ai_and_derived_shorts_for_every_kind", () => {
-    for (const k of ["tsx", "collage", "ai"] as const) {
+  it("long_format_is_refused_for_collage_and_derived_shorts_for_every_kind", () => {
+    for (const k of ["tsx", "collage"] as const) {
       if (k !== "tsx") expect(() => stagePlan(k, "long", flags), k).toThrow(/long videos are not available/);
       expect(() => stagePlan(k, "short", { ...flags, derived: true }), k).toThrow(/clips from a long video are not available/);
     }

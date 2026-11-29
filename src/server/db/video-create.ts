@@ -6,7 +6,6 @@ import { recordAudit } from "@/server/db/audit";
 import { lengthRangeProblem, lengthVsQaProblem, TSX_CHAPTER_MAX_S, TSX_LONG_MAX_MINUTES } from "@/server/core/long-form";
 import { maxLongMinutes, qaLongSeconds } from "@/server/db/system-settings";
 import { advanceVideo, createVideo, type EnqueueOnly } from "@/server/db/pipeline";
-import { CharacterRefused, characterProblemOf, setVideoCharacter } from "@/server/db/video-characters";
 
 /** Owner starts a new Short or Long video: row, audit, then the first pipeline step. The topic and notes stay out of the audit row. */
 // `channelId` is optional ("choose later"); a given one must be a connected channel row.
@@ -26,21 +25,8 @@ export async function startVideo(db: pg.Pool, queue: EnqueueOnly, sessionId: str
     const why = lengthRangeProblem(range.min, range.max, await maxLongMinutes(db)) ?? lengthVsQaProblem({ min: range.min as number, max: range.max as number }, await qaLongSeconds(db));
     if (why) return { ok: false, message: why };
   }
-  // A locked character is checked BEFORE the video exists, so a bad picture never leaves a half-made video behind.
-  if (i.characterAssetId && i.kind !== "ai") return { ok: false, message: "Only an AI video has a character picture." };
-  if (i.characterAssetId) {
-    const why = await characterProblemOf(db, i.characterAssetId);
-    if (why) return { ok: false, message: why };
-  }
   const v = await createVideo(db, { channelId, format: i.format, kind: i.kind, language: i.language, topic: i.topic, notes: i.notes ?? null, style: i.style ?? null, captionStyle: i.captionStyle ?? null, ...(i.format === "long" ? { lengthMinMinutes: i.lengthMin, lengthMaxMinutes: i.lengthMax } : {}) });
   await recordAudit(db, "video.created", { videoId: v.id, language: v.language, kind: v.kind, format: v.format, sessionId });
-  if (i.characterAssetId) {
-    try {
-      await setVideoCharacter(db, v.id, i.characterAssetId);
-    } catch (e) {
-      if (!(e instanceof CharacterRefused)) throw e; // the picture changed in the meantime: the video starts without a character and the owner can set one
-    }
-  }
   try {
     await advanceVideo(db, queue, v.id, approvalReaders);
   } catch {
