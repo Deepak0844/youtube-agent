@@ -102,19 +102,19 @@ describe("callers of a null cap", () => {
 
 describe("setBudgetCap", () => {
   it("sets a figure and no limit, with one audit row each carrying old and new", async () => {
-    await setBudgetCap(db.pool, "video:ai", 20_000_000, "session");
-    expect(await capOf("video:ai")).toBe("20000000");
-    await setBudgetCap(db.pool, "video:ai", null, "session");
-    expect(await capOf("video:ai")).toBeNull();
-    await setBudgetCap(db.pool, "video:ai", 0, "session");
-    expect(await capOf("video:ai")).toBe("0");
+    await setBudgetCap(db.pool, "video:long", 20_000_000, "session");
+    expect(await capOf("video:long")).toBe("20000000");
+    await setBudgetCap(db.pool, "video:long", null, "session");
+    expect(await capOf("video:long")).toBeNull();
+    await setBudgetCap(db.pool, "video:long", 0, "session");
+    expect(await capOf("video:long")).toBe("0");
     const { rows } = await db.ownerPool.query<{ detail: Record<string, unknown> }>(
       "select detail from audit_log where event = 'budget.cap_changed' order by id",
     );
     expect(rows.map((r) => r.detail)).toEqual([
-      { scope: "video:ai", oldCapMicroUsd: 15_000_000, newCapMicroUsd: 20_000_000 },
-      { scope: "video:ai", oldCapMicroUsd: 20_000_000, newCapMicroUsd: null },
-      { scope: "video:ai", oldCapMicroUsd: null, newCapMicroUsd: 0 },
+      { scope: "video:long", oldCapMicroUsd: 8_000_000, newCapMicroUsd: 20_000_000 },
+      { scope: "video:long", oldCapMicroUsd: 20_000_000, newCapMicroUsd: null },
+      { scope: "video:long", oldCapMicroUsd: null, newCapMicroUsd: 0 },
     ]);
   });
 
