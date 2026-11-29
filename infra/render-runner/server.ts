@@ -1,5 +1,5 @@
 import http from "node:http";
-import { renderJobSchema, renderPlan, RENDER_NAME, type RenderJob } from "../../src/server/render/render-job";
+import { renderJobSchema, renderPlan, RENDER_NAME, type RenderJob, type RenderKind } from "../../src/server/render/render-job";
 import type { HostLimits } from "../../src/server/render/runner";
 import { authorized, readBody, resolveJobDirs } from "./checks";
 
@@ -27,7 +27,8 @@ export interface RunnerDeps {
   root: string;
   /** The same folder as the Docker daemon sees it: the prefix of every mount source. */
   hostRoot: string;
-  image(): Promise<{ ref: string; pinned: boolean }>;
+  /** The image of a kind of job (default: the thumbnail image). */
+  image(kind?: RenderKind): Promise<{ ref: string; pinned: boolean }>;
   hostLimits(): Promise<HostLimits>;
   dockerVersion(): Promise<string | null>;
   /** null when HOST_STORAGE_ROOT is the folder this service sees as its storage root; else a plain sentence. Optional: a service without it asks nothing. */
@@ -85,7 +86,7 @@ export function createRunnerServer(deps: RunnerDeps): http.Server {
       const write = (o: unknown) => { if (!res.writableEnded && !ac.signal.aborted) res.write(JSON.stringify(o) + "\n"); };
       let out: ExecResult & { error?: string };
       try {
-        const [host, image] = await Promise.all([deps.hostLimits(), deps.image()]);
+        const [host, image] = await Promise.all([deps.hostLimits(), deps.image(job.kind)]);
         // A job that waited in the queue may find its folders changed: check again right before the run, which narrows (does not close) the
         // window between this check and the daemon resolving the mount paths. The worker is the trust boundary (ADR 0017 §3).
         dirs = await resolveJobDirs(job, deps.root, deps.hostRoot);

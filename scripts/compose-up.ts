@@ -30,6 +30,11 @@ if (!dry) {
   if (docker(["build", "-f", "infra/Dockerfile.render", "-t", RENDER_IMAGE, "."], first).status !== 0) stop("The render image did not build.");
 }
 
+if (!dry) {
+  say("Checking the film sound image is current (first run takes a few minutes)...");
+  if (docker(["build", "-f", "infra/Dockerfile.mango-sound", "-t", "ytstudio-mango-sound:dev", "."], true).status !== 0) stop("The film sound image did not build.");
+}
+
 if (existsSync(envFile)) {
   say("Using existing .env");
   // An .env from an older version lacks keys a newer one needs: add just those lines (random, url-safe), touch nothing else.

@@ -62,6 +62,7 @@ jobs:
         run: |
           npm run image:render
           npm run image:egress-proxy
+          npm run image:mango-sound
       - name: Install host ffmpeg and ffprobe
         timeout-minutes: 8
         run: |
@@ -125,7 +126,8 @@ jobs:
           for f in infra/Dockerfile.*; do
             tag="ytstudio-${f##*Dockerfile.}"
             docker build -f "$f" -t "$tag" .
-            images+=("$tag")
+            # ADR 0018: the film sound container is the one image with Python.
+            [ "$tag" = "ytstudio-mango-sound" ] || images+=("$tag")
           done
           if [ ${#images[@]} -eq 0 ]; then echo "no images yet"; exit 1; fi
           bash infra/check-no-python.sh "${images[@]}"

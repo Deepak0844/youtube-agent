@@ -1,7 +1,7 @@
 import path from "node:path";
 import { z } from "zod";
 import { KnownFailure } from "@/server/core/paid-call";
-import { JOB_LABEL, lockFlags, type HostLimits } from "./runner";
+import { JOB_LABEL, lockFlags, renderImageName, type HostLimits } from "./runner";
 
 // The pure part of a render: how a job becomes the exact `docker run` arguments of the locked-down render container (ADR 0003, 0009).
 // No IO here, so the worker (native) and the render service (compose) build byte-identical commands from the same code.
@@ -25,14 +25,18 @@ export interface RenderArgsInput {
   kitDir?: string;
   /** Rewrites /in and /out mount sources to host paths (worker in a container). */
   hostPath?: (p: string) => string;
+  /** What runs inside the image; default: the thumbnail card. `extra` flags may only add limits to the shared locks. */
+  command?: { entrypoint: string; args: readonly string[]; extra?: readonly string[] };
 }
 
 /** The `docker run` argument list of one render. Builds only; runs nothing. */
 const same = (p: string) => p;
 export function renderArgs(o: RenderArgsInput): string[] {
+  const cmd = o.command ?? { entrypoint: "node", args: ["/opt/render/kit/render-entry.mjs", "/in", "/out/out.png"] };
   return [
     "run", "--rm", "--name", o.name,
     ...lockFlags(o.limits, o.host),
+    ...(cmd.extra ?? []),
     "--log-driver", "none",
     "--label", `${JOB_LABEL}=${o.name}`,
     "--label", `${WORKER_LABEL}=${o.workerId && WORKER_ID.test(o.workerId) ? o.workerId : "unknown"}`,
@@ -40,9 +44,9 @@ export function renderArgs(o: RenderArgsInput): string[] {
     "-v", `${(o.hostPath ?? same)(o.outDir)}:/out:rw`,
     ...(o.kitDir === undefined ? [] : ["-v", `${o.kitDir}:/opt/render/kit:ro`]),
     "-w", "/tmp",
-    "--entrypoint", "node",
+    "--entrypoint", cmd.entrypoint,
     o.imageRef,
-    "/opt/render/kit/render-entry.mjs", "/in", "/out/out.png",
+    ...cmd.args,
   ];
 }
 
@@ -53,8 +57,16 @@ export function mountable(p: string): string {
 
 // ---- the job: what the worker hands over, and what the render service validates ----
 
-export const RENDER_KINDS = ["thumbnail"] as const;
+export const RENDER_KINDS = ["thumbnail", "mango-sound"] as const;
 export type RenderKind = (typeof RENDER_KINDS)[number];
+
+/** Added for film jobs, whose code a model writes: a cap on every file written, and no core dumps. */
+const FILM_FLAGS: readonly string[] = ["--ulimit", `fsize=${1024 ** 3}:${1024 ** 3}`, "--ulimit", "core=0:0"];
+
+/** The image of a kind, from the settings of whoever runs it. A job never names an image. */
+export function imageFor(kind: RenderKind, env: Record<string, string | undefined>): string {
+  return kind === "mango-sound" ? renderImageName({ RENDER_IMAGE: env.MANGO_SOUND_IMAGE ?? "ytstudio-mango-sound:dev" }) : renderImageName(env);
+}
 
 /** A folder inside the storage root, relative to it: no `..`, no `.` segments, no absolute path, no characters that could add mount options. */
 const relativeFolder = z.string().min(1).max(200).refine(
@@ -74,8 +86,13 @@ export const renderJobSchema = z
     worker: z.string().regex(WORKER_ID).optional(),
     /** The engine's render settings; renderPlan only ever lowers them. */
     config: z.object({ timeoutS: limit(7200), cpus: limit(64), memoryMb: limit(65536), pids: limit(4096) }).strict(),
+    /** mango-sound only: the frame rate and film grain of the finished file. */
+    sound: z.object({ fps: z.union([z.literal(24), z.literal(30)]), grain: z.number().int().min(0).max(4) }).strict().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((j, ctx) => {
+    if ((j.kind === "mango-sound") !== (j.sound !== undefined)) ctx.addIssue({ code: "custom", message: "sound settings belong to the sound job", path: ["sound"] });
+  });
 export type RenderJob = z.infer<typeof renderJobSchema>;
 
 /** What a renderer hands the ContainerRunner: the same job with its two folders as the absolute paths it already holds. The service adapter turns them into the relative folders of a RenderJob. */
@@ -94,16 +111,17 @@ export interface RenderPlan {
  */
 export function renderPlan(job: Omit<RenderJob, "inDir" | "outDir">, at: { host: HostLimits; imageRef: string; inDir: string; outDir: string; kitDir?: string; hostPath?: (p: string) => string }): RenderPlan {
   const c = job.config;
-  const args = renderArgs({ name: job.name, host: at.host, imageRef: at.imageRef, workerId: job.worker, inDir: at.inDir, outDir: at.outDir, kitDir: at.kitDir, hostPath: at.hostPath, limits: { cpus: c.cpus, memoryMb: c.memoryMb, pids: c.pids } });
+  const film = job.kind === "mango-sound" ? { command: { entrypoint: "sh", args: ["/opt/mango/sound.sh", String(job.sound!.fps), String(job.sound!.grain)], extra: FILM_FLAGS } } : { kitDir: at.kitDir };
+  const args = renderArgs({ name: job.name, host: at.host, imageRef: at.imageRef, workerId: job.worker, inDir: at.inDir, outDir: at.outDir, hostPath: at.hostPath, limits: { cpus: c.cpus, memoryMb: c.memoryMb, pids: c.pids }, ...film });
   return { args, ...renderLimits(job.kind, c) };
 }
 
 /** The four engine settings a job carries, picked by name (the wire schema is strict: nothing else may ride along). */
 export const renderConfig = (c: { timeoutS: number; cpus: number; memoryMb: number; pids: number }) => ({ timeoutS: c.timeoutS, cpus: c.cpus, memoryMb: c.memoryMb, pids: c.pids });
 
-/** The wall-clock limit (at most 300 s) and output cap of a job, without building the command. */
-export function renderLimits(_kind: RenderKind, c: RenderJob["config"]): { timeoutMs: number; maxOutputBytes: number } {
-  return { timeoutMs: Math.min(c.timeoutS, 300) * 1000, maxOutputBytes: MAX_OUTPUT_BYTES };
+/** The wall-clock limit (thumbnail 5 min, sound 30 min) and output cap of a job, without building the command. */
+export function renderLimits(kind: RenderKind, c: RenderJob["config"]): { timeoutMs: number; maxOutputBytes: number } {
+  return { timeoutMs: Math.min(c.timeoutS, kind === "mango-sound" ? 1800 : 300) * 1000, maxOutputBytes: MAX_OUTPUT_BYTES };
 }
 
 /** The name of a render container: the render prefix and a short safe tail (the same pattern a job's name must match). */

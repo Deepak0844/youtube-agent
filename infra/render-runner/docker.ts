@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { readdir } from "node:fs/promises";
 import { promisify } from "node:util";
 import { JOB_LABEL, daemonLimits } from "../../src/server/render/runner";
-import { NAME_PREFIX, parseRenderContainers, RENDER_NAME, WORKER_LABEL } from "../../src/server/render/render-job";
+import { imageFor, NAME_PREFIX, parseRenderContainers, RENDER_NAME, WORKER_LABEL } from "../../src/server/render/render-job";
 import { runChild } from "../../src/server/render/child";
 import type { RunnerConfig } from "./config";
 import type { RunnerDeps } from "./server";
@@ -40,9 +40,10 @@ export const dockerDeps = (cfg: Pick<RunnerConfig, "token" | "root" | "hostRoot"
   hostRootProblem: hostRootChecker(cfg),
   dockerVersion: () => docker(["info", "--format", "{{.ServerVersion}}"]).then((o) => o.trim() || null, () => null),
   // Pinned by its sha256 id when docker can say it, else the tag (the worker did the same at its boot).
-  image: async () => {
-    const id = await docker(["image", "inspect", "-f", "{{.Id}}", cfg.image]).then((o) => o.trim(), () => "");
-    return /^sha256:[0-9a-f]{64}$/.test(id) ? { ref: id, pinned: true } : { ref: cfg.image, pinned: false };
+  image: async (kind = "thumbnail") => {
+    const name = imageFor(kind, { RENDER_IMAGE: cfg.image, MANGO_SOUND_IMAGE: process.env.MANGO_SOUND_IMAGE });
+    const id = await docker(["image", "inspect", "-f", "{{.Id}}", name]).then((o) => o.trim(), () => "");
+    return /^sha256:[0-9a-f]{64}$/.test(id) ? { ref: id, pinned: true } : { ref: name, pinned: false };
   },
   exec: async (args, o) => {
     const r = await runChild({
