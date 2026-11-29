@@ -17,12 +17,7 @@ import { loadKeyring } from "@/server/db/master-key";
 import { createLlmClient } from "@/server/llm/client";
 import { defaultModelDeps } from "@/server/llm/default-deps";
 import { createWebTools } from "@/server/llm/web-tools";
-import { createPictureFetcher } from "@/server/providers/stock/picture-download";
-import { secretName } from "@/server/core/provider-keys";
-import { getSecret, hasSecret } from "@/server/db/vault";
 import { createImageFor } from "@/server/wiring/image-wire";
-import { DEFAULT_CUTOUT } from "@/server/core/cutout";
-import { makeCutout } from "@/server/db/cutouts";
 import { createFakeImage } from "@/server/providers/media/fake";
 import { createFakeRenderer } from "@/server/providers/renderer/fake";
 import { selectRunner, usesRenderService } from "@/server/providers/renderer/container-runner";
@@ -48,7 +43,6 @@ import { createTranscriberFor } from "./stages/stt-for";
 import type { StageDeps } from "./stages/deps";
 import { dryRunDraftHandler } from "./stages/draft";
 import { generateAttempt } from "./stages/generate";
-import { dryRunPicturesHandler, picturesHandler } from "./stages/pictures";
 import { outlineAttempt } from "./stages/outline";
 import { qaAttempt } from "./stages/qa";
 import { renderAttempt } from "./stages/render";
@@ -90,7 +84,7 @@ export function dryRunHandlers(deps: StageDeps): StageHandlers {
   return {
     outline: withAttempt(fin, outlineAttempt(deps)),
     draft: dryRunDraftHandler(deps.db),
-    pictures: dryRunPicturesHandler,
+    pictures: async () => ({ beats: [], linked: 0, dryRun: true }), // dry run only: finds nothing, touches no network
     build: withAttempt(fin, buildAttempt(deps)),
     generate: withAttempt(fin, generateAttempt(deps)),
     tts: withAttempt(fin, ttsAttempt(deps)),
@@ -199,21 +193,6 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
   return {
     outline: refuseDryRunVideos(pool, outline),
     draft: refuseDryRunVideos(pool, draft),
-    pictures: refuseDryRunVideos(pool, picturesHandler({
-      db: pool, root: deps.root, ingest: { runChild: (spec) => runChild(spec, { registry: env.childRegistry }) },
-      // Collage videos: each picture found is cut out with the background remover (the plain picture is used when that fails).
-      cutout: async (id, signal) => (await makeCutout(pool, { root: deps.root, ingest: { runChild: (spec) => runChild(spec, { registry: env.childRegistry }) } }, id, DEFAULT_CUTOUT, signal)).id,
-      fetcher: createPictureFetcher(), // safeFetch indirect (public addresses only), no redirects, 30 s
-
-      pixabayKey: async () => {
-        try {
-          const name = secretName("pixabay");
-          return (await hasSecret(pool, name)) ? await getSecret(pool, loadKeyring(), name) : null;
-        } catch {
-          return null; // no master key or unreadable: Pixabay is simply skipped
-        }
-      },
-    })),
     thumbnail: refuseDryRunVideos(pool, withAttempt(fin, thumbnailAttempt(deps))),
     seo: refuseDryRunVideos(pool, seo),
     lemo_voice: refuseDryRunVideos(pool, withAttempt(fin, lemoVoiceAttempt(deps, { transcriber: createTranscriberFor(pool, () => loadKeyring()) }))),
