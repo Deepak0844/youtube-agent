@@ -10,7 +10,8 @@ import { startLemoSession } from "@/server/db/lemo-session";
 import { getPool } from "@/server/db/pool";
 import { listLemoStyles } from "@/server/storage/lemo-folder";
 import { lemoHelperFromEnv, NO_HELPER } from "@/server/providers/lemo-helper";
-import type { NewVideoState } from "./actions";
+
+export type NewVideoState = { message?: string };
 
 // Session first, then the Origin check, then the form. Creating a lemo film starts its session (hands-off): that is when spending begins, up to the
 // film's limit. If the Mac is busy, the worker starts it when the running film ends.

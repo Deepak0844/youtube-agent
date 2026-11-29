@@ -32,7 +32,6 @@ import { Spinner } from "@/ui/primitives/spinner";
 import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { Check, X } from "lucide-react";
 import { ForceRerunForm, RerunForm } from "./controls";
-import { MakeVersionForm } from "./version-form";
 import { SoundTabPanel } from "./sound-tab";
 import { EvidenceTabPanel } from "./evidence-tab";
 import { TitlesTabPanel } from "./titles-tab";
@@ -105,7 +104,6 @@ async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]
           ) : (
             <div className={`flex items-center justify-center rounded-card border border-dashed border-border text-body text-muted ${p.head.format === "long" ? "aspect-video" : "aspect-[9/16] max-h-[420px]"}`}>No video yet</div>
           )}
-          {p.head.format === "short" && p.head.kind !== "lemo" ? <MakeVersionForm videoId={p.head.id} kind={p.head.kind} /> : null}
         </div>
         <div className="flex min-w-0 flex-col gap-layout">
           <dl className="m-0 grid min-w-0 grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
