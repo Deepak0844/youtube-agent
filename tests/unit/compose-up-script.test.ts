@@ -46,10 +46,10 @@ describe("scripts/compose-up.ts", () => {
   it("never overwrites an existing .env", () => {
     const dir = tmp();
     const file = path.join(dir, ".env");
-    writeFileSync(file, "POSTGRES_PASSWORD=mine\nYTSTUDIO_BACKUP_PASSWORD=mine2\nRENDER_RUNNER_TOKEN=mine3\n", { mode: 0o600 });
+    writeFileSync(file, "POSTGRES_PASSWORD=mine\nYTSTUDIO_BACKUP_PASSWORD=mine2\nRENDER_RUNNER_TOKEN=mine3\nRENDER_HELPER_TOKEN=mine4\n", { mode: 0o600 });
     const r = run(dir);
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("Using existing .env");
-    expect(readFileSync(file, "utf8")).toBe("POSTGRES_PASSWORD=mine\nYTSTUDIO_BACKUP_PASSWORD=mine2\nRENDER_RUNNER_TOKEN=mine3\n");
+    expect(readFileSync(file, "utf8")).toBe("POSTGRES_PASSWORD=mine\nYTSTUDIO_BACKUP_PASSWORD=mine2\nRENDER_RUNNER_TOKEN=mine3\nRENDER_HELPER_TOKEN=mine4\n");
   });
 });

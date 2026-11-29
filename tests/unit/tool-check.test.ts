@@ -52,10 +52,10 @@ const ALL = {
 };
 
 describe("runToolChecks", () => {
-  it("everything present: four ready rows with versions", async () => {
+  it("everything present: ready rows with versions, and where films are drawn", async () => {
     const { ex } = scripted(ALL);
     const r = await runToolChecks({ exec: ex, env: { PATH: "/bin" } });
-    expect(r.map((c) => [c.id, c.ok, c.detail])).toEqual([["ffmpeg", true, "version 7.1.1"], ["ffprobe", true, "version 7.1.1"], ["docker", true, "version 27.1.0"], ["render_image", true, "Built and ready."]]);
+    expect(r.map((c) => [c.id, c.ok, c.detail])).toEqual([["ffmpeg", true, "version 7.1.1"], ["ffprobe", true, "version 7.1.1"], ["docker", true, "version 27.1.0"], ["render_image", true, "Built and ready."], ["film_drawing", true, "Processor (slower): the render helper is not set up."]]);
   });
   it("a missing tool is one failing row and does not stop the other checks", async () => {
     const { ex } = scripted({ ...ALL, "ffmpeg -version": new Error("ENOENT /usr/secret/path/ffmpeg") });
