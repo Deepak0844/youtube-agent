@@ -76,6 +76,11 @@ describe("where films are drawn", () => {
     expect(existsSync(path.join(film(), "video.mp4"))).toBe(false);
     expect(c.seen).toHaveLength(0);
   });
+  it("a helper that refuses the film says that, not that it stopped", async () => {
+    const h = helperFromEnv({ RENDER_HELPER_URL: "http://helper", RENDER_HELPER_TOKEN: "t".repeat(32) }, (async (url: string) =>
+      String(url).endsWith("/v1/health") ? Response.json({ gpu: "gpu", renderer: "A", missing: [] }) : new Response("{}", { status: 400 })) as typeof fetch);
+    await expect(make(h).run(ctx(), video)).rejects.toThrow("The render helper refused this film folder.");
+  });
   it("a failed drawing says so and leaves no earlier or half file", async () => {
     writeFileSync(path.join(film(), "video.mp4"), "old");
     const c = containers(() => 1);
