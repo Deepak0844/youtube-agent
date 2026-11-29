@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#10151f}canvas{position:absolute;inset:0;width:100%;height:100%}</style>
+<canvas id="gl"></canvas><canvas id="c"></canvas>
+<script type="module">
+import * as THREE from "/node_modules/three/build/three.module.js";
+import { clamp } from "/core/lib.js";
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById("gl"), antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H, false);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, W / H, 0.1, 100);
+camera.position.z = 6;
+const box = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 1.6), new THREE.MeshNormalMaterial());
+scene.add(box);
+const c = document.getElementById("c");
+c.width = W; c.height = H;
+const g = c.getContext("2d");
+const TITLE = "Mango test film";
+const size = Math.round(Math.min(W, H) / 14);
+window.DUR = 3;
+window.EV = [{ t: 0.2, type: "whoosh" }, { t: 1.6, type: "ding" }];
+let textBox = null;
+window.render = (t) => {
+  box.rotation.set(t, t * 1.3, 0);
+  renderer.render(scene, camera);
+  g.clearRect(0, 0, W, H);
+  g.globalAlpha = clamp(t / 0.2 + 0.001, 0, 1);
+  g.font = `${size}px sans-serif`;
+  g.fillStyle = "#ffffff";
+  const w = g.measureText(TITLE).width, x = (W - w) / 2, y = H * 0.15;
+  g.fillText(TITLE, x, y);
+  textBox = { id: "title", text: TITLE, x0: x, y0: y - size, x1: x + w, y1: y + size * 0.3 };
+};
+window.TEXTS = () => (textBox ? [textBox] : []);
+window.render(0);
+window.READY = true;
+</script>

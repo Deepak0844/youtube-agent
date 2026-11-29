@@ -73,6 +73,8 @@ const eslintConfig = defineConfig([
     ".claude/**",
     // Plan docs and the frozen old-app snapshot (gitignored, not app code).
     "docs/**",
+    // Third-party drawing and sound tools, copied as written (scripts/mango-update.ts).
+    "engine-kit/**",
     // Remotion fixture: bundled by Remotion inside the render container, not by Next/tsc.
     "tests/fixtures/remotion-spike/**",
   ]),
