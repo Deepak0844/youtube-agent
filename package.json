@@ -45,6 +45,7 @@
     "image:mango-sound": "docker build -f infra/Dockerfile.mango-sound -t ytstudio-mango-sound:dev .",
     "image:egress-proxy": "docker build -f infra/Dockerfile.egress-proxy -t ytstudio-egress-proxy:dev .",
     "mango:update": "tsx scripts/mango-update.ts",
+    "mango:demo": "tsx scripts/mango-demo.ts",
     "mango:setup": "npm ci --prefix engine-kit/mango --no-audit --no-fund"
   },
   "dependencies": {
