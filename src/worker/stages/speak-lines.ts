@@ -23,6 +23,17 @@ async function cachedLine(deps: StageDeps, key: string): Promise<VoiceLineRow | 
   return null;
 }
 
+const keyOf = (choice: VoiceChoice, lang: VideoLanguage, text: string): string =>
+  // The provider is part of the key, so a different provider (or a fake) can never be served this provider's line.
+  // voice and provider:model are part of the key, so a changed voice can never reuse the old voice's saved audio
+  lineCacheKey({ text, voice: choice.voice, model: `${choice.providerId}:${choice.model ?? ""}`, lang, settings: choice.provider.cacheSettings?.({ model: choice.model }) ?? {} });
+
+/** The lines with no saved audio: the only ones that could cost money now. */
+export async function unsavedLines(deps: StageDeps, lang: VideoLanguage, choice: VoiceChoice, texts: string[]): Promise<string[]> {
+  const found = await Promise.all(texts.map((text) => cachedLine(deps, keyOf(choice, lang, text))));
+  return texts.filter((_text, i) => !found[i]);
+}
+
 /**
  * A paid call replays by (stage run, step) only. The mark records which voice route paid for this line; a retry under a different
  * route would store the old voice's audio under the new voice's cache key, so it refuses instead (the old audio stays put, never re-paid).
@@ -34,7 +45,7 @@ export async function guardPaidLineVoice(pendingDir: string, lineIndex: number, 
   if (prior !== key) throw new KnownFailure("The voice changed after this line was paid for, so its saved audio belongs to the old voice. Switch the voice back, or check the provider's billing page before paying again.");
 }
 
-/** Judges every take before it is kept. A rejected take is never saved, so it can never be served again. */
+/** Judges every take before a lemo film may use it. A rejected free take is never saved; a paid one is saved but not used while it fails. */
 export interface LineCheck {
   /** Null = good. Gets the audio file of a saved line or of a new take. A throw stops the step: it does not use up a take. */
   reject(file: string, lineIndex: number): Promise<string | null>;
@@ -65,9 +76,7 @@ export async function speakLines(deps: StageDeps, ctx: StageContext, lang: Video
     // Every line uses exactly `takes` step numbers, used or not: a restarted run then replays the right call for each line and take.
     let steps = 0;
     const fillSteps = () => { for (; steps < takes; steps++) ctx.nextStep(); };
-    // The provider is part of the key, so a different provider (or a fake) can never be served this provider's line.
-    // voice and provider:model are part of the key, so a changed voice can never reuse the old voice's saved audio
-    const key = lineCacheKey({ text, voice, model: `${providerId}:${model ?? ""}`, lang, settings: provider.cacheSettings?.({ model }) ?? {} });
+    const key = keyOf(choice, lang, text);
     const hit = await cachedLine(deps, key);
     if (hit) {
       const rejectedHit = check ? await check.reject(await safeJoin(deps.root, ...hit.filePath.split("/")), lineIndex) : null;
@@ -105,18 +114,31 @@ export async function speakLines(deps: StageDeps, ctx: StageContext, lang: Video
       made++;
       madeMicroUsd += r.priceMicroUsd;
       if (r.priceMicroUsd > 0) await check?.paid?.(r.priceMicroUsd);
-      const rejected = check ? await check.reject(r.audioPath, lineIndex) : null;
-      if (rejected !== null) {
-        reason = rejected;
-        await rm(r.audioPath, { force: true });
-        continue;
+      // A free take is judged before it is kept. A paid one is saved first, so it can never be bought twice: not after a failed check,
+      // and not when the check itself fails. A saved line is judged again each time it is asked for.
+      const paidVoice = provider.quote({ text, lang, voice, ...(model && { model }) }) > 0;
+      if (check && !paidVoice) {
+        const rejected = await check.reject(r.audioPath, lineIndex);
+        if (rejected !== null) {
+          reason = rejected;
+          await rm(r.audioPath, { force: true });
+          continue;
+        }
       }
       // Into the content-addressed cache first, then measured: a measuring failure after paying leaves the audio findable on replay.
       const rel = await placeLineFile(deps.root, key, path.extname(r.audioPath).slice(1).toLowerCase(), r.audioPath);
       const durationS = await audioSeconds(deps.mix, ctx, await safeJoin(deps.root, ...rel.split("/")));
       const d = await hashStoredFile(deps.root, rel);
-      kept = (await storeLine(deps.db, deps.root, { cacheKey: key, provider: providerId, bytes: d.bytes, sha256: d.sha256, durationS, wordTimings: r.wordTimings, timingsKind: r.timingsKind, filePath: rel, priceMicroUsd: r.priceMicroUsd })).row;
+      const { row } = await storeLine(deps.db, deps.root, { cacheKey: key, provider: providerId, bytes: d.bytes, sha256: d.sha256, durationS, wordTimings: r.wordTimings, timingsKind: r.timingsKind, filePath: rel, priceMicroUsd: r.priceMicroUsd });
       await rm(r.audioPath, { force: true }); // the cache holds the copy and the row exists: a replay no longer needs the pending file
+      if (check && paidVoice) {
+        const rejected = await check.reject(await safeJoin(deps.root, ...row.filePath.split("/")), lineIndex);
+        if (rejected !== null) {
+          reason = rejected;
+          break; // never a second paid take by itself
+        }
+      }
+      kept = row;
     }
     await rm(path.join(pendingDir, `line-${lineIndex}.key`), { force: true });
     fillSteps();

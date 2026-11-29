@@ -113,7 +113,7 @@ afterAll(async () => {
   await db?.stop();
 });
 
-const fake = createFakeVoice();
+const fake = createFakeVoice({ priceMicroUsd: 0 }); // like VoiceStudio, the default: free
 const deps = (): StageDeps => ({
   db: db.pool, root, mix: { runChild: (s) => runChild(s, {}), audioRoot: path.join(root, "audio") },
   voiceFor: async (a) => ({ provider: fake.forScopes(a.budgetScopes), providerId: "fake", voice: "fake" }),

@@ -11,6 +11,9 @@ export interface LemoFilm extends LemoChoices {
   voiceMicroUsd: number;
   voiceTokenHash: Buffer | null;
   filmSha256: string | null;
+  /** the Claude session the app last saw for this film, and the most it has seen it use (US dollars) */
+  sessionId: string | null;
+  sessionUsd: number;
 }
 
 /** The video row (a tall film is a Short, a wide one a long video, so it gets a thumbnail step) and its film choices, in one transaction. Nothing runs yet. */
@@ -39,8 +42,14 @@ export async function getLemoFilm(db: Pick<pg.Pool, "query">, videoId: string): 
   if (!x) return null;
   return {
     videoId: x.video_id, style: x.style, shape: x.shape, language: x.language, voiceProvider: x.voice_provider, voice: x.voice, music: x.music, model: x.model, effort: x.effort, length: String(x.max_seconds) as LemoFilm["length"], videoType: x.video_type,
-    capInr: x.cap_inr, voiceMicroUsd: Number(x.voice_micro_usd), voiceTokenHash: x.voice_token_hash, filmSha256: x.film_sha256,
+    capInr: x.cap_inr, voiceMicroUsd: Number(x.voice_micro_usd), voiceTokenHash: x.voice_token_hash, filmSha256: x.film_sha256, sessionId: x.session_id, sessionUsd: Number(x.session_usd_micro) / 1e6,
   };
+}
+
+/** Keeps what the helper says about the film's session. The cost only ever goes up here: the files it is read from can shrink or vanish. */
+export async function noteSession(db: Pick<pg.Pool, "query">, videoId: string, state: { sessionId: string | null; costUsd: number | null } | null | undefined): Promise<void> {
+  if (!state?.sessionId) return;
+  await db.query("update lemo_films set session_id = $2, session_usd_micro = greatest(session_usd_micro, $3) where video_id = $1", [videoId, state.sessionId, Math.round((state.costUsd ?? 0) * 1e6)]);
 }
 
 /**

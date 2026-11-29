@@ -79,7 +79,8 @@ describe("resuming when the cost is unknown", () => {
 describe("over the rupee limit", () => {
   it("is told to the screen whatever the helper calls the stop, so the extra money can be offered after a restart", async () => {
     const id = await createLemoVideo(db.pool, { topic: "t", notes: null, channelId: null, choices: { ...LEMO_DEFAULTS, style: "whiteboard", voice: "v" } });
-    const over = async (state: object | null) => (await lemoSessionView(db.pool, { state: async () => state, health: async () => null } as unknown as LemoHelper, id))!.overLimit;
+    const forget = () => db.pool.query("update lemo_films set session_id = null, session_usd_micro = 0 where video_id = $1", [id]); // each case on its own
+    const over = async (state: object | null) => (await forget(), await lemoSessionView(db.pool, { state: async () => state, health: async () => null } as unknown as LemoHelper, id))!.overLimit;
     expect(await over({ status: "stopped", sessionId: "s", costUsd: 6.24 })).toBe(true); // ₹300 film, about ₹600 spent
     expect(await over({ status: "stopped", sessionId: "s", costUsd: 1 })).toBe(false);
     expect(await over({ status: "stopped", sessionId: "s", costUsd: null })).toBe(false);
@@ -129,5 +130,46 @@ describe("allowing another ₹300", () => {
     const o = await overLimit(10, async () => ({ ok: true }));
     expect((await o.press()).ok).toBe(true);
     expect(await cap(o.id)).toBe(Math.ceil(10 * o.rate) + 300);
+  });
+});
+
+describe("the session's spend is kept by the app", () => {
+  const make = () => createLemoVideo(db.pool, { topic: "t", notes: null, channelId: null, choices: { ...LEMO_DEFAULTS, style: "whiteboard", voice: "v" } });
+  const helperSaying = (state: () => object, started: string[] = []) => ({ state: async () => state(), health: async () => null, start: async () => (started.push("start"), { ok: true }) }) as unknown as LemoHelper;
+  const stored = async (id: string) => (await db.pool.query<{ session_id: string | null; session_usd_micro: string }>("select session_id, session_usd_micro from lemo_films where video_id = $1", [id])).rows[0];
+
+  it("remembers the session and the highest cost it has seen", async () => {
+    const id = await make();
+    let cost = 1.5;
+    const helper = helperSaying(() => ({ status: "stopped", sessionId: "s1", costUsd: cost }));
+    await lemoSessionView(db.pool, helper, id);
+    cost = 0.2;
+    const view = await lemoSessionView(db.pool, helper, id);
+    expect(await stored(id)).toEqual({ session_id: "s1", session_usd_micro: "1500000" });
+    expect(view!.spentInr).toBeCloseTo(1.5 * (await loadInrRate(db.pool)));
+  });
+
+  it("remembers a new session as soon as it starts", async () => {
+    process.env.LEMO_FILMS_ROOT = films;
+    const id = await make();
+    const started: string[] = [];
+    const helper = helperSaying(() => (started.length ? { status: "running", sessionId: "s-new", costUsd: 0 } : { status: "none", sessionId: null, costUsd: 0 }), started);
+    expect((await startLemoSession(db.pool, helper, id, { resume: false, appUrl: "http://app" })).ok).toBe(true);
+    expect((await stored(id))!.session_id).toBe("s-new");
+  });
+
+  it("never starts over, and never resumes, when the record of the spend is gone or has shrunk", async () => {
+    process.env.LEMO_FILMS_ROOT = films;
+    const id = await make();
+    await db.pool.query("update lemo_films set session_id = 's1', session_usd_micro = 2000000 where video_id = $1", [id]);
+    const started: string[] = [];
+    const gone = helperSaying(() => ({ status: "none", sessionId: null, costUsd: 0 }), started);
+    expect(await startLemoSession(db.pool, gone, id, { resume: false, appUrl: "http://app" })).toEqual({ ok: false, message: "This film already had a session, but its record is gone, so its rupee limit cannot be checked." });
+    const shrunk = helperSaying(() => ({ status: "stopped", sessionId: "s2", costUsd: 0.1 }), started);
+    for (const more of [false, true]) {
+      expect(await startLemoSession(db.pool, shrunk, id, { resume: true, more, appUrl: "http://app" })).toMatchObject({ ok: false, message: expect.stringContaining("spending record is incomplete") });
+    }
+    expect(started).toEqual([]);
+    expect(await getLemoFilm(db.pool, id)).toMatchObject({ capInr: 300 });
   });
 });

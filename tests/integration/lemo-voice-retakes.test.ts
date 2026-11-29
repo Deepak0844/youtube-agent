@@ -88,7 +88,25 @@ describe("speakLines with a check", () => {
     const v = voice(1000);
     const paid: number[] = [];
     const r = await speakLines(deps(), await (await claimed())(), "en", v.choice, ["One line."], rejecting(9, 1, { paid: async (m) => void paid.push(m) }));
-    expect([v.calls.length, r.madeMicroUsd, paid, await saved()]).toEqual([1, 1000, [1000], 0]);
+    expect([v.calls.length, r.madeMicroUsd, paid, r.rows.length, r.bad.length, await saved()]).toEqual([1, 1000, [1000], 0, 1, 1]);
+  });
+
+  it("a paid take that failed is never bought again for the same words", async () => {
+    const v = voice(1000);
+    await speakLines(deps(), await (await claimed())(), "en", v.choice, ["One line."], rejecting(9, 1));
+    const again = await speakLines(deps(), await (await claimed())(), "en", v.choice, ["One line."], rejecting(9, 1));
+    expect([v.calls.length, again.madeMicroUsd, again.bad.length]).toEqual([1, 0, 1]);
+    // heard right the second time (speech-to-text misheard before): the saved audio is used, still without paying
+    const ok = await speakLines(deps(), await (await claimed())(), "en", v.choice, ["One line."], rejecting(0, 1));
+    expect([v.calls.length, ok.rows.length]).toEqual([1, 1]);
+  });
+
+  it("a paid take survives speech-to-text failing right after it was made", async () => {
+    const v = voice(1000);
+    const down: LineCheck = { maxTakes: 1, reject: async () => { throw new Error("speech-to-text is down"); } };
+    await expect(speakLines(deps(), await (await claimed())(), "en", v.choice, ["One line."], down)).rejects.toThrow("speech-to-text is down");
+    const next = await speakLines(deps(), await (await claimed())(), "en", v.choice, ["One line."], rejecting(0, 1));
+    expect([v.calls.length, next.rows.length, next.madeMicroUsd]).toEqual([1, 1, 0]);
   });
 
   it("never buys a saved paid line again by itself: it is reported, kept, and nothing is called", async () => {

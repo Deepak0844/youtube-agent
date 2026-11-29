@@ -61,9 +61,11 @@ async function run(id: string, request: unknown, with_: StageDeps = deps(), opts
   const claim = (await claimStage(db.pool, { id: asked.stageRunId, inputHash: input_hash, workerId: "t", ttlMs: 600_000 }))!;
   const ctx = createStageContext({ stage: { id: asked.stageRunId, videoId: id, name: "lemo_voice", inputHash: input_hash }, claim, config, signal: new AbortController().signal, paid: createPgPaidCallPorts(db.pool) }).ctx;
   await prepareAttempt(ctx, root);
-  return { out: await lemoVoiceAttempt(with_, { helper: null, check: accept, ...opts })(ctx), runId: asked.stageRunId };
+  return { out: await lemoVoiceAttempt(with_, { helper: idle, check: accept, ...opts })(ctx), runId: asked.stageRunId };
 }
 const accept = async () => ({ problem: null, warning: null });
+/** A session that has used nothing yet: the default fake voice charges, and paid lines need to know the session's cost. */
+const idle = { state: async () => ({ status: "running", sessionId: "s", costUsd: 0 }), setCap: async () => ({ ok: true }) } as never;
 const two = { lines: [{ id: "a", text: "One fine line." }, { id: "b", text: "Two fine lines here." }], out: "voice" };
 
 describe("lemo_voice", () => {
@@ -105,7 +107,8 @@ describe("lemo_voice", () => {
   it("a line that never passes fails the step by name, writes no files, and keeps the good lines", async () => {
     const id = await film();
     const check = async (a: { expected: string[] }) => ({ problem: a.expected.includes("Two fine lines here.") ? 'wrong words, heard: "bus"' : null, warning: null });
-    await expect(run(id, two, deps(), { check })).rejects.toThrow(/^Voice check failed: b\. Change "say".*b: wrong words, heard: "bus"/);
+    const free = createFakeVoice({ priceMicroUsd: 0 });
+    await expect(run(id, two, { ...deps(), voiceFor: async (x) => ({ provider: free.forScopes(x.budgetScopes), providerId: "fake", voice: "fake" }) }, { check })).rejects.toThrow(/^Voice check failed: b\. Change "say".*b: wrong words, heard: "bus"/);
     expect(existsSync(path.join(films, id, "voice"))).toBe(false);
     expect((await db.pool.query("select 1 from voice_lines")).rowCount).toBe(1);
   });
@@ -116,7 +119,7 @@ describe("lemo_voice", () => {
     let looked = 0;
     const check = async () => (looked++, { problem: "wrong words", warning: null });
     const limits: number[] = [];
-    const helper = { setCap: async (_id: string, usd: number) => void limits.push(usd) } as never;
+    const helper = { state: async () => ({ status: "running", sessionId: "s", costUsd: 0 }), setCap: async (_id: string, usd: number) => void limits.push(usd) } as never;
     await expect(run(id, { ...two, lines: [two.lines[0]] }, { ...deps(), voiceFor: async (a) => ({ provider: paid.forScopes(a.budgetScopes), providerId: "fake", voice: "fake" }) }, { check, helper })).rejects.toThrow("Voice check failed: a.");
     expect(looked).toBe(1);
     expect((await getLemoFilm(db.pool, id))!.voiceMicroUsd).toBe(1000);
@@ -129,6 +132,43 @@ describe("lemo_voice", () => {
     await expect(run(id, two, spy, { check: undefined })).rejects.toThrow("speech-to-text");
     await expect(run(await film(), two, spy, { check: undefined, transcriber: async () => { throw new KnownFailure("Set the VoiceStudio address."); } })).rejects.toThrow("Set the VoiceStudio address.");
     expect((await db.pool.query("select 1 from spend_intents")).rowCount).toBe(0);
+  });
+
+  const dearish = createFakeVoice({ priceMicroUsd: 100_000 }); // about ₹10 a line
+  const paidDeps = (): StageDeps => ({ ...deps(), voiceFor: async (a) => ({ provider: dearish.forScopes(a.budgetScopes), providerId: "fake", voice: "fake" }) });
+  const spent = (costUsd: number | null) => ({ state: async () => ({ status: "running", sessionId: "s", costUsd }), setCap: async () => ({ ok: true }) }) as never;
+  const accepts = async () => ({ problem: null, warning: null });
+
+  it("counts what the Claude session has used before buying paid lines", async () => {
+    const id = await film(); // ₹300; $3 is about ₹285, and two lines are about ₹19
+    await expect(run(id, two, paidDeps(), { check: accepts, helper: spent(3) })).rejects.toThrow("With what the film's Claude session has already used, these lines would pass the ₹300 limit.");
+    expect((await db.pool.query("select 1 from spend_intents")).rowCount).toBe(0);
+    expect((await run(await film(), two, paidDeps(), { check: accepts, helper: spent(2) })).out.result?.paidLines).toBe(2);
+  });
+
+  it("buys nothing when the session's cost cannot be read; the free voice does not need it", async () => {
+    for (const helper of [spent(null), null, { state: async () => null } as never]) {
+      await expect(run(await film(), two, paidDeps(), { check: accepts, helper })).rejects.toThrow("Paid voice needs the Claude session's cost, which cannot be read, so the ₹300 limit cannot be checked.");
+    }
+    expect((await db.pool.query("select 1 from spend_intents")).rowCount).toBe(0);
+  });
+
+  it("uses the highest session cost the app has seen, even if the helper now reports less", async () => {
+    const id = await film();
+    await db.pool.query("update lemo_films set session_id = 's', session_usd_micro = 3000000 where video_id = $1", [id]);
+    await expect(run(id, two, paidDeps(), { check: accepts, helper: spent(0.1) })).rejects.toThrow("would pass the ₹300 limit");
+  });
+
+  it("does not count lines it already has when deciding whether paid lines fit", async () => {
+    const id = await film();
+    const first = await run(id, two, paidDeps(), { check: accepts, helper: spent(2) });
+    await db.pool.query("update stage_runs set status = 'succeeded', result = $2 where id = $1", [first.runId, JSON.stringify(first.out.result)]);
+    // both lines are saved: asking again costs nothing, even with the session now close to the limit
+    expect((await run(id, two, paidDeps(), { check: accepts, helper: spent(2.9) })).out.result?.paidLines).toBe(0);
+  });
+
+  it("records the folder each run wrote to", async () => {
+    expect((await run(await film(), two)).out.result).toMatchObject({ out: "voice" });
   });
 
   it("names every failed line even though a stored error is cut at 200 characters", async () => {
@@ -195,6 +235,6 @@ describe("lemo_voice", () => {
     const claim = (await claimStage(db.pool, { id: asked.stageRunId, inputHash: input_hash, workerId: "t", ttlMs: 600_000 }))!;
     const ctx = createStageContext({ stage: { id: asked.stageRunId, videoId: id, name: "lemo_voice", inputHash: input_hash }, claim, config, signal: new AbortController().signal, paid: createPgPaidCallPorts(db.pool) }).ctx;
     await prepareAttempt(ctx, root);
-    await expect(lemoVoiceAttempt(spy, { helper: null, check: accept })(ctx)).rejects.toThrow("Approve the script in the app first.");
+    await expect(lemoVoiceAttempt(spy, { helper: idle, check: accept })(ctx)).rejects.toThrow("Approve the script in the app first.");
   });
 });
