@@ -61,6 +61,7 @@ export function LemoSession({ videoId, initial }: { videoId: string; initial: Le
   const status = view.state?.status ?? null;
   const running = status === "running";
   const unpriced = view.state?.unknownModel;
+  const needsMore = !running && !unpriced && (status === "capped" || view.overLimit);
   const activity = running ? view.state?.activity : undefined;
   const asking = activity?.state === "choosing" || (activity?.state === "waiting" && activity.quietS >= 20);
   const [terminal, setTerminal] = useState(false); // hidden unless asked for: the film runs by itself
@@ -80,8 +81,8 @@ export function LemoSession({ videoId, initial }: { videoId: string; initial: Le
           <form action={action} className="flex flex-wrap items-center gap-3">
             <input type="hidden" name="videoId" value={videoId} />
             {status === "none" ? button("start", "Start session") : null}
-            {(status === "stopped" || status === "exited") && !unpriced ? button("resume", "Resume") : null}
-            {status === "capped" ? (
+            {(status === "stopped" || status === "exited") && !unpriced && !needsMore ? button("resume", "Resume") : null}
+            {needsMore ? (
               <>
                 <label className="flex items-center gap-2 text-body">
                   <input type="checkbox" name="confirm" value="yes" /> Allow another ₹300

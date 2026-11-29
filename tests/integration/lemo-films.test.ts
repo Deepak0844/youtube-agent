@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LEMO_DEFAULTS } from "@/server/core/lemo";
 import { createLemoVideo, getLemoFilm } from "@/server/db/lemo-films";
-import { startLemoSession } from "@/server/db/lemo-session";
+import { lemoSessionView, startLemoSession } from "@/server/db/lemo-session";
 import { createVideoRow } from "@/server/db/videos";
 import type { LemoHelper } from "@/server/providers/lemo-helper";
 import { withTestDb, type TestDb } from "../support/db";
@@ -62,5 +62,20 @@ describe("resuming when the cost is unknown", () => {
     expect(await resume({ status: "stopped", costUsd: null, unknownModel: "claude-new-9" })).toEqual({ ok: false, message: "This film cannot be resumed: the app has no price for claude-new-9, so its rupee limit cannot be checked." });
     expect(await resume({ status: "stopped", costUsd: null })).toEqual({ ok: false, message: "This film cannot be resumed: its cost is unknown, so its rupee limit cannot be checked." });
     expect(started).toBe(0);
+  });
+});
+
+describe("over the rupee limit", () => {
+  it("is told to the screen whatever the helper calls the stop, so the extra money can be offered after a restart", async () => {
+    const id = await createLemoVideo(db.pool, { topic: "t", notes: null, channelId: null, choices: { ...LEMO_DEFAULTS, style: "whiteboard", voice: "v" } });
+    const over = async (state: object | null) => (await lemoSessionView(db.pool, { state: async () => state, health: async () => null } as unknown as LemoHelper, id))!.overLimit;
+    expect(await over({ status: "stopped", sessionId: "s", costUsd: 6.24 })).toBe(true); // ₹300 film, about ₹600 spent
+    expect(await over({ status: "stopped", sessionId: "s", costUsd: 1 })).toBe(false);
+    expect(await over({ status: "stopped", sessionId: "s", costUsd: null })).toBe(false);
+    expect(await over({ status: "none", sessionId: null, costUsd: 0 })).toBe(false);
+    expect(await over(null)).toBe(false);
+    // voice spend counts against the same limit
+    await db.pool.query("update lemo_films set voice_micro_usd = 3000000 where video_id = $1", [id]);
+    expect(await over({ status: "stopped", sessionId: "s", costUsd: 1 })).toBe(true);
   });
 });

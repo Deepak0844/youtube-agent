@@ -13,6 +13,8 @@ export const MORE_INR = 300;
 
 /** What the session itself may still spend, in US dollars: the film's rupee limit less what the voice has used. */
 const capUsd = (film: LemoFilm, rate: number): number => film.capInr / rate - film.voiceMicroUsd / 1e6;
+/** `left` is what the session may still spend. The same test refuses a start and offers more money on the screen. */
+const usedUp = (sessionUsd: number | null, left: number): boolean => left <= 0 || (sessionUsd ?? 0) >= left;
 
 export async function startLemoSession(db: pg.Pool, helper: LemoHelper | null, videoId: string, o: { resume: boolean; appUrl: string }): Promise<HelperResult> {
   if (!helper) return { ok: false, message: NO_HELPER };
@@ -32,7 +34,7 @@ export async function startLemoSession(db: pg.Pool, helper: LemoHelper | null, v
   }
   const rate = await loadInrRate(db);
   const left = capUsd(film, rate);
-  if (left <= 0 || (before.costUsd ?? 0) >= left) return { ok: false, message: `This film has reached its ₹${film.capInr} limit.` };
+  if (usedUp(before.costUsd, left)) return { ok: false, message: `This film has reached its ₹${film.capInr} limit.` };
   const style = (await listLemoStyles()).find((s) => s.slug === film.style);
   if (!style) return { ok: false, message: "This film's style is not in the installed lemo library." };
   return helper.start({
@@ -57,6 +59,8 @@ export interface LemoSessionView {
   /** film spend so far in rupees (session at list price plus voice), or null when the session's cost is unknown */
   spentInr: number | null;
   capInr: number;
+  /** a session whose spend has reached the limit, however the helper describes its stop (a restarted helper says only "stopped") */
+  overLimit: boolean;
   stills: string[];
   /** the two approvals of a You build film; null for a normal film */
   youBuild: YouBuildView | null;
@@ -93,6 +97,7 @@ export async function lemoSessionView(db: pg.Pool, helper: LemoHelper | null, vi
     state,
     spentInr: state && state.costUsd !== null ? state.costUsd * rate + voiceInr : null,
     capInr: film.capInr,
+    overLimit: !!state?.sessionId && state.costUsd !== null && usedUp(state.costUsd, capUsd(film, rate)),
     stills: dir ? await newestStills(dir) : [],
     youBuild: film.videoType === "you_build" ? await youBuildView(db, videoId) : null,
     hasFinal: dir ? ((await lstat(path.join(dir, "out", "final.mp4")).catch(() => null))?.isFile() ?? false) : false,
