@@ -36,14 +36,23 @@ export function costUsd(lines, prices = PRICES) {
   return { usd: micro / 1e6, unknownModel: null };
 }
 
-export async function readSessionCost(projectsDir, sessionId) {
-  const files = [];
+/**
+ * The session's own records, and (with `filmId`) every record saved for this film's folder: /clear, switching sessions or a `claude` the
+ * session starts in its folder write other files, and their spend is the film's too. A message found twice counts once.
+ * shortcut: a `claude` started in a folder outside the film, or one that saves no record, is not seen; the session runs unsandboxed.
+ */
+export async function readSessionCost(projectsDir, sessionId, filmId) {
+  const files = new Set();
   for (const project of await readdir(projectsDir).catch(() => [])) {
     const dir = path.join(projectsDir, project);
-    files.push(path.join(dir, `${sessionId}.jsonl`));
+    // Claude Code names a project folder after the working folder's path; the film's id is in no other film's path.
+    if (filmId && (project.endsWith(`-${filmId}`) || project.includes(`-${filmId}-`))) {
+      for (const f of await readdir(dir, { recursive: true }).catch(() => [])) if (f.endsWith(".jsonl")) files.add(path.join(dir, f));
+    }
+    files.add(path.join(dir, `${sessionId}.jsonl`));
     const subs = path.join(dir, sessionId, "subagents");
     // Agents started by a workflow are saved in folders further down.
-    for (const f of await readdir(subs, { recursive: true }).catch(() => [])) if (f.endsWith(".jsonl")) files.push(path.join(subs, f));
+    for (const f of await readdir(subs, { recursive: true }).catch(() => [])) if (f.endsWith(".jsonl")) files.add(path.join(subs, f));
   }
   const lines = [];
   for (const f of files) lines.push(...(await readFile(f, "utf8").catch(() => "")).split("\n").filter(Boolean));

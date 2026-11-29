@@ -154,7 +154,7 @@ export function createSessions({ config, spawnPty, readCost, tickMs = 5000, trus
       for (const send of s.listeners) send(chunk);
     });
     const timer = setInterval(async () => {
-      const { usd, unknownModel } = await readCost(config.projectsDir, s.sessionId);
+      const { usd, unknownModel } = await readCost(config.projectsDir, s.sessionId, r.filmId);
       s.costUsd = usd;
       if (unknownModel) s.unknownModel = unknownModel;
       // A cost that cannot be worked out stops the film too: a limit that cannot be checked is no limit.
@@ -189,12 +189,18 @@ export function createSessions({ config, spawnPty, readCost, tickMs = 5000, trus
     async state(filmId) {
       const s = films.get(filmId);
       if (s) {
+        // The 5 s check ends with the session: what it used last (or at all, if it ended at once) is read now.
+        if (s.status !== "running") {
+          const { usd, unknownModel } = await readCost(config.projectsDir, s.sessionId, filmId);
+          s.costUsd = usd;
+          if (unknownModel) s.unknownModel = unknownModel;
+        }
         const live = s.status === "running" ? { startedAt: s.startedAt, activity: await readActivity(config.projectsDir, s.sessionId, s.startedAt) } : {};
         return { status: s.status, costUsd: s.costUsd, sessionId: s.sessionId, ...(s.unknownModel && { unknownModel: s.unknownModel }), ...live, ...(s.exitCode === undefined ? {} : { exitCode: s.exitCode }) };
       }
       const file = await saved(filmId);
       if (!file) return { status: "none", costUsd: 0, sessionId: null };
-      const { usd, unknownModel } = await readCost(config.projectsDir, file.sessionId);
+      const { usd, unknownModel } = await readCost(config.projectsDir, file.sessionId, filmId);
       return { status: "stopped", costUsd: usd, sessionId: file.sessionId, ...(unknownModel && { unknownModel }) };
     },
     /** Replays what the screen has shown, then streams. Returns the unsubscribe; a client going away never stops the session. */
@@ -219,10 +225,11 @@ export function createSessions({ config, spawnPty, readCost, tickMs = 5000, trus
       s.status = "stopped";
       s.pty.kill();
     },
+    /** Only ever lowers the running session's limit: more money is given by starting it again. */
     setCap(filmId, capUsd) {
       if (!(capUsd >= 0)) throw new Refused(400, { error: "bad_request" });
       const s = films.get(filmId);
-      if (s) s.capUsd = capUsd;
+      if (s) s.capUsd = Math.min(s.capUsd, capUsd);
     },
   };
 }

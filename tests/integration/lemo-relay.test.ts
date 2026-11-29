@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -53,6 +54,20 @@ const file = (rel: string, headers?: Record<string, string>) => fileGet(get(lemo
 const type = (id: string, origin: string) => inputPost(new Request(`http://localhost:3000/api/lemo/${id}/input`, { method: "POST", headers: { host: "localhost:3000", origin }, body: JSON.stringify({ data: "y" }) }), ctx(id));
 
 describe("the lemo session routes", () => {
+  it("serves a picture asked for by its fingerprint only while it still is that picture", async () => {
+    mkdirSync(path.join(films, lemo, "youbuild"), { recursive: true });
+    const still = path.join(films, lemo, "youbuild", "still.png");
+    writeFileSync(still, "picture one");
+    const sha = createHash("sha256").update("picture one").digest("hex");
+    const ask = (v: string) => fileGet(get(lemo, `?path=${encodeURIComponent("youbuild/still.png")}&v=${v}`), ctx(lemo));
+    const ok = await ask(sha);
+    expect([ok.status, await ok.text(), ok.headers.get("content-type")]).toEqual([200, "picture one", "image/png"]);
+    writeFileSync(still, "picture two");
+    expect((await ask(sha)).status).toBe(404);
+    expect((await ask("")).status).toBe(404);
+    rmSync(path.join(films, lemo, "youbuild"), { recursive: true, force: true });
+  });
+
   it("need the owner, the same origin, and a lemo video", async () => {
     signedIn = false;
     expect((await outputGet(get(lemo), ctx(lemo))).status).toBe(401);

@@ -5,7 +5,7 @@ import type pg from "pg";
 import { NO_HELPER, openingMessage } from "@/server/core/lemo";
 import type { HelperResult, LemoHelper, SessionState } from "@/server/providers/lemo-helper";
 import { lemoDir, listLemoStyles } from "@/server/storage/lemo-folder";
-import { getLemoFilm, issueVoiceToken, type LemoFilm } from "./lemo-films";
+import { getLemoFilm, issueVoiceToken, noteSession, type LemoFilm } from "./lemo-films";
 import { loadInrRate } from "./system-settings";
 import { youBuildView, type YouBuildView } from "./you-build";
 
@@ -26,6 +26,9 @@ export async function startLemoSession(db: pg.Pool, helper: LemoHelper | null, v
   const before = await helper.state(videoId);
   if (!before) return { ok: false, message: NO_HELPER };
   if (before.status === "running") return { ok: false, message: "The session is already running." };
+  // A new session would start the film's spend again at zero.
+  if (before.status === "none" && film.sessionId) return { ok: false, message: "This film already had a session, but its record is gone, so its rupee limit cannot be checked." };
+  await noteSession(db, videoId, before);
   // A film with a session is always resumed: a second new session would start its cost again at zero.
   if (!o.resume && before.sessionId) return { ok: false, message: "This film already has a session. Resume it." };
   // Unknown is never counted as zero (an older helper or a new model): without a cost the limit cannot be checked.
@@ -34,6 +37,10 @@ export async function startLemoSession(db: pg.Pool, helper: LemoHelper | null, v
     return { ok: false, message: `This film cannot be resumed: ${why}, so its rupee limit cannot be checked.` };
   }
   const rate = await loadInrRate(db);
+  // Less than the app has already seen means records were lost or replaced: the helper would count from too low.
+  if (before.costUsd !== null && film.sessionUsd - before.costUsd > 0.005) {
+    return { ok: false, message: `This film's spending record is incomplete (the app has seen ₹${Math.round(film.sessionUsd * rate)} used, the record now shows ₹${Math.round(before.costUsd * rate)}), so its rupee limit cannot be checked.` };
+  }
   const capInr = o.more ? raisedCap(film.capInr, (before.costUsd ?? 0) * rate + (film.voiceMicroUsd / 1e6) * rate) : film.capInr;
   const left = capUsd({ ...film, capInr }, rate);
   if (usedUp(before.costUsd, left)) return { ok: false, message: `This film has reached its ₹${film.capInr} limit.` };
@@ -49,6 +56,7 @@ export async function startLemoSession(db: pg.Pool, helper: LemoHelper | null, v
     voice: { url: `${o.appUrl}/api/lemo/voice`, token: await issueVoiceToken(db, videoId) },
   });
   // Only from the limit this press saw: two presses at once add the money once.
+  if (started.ok) await noteSession(db, videoId, await helper.state(videoId));
   if (started.ok && capInr !== film.capInr) await db.query("update lemo_films set cap_inr = $3 where video_id = $1 and cap_inr = $2", [videoId, film.capInr, capInr]);
   return started;
 }
@@ -96,11 +104,14 @@ export async function lemoSessionView(db: pg.Pool, helper: LemoHelper | null, vi
   if (!film) return null;
   const [state, health, rate, dir] = await Promise.all([helper?.state(videoId) ?? null, helper?.health() ?? null, loadInrRate(db), lemoDir(videoId).catch(() => null)]);
   const voiceInr = (film.voiceMicroUsd / 1e6) * rate;
+  await noteSession(db, videoId, state);
+  // The highest cost seen: the helper's figure can fall when records are lost.
+  const sessionUsd = !state || state.costUsd === null ? null : Math.max(state.costUsd, film.sessionUsd);
   return {
     state,
-    spentInr: state && state.costUsd !== null ? state.costUsd * rate + voiceInr : null,
+    spentInr: sessionUsd === null ? null : sessionUsd * rate + voiceInr,
     capInr: film.capInr,
-    overLimit: !!state?.sessionId && state.costUsd !== null && usedUp(state.costUsd, capUsd(film, rate)),
+    overLimit: !!state?.sessionId && sessionUsd !== null && usedUp(sessionUsd, capUsd(film, rate)),
     stills: dir ? await newestStills(dir) : [],
     youBuild: film.videoType === "you_build" ? await youBuildView(db, videoId) : null,
     hasFinal: dir ? ((await lstat(path.join(dir, "out", "final.mp4")).catch(() => null))?.isFile() ?? false) : false,

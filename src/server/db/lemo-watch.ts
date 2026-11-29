@@ -6,6 +6,7 @@ import type pg from "pg";
 import type { LemoHelper, SessionState } from "@/server/providers/lemo-helper";
 import { lemoDir } from "@/server/storage/lemo-folder";
 import { recordAudit } from "./audit";
+import { noteSession } from "./lemo-films";
 import { requestLemoImport } from "./lemo-requests";
 import { startLemoSession } from "./lemo-session";
 import { youBuildImportRefusal, youBuildView } from "./you-build";
@@ -62,6 +63,7 @@ export async function watchLemoFilms(db: pg.Pool, w: LemoWatch): Promise<void> {
   for (const { id, imported } of films) {
     const s = await w.helper.state(id);
     if (!s) return; // the helper is not there: nothing to do for any film
+    await noteSession(db, id, s);
     const tell = (event: "lemo_needs_you" | "spend_cap_hit", to: string, key: string, detail: string) =>
       w.send({ event, videoId: id, from: "running", to, transitionId: `lemo.${id}.${key}`, detail });
     if (s.status === "none" && !imported && !started) {

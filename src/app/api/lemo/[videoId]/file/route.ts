@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import path from "node:path";
@@ -11,6 +12,7 @@ import { lemoDir } from "@/server/storage/lemo-folder";
 // A picture from the film folder, or the finished film, for the session screen. The folder is written by an agent: only a regular file whose
 // real path is exactly the asked one (no link anywhere), with an image name or out/final.mp4, is ever sent.
 const TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
+const MAX_FINGERPRINTED = 10 * 1024 * 1024; // the You build picture limit
 const notFound = () => Response.json({ error: "not_found" }, { status: 404 });
 
 export async function GET(request: Request, ctx: { params: Promise<{ videoId: string }> }) {
@@ -36,6 +38,14 @@ export async function GET(request: Request, ctx: { params: Promise<{ videoId: st
     if (m && (start >= size || end < start)) {
       await fh.close();
       return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
+    }
+    // Asked for by fingerprint (the picture the owner is about to approve): exactly those bytes, read once, or nothing.
+    const wanted = new URL(request.url).searchParams.get("v");
+    if (wanted !== null) {
+      const bytes = size <= MAX_FINGERPRINTED ? await fh.readFile() : null;
+      await fh.close();
+      if (!bytes || createHash("sha256").update(bytes).digest("hex") !== wanted) return notFound();
+      return new Response(new Uint8Array(bytes), { headers: { "content-type": type, "x-content-type-options": "nosniff", "cache-control": "no-store" } });
     }
     const headers: Record<string, string> = { "content-type": type, "x-content-type-options": "nosniff", "cache-control": "no-store", "accept-ranges": "bytes", "content-length": String(size === 0 ? 0 : end - start + 1) };
     if (m) headers["content-range"] = `bytes ${start}-${end}/${size}`;

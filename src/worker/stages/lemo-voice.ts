@@ -3,7 +3,7 @@ import { copyFile, lstat, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import { lemoVoiceRequestSchema, requestOfRun } from "@/server/db/lemo-requests";
-import { getLemoFilm } from "@/server/db/lemo-films";
+import { getLemoFilm, noteSession } from "@/server/db/lemo-films";
 import { loadInrRate } from "@/server/db/system-settings";
 import { youBuildVoiceRefusal } from "@/server/db/you-build";
 import { lemoHelperFromEnv, type LemoHelper } from "@/server/providers/lemo-helper";
@@ -13,7 +13,7 @@ import { safeJoin } from "@/server/storage/paths";
 import type { AttemptHandler } from "./attempt";
 import { loadVideo, videoMoneyScopes, type StageDeps } from "./deps";
 import { checkLine } from "./lemo-line-check";
-import { speakLines } from "./speak-lines";
+import { speakLines, unsavedLines } from "./speak-lines";
 import { trimmedWav } from "./voice-audio";
 
 /**
@@ -50,9 +50,20 @@ export function lemoVoiceAttempt(deps: StageDeps, o: { helper?: LemoHelper | nul
     const dir = await safeJoin(root, video.id, out).catch(() => { throw new KnownFailure("The output folder is not inside this film."); });
     if (dir !== path.join(folder, out) || (await lstat(dir).then((s) => !s.isDirectory(), () => false))) throw new KnownFailure("The output folder is not a plain folder inside this film.");
 
-    // The whole request must fit in what is left (estimated as if every line were new): one big paid request must not run past the limit.
-    const quoted = aloud.reduce((sum, text) => sum + choice.provider.quote({ text, lang: video.language, voice: choice.voice, ...(choice.model && { model: choice.model }) }), 0);
+    // Everything not yet saved must fit in what is left: one big paid request must not run past the limit.
+    const price = (text: string) => choice.provider.quote({ text, lang: video.language, voice: choice.voice, ...(choice.model && { model: choice.model }) });
+    const paidVoice = aloud.some((text) => price(text) > 0);
+    const quoted = (await unsavedLines(deps, video.language, choice, aloud)).reduce((sum, text) => sum + price(text), 0);
     if (((film.voiceMicroUsd + quoted) / 1e6) * rate > film.capInr) throw new KnownFailure(`These lines would cost more than this film has left of its ₹${film.capInr} limit.`);
+    const helper = o.helper === undefined ? lemoHelperFromEnv() : o.helper;
+    if (quoted > 0) {
+      // The same limit covers the Claude session: what it has used is counted before anything is bought.
+      const state = await helper?.state(video.id);
+      if (!state || state.costUsd === null) throw new KnownFailure(`Paid voice needs the Claude session's cost, which cannot be read, so the ₹${film.capInr} limit cannot be checked.`);
+      await noteSession(deps.db, video.id, state);
+      const sessionUsd = Math.max(state.costUsd, film.sessionUsd);
+      if ((sessionUsd + (film.voiceMicroUsd + quoted) / 1e6) * rate > film.capInr) throw new KnownFailure(`With what the film's Claude session has already used, these lines would pass the ₹${film.capInr} limit.`);
+    }
 
     // Free voices get up to 3 takes of a line that fails the check; a paid one gets 1, so no money is spent without the owner.
     const warnings: Array<string | null> = [];
@@ -60,10 +71,10 @@ export function lemoVoiceAttempt(deps: StageDeps, o: { helper?: LemoHelper | nul
     const lowerLimit = async () => {
       // The session may now spend only what the voice has left of the film's limit.
       const spentInr = ((film.voiceMicroUsd + spentNow) / 1e6) * rate;
-      await (o.helper === undefined ? lemoHelperFromEnv() : o.helper)?.setCap(video.id, Math.max(0, (film.capInr - spentInr) / rate));
+      await helper?.setCap(video.id, Math.max(0, (film.capInr - spentInr) / rate));
     };
     const spokenNow = await speakLines(deps, ctx, video.language, choice, aloud, {
-      maxTakes: quoted === 0 ? 3 : 1,
+      maxTakes: paidVoice ? 1 : 3,
       paid: async (microUsd) => {
         spentNow += microUsd;
         await deps.db.query("update lemo_films set voice_micro_usd = voice_micro_usd + $2 where video_id = $1", [video.id, microUsd]);
@@ -105,6 +116,6 @@ export function lemoVoiceAttempt(deps: StageDeps, o: { helper?: LemoHelper | nul
     await rm(durations, { force: true });
 
     await lowerLimit();
-    return { files: [], result: { lines: spoken, paidLines: made } };
+    return { files: [], result: { out, lines: spoken, paidLines: made } };
   };
 }
