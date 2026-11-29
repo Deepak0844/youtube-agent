@@ -2,7 +2,7 @@ import { lstat, readFile } from "node:fs/promises";
 import { sanitizeToolOutput } from "@/server/core/agent-loop";
 import type { WebTools } from "@/server/authoring/draft/shared";
 import { ToolMessage, type McpTool } from "./protocol";
-import { noLinks, safeWorkPath } from "./tools";
+import { noLinks, safeWorkPath } from "./work-paths";
 
 // The tools of a research run (script writing, ADR 0015 addendum): the app's own web tools, so the safeFetch rules and
 // "only a URL the search returned" stay in force, plus check_script. Page text is DATA: cleaned, capped and recorded here so the

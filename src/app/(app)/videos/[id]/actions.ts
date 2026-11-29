@@ -7,7 +7,6 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { BAD_FORM, parseIdForm } from "@/server/core/queue-input";
 import { getPool } from "@/server/db/pool";
 import type { ActionResult } from "@/server/db/queue-actions";
-import { approveTsxLibrarySave } from "@/server/db/tsx-library";
 import { forceRerunStageById, rerunStageById } from "@/server/db/video-page-actions";
 import { webStageQueue } from "@/server/queue/web-queues";
 
@@ -40,15 +39,3 @@ export async function forceRerunStageAction(_prev: RerunState, form: FormData): 
   return r;
 }
 
-// Owner "Save this animation to my library". Never automatic: the form posts the hash of the file the owner was shown. Same guard order.
-export async function saveTsxToLibraryAction(_prev: RerunState, form: FormData): Promise<RerunState> {
-  const owner = await requireOwner();
-  const origin = await assertActionOrigin();
-  if (origin) return { ok: false, message: origin };
-  const id = parseIdForm(form, "videoId");
-  const hash = z.string().regex(/^[0-9a-f]{64}$/).safeParse(form.get("seenHash"));
-  if (!id.ok || !hash.success) return { ok: false, message: BAD_FORM };
-  const r = await approveTsxLibrarySave(getPool(), { kind: "session", sessionId: owner.sessionId }, { videoId: id.value, seenHash: hash.data });
-  refresh();
-  return r;
-}

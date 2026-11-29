@@ -12,7 +12,6 @@ import { getEngineConfig } from "@/server/db/engine-config";
 import { resolveRoute } from "@/server/db/media-registry";
 import { localVoiceUrl, readNextAction } from "@/server/db/pipeline";
 import { mediaSigner } from "@/server/db/queue-data";
-import { tsxLibraryState, type TsxLibraryState } from "@/server/db/tsx-library";
 import { latestContent, type ContentKind, type VideoRow } from "@/server/db/videos";
 
 // Everything /videos/[id] shows, read in one place. Read only. Media paths never leave this file: the page gets signed,
@@ -37,8 +36,6 @@ export interface VideoPage {
   head: VideoHead;
   /** Plain note when a code-scene video was switched to the scene kit; null otherwise. */
   kindNote: string | null;
-  /** Custom-animation videos with an accepted scene file: the hash the owner approves saving to the library; null otherwise. */
-  tsxLibrary: TsxLibraryState | null;
   /** Claude engine usage per step (ADR 0015), only steps that ran on the engine. */
   engineUsage: Array<{ stage: string; line: string }>;
   /** One row per engine run of this video (the Cost tab's Claude engine section), and the sum; empty when the engine never ran. */
@@ -224,7 +221,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
   }
 
   return {
-    head, kindNote: v.kind_origin === "tsx" ? KIND_NOTE_TSX_FALLBACK : null, tsxLibrary: head.kind === "tsx" ? await tsxLibraryState(db, videoId) : null, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: head.kind === "tsx" ? frameReviewNote((await latestContent(db, videoId, "frame_review"))?.body) : null, stages, runStatus, hasUpload, voice, estimates, openGate, script, scriptSuggestion: suggestion,
+    head, kindNote: v.kind_origin === "tsx" ? KIND_NOTE_TSX_FALLBACK : null, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: head.kind === "tsx" ? frameReviewNote((await latestContent(db, videoId, "frame_review"))?.body) : null, stages, runStatus, hasUpload, voice, estimates, openGate, script, scriptSuggestion: suggestion,
     beats: beats?.body ?? null,
     evidence: evidence ? { body: evidence.body, fileSrc: sign?.(evidence.filePath) ?? null } : null,
     titles: titles?.body ?? null,

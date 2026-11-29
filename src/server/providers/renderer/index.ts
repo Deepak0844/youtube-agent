@@ -1,8 +1,6 @@
 import type { StageContext } from "@/server/core/stage-handler";
 import type { SceneDoc } from "@/shared/scene";
 
-// The TSX path (ADR 0009): called by the tsx_author stage (src/worker/stages/tsx-author.ts).
-export type { TsxRenderer, TsxRenderInput, TsxRenderResult, TsxRenderFailure, TsxFailureKind } from "./tsx-render";
 
 export interface RenderArgs {
   /** The promoted scene file. The fake renderer only checks the call; the container renderer renders `doc`. */
