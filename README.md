@@ -1,8 +1,8 @@
 # YT Studio
 
-A single-owner studio that makes faceless YouTube Shorts: topic in, finished video out, with a human gate before anything is built or published. It runs on your own machine: Next.js 16 (web app), a Postgres/Redis-backed worker, and a locked-down Docker container that renders the video with Remotion.
+A single-owner studio for faceless YouTube Shorts: topic in, finished video out, with a human gate before anything is built or published. It runs on your own machine: Next.js 16 (web app), a Postgres/Redis-backed worker, and locked-down Docker containers.
 
-**Status:** Phases 0 to 7 are built (foundations, engine, providers/voice/assets, scene kit, authoring, rendering, core UI, YouTube publishing, and the later feature phases), plus the UI redesign. AI video clips (Phase 8) and old-app feature parity (Phase 9) are in progress. Personal, local use only: there is no server deployment.
+**Status:** there is no video engine right now. The old engines are removed and one new engine, built on [lemo-opuscar](https://github.com/lemomo-ai/lemo-opuscar), is being written. The queue, spend limits, voice, checks and publishing stay. Personal, local use only: there is no server deployment.
 
 ## Quick start
 
@@ -22,7 +22,7 @@ npm run vault:init                  # creates the vault master key (back it up)
 npm run db:bootstrap                # once per database, see "Database roles" below
 npm run db:migrate
 npm run owner:create                # prints a one-time setup link for the owner account
-npm run image:render                # builds the render container once
+npm run image:render                # builds the render container (thumbnails) once
 npm run dev:all                     # web app (http://127.0.0.1:3000) and worker together
 ```
 
@@ -31,10 +31,10 @@ Start Redis and SearXNG before `dev:all`, and your voice server before the first
 ### First-time setup in the browser
 
 1. **Settings, Keys:** save the model key (and any voice or stock keys).
-2. **Settings, Models:** add a model with its price card (Structured output and Tool use ticked for Draft), then route **draft** and **build_scene_kit** to it.
+2. **Settings, Models:** add a model with its price card.
 3. **Settings, Providers:** set the voice server address (for example `http://127.0.0.1:3900`; on the same machine no key is needed) and pick the default narration voice under "Who is used for what".
 4. **Settings, System, Local services:** list local voice or model servers as `host:port`. The app's own services (SearXNG, Redis, Postgres) must never be listed.
-5. **New** (`/videos/new`): topic, language, scene kit. Approve the script when it waits at the gate.
+5. **New** (`/videos/new`) says "No video engine yet" until the new engine lands.
 
 ## Run everything in Docker
 
@@ -58,7 +58,7 @@ npm run compose:up
 └──────┬─────────────────────────────────────────────────────────┘
        │ Docker socket (render-runner only)
        ▼
- render container per video: no network, read-only, deleted after
+ render container per thumbnail: no network, read-only, deleted after
 ```
 
 **First run, step by step**
@@ -66,7 +66,7 @@ npm run compose:up
 2. **Settings → Models → Connect Claude:** open the sign-in link, sign in with your claude.ai subscription, paste the code. No terminal needed. It then says "Claude is connected".
 3. **Settings → Models → AI source:** choose "Claude Code (this machine)", tick the box, press Switch. Without this, Draft stops with "No model is chosen". (Or add an API key on the Keys page instead.)
 4. **Voice, if VoiceStudio or Ollama runs on this same machine** (outside Docker): in Settings → Providers use `http://host.docker.internal:<port>` (for example `http://host.docker.internal:3900`), and in Settings → System → Local services add `host.docker.internal:<port>` (no `http://`). Inside a container, `127.0.0.1` means the container itself, not your machine.
-5. Make a short. Settings → System shows Docker and the render image as "checked by the worker".
+5. Settings → System shows Docker and the render image as "checked by the worker".
 
 **Day to day**
 - Stop with `docker compose down`; start again with `npm run compose:up`. No new secrets; your Claude login, videos and settings stay. Data lives in `./data` and the `pgdata` and `claude-home` volumes.
@@ -123,13 +123,9 @@ Keys are saved in the app (Settings, Keys) and encrypted in the vault. They are 
 
 Every provider also has a fake version used by tests and `ENGINE_DRY_RUN=1`.
 
-## What a video goes through
+## What a video will go through
 
-1. **Draft:** a model researches the topic (web search through SearXNG) and writes the script, beats and evidence, with a short "what the viewer must see" line per beat. **You approve the script** at the first gate.
-2. **Build:** a model turns each beat into one scene from the portrait kit (18 scene kinds: terminal, chat, chart, math, chess, piano, map, orbit and more), checked by house rules.
-3. **TTS, voice, sfx:** the narration (VoiceStudio, ElevenLabs, Edge and others, in English, Hindi, Tamil, Telugu, Kannada and Malayalam), word timings, mixing and sound.
-4. **Render:** Remotion renders the 1080x1920 video inside a sandbox container (no network, read-only, all capabilities dropped).
-5. **Check:** ffmpeg QA (picture, audio levels, black and frozen frames, length). **You approve the video** at the second gate.
+The new engine's steps are not built yet. Around it, these stay: narration (VoiceStudio, ElevenLabs and others), ffmpeg quality checks, your approval gates, the thumbnail, titles and description, and the YouTube upload.
 
 Money is never spent twice: a paid call that may have been charged and nobody can tell is parked as a decision for you. Free-tier model limits are paced automatically.
 
@@ -173,7 +169,6 @@ After migrating the local database and configuring `.env.local`:
 | `ENGINE_DRY_RUN=1 npm run dry-run -- "a topic"` | Run one fake-provider video until its next owner gate; no network, real key or real spend. Add `--auto-approve` only on a throwaway database. |
 | `npm run eval:llm -- --model <catalog-id> --mode agent --topics 10 --max-usd 2` | Print the hosted-model evaluation plan and cost ceiling without spending. Add `--yes` only after approving the capped real spend. |
 | `npm run smoke:providers -- --providers elevenlabs,pixabay --cap 0.50 --lang en,hi,ta` | Owner-run live check of the voice, sound and stock providers on a local database. Prints every quote and asks y/N; `--dry-plan` calls nothing, `--yes-spend` is needed without a terminal, hard cap 2 USD. Saves raw responses (keys stripped) under `.data/smoke/`. |
-| `npm run eval:scenes -- --model <model-uuid> [--per-kind 1] [--kinds a,b] [--max-usd 0.25]` | Owner-run reliability test: asks a model for scene JSON for fixed beat sheets and reports how many are valid (dry plan without `--yes`). |
 | `npm run check:phase3` | Owner-run listening sheet: prints the produced audio files, captions with their flags and the mix to check by ear, from the local database and storage. No network, no paid call. |
 | `npm run check:phase4` | Owner-run Phase 4 exit helper: `-- --preflight` (default) readiness checklist, `-- --plan [--lang hi]` what a real run would do and cost, `-- --check <videoId>` read-only report on a finished run. Local checks only, no spend, starts no video. |
 
