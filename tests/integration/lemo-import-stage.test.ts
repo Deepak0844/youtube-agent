@@ -11,6 +11,7 @@ import { IMPLEMENTED_GATES } from "@/server/core/approvals";
 import type { GateId } from "@/server/core/gates";
 import { createLemoVideo, getLemoFilm } from "@/server/db/lemo-films";
 import { requestLemoImport } from "@/server/db/lemo-requests";
+import { loadQueue } from "@/server/db/queue-data";
 import { advanceVideo, forceRerunStage, readNextAction, type PipelineReaders } from "@/server/db/pipeline";
 import { claimStage } from "@/server/db/stages";
 import { approvedScript } from "@/server/db/stage-content";
@@ -93,6 +94,21 @@ async function approve(id: string, gate: "script" | "video") {
 }
 
 describe("lemo_import", () => {
+  it("keeps what the voice was given when it differs from the shown words, inside what the owner approves", async () => {
+    const id = await film();
+    put(id, "one.mp4");
+    await db.pool.query("insert into stage_runs (id, video_id, name, status, input_hash, result) values ('01920000-0000-7000-8000-000000000009', $1, 'lemo_voice', 'succeeded', 'v1', $2)",
+      [id, JSON.stringify({ lines: [{ id: "a", text: "It opened in 1843.", say: "It opened in eighteen forty three.", seconds: 1 }, { id: "b", text: "Same words.", say: "Same words.", seconds: 1 }, { id: "c", text: "No say.", seconds: 1 }] })]);
+    await bringIn(id);
+    const script = (await latestContent(db.pool, id, "script"))!.body as { beats: Array<{ text: string; spoken_as?: string }>; narration: string };
+    expect(script.beats.map((b) => b.spoken_as)).toEqual(["It opened in eighteen forty three.", undefined, undefined]);
+    expect(script.narration).toBe("It opened in 1843. Same words. No say.");
+    // the Queue approves the same narration, so it is given the same differences
+    await advanceVideo(db.pool, queue, id, approvalReaders);
+    const card = (await loadQueue(db.pool, new Set(), { videoId: id })).items.flatMap((i) => ("content" in i ? [i.content] : []))[0]!;
+    expect(card.kind === "script" ? card.spoken.map((b) => b.spoken_as) : card.kind).toEqual(["It opened in eighteen forty three."]);
+  });
+
   it("brings the film in, waits for the script approval, checks it, then waits for the video approval", async () => {
     const id = await film();
     put(id, "one.mp4");

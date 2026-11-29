@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SpokenDifferently } from "@/ui/domain/spoken-differently";
 import { buildBeatRows } from "@/server/core/beat-rows";
 import { BeatTable } from "@/ui/domain/beat-table";
 import { Suspense } from "react";
@@ -274,6 +275,7 @@ function Panel({ tab, p, preview }: { tab: TabId; p: VideoPage; preview: Preview
               <H>{s.data.title}</H>
               <p lang={lang} data-testid="script-text" className="m-0 max-w-[68ch] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{s.data.narration}</p>
               {s.data.description ? <p className="m-0 max-w-[68ch] text-body text-muted [overflow-wrap:anywhere]">{s.data.description}</p> : null}
+              <SpokenDifferently beats={s.data.beats} />
               <BeatTable rows={buildBeatRows(s.data.beats)} shownForReal={s.data.shown_for_real} style={p.head.style} />
             </>
           ) : (

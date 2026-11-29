@@ -85,12 +85,12 @@ export async function requestLemoImport(db: pg.Pool, queue: EnqueueOnly, videoId
 }
 
 /** Every line the film's voice runs have spoken, one per id (the newest text wins), in the order first asked for. */
-export async function spokenLines(db: pg.Pool, videoId: string): Promise<Array<{ id: string; text: string; seconds: number }>> {
-  const { rows } = await db.query<{ lines: Array<{ id: string; text: string; seconds: number }> | null }>(
+export async function spokenLines(db: pg.Pool, videoId: string): Promise<Array<{ id: string; text: string; say?: string; seconds: number }>> {
+  const { rows } = await db.query<{ lines: Array<{ id: string; text: string; say?: string; seconds: number }> | null }>(
     "select result->'lines' as lines from stage_runs where video_id = $1 and name = 'lemo_voice' and status = 'succeeded' order by created_at, id",
     [videoId],
   );
-  const byId = new Map<string, { id: string; text: string; seconds: number }>();
+  const byId = new Map<string, { id: string; text: string; say?: string; seconds: number }>();
   for (const r of rows) for (const l of r.lines ?? []) byId.set(l.id, l);
   return [...byId.values()];
 }

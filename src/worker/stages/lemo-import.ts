@@ -77,7 +77,9 @@ export function lemoImportAttempt(deps: StageDeps): AttemptHandler {
     const topic = (await deps.db.query<{ topic: string }>("select topic from videos where id = $1", [video.id])).rows[0]!.topic;
     const spoken = await spokenLines(deps.db, video.id);
     let at = 0;
-    const beats = (spoken.length > 0 ? spoken : [{ text: topic, seconds: probed.durationS }]).map((l, i) => ({ id: `b${i + 1}`, text: l.text, est_start: at, est_end: (at += l.seconds) }));
+    // `spoken_as` is part of what the owner approves: the voice may have been given other words than the ones shown.
+    const lines: Array<{ text: string; say?: string; seconds: number }> = spoken.length > 0 ? spoken : [{ text: topic, seconds: probed.durationS }];
+    const beats = lines.map((l, i) => ({ id: `b${i + 1}`, text: l.text, ...(l.say && l.say !== l.text && { spoken_as: l.say }), est_start: at, est_end: (at += l.seconds) }));
     const script = { narration: beats.map((b) => b.text).join(" "), beats, title: clipTitle(topic), evidence: [] };
     if (!scriptSchema.safeParse(script).success) throw new KnownFailure("The film's narration could not be saved as a script.");
     const sha = await sha256File(final);
