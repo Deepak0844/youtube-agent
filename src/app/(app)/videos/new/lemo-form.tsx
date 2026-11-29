@@ -9,7 +9,7 @@ import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import { useUnsavedWarning } from "@/ui/states/use-unsaved-warning";
 import { createLemoAction, recommendStylesAction, type RecommendState } from "./lemo-actions";
-import type { NewVideoState } from "./actions";
+import type { NewVideoState } from "./lemo-actions";
 
 const selectClass = cn("w-full rounded-control border border-control bg-surface px-3 text-body text-text disabled:opacity-50", control, fade, focusRing);
 const card = "m-0 flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-pad";
