@@ -1,0 +1,52 @@
+diff --git a/core/render/browser.mjs b/core/render/browser.mjs
+index fc3b3484..63af733f 100644
+--- a/core/render/browser.mjs
++++ b/core/render/browser.mjs
+@@ -2,6 +2,11 @@
+ // to use a different executable: PLAYWRIGHT_CHROME=/path/to/chrome-headless-shell
+ // GPU: on macOS, Metal explicitly (on newer headless-shell, --use-angle=gl falls back to SwiftShader software rendering, ~6x slower);
+ //      other systems get no forced backend. MANGO_ANGLE=metal|gl|vulkan|swiftshader… overrides it; MANGO_ANGLE=default means don't pass --use-angle.
++// PATCHED (patches/lock.patch). The page is code a model wrote: it may talk to its own film server and nothing else.
++// Every other address goes to a proxy that is not there; WebRTC may not go around it. Chrome's own sandbox is on, except
++// in a container (MANGO_LOCK=container), where the container is the lock.
++export const SANDBOX = process.env.MANGO_LOCK !== 'container';
++export const lockArgs = port => ['--proxy-server=http://127.0.0.1:9', `--proxy-bypass-list=<-loopback>;127.0.0.1:${port}`, '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'];
+ export const EXE = process.env.PLAYWRIGHT_CHROME || undefined;   // undefined = let playwright find it
+ const angle = process.env.MANGO_ANGLE || (process.platform === 'darwin' ? 'metal' : 'default');
+ export const ARGS = [...(angle === 'default' ? [] : [`--use-angle=${angle}`]), '--enable-gpu', '--ignore-gpu-blocklist', '--font-render-hinting=none', '--force-color-profile=srgb'];
+diff --git a/core/render/page.mjs b/core/render/page.mjs
+index 892f2434..c71c2192 100644
+--- a/core/render/page.mjs
++++ b/core/render/page.mjs
+@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core';
+ import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
+ import { serve, pageURL } from './serve.mjs';
+ import { createRequire } from 'module';
+-import { EXE, ARGS, warnIfSoftwareGL, WATCH_GL_LOST, GL_LOST_HELP, glLost } from './browser.mjs';
++import { EXE, ARGS, SANDBOX, lockArgs, warnIfSoftwareGL, WATCH_GL_LOST, GL_LOST_HELP, glLost } from './browser.mjs';
+ export { GL_LOST_HELP, glLost };
+ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+ let srv = null;
+@@ -40,7 +40,7 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
+   requireDemo(dir);
+   const { port } = await server();
+   let browser;
+-  try { browser = await chromium.launch({ executablePath: EXE, args: ARGS }); }
++  try { browser = await chromium.launch({ executablePath: EXE, args: [...ARGS, ...lockArgs(port)], chromiumSandbox: SANDBOX }); }
+   catch (e) {   // playwright's own advice (npx playwright install) fetches the browser of another playwright version
+     if (!EXE && /Executable doesn't exist|playwright install/i.test(String(e.message))) {
+       const v = createRequire(import.meta.url)('playwright-core/package.json').version;
+diff --git a/core/render/serve.mjs b/core/render/serve.mjs
+index 2bcaa847..ab54a890 100644
+--- a/core/render/serve.mjs
++++ b/core/render/serve.mjs
+@@ -20,6 +20,9 @@ export function resolveRequest(root, url) {
+   const [base, rest] = filmDir && u.startsWith(MOUNT) ? [filmDir, u.slice(MOUNT.length)] : [root, u];
+   const p = path.resolve(base, '.' + path.sep + rest.replace(/^\/+/, ''));
+   if (p !== base && !p.startsWith(base + path.sep)) return { status: 403 };
++  // PATCHED (patches/lock.patch): and where it really leads must be inside too, so a symlink cannot leave the folder.
++  try { const real = fs.realpathSync(p), top = fs.realpathSync(base); if (real !== top && !real.startsWith(top + path.sep)) return { status: 403 }; }
++  catch (e) { if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') return { status: 403 }; }
+   return { path: p };
+ }
+ export function serve(root, port = 0) {

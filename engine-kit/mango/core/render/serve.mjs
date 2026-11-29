@@ -20,6 +20,9 @@ export function resolveRequest(root, url) {
   const [base, rest] = filmDir && u.startsWith(MOUNT) ? [filmDir, u.slice(MOUNT.length)] : [root, u];
   const p = path.resolve(base, '.' + path.sep + rest.replace(/^\/+/, ''));
   if (p !== base && !p.startsWith(base + path.sep)) return { status: 403 };
+  // PATCHED (patches/lock.patch): and where it really leads must be inside too, so a symlink cannot leave the folder.
+  try { const real = fs.realpathSync(p), top = fs.realpathSync(base); if (real !== top && !real.startsWith(top + path.sep)) return { status: 403 }; }
+  catch (e) { if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') return { status: 403 }; }
   return { path: p };
 }
 export function serve(root, port = 0) {

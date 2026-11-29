@@ -2,6 +2,11 @@
 // to use a different executable: PLAYWRIGHT_CHROME=/path/to/chrome-headless-shell
 // GPU: on macOS, Metal explicitly (on newer headless-shell, --use-angle=gl falls back to SwiftShader software rendering, ~6x slower);
 //      other systems get no forced backend. MANGO_ANGLE=metal|gl|vulkan|swiftshader… overrides it; MANGO_ANGLE=default means don't pass --use-angle.
+// PATCHED (patches/lock.patch). The page is code a model wrote: it may talk to its own film server and nothing else.
+// Every other address goes to a proxy that is not there; WebRTC may not go around it. Chrome's own sandbox is on, except
+// in a container (MANGO_LOCK=container), where the container is the lock.
+export const SANDBOX = process.env.MANGO_LOCK !== 'container';
+export const lockArgs = port => ['--proxy-server=http://127.0.0.1:9', `--proxy-bypass-list=<-loopback>;127.0.0.1:${port}`, '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'];
 export const EXE = process.env.PLAYWRIGHT_CHROME || undefined;   // undefined = let playwright find it
 const angle = process.env.MANGO_ANGLE || (process.platform === 'darwin' ? 'metal' : 'default');
 export const ARGS = [...(angle === 'default' ? [] : [`--use-angle=${angle}`]), '--enable-gpu', '--ignore-gpu-blocklist', '--font-render-hinting=none', '--force-color-profile=srgb'];
