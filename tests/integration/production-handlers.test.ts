@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { readAssetRef } from "@/server/wiring/image-wire";
@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { DRY_RUN_NOTES } from "@/lib/dry-run";
 import type { ChildRegistry } from "@/server/render/child";
 import { createVideoRow } from "@/server/db/videos";
-import { productionHandlers, productionStageDeps, renderKitDir } from "@/worker/handlers";
+import { productionHandlers, productionStageDeps, NO_ENGINE_MESSAGE } from "@/worker/handlers";
 import { withTestDb, type TestDb } from "../support/db";
 
 let db: TestDb;
@@ -27,19 +27,13 @@ describe("production handlers", () => {
     expect(Object.keys(h).sort()).toEqual(["build", "draft", "lemo_import", "lemo_voice", "outline", "qa", "render", "reply_drafts", "seo", "sfx", "thumbnail", "tts", "voice"]);
   });
 
-  it("the kit folder comes from the code's own location, symlinks resolved; a symlinked kit is passed unresolved (and refused)", () => {
-    expect(renderKitDir()).toBe(realpathSync(path.resolve("remotion/kit")));
-    const tmp = realpathSync(mkdtempSync(path.join(tmpdir(), "kit-")));
-    mkdirSync(path.join(tmp, "remotion"));
-    symlinkSync(path.resolve("remotion/kit"), path.join(tmp, "remotion", "kit"));
-    mkdirSync(path.join(tmp, "src", "worker"), { recursive: true });
-    expect(renderKitDir(path.join(tmp, "src", "worker"))).toBe(path.join(tmp, "remotion", "kit"));
-    rmSync(tmp, { recursive: true, force: true });
-  });
-
-  it("the production renderer is the container renderer and refuses a call without validated scenes", async () => {
-    const ctx = { claim: { stageRunId: "r" }, attemptDir: "/nonexistent" } as never;
-    await expect(productionStageDeps(db.pool).renderer.render(ctx, { sceneFile: "x", outFile: "render.mp4", size: { width: 1080, height: 1920 } })).rejects.toThrow(/checked scenes/);
+  it("the old engines' steps refuse with a plain sentence and reserve nothing", async () => {
+    const v = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "no engine" });
+    const h = productionHandlers(db.pool);
+    for (const name of ["outline", "draft", "build", "render"] as const) {
+      await expect(h[name]!({ stage: { id: "s", name, inputHash: "h", videoId: v.id } } as never)).rejects.toThrow(NO_ENGINE_MESSAGE);
+    }
+    expect((await db.pool.query("select count(*)::int as n from spend_intents")).rows[0].n).toBe(0);
   });
 
   it("a dry-run video is refused by the production tts handler", async () => {
