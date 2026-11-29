@@ -99,7 +99,7 @@ export function workerHooksFor(pool: pg.Pool, env: Record<string, string | undef
   return { sweepRenderContainers: () => sweepRenderContainers({ runner, isAlive: (id) => isWorkerAlive(pool, id) }) };
 }
 
-export const NO_ENGINE_MESSAGE = "No video engine yet. The lemo engine is being built.";
+export const NO_ENGINE_MESSAGE = "No video engine yet. The new engine is being built.";
 const notWired = (): never => { throw new KnownFailure("This step is not wired in production yet."); };
 
 /**
@@ -136,7 +136,7 @@ export function productionStageDeps(pool: pg.Pool, env: { childRegistry?: ChildR
 export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRegistry; workerId?: string } = {}): StageHandlers {
   const deps = productionStageDeps(pool, env);
   const fin = { db: deps.db, root: deps.root };
-  // The old engines are removed and lemo is not built yet: their steps refuse before anything is reserved or spent.
+  // The old engines are removed and the new one is not built yet: their steps refuse before anything is reserved or spent.
   const noEngine: StageHandler = async () => { throw new KnownFailure(NO_ENGINE_MESSAGE); };
   // On demand only: the 'titles' model route, same wiring and budget scopes as Build.
   const seo: StageHandler = async (ctx) => {

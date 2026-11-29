@@ -9,7 +9,7 @@ import type { MixDeps } from "@/server/render/mix";
 import { loudnessDb, trimmedWav } from "./voice-audio";
 
 /**
- * One take of a lemo line, judged on the very file the film would get (levelled and trimmed): its loudness, and what speech-to-text hears.
+ * One take of a film line, judged on the very file the film would get (levelled and trimmed): its loudness, and what speech-to-text hears.
  * Tamil speech-to-text is not proven yet, so Tamil word differences only warn. A speech-to-text failure throws: nothing passes unchecked.
  */
 export async function checkLine(a: { mix: MixDeps; ctx: StageContext; file: string; expected: string[]; lang: VideoLanguage; transcriber: Transcriber }): Promise<{ problem: string | null; warning: string | null }> {

@@ -58,7 +58,7 @@ export async function loudnessDb(mix: MixDeps, ctx: StageContext, file: string, 
   return found === undefined ? NaN : found === "-inf" ? -Infinity : Number(found);
 }
 
-/** A line as lemo's own tts.py leaves it: 24 kHz mono, quiet ends cut off. Returns its length in seconds. */
+/** A film line as it is mixed: 24 kHz mono, quiet ends cut off. Returns its length in seconds. */
 export async function trimmedWav(mix: MixDeps, ctx: StageContext, src: string, out: string): Promise<number> {
   const edge = "silenceremove=start_periods=1:start_threshold=-34dB:start_silence=0.05";
   const make = async (trim: string[]) => {

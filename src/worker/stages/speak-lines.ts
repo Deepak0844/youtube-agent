@@ -11,7 +11,7 @@ import { safeJoin } from "@/server/storage/paths";
 import type { StageDeps, VoiceChoice } from "./deps";
 import { audioSeconds } from "./voice-audio";
 
-// Voicing a list of lines through the routed provider, shared by the narration step and a lemo session's lines.
+// Voicing a list of lines through the routed provider, shared by the narration step and a film's lines.
 
 /** The cached row for this line, or null. A row whose file is missing or changed is dropped and counts as a miss. */
 async function cachedLine(deps: StageDeps, key: string): Promise<VoiceLineRow | null> {
@@ -45,7 +45,7 @@ export async function guardPaidLineVoice(pendingDir: string, lineIndex: number, 
   if (prior !== key) throw new KnownFailure("The voice changed after this line was paid for, so its saved audio belongs to the old voice. Switch the voice back, or check the provider's billing page before paying again.");
 }
 
-/** Judges every take before a lemo film may use it. A rejected free take is never saved; a paid one is saved but not used while it fails. */
+/** Judges every take before a film may use it. A rejected free take is never saved; a paid one is saved but not used while it fails. */
 export interface LineCheck {
   /** Null = good. Gets the audio file of a saved line or of a new take. A throw stops the step: it does not use up a take. */
   reject(file: string, lineIndex: number): Promise<string | null>;

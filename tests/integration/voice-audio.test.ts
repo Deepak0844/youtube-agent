@@ -51,7 +51,7 @@ const lufs = (file: string): number => {
   return Number([...log.matchAll(/^\s+I:\s+(-?[\d.]+) LUFS/gm)].at(-1)?.[1]);
 };
 
-describe("trimmedWav (a lemo line)", () => {
+describe("trimmedWav (a film line)", () => {
   it("keeps a short line at normal loudness and cuts its quiet end", async () => {
     ff("-f", "lavfi", "-i", "anoisesrc=c=pink:r=24000:d=2.9:a=0.3:s=3", "-af", "volume='0.35+0.65*abs(sin(7*t))':eval=frame,apad=pad_dur=0.5", "-ac", "1", path.join(dir, "line.wav"));
     const seconds = await trimmedWav(mix, ctx(), path.join(dir, "line.wav"), path.join(dir, "t.wav"));
@@ -61,8 +61,8 @@ describe("trimmedWav (a lemo line)", () => {
 
   // The real recording that came out almost silent (2026-11-29). Made-up audio does not trigger it, and only the app image's
   // ffmpeg (5.1) shows it, so this runs there. The recording is a real voice: it is never committed.
-  it.skipIf(!process.env.LEMO_L02_WAV)("keeps the recorded line that came out silent at normal loudness", async () => {
-    copyFileSync(process.env.LEMO_L02_WAV!, path.join(dir, "real.wav"));
+  it.skipIf(!process.env.FILM_L02_WAV)("keeps the recorded line that came out silent at normal loudness", async () => {
+    copyFileSync(process.env.FILM_L02_WAV!, path.join(dir, "real.wav"));
     const inImage = {
       audioRoot: "",
       runChild: (s: ChildSpec) => runChild({ ...s, command: "docker", args: ["run", "--rm", "--network", "none", "--user", `${process.getuid!()}`, "-v", `${dir}:${dir}`, "-w", dir, "--entrypoint", s.command, "ytstudio-app:dev", ...s.args] }),

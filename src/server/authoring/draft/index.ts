@@ -30,7 +30,7 @@ export function createDraftHandler(d: { db: pg.Pool; makeLlm: (budgetScopes: str
     if (!videoId) throw new KnownFailure("draft needs a video");
     const video = await loadDraftVideo(d.db, videoId);
     if (!video) throw new KnownFailure("The video for this draft no longer exists.");
-    if (video.kind === "lemo") throw new KnownFailure("A lemo film writes its own script.");
+    if (video.kind === "mango") throw new KnownFailure("A Mango film writes its own script.");
     const scopes = await ensureDraftScopes(d.db, { stageRunId: ctx.stage.id, videoId, kind: video.kind, format: video.format }).catch((e: unknown) => {
       throw new KnownFailure(e instanceof Error ? e.message : "budget caps for Draft are not set up");
     });

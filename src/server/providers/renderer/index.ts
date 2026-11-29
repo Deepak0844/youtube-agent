@@ -1,6 +1,6 @@
 import type { StageContext } from "@/server/core/stage-handler";
 
-// No engine draws video now (lemo is being built); only the dry run's fake renderer implements this.
+// No engine draws video now (the new one is being built); only the dry run's fake renderer implements this.
 export interface RenderArgs {
   sceneFile: string;
   /** The promoted narration audio. */

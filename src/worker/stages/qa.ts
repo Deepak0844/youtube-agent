@@ -17,19 +17,19 @@ export function qaSizeFor(qa: StageContext["config"]["qa"], format: "short" | "l
   return { size, qaConfig: { ...qa, [format]: { ...qa[format], width: size.width, height: size.height } } };
 }
 
-const LEMO_MIN_S = 5;
-const LEMO_MAX_S = 180;
+const MANGO_MIN_S = 5;
+const MANGO_MAX_S = 180;
 
-/** A lemo film is 5 to 180 seconds, tall or wide, whatever the Short and long-video limits say. */
-export function lemoQa(qa: StageContext["config"]["qa"], format: "short" | "long"): StageContext["config"]["qa"] {
-  return { ...qa, [format]: { ...qa[format], minS: LEMO_MIN_S, maxS: LEMO_MAX_S } };
+/** A Mango film is 5 to 180 seconds, tall or wide, whatever the Short and long-video limits say. */
+export function mangoQa(qa: StageContext["config"]["qa"], format: "short" | "long"): StageContext["config"]["qa"] {
+  return { ...qa, [format]: { ...qa[format], minS: MANGO_MIN_S, maxS: MANGO_MAX_S } };
 }
 
 /** Options for the ffmpeg scan findings: the format's own length limits, not the short-video defaults (a 4 minute long video is fine). */
 export function qaFindingOpts(qaConfig: StageContext["config"]["qa"], format: "short" | "long", size: { width: number; height: number }, kind?: string) {
   const f = qaConfig[format];
-  // lemo styles are drawn at 24 or 30 frames a second
-  return { ...FINDING_DEFAULTS, ...(kind === "lemo" ? { fps: [24, 30] } : {}), stillMaxS: 2, width: size.width, height: size.height, minS: f.minS, maxS: f.maxS };
+  // film styles are drawn at 24 or 30 frames a second
+  return { ...FINDING_DEFAULTS, ...(kind === "mango" ? { fps: [24, 30] } : {}), stillMaxS: 2, width: size.width, height: size.height, minS: f.minS, maxS: f.maxS };
 }
 
 /**
@@ -48,8 +48,8 @@ export function qaAttempt(deps: StageDeps): AttemptHandler {
     const probed = await run(() => (deps.probe ?? probeVideo)(file, ctx.signal, { storageRoot: deps.root, attemptDir: ctx.attemptDir }));
     // A code-scene video the engine drew in landscape records it in its tsx content; every other video keeps the format's size.
     const drawn = video.kind === "tsx" ? await contentBody<{ orientation?: unknown }>(deps.db, video.id, "tsx").catch(() => null) : null;
-    const lemo = video.kind === "lemo";
-    const { size, qaConfig } = qaSizeFor(lemo ? lemoQa(ctx.config.qa, video.format) : ctx.config.qa, video.format, lemo ? (video.format === "long" ? "landscape" : undefined) : drawn?.orientation);
+    const mango = video.kind === "mango";
+    const { size, qaConfig } = qaSizeFor(mango ? mangoQa(ctx.config.qa, video.format) : ctx.config.qa, video.format, mango ? (video.format === "long" ? "landscape" : undefined) : drawn?.orientation);
     const verdict = evaluateQa(probed, qaConfig, { expectAudio: true, format: video.format });
 
     // Findings: the basic rules first (they own size/duration/audio ids), then the ffmpeg scan when wired. Block = qa_failed.

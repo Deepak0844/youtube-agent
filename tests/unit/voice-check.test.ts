@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loudnessProblem, wordProblem } from "@/server/core/voice-check";
 
-// The texts of a real Lemo run (2026-11-29): what was meant, and what speech-to-text heard on each take.
+// The texts of a real film run (2026-11-29): what was meant, and what speech-to-text heard on each take.
 const L07 = "In 1828, under the Thames, the river burst in. Six men died. His son Isambard barely survived. The tunnel still opened in 1843.";
 const L07_SAY = "In eighteen twenty-eight, under the Thames, the river burst in. Six men died. His son Isambard barely survived. The tunnel still opened in eighteen forty-three.";
 const L11 = "Then come trains, and heat. Surprise: London's deep Tube clay started near 14 degrees Celsius. It has warmed to between 19 and 26.";
