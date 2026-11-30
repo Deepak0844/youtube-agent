@@ -73,6 +73,11 @@ describe("film runs", () => {
     expect(a).toContain("--no-session-persistence");
   });
 
+  it("asks for live partial messages: without them the rupee stop never sees a reply's real output", () => {
+    expect(engineArgs("film", base)).toContain("--include-partial-messages");
+    for (const kind of ["research", "build"] as const) expect(engineArgs(kind, base)).not.toContain("--include-partial-messages");
+  });
+
   it("starts a named session, or resumes it, and passes model and effort", () => {
     const first = engineArgs("film", { ...base, session: { id: ID, resume: false }, effort: "medium", model: "claude-sonnet-5-5" });
     expect(flag(first, "--session-id")).toBe(ID);

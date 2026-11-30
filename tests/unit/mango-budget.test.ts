@@ -28,6 +28,12 @@ describe("the rupee stop", () => {
     expect(m.usd()).toBeCloseTo(1.5, 6);
     expect(m.watch(msg("b", { output_tokens: 260_000 }))).toBe("Stopped: this film reached about ₹410, over its ₹400 limit.");
   });
+  it("never counts a reply downwards when a later line repeats its starting figures", () => {
+    const m = meter();
+    m.watch(msg("a", { output_tokens: 150_000 }));
+    m.watch(msg("a", { output_tokens: 3 }));
+    expect(m.usd()).toBeCloseTo(1.5, 6);
+  });
   it("includes what earlier steps spent", () => {
     expect(meter(3.9).watch(msg("a", { output_tokens: 20_000 }))).toMatch(/₹410/);
   });

@@ -60,6 +60,8 @@ export type EngineResult =
 
 const say = (message: string): EngineResult => ({ ok: false, limit: false, message });
 const MAX_STDOUT = 32 * 1024 * 1024;
+/** A film run also streams every partial message, beside the pictures it is shown: several times more output. */
+const MAX_FILM_STDOUT = 128 * 1024 * 1024;
 
 interface Exit { stopped: string | null; code: number | null; timedOut: boolean; aborted: boolean; result: Record<string, unknown> | null; model: string | null; toolCalls: Record<string, number> }
 
@@ -74,6 +76,27 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
     let aborted = false;
     let stopped: string | null = null;
     let replies = 0;
+    // The reply being streamed. Claude Code's `assistant` lines repeat the reply's starting usage (a few output tokens) and
+    // carry one block each; the real output count only arrives in the stream's message_delta. A rupee stop that read the
+    // former let a Rs 400 film spend Rs 460.
+    let streamed = false;
+    let live: { id: string; model: string; usage: Record<string, unknown>; chars: number } | null = null;
+    const see = (reply: { id: string; model: string; usage: Record<string, unknown>; chars: number }) => {
+      if (!watch || stopped) return;
+      stopped = watch(reply);
+      if (stopped) killGroup();
+    };
+    const onStream = (e: { type?: unknown; message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> }; delta?: { text?: unknown; partial_json?: unknown; thinking?: unknown }; usage?: Record<string, unknown> }) => {
+      streamed = true;
+      if (e.type === "message_start" && e.message?.usage) {
+        live = { id: typeof e.message.id === "string" ? e.message.id : `reply-${++replies}`, model: typeof e.message.model === "string" ? e.message.model : "", usage: e.message.usage, chars: 0 };
+      } else if (live && e.type === "content_block_delta") {
+        for (const part of [e.delta?.text, e.delta?.partial_json, e.delta?.thinking]) if (typeof part === "string") live.chars += part.length;
+      } else if (live && e.type === "message_delta" && e.usage) {
+        live.usage = { ...live.usage, ...e.usage };
+      } else return;
+      see({ ...live });
+    };
     let result: Record<string, unknown> | null = null;
     let model: string | null = null;
     const toolCalls: Record<string, number> = {};
@@ -105,7 +128,7 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
     }
     child.stdout.on("data", (c: Buffer) => {
       size += c.length;
-      if (size > (d.maxStdoutBytes ?? MAX_STDOUT)) { killGroup(); return; }
+      if (size > (d.maxStdoutBytes ?? (args.includes("--include-partial-messages") ? MAX_FILM_STDOUT : MAX_STDOUT))) { killGroup(); return; }
       buf += c.toString("utf8");
       let nl: number;
       while ((nl = buf.indexOf("\n")) >= 0) {
@@ -115,14 +138,12 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
           const m = JSON.parse(line) as Record<string, unknown>;
           if (m.type === "result") result = m;
           else if (m.type === "system" && m.subtype === "init" && typeof m.model === "string") model = m.model.slice(0, 80);
+          else if (m.type === "stream_event") onStream((m.event ?? {}) as Parameters<typeof onStream>[0]);
           else if (m.type === "assistant") {
             // tool use, counted by our engine tools' short names; any other tool is "other" (never the model's own text)
             const msg = m.message as { id?: unknown; model?: unknown; content?: unknown; usage?: Record<string, unknown> } | undefined;
             const content = msg?.content;
-            if (watch && msg?.usage && !stopped) {
-              stopped = watch({ id: typeof msg.id === "string" ? msg.id : `reply-${++replies}`, model: typeof msg.model === "string" ? msg.model : "", usage: msg.usage, chars: Array.isArray(content) ? JSON.stringify(content).length : 0 });
-              if (stopped) killGroup();
-            }
+            if (msg?.usage && !streamed) see({ id: typeof msg.id === "string" ? msg.id : `reply-${++replies}`, model: typeof msg.model === "string" ? msg.model : "", usage: msg.usage, chars: Array.isArray(content) ? JSON.stringify(content).length : 0 });
             for (const c of Array.isArray(content) ? content : []) {
               if ((c as { type?: unknown })?.type !== "tool_use") continue;
               const name = ENGINE_TOOL.exec(String((c as { name?: unknown }).name))?.[1] ?? "other";
