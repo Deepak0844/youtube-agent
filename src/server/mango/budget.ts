@@ -1,0 +1,51 @@
+// The rupee stop of a film. A film's AI runs use the owner's subscription, so nothing is billed; the stop is on the
+// list price of what is used, watched while a run is going. A model without a price stops the run: a limit that cannot
+// be counted does not hold (both from the film that cost ₹581).
+
+/** US dollars per million tokens. `long` is a second rate card for a request whose prompt is over `above` tokens. */
+const PRICES: Record<string, { in: number; out: number; read: number; write: number; long?: { above: number; in: number; out: number; read: number; write: number } }> = {
+  "claude-sonnet-5-5": { in: 2, out: 10, read: 0.2, write: 4 },
+  "claude-opus-5-5": { in: 4, out: 20, read: 0.2, write: 8 },
+  "claude-haiku-5-5": { in: 0.1, out: 0.5, read: 0.01, write: 0.2, long: { above: 100_000, in: 0.5, out: 2.5, read: 0.05, write: 1 } },
+};
+export const FILM_STOP_INR = 400;
+const CHARS_PER_TOKEN = 4;
+
+export interface ReplyUsage {
+  id: string;
+  model: string;
+  usage: Record<string, unknown>;
+  /** Characters the reply has written so far (text and tool inputs): the stream's own output count can lag. */
+  chars: number;
+}
+
+const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+
+/** The list price of one reply, or null when the model has no price. Cache writes are priced at the 1-hour rate (the dearer one). */
+export function usdOf(model: string, u: Record<string, unknown>): number | null {
+  let p = Object.hasOwn(PRICES, model) ? PRICES[model]! : null;
+  if (!p) return null;
+  const [input, out, read, write] = [n(u.input_tokens), n(u.output_tokens), n(u.cache_read_input_tokens), n(u.cache_creation_input_tokens)];
+  if (p.long && input + read + write > p.long.above) p = p.long;
+  return (input * p.in + out * p.out + read * p.read + write * p.write) / 1e6;
+}
+
+export function createMeter(o: { stopInr?: number; rate: number; spentUsd: number }) {
+  const stopInr = o.stopInr ?? FILM_STOP_INR;
+  const replies = new Map<string, { usd: number }>();
+  const written = new Map<string, number>();
+  const total = () => o.spentUsd + [...replies.values()].reduce((a, r) => a + r.usd, 0);
+  return {
+    usd: total,
+    /** Takes one reply's figures; a sentence means: stop the run now. */
+    watch(m: ReplyUsage): string | null {
+      if (m.model === "<synthetic>") return null;
+      written.set(m.id, Math.max(written.get(m.id) ?? 0, m.chars));
+      const usd = usdOf(m.model, { ...m.usage, output_tokens: Math.max(n(m.usage.output_tokens), Math.ceil(written.get(m.id)! / CHARS_PER_TOKEN)) });
+      if (usd === null) return `Stopped: the app has no price for the model ${/^[a-z0-9][a-z0-9.-]{0,59}$/i.test(m.model) ? m.model : "it reported"}, so it cannot hold the rupee limit.`;
+      replies.set(m.id, { usd });
+      const inr = total() * o.rate;
+      return inr > stopInr ? `Stopped: this film reached about ₹${Math.round(inr)}, over its ₹${stopInr} limit.` : null;
+    },
+  };
+}
