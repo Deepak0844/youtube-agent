@@ -96,8 +96,12 @@ export function defaultEngineRoot(): string {
 const INPUT_NAME = /^[a-z0-9][a-z0-9_.-]{0,60}\.(json|md|txt)$/;
 const MAX_INPUT_BYTES = 512 * 1024;
 
-/** Creates (or re-creates, empty) the run folder of one video and copies the seeds in, read-only; `inputs` are this run's own files (work/input/<name>, read-only). */
-export async function prepareWorkspace(root: string, videoId: string, seeds: WorkspaceSeeds = {}, inputs: Record<string, string> = {}): Promise<Workspace> {
+/**
+ * Creates (or re-creates, empty) the run folder of one video and copies the seeds in, read-only; `inputs` are this run's own
+ * files (work/input/<name>, read-only). `keep` keeps what an earlier run of the video wrote and lays only the read-only
+ * folders down afresh (a resumed film session).
+ */
+export async function prepareWorkspace(root: string, videoId: string, seeds: WorkspaceSeeds = {}, inputs: Record<string, string> = {}, o: { keep?: boolean } = {}): Promise<Workspace> {
   const entries = Object.entries(inputs);
   for (const [name] of entries) if (!INPUT_NAME.test(name)) throw new Error(`engine workspace: bad input file name ${JSON.stringify(name.slice(0, 40))}`);
   if (entries.reduce((n, [, text]) => n + Buffer.byteLength(text), 0) > MAX_INPUT_BYTES) throw new Error("engine workspace: the input files are over 512 KB");
@@ -105,8 +109,16 @@ export async function prepareWorkspace(root: string, videoId: string, seeds: Wor
   const above = claudeProjectAbove(root);
   if (above) throw new Error(`engine workspace: ${above} holds Claude Code project settings; engine runs must not live inside it`);
   const dir = path.join(root, "videos", videoId, "engine");
-  await rm(dir, { recursive: true, force: true });
   const workDir = path.join(dir, "work");
+  if (!o.keep) await rm(dir, { recursive: true, force: true });
+  else {
+    // The folder must still be a plain folder: an earlier run could have left a link in its place.
+    for (const sub of [".claude", "ref", "input"]) {
+      const at = path.join(workDir, sub);
+      if ((await lstat(workDir).catch(() => null))?.isDirectory() === false) throw new Error("engine workspace: the work folder is not a plain folder");
+      await rm(at, { recursive: true, force: true });
+    }
+  }
   await mkdir(workDir, { recursive: true });
   if (seeds.skillsDir) {
     const to = path.join(workDir, ".claude", "skills");

@@ -37,6 +37,20 @@ describe("prepareWorkspace", () => {
     expect((await stat(ref)).mode & 0o222).toBe(0); // no write bits
   });
 
+  it("keeps what the last run wrote when asked, and lays the read-only folders down afresh", async () => {
+    const first = await prepareWorkspace(root, VID, seeds(), { "notes.md": "one" });
+    await mkdir(path.join(first.workDir, "film"));
+    await writeFile(path.join(first.workDir, "film", "film.js"), "draw()");
+    await writeFile(path.join(first.workDir, "leftover.txt"), "x");
+    const again = await prepareWorkspace(root, VID, { refDirs: [{ from: path.join(src, "brand"), to: "style" }] }, { "durations.json": "{}" }, { keep: true });
+    expect(await readFile(path.join(again.workDir, "film", "film.js"), "utf8")).toBe("draw()");
+    expect(await readFile(path.join(again.workDir, "ref", "style", "brand.md"), "utf8")).toBe("colours");
+    for (const gone of ["ref/brand/brand.md", "input/notes.md", ".claude/skills/make-short/SKILL.md"]) await expect(stat(path.join(again.workDir, gone)), gone).rejects.toThrow();
+    expect(await readFile(path.join(again.workDir, "input", "durations.json"), "utf8")).toBe("{}");
+    const fresh = await prepareWorkspace(root, VID);
+    await expect(stat(path.join(fresh.workDir, "film", "film.js"))).rejects.toThrow();
+  });
+
   it("refuses a run folder inside a project with Claude Code settings (they would leak into the run)", async () => {
     for (const marker of [".claude", "CLAUDE.md"]) {
       const proj = await mkdtemp(path.join(tmpdir(), "proj-"));
