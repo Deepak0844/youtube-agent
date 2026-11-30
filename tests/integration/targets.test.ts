@@ -1,8 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { SCHEDULER_DEFAULTS } from "@/server/core/scheduler";
-import { loadScheduler, loadTargetSettings, saveSchedulerSettings, saveTargetSettings } from "@/server/db/system-settings";
-import { applyStartingTargets, checkTargetPause, loadTargets, removeTarget, saveTarget } from "@/server/db/targets";
-import { createVideoRow } from "@/server/db/videos";
+import { loadTargetSettings, saveTargetSettings } from "@/server/db/system-settings";
+import { applyStartingTargets, loadTargets, removeTarget, saveTarget } from "@/server/db/targets";
 import { ensureChannel } from "../support/channel-fixture";
 import { withTestDb, type TestDb } from "../support/db";
 
@@ -12,8 +10,7 @@ afterAll(async () => { await db.stop(); });
 beforeEach(async () => {
   await db.reset();
   await db.ownerPool.query("truncate targets");
-  await db.ownerPool.query("delete from settings where key in ('scheduler', 'targets.pause_n', 'targets.rpm_usd', 'targets.pause_fired')");
-  await db.ownerPool.query("truncate notifications cascade");
+  await db.ownerPool.query("delete from settings where key in ('targets.rpm_usd')");
 });
 
 describe("targets", () => {
@@ -56,74 +53,13 @@ describe("targets", () => {
   });
 });
 
-describe("pause settings", () => {
-  it("defaults_are_off_and_zero", async () => {
-    expect(await loadTargetSettings(db.pool)).toEqual({ pauseN: 0, rpmUsd: 0, pauseFired: null });
+describe("revenue rate", () => {
+  it("defaults_to_zero", async () => {
+    expect(await loadTargetSettings(db.pool)).toEqual({ rpmUsd: 0 });
   });
   it("rejects_bad_numbers_and_saves_good_ones", async () => {
-    expect((await saveTargetSettings(db.pool, { pauseN: "51", rpmUsd: "0" })).ok).toBe(false);
-    expect((await saveTargetSettings(db.pool, { pauseN: "3", rpmUsd: "-1" })).ok).toBe(false);
-    expect((await saveTargetSettings(db.pool, { pauseN: "3", rpmUsd: "0.5" })).ok).toBe(true);
-    expect(await loadTargetSettings(db.pool)).toMatchObject({ pauseN: 3, rpmUsd: 0.5 });
-  });
-});
-
-// n uploaded videos, oldest first, each with `views` and `spendUsd` of spend (so spendUsd / (views / 1000) dollars per 1,000 views).
-async function seedShorts(n: number, views: number, spendUsd: number) {
-  for (let i = 0; i < n; i++) {
-    const v = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: `topic ${i}`, channelId: "UCchan1" });
-    await db.ownerPool.query("update videos set created_at = now() - ($2 || ' hours')::interval where id = $1", [v.id, String(n - i)]);
-    const yt = `yt${String(i).padStart(9, "0")}`;
-    await db.ownerPool.query(
-      "insert into uploads (id, video_id, status, channel_id, youtube_id, started_at, finished_at, attempt) values (gen_random_uuid(), $1, 'uploaded', 'UCchan1', $2, now(), now(), 1)",
-      [v.id, yt],
-    );
-    await db.ownerPool.query("insert into video_analytics (video_id, youtube_id, day, views, avg_view_pct) values ($1, $2, current_date, $3, 60)", [v.id, yt, views]);
-    const sr = await db.ownerPool.query<{ id: string }>("insert into stage_runs (id, video_id, name, input_hash, status) values (gen_random_uuid(), $1, 'draft', 'h', 'succeeded') returning id", [v.id]);
-    await db.ownerPool.query(
-      "insert into spend_intents (id, stage_run_id, step_index, tool_call_index, call_key, status, actual_micro_usd) values (gen_random_uuid(), $1, 0, 0, $2, 'done', $3)",
-      [sr.rows[0]!.id, `k${v.id}`, spendUsd * 1e6],
-    );
-  }
-}
-
-describe("checkTargetPause", () => {
-  const arm = async (n: number) => {
-    await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, enabled: true }, true);
-    await saveTarget(db.pool, { channelId: null, metric: "cost_per_1k_views", value: "2" });
-    await saveTargetSettings(db.pool, { pauseN: String(n), rpmUsd: "0" });
-  };
-  it("pauses_drafting_once_notifies_and_only_turns_drafting_off", async () => {
-    await seedShorts(3, 1000, 5);
-    await arm(3);
-    expect(await checkTargetPause(db.pool)).toBe(true);
-    expect((await loadScheduler(db.pool)).enabled).toBe(false);
-    expect((await loadTargetSettings(db.pool)).pauseFired).not.toBeNull();
-    expect((await db.ownerPool.query("select 1 from notifications where event = 'drafting_paused'")).rowCount).toBe(1);
-    // the owner turns drafting back on: the rule has fired already, so it does not pause again until the rule is saved
-    await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, enabled: true }, true);
-    expect(await checkTargetPause(db.pool)).toBe(false);
-    expect((await loadScheduler(db.pool)).enabled).toBe(true);
-    await saveTargetSettings(db.pool, { pauseN: "3", rpmUsd: "0" });
-    expect(await checkTargetPause(db.pool)).toBe(true);
-  });
-  it("does_nothing_when_cost_is_under_the_target", async () => {
-    await seedShorts(3, 1000, 1);
-    await arm(3);
-    expect(await checkTargetPause(db.pool)).toBe(false);
-    expect((await loadScheduler(db.pool)).enabled).toBe(true);
-  });
-  it("does_nothing_with_fewer_than_n_shorts_or_when_the_rule_is_off", async () => {
-    await seedShorts(2, 1000, 5);
-    await arm(3);
-    expect(await checkTargetPause(db.pool)).toBe(false);
-    await saveTargetSettings(db.pool, { pauseN: "0", rpmUsd: "0" });
-    expect(await checkTargetPause(db.pool)).toBe(false);
-  });
-  it("does_nothing_when_drafting_is_already_off", async () => {
-    await seedShorts(3, 1000, 5);
-    await saveTarget(db.pool, { channelId: null, metric: "cost_per_1k_views", value: "2" });
-    await saveTargetSettings(db.pool, { pauseN: "3", rpmUsd: "0" });
-    expect(await checkTargetPause(db.pool)).toBe(false);
+    expect((await saveTargetSettings(db.pool, { rpmUsd: "-1" })).ok).toBe(false);
+    expect((await saveTargetSettings(db.pool, { rpmUsd: "0.5" })).ok).toBe(true);
+    expect(await loadTargetSettings(db.pool)).toEqual({ rpmUsd: 0.5 });
   });
 });

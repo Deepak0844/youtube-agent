@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actuals, evaluate, subscriberActual, overTargetForLast, revenueEstimateUsd, TARGET_MIN_SAMPLE, type ShortNumbers } from "@/server/core/targets";
+import { actuals, evaluate, subscriberActual, revenueEstimateUsd, TARGET_MIN_SAMPLE, type ShortNumbers } from "@/server/core/targets";
 
 const s = (views: number | null, spendUsd: number, pct: number | null = 60): ShortNumbers => ({ views, avgViewPct: pct, spendMicroUsd: spendUsd * 1e6 });
 
@@ -27,18 +27,6 @@ describe("evaluate", () => {
     expect(evaluate({ value: 2, n: 5 }, "<=", 2)).toBe("on_track");
     expect(evaluate({ value: 2.01, n: 5 }, "<=", 2)).toBe("behind");
   });
-});
-
-describe("overTargetForLast", () => {
-  const dear = s(1000, 5); // $5 per 1,000
-  const cheap = s(1000, 1);
-  it("is_off_when_n_is_zero", () => expect(overTargetForLast([dear, dear], 0, 1)).toBe(false));
-  it("needs_n_shorts_with_views", () => expect(overTargetForLast([dear], 2, 1)).toBe(false));
-  it("fires_only_when_every_one_of_the_last_n_is_over", () => {
-    expect(overTargetForLast([cheap, dear, dear], 2, 2)).toBe(true);
-    expect(overTargetForLast([dear, cheap, dear], 2, 2)).toBe(false);
-  });
-  it("skips_shorts_with_no_views", () => expect(overTargetForLast([dear, s(0, 9), dear], 2, 2)).toBe(true));
 });
 
 describe("revenueEstimateUsd", () => {

@@ -18,9 +18,7 @@ import { refreshChannelDescription } from "@/server/db/channel-description";
 import { runIdeaResearch } from "@/server/db/idea-research";
 import { createInsightsModel } from "@/server/db/insights-model";
 import { defaultModelDeps } from "@/server/llm/default-deps";
-import { runOvernightDrafting } from "@/server/db/drafting";
 import { throttledScheduler } from "@/server/db/scheduler";
-import { checkTargetPause } from "@/server/db/targets";
 import { defaultGoogleHttp } from "@/server/db/youtube-channels";
 import { throttledBackup } from "@/server/db/backup";
 import { throttledFxRate } from "@/server/db/fx-rate";
@@ -99,13 +97,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           scheduleTick ??= throttledScheduler(
             p,
             {
-              // Overnight drafting: starts normal drafts only (capped, one at a time); never approves, uploads or publishes.
-              drafting: () => runOvernightDrafting(p, queue),
-              analytics: async () => {
-                const message = pullMessage(await pullAnalytics(p, loadKeyring, defaultGoogleHttp, { kind: "worker" }));
-                await checkTargetPause(p, send); // fresh numbers: may switch overnight drafting off, once
-                return message;
-              },
+              analytics: async () => pullMessage(await pullAnalytics(p, loadKeyring, defaultGoogleHttp, { kind: "worker" })),
               // One paid text call per job and period through the paid-call path; with no priced "Titles and insights" model it
               // skips quietly (numbers only for the review).
               weekly_review: async () => (await runWeeklyReview(p, insightsModel(p), { kind: "worker" }, { send })).message,
@@ -145,4 +137,3 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     })();
   }
 }
-  

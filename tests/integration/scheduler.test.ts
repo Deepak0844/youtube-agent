@@ -49,7 +49,7 @@ describe("runDueJobs", () => {
     expect(n).toBe(1);
     expect(await recentRuns(db.pool)).toMatchObject([{ job: "competitors", status: "ok", message: "1 suggestion" }]);
     await db.ownerPool.query("truncate schedule_runs");
-    await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, competitors: false }, false);
+    await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, competitors: false });
     expect(await runDueJobs(db.pool, runners, undefined, DUE)).toEqual([]);
   });
   it("a_failed_competitors_run_sends_run_failed", async () => {
@@ -58,32 +58,22 @@ describe("runDueJobs", () => {
     expect(rows).toHaveLength(1);
   });
   it("analytics_switched_off_runs_nothing", async () => {
-    await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, analytics: false }, false);
+    await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, analytics: false });
     expect(await runDueJobs(db.pool, { analytics: async () => undefined }, undefined, DUE)).toEqual([]);
   });
 });
 
 describe("saveSchedulerSettings", () => {
-  it("defaults_when_nothing_saved_and_drafting_is_off", async () => {
+  it("defaults_when_nothing_saved", async () => {
     expect(await loadScheduler(db.pool)).toEqual(SCHEDULER_DEFAULTS);
   });
-  it("turning_drafting_on_without_the_spend_confirmation_saves_nothing", async () => {
-    const r = await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, enabled: true, hour: 4 }, false);
-    expect(r.ok).toBe(false);
-    expect(await loadScheduler(db.pool)).toEqual(SCHEDULER_DEFAULTS);
-  });
-  it("turning_drafting_on_with_the_confirmation_saves_and_audits", async () => {
-    const r = await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, enabled: true, hour: 4 }, true);
-    expect(r.ok).toBe(true);
-    expect(await loadScheduler(db.pool)).toMatchObject({ enabled: true, hour: 4 });
+  it("saves_and_audits", async () => {
+    expect((await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, weekly_hour: 4 })).ok).toBe(true);
+    expect(await loadScheduler(db.pool)).toMatchObject({ weekly_hour: 4 });
     const { rows } = await db.ownerPool.query("select 1 from audit_log where event = 'setting.changed' and detail->>'setting' = 'scheduler'");
     expect(rows.length).toBeGreaterThan(0);
   });
-  it("changing_other_fields_while_already_on_needs_no_new_confirmation", async () => {
-    await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, enabled: true }, true);
-    expect((await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, enabled: true, max_drafts: 3 }, false)).ok).toBe(true);
-  });
   it("rejects_out_of_range_values", async () => {
-    expect((await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, hour: 25 }, false)).ok).toBe(false);
+    expect((await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, weekly_hour: 25 })).ok).toBe(false);
   });
 });

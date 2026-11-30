@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { RESEARCH_CAP_USD } from "@/server/core/idea-research";
 import { runIdeaResearch } from "@/server/db/idea-research";
 import { ModelUnavailable, type InsightsModel } from "@/server/db/insights";
-import { addIdea, draftIdeaAs, listIdeas } from "@/server/db/ideas";
+import { addIdea, listIdeas } from "@/server/db/ideas";
 import { runDueJobs } from "@/server/db/scheduler";
 import { ensureChannel } from "../support/channel-fixture";
 import { withTestDb, type TestDb } from "../support/db";
@@ -11,7 +11,6 @@ import { withTestDb, type TestDb } from "../support/db";
 let db: TestDb;
 const NOW = new Date("2026-11-07T12:00:00Z"); // 17:30 IST
 const by = { kind: "worker" } as const;
-const queue = { enqueue: async (id: string, fence: number, seq: number) => `stage.${id}.${fence}.${seq}` };
 
 beforeAll(async () => { db = await withTestDb(); });
 afterAll(async () => { await db?.stop(); });
@@ -173,7 +172,7 @@ describe("research per channel", () => {
 });
 
 describe("the research job in the scheduler, per channel", () => {
-  const settings = JSON.stringify({ enabled: false, hour: 2, max_drafts: 2, research: true, max_pending: 3, tracks: ["tsx"], analytics: false, weekly_review: false, weekly_day: 6, weekly_hour: 20, optimizer: false, optimizer_hour: 22, competitors: false });
+  const settings = JSON.stringify({ research: true, analytics: false, weekly_review: false, weekly_day: 6, weekly_hour: 20, optimizer: false, optimizer_hour: 22, competitors: false });
   beforeEach(async () => {
     await db.ownerPool.query("delete from settings where key = 'scheduler'");
     await db.ownerPool.query("insert into settings (key, value, updated_by) values ('scheduler', $1::jsonb, 'test')", [settings]);
@@ -197,23 +196,13 @@ describe("the research job in the scheduler, per channel", () => {
   });
 });
 
-describe("ideas and Draft now with a channel", () => {
+describe("ideas with a channel", () => {
   const actor = { kind: "session", sessionId: "11111111-1111-4111-8111-111111111111" } as const;
   it("a_manual_idea_can_name_a_connected_channel_but_not_an_unknown_one", async () => {
     await channel("UCa");
     expect((await addIdea(db.pool, actor, { topic: "How a bloom filter says maybe", hook: "", why: "", sources: [], score: 6 }, "UCa")).ok).toBe(true);
     expect(await addIdea(db.pool, actor, { topic: "Why quicksort picks a pivot", hook: "", why: "", sources: [], score: 6 }, "UCnone")).toMatchObject({ ok: false });
     expect(await count("select count(*) n from ideas where channel_id = 'UCa' and origin = 'manual'")).toBe(1);
-  });
-
-  it("draft_now_creates_the_video_with_the_ideas_channel_and_the_chosen_language", async () => {
-    await channel("UCa", { language: "ta" });
-    await db.ownerPool.query("insert into ideas (topic, channel_id) values ('How a bloom filter says maybe', 'UCa')");
-    const idea = (await listIdeas(db.pool))[0]!;
-    expect(idea.language).toBe("ta"); // the form's default
-    const r = await draftIdeaAs(db.pool, queue, null, idea.id, { kind: "tsx", language: "te" });
-    expect(r.ok).toBe(true);
-    expect(await one("select language, channel_id from videos")).toEqual({ language: "te", channel_id: "UCa" });
   });
 
   it("an_unsupported_channel_language_defaults_the_form_to_english", async () => {

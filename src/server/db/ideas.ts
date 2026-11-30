@@ -1,16 +1,13 @@
 import type pg from "pg";
-import { actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
+import type { GateActor } from "@/server/core/approvals";
 import { findSimilar, type IdeaInput } from "@/server/core/ideas";
 import { channelLang } from "@/server/core/idea-research";
 import type { Lang } from "@/server/core/lang";
-import { newVideoSchema } from "@/server/core/videos-view";
 import { recordAudit } from "@/server/db/audit";
 import type { Db } from "@/server/db/stages";
-import type { EnqueueOnly } from "@/server/db/pipeline";
-import { startVideo } from "@/server/db/video-create";
 
 // The idea backlog. Text is untrusted and was cleaned by parseIdeaForm; every query is parameterised.
-// Draft now only starts a normal video (startNewVideo). Nothing here approves or uploads.
+// An idea only fills the New video form in; nothing here starts a video.
 
 export interface IdeaRow {
   id: string;
@@ -21,7 +18,7 @@ export interface IdeaRow {
   score: number;
   status: string;
   videoId: string | null;
-  /** The channel the idea is for (null = none), its title, and the narration language Draft now starts with. */
+  /** The channel the idea is for (null = none), its title, and its narration language. */
   channelId: string | null;
   channelTitle: string;
   language: Lang;
@@ -103,41 +100,4 @@ export async function ideaForFilm(db: pg.Pool, id: unknown): Promise<IdeaPrefill
 export async function markIdeaFilmed(db: pg.Pool, id: string, videoId: string, sessionId: string): Promise<void> {
   const r = await db.query("update ideas set status = 'drafted', video_id = $2, updated_at = now() where id = $1 and status = 'proposed'", [id, videoId]);
   if (r.rowCount) await recordAudit(db, "idea.filmed", { ideaId: id, videoId, sessionId });
-}
-
-/** Claims the idea (proposed -> drafting) so a double click makes one video, starts a normal video, then links it. */
-export async function draftIdea(db: pg.Pool, queue: EnqueueOnly, actor: GateActor, id: string, choice: { kind: string; language: string }): Promise<{ ok: true; videoId: string } | { ok: false; message: string }> {
-  if (actorProblem(actor)) return { ok: false, message: ACTOR_REASON };
-  return draftIdeaAs(db, queue, actor.sessionId, id, choice);
-}
-
-/** Draft now for the owner (session id) or the overnight scheduler (null): one path, so both make the same normal video. */
-export async function draftIdeaAs(db: pg.Pool, queue: EnqueueOnly, sessionId: string | null, id: string, choice: { kind: string; language: string }): Promise<{ ok: true; videoId: string } | { ok: false; message: string }> {
-  const claim = await db.query<{ topic: string; hook: string; why: string; channel_id: string | null }>(
-    "update ideas set status = 'drafting', updated_at = now() where id = $1 and status = 'proposed' returning topic, hook, why, channel_id",
-    [id],
-  );
-  const idea = claim.rows[0];
-  if (!idea) return { ok: false, message: "That idea is no longer waiting." };
-  const notes = ideaNotes(idea);
-  const input = newVideoSchema.safeParse({ topic: idea.topic, language: choice.language, kind: choice.kind, format: "short", notes: notes || undefined });
-  const release = () => db.query("update ideas set status = 'proposed', updated_at = now() where id = $1 and status = 'drafting'", [id]);
-  if (!input.success) {
-    await release();
-    return { ok: false, message: input.error.issues[0]?.message ?? "Check the choices and try again." };
-  }
-  let r;
-  try {
-    r = await startVideo(db, queue, sessionId, input.data, idea.channel_id);
-  } catch {
-    await release();
-    return { ok: false, message: "Could not start the video. Nothing was saved. Try again in a minute." };
-  }
-  if (!r.ok) {
-    await release();
-    return r;
-  }
-  await db.query("update ideas set status = 'drafted', video_id = $2, updated_at = now() where id = $1", [id, r.videoId]);
-  await recordAudit(db, "idea.drafted", { ideaId: id, videoId: r.videoId, kind: input.data.kind, sessionId });
-  return r;
 }

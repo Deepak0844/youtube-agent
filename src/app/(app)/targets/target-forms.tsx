@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { TARGET_METRICS, TARGET_METRIC_IDS } from "@/server/core/targets";
 import { Button } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
-import { removeTargetAction, savePauseAction, saveTargetAction, startingTargetsAction, type TargetFormState } from "./actions";
+import { removeTargetAction, saveRevenueAction, saveTargetAction, startingTargetsAction, type TargetFormState } from "./actions";
 
 const field = "h-10 w-full min-w-0 rounded-card border border-line bg-surface px-3 text-body";
 
@@ -60,15 +60,10 @@ export function StartingTargetsButton() {
   );
 }
 
-export function PauseForm({ pauseN, rpmUsd }: { pauseN: number; rpmUsd: number }) {
-  const [state, action, pending] = useActionState<TargetFormState, FormData>(savePauseAction, {});
+export function RevenueForm({ rpmUsd }: { rpmUsd: number }) {
+  const [state, action, pending] = useActionState<TargetFormState, FormData>(saveRevenueAction, {});
   return (
     <form action={action} className="flex flex-wrap items-end gap-4">
-      <div className="flex min-w-0 flex-col gap-2">
-        <Label htmlFor="pause_n">Pause overnight drafting after this many shorts over the cost target</Label>
-        <input id="pause_n" name="pause_n" type="text" inputMode="numeric" required defaultValue={pauseN} className={field} />
-        <p className="text-small text-faint">0 = off. Needs a &quot;Cost per 1,000 views&quot; target for all channels.</p>
-      </div>
       <div className="flex min-w-0 flex-col gap-2">
         <Label htmlFor="rpm_usd">Revenue per 1,000 views ($, your own guess)</Label>
         <input id="rpm_usd" name="rpm_usd" type="text" inputMode="decimal" required defaultValue={rpmUsd} className={field} />

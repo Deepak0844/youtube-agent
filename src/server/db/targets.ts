@@ -1,13 +1,11 @@
 import type pg from "pg";
 import {
-  TARGET_METRICS, TARGET_METRIC_IDS, actuals, evaluate, subscriberActual, overTargetForLast, revenueEstimateUsd, isTargetMetric,
+  TARGET_METRICS, TARGET_METRIC_IDS, actuals, evaluate, subscriberActual, revenueEstimateUsd, isTargetMetric,
   type Actual, type ShortNumbers, type TargetMetric, type TargetStatus,
 } from "@/server/core/targets";
 import { recordAudit } from "@/server/db/audit";
 import { loadAnalytics, type AnalyticsRow } from "@/server/db/analytics";
-import { notifySafe, type NotifySend } from "@/server/db/notify";
-import { pauseDraftingForTargets } from "@/server/db/settings";
-import { loadScheduler, loadTargetSettings } from "@/server/db/system-settings";
+import { loadTargetSettings } from "@/server/db/system-settings";
 
 // Targets: the owner's numbers per channel (or all channels), checked against the newest analytics snapshots and the spend ledger.
 // Callers (server actions) have already done requireOwner(). Errors returned to the page are fixed sentences.
@@ -27,9 +25,6 @@ export interface TargetRow {
 export interface TargetsView {
   targets: TargetRow[];
   channels: Array<{ channelId: string; title: string }>;
-  pauseN: number;
-  pauseFired: string | null;
-  drafting: boolean;
   rpmUsd: number;
   totalViews: number;
   estimateUsd: number | null;
@@ -38,12 +33,11 @@ export interface TargetsView {
 const numbers = (r: AnalyticsRow): ShortNumbers => ({ views: r.views, avgViewPct: r.avgViewPct, spendMicroUsd: r.spendMicroUsd });
 
 export async function loadTargets(db: pg.Pool): Promise<TargetsView> {
-  const [analytics, t, ch, s, sched, subs] = await Promise.all([
+  const [analytics, t, ch, s, subs] = await Promise.all([
     loadAnalytics(db),
     db.query<{ id: string; channel_id: string | null; metric: string; op: ">=" | "<="; value: string }>("select id, channel_id, metric, op, value::text from targets order by channel_id nulls first, id"),
     db.query<{ channel_id: string; title: string }>("select channel_id, title from youtube_channels order by title"),
     loadTargetSettings(db),
-    loadScheduler(db),
     db.query<{ channel_id: string; gained: string | null; lost: string | null }>(
       "select distinct on (channel_id) channel_id, subscribers_gained::text as gained, subscribers_lost::text as lost from channel_analytics where error is null order by channel_id, day desc",
     ),
@@ -63,9 +57,6 @@ export async function loadTargets(db: pg.Pool): Promise<TargetsView> {
   return {
     targets,
     channels: ch.rows.map((c) => ({ channelId: c.channel_id, title: c.title || c.channel_id })),
-    pauseN: s.pauseN,
-    pauseFired: s.pauseFired,
-    drafting: sched.enabled,
     rpmUsd: s.rpmUsd,
     totalViews,
     estimateUsd: revenueEstimateUsd(totalViews, s.rpmUsd),
@@ -122,25 +113,4 @@ export async function applyStartingTargets(db: pg.Pool, sessionId?: string): Pro
     }
   }
   return { made };
-}
-
-/**
- * The pause rule. Called by the worker after each analytics pull. If it is on (N > 0), drafting is on, and cost per 1,000 views was over
- * the all-channels target for each of the last N shorts, drafting is switched off once and the owner is told. Never turns anything on.
- */
-export async function checkTargetPause(db: pg.Pool, send?: NotifySend): Promise<boolean> {
-  const s = await loadTargetSettings(db);
-  if (s.pauseN <= 0 || s.pauseFired !== null || !(await loadScheduler(db)).enabled) return false;
-  const { rows } = await db.query<{ value: string }>("select value::text from targets where metric = 'cost_per_1k_views' and channel_id is null");
-  if (!rows[0]) return false;
-  const target = Number(rows[0].value);
-  const oldestFirst = (await loadAnalytics(db)).rows.slice().reverse().map(numbers);
-  if (!overTargetForLast(oldestFirst, s.pauseN, target)) return false;
-  if (!(await pauseDraftingForTargets(db))) return false;
-  await recordAudit(db, "target.pause_fired", { target_usd: target, shorts: s.pauseN });
-  await notifySafe(db, send, {
-    event: "drafting_paused", from: "drafting_on", to: "drafting_paused", transitionId: `pause.${Date.now()}`,
-    detail: `Cost per 1,000 views stayed above $${target.toFixed(2)} for the last ${s.pauseN} shorts.`,
-  });
-  return true;
 }
