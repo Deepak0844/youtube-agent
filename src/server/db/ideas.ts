@@ -76,14 +76,15 @@ export async function dismissIdea(db: pg.Pool, actor: GateActor, id: string): Pr
 
 const ideaNotes = (i: { hook: string; why: string }): string => [i.hook && `Hook: ${i.hook}`, i.why && `Why: ${i.why}`].filter(Boolean).join("\n");
 
-export interface IdeaPrefill {
-  id: string;
+/** What the New video form can be opened with. */
+export interface FilmPrefill {
   topic: string;
   notes: string;
   channelId: string | null;
   /** A film is narrated in English or Tamil; any other channel language starts as English. */
   lang: "en" | "ta";
 }
+export type IdeaPrefill = FilmPrefill & { id: string };
 
 /** What "Make a film" fills the New video form with, or null (not a waiting idea). It starts nothing: only the form does. */
 export async function ideaForFilm(db: pg.Pool, id: unknown): Promise<IdeaPrefill | null> {

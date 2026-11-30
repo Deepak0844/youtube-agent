@@ -6,8 +6,7 @@ import { assertActionOrigin } from "@/lib/auth/action-origin";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { parseEpisodeList, parseSeriesForm } from "@/server/core/series";
 import { getPool } from "@/server/db/pool";
-import { createSeries, dropPart, movePart, planParts, startPart } from "@/server/db/series";
-import { webStageQueue } from "@/server/queue/web-queues";
+import { createSeries, dropPart, movePart, planParts } from "@/server/db/series";
 
 export interface SeriesFormState {
   ok?: boolean;
@@ -72,17 +71,4 @@ export async function dropPartAction(_prev: SeriesFormState, form: FormData): Pr
   if (!r.ok) return { error: r.message };
   refresh();
   return { ok: true };
-}
-
-// Starts a normal video draft for the part. It stops at its first approval step: nothing is approved or uploaded here.
-export async function startPartAction(_prev: SeriesFormState, form: FormData): Promise<SeriesFormState> {
-  const owner = await requireOwner();
-  const origin = await assertActionOrigin();
-  if (origin) return { error: origin };
-  const id = text(form, "id");
-  const n = partNo(form);
-  if (!UUID.test(id) || n === null) return { error: "That part is no longer planned." };
-  const r = await startPart(getPool(), webStageQueue(), { kind: "session", sessionId: owner.sessionId }, id, n);
-  if (!r.ok) return { error: r.message };
-  redirect(`/videos/${r.videoId}`);
 }

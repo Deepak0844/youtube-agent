@@ -10,7 +10,7 @@ import { Button } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
 import { Pill } from "@/ui/primitives/pill";
 import { Progress } from "@/ui/primitives/progress";
-import { dropPartAction, movePartAction, planPartsAction, startPartAction, type SeriesFormState } from "./actions";
+import { dropPartAction, movePartAction, planPartsAction, type SeriesFormState } from "./actions";
 
 const areaClass = cn("w-full rounded-control border border-control bg-surface px-4 py-2 text-body text-text", control, fade, focusRing);
 
@@ -69,8 +69,7 @@ export function PlanPartsForm({ seriesId }: { seriesId: string }) {
 
 const STATUS_WORDS = { planned: "Planned", started: "Started", dropped: "Dropped" } as const;
 
-export function PartCard({ seriesId, part }: { seriesId: string; part: PartView }) {
-  const [startState, start, starting] = useActionState<SeriesFormState, FormData>(startPartAction, {});
+export function PartCard({ seriesId, part, capReached }: { seriesId: string; part: PartView; capReached: boolean }) {
   const [moveState, move, moving] = useActionState<SeriesFormState, FormData>(movePartAction, {});
   const [dropState, drop, dropping] = useActionState<SeriesFormState, FormData>(dropPartAction, {});
   const planned = part.status === "planned";
@@ -93,10 +92,11 @@ export function PartCard({ seriesId, part }: { seriesId: string; part: PartView 
       ) : null}
       {planned ? (
         <div className="flex flex-wrap items-center gap-3">
-          <form action={start}>
-            {hidden}
-            <Button type="submit" disabled={starting || part.format === "long"}>Start this part</Button>
-          </form>
+          {part.format === "long" || capReached ? (
+            <Button disabled>Start this part</Button>
+          ) : (
+            <Button asChild><Link href={`/videos/new?series=${seriesId}&part=${part.partNo}`}>Start this part</Link></Button>
+          )}
           <form action={move}>
             {hidden}
             <input type="hidden" name="dir" value="up" />
@@ -114,7 +114,7 @@ export function PartCard({ seriesId, part }: { seriesId: string; part: PartView 
         </div>
       ) : null}
       {planned && part.format === "long" ? <p className="m-0 text-small text-muted">Long videos come in a later release, so this part cannot start yet.</p> : null}
-      <Msg s={startState} />
+      {planned && capReached ? <p className="m-0 text-small text-muted">This series has reached its spend cap. Raise the cap or stop here.</p> : null}
       <Msg s={moveState} />
       <Msg s={dropState} />
     </div>

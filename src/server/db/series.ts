@@ -2,16 +2,14 @@ import type pg from "pg";
 import { actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
 import type { Lang } from "@/server/core/lang";
 import { capStatus, nextPartNo, seriesSettingsSchema, swapTarget, type CapState, type EpisodeInput, type NewSeriesInput, type SeriesSettings } from "@/server/core/series";
-import { newVideoSchema } from "@/server/core/videos-view";
 import { recordAudit } from "@/server/db/audit";
-import type { EnqueueOnly } from "@/server/db/pipeline";
+import type { FilmPrefill } from "@/server/db/ideas";
 import { runsFor, uploadFor, type StripInput } from "@/server/db/queue-data";
 import { atomic, toNumber } from "@/server/db/stages";
-import { startVideo } from "@/server/db/video-create";
 
-// Series: planned parts that each become a normal video when the owner starts them. Text is untrusted and was cleaned by
+// Series: planned parts that each become a film when the owner sends the New video form for them. Text is untrusted and was cleaned by
 // parseSeriesForm / parseEpisodeList; every query is parameterised. Nothing here approves, publishes or uploads.
-// The series spend cap is checked before a part starts and shown against the sum of its videos' spend. The pipeline's
+// The series spend cap is checked before a part fills that form and shown against the sum of its videos' spend. The pipeline's
 // own reservation scopes are per video, day and month (not per series), so the cap does not stop a stage already running.
 
 type Result = { ok: true } | { ok: false; message: string };
@@ -140,41 +138,29 @@ export async function dropPart(db: pg.Pool, seriesId: string, partNo: number): P
   return { ok: true };
 }
 
-/** Claims the part (planned -> started) so a double click makes one video, starts a normal video, then links it. */
-export async function startPart(db: pg.Pool, queue: EnqueueOnly, actor: GateActor, seriesId: string, partNo: number): Promise<{ ok: true; videoId: string } | { ok: false; message: string }> {
-  if (actorProblem(actor)) return { ok: false, message: ACTOR_REASON };
-  const s = await getSeries(db, seriesId);
-  if (!s) return { ok: false, message: "That series was not found." };
-  if (s.cap.state === "over") return { ok: false, message: "This series has reached its spend cap. Raise the cap or stop here." };
-  const claim = await db.query<{ title: string; one_line: string; format: string }>(
-    "update series_parts set status = 'started' where series_id = $1 and part_no = $2 and status = 'planned' and format = 'short' returning title, one_line, format",
-    [seriesId, partNo],
-  );
-  const part = claim.rows[0];
-  if (!part) {
-    const p = s.parts.find((x) => x.partNo === partNo);
-    return { ok: false, message: p?.status === "planned" && p.format === "long" ? "Long videos come in a later release. This part stays planned." : "That part is no longer planned." };
-  }
-  const release = () => db.query("update series_parts set status = 'planned' where series_id = $1 and part_no = $2 and status = 'started' and video_id is null", [seriesId, partNo]);
-  const notes = [`Part ${partNo} of ${s.partsPlanned} of the series "${s.title}".`, s.premise && `Series idea: ${s.premise}`, part.one_line && `This part: ${part.one_line}`].filter(Boolean).join("\n");
-  const input = newVideoSchema.safeParse({ topic: part.title, language: s.language, kind: "tsx", format: "short", notes, style: s.settings.style });
-  if (!input.success) {
-    await release();
-    return { ok: false, message: input.error.issues[0]?.message ?? "Check the part and try again." };
-  }
-  let r;
-  try {
-    r = await startVideo(db, queue, actor.sessionId, input.data, s.channelId);
-  } catch {
-    await release();
-    return { ok: false, message: "Could not start the video. Nothing was saved. Try again in a minute." };
-  }
-  if (!r.ok) {
-    await release();
-    return r;
-  }
-  await db.query("update videos set series_id = $2, part_no = $3 where id = $1", [r.videoId, seriesId, partNo]);
-  await db.query("update series_parts set video_id = $3 where series_id = $1 and part_no = $2", [seriesId, partNo, r.videoId]);
-  await recordAudit(db, "series.part_started", { seriesId, partNo, videoId: r.videoId, sessionId: actor.sessionId });
-  return r;
+const partRef = (seriesId: unknown, partNo: unknown): { id: string; no: number } | null => {
+  const no = typeof partNo === "string" && /^[1-9]\d{0,2}$/.test(partNo) ? Number(partNo) : null;
+  return no !== null && typeof seriesId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seriesId) ? { id: seriesId, no } : null;
+};
+
+/** What "Start this part" fills the New video form with, or null (not a planned short part, or the series is at its cap). It starts nothing. */
+export async function partForFilm(db: pg.Pool, seriesId: unknown, partNo: unknown): Promise<FilmPrefill | null> {
+  const ref = partRef(seriesId, partNo);
+  const s = ref ? await getSeries(db, ref.id) : null;
+  const part = s?.parts.find((p) => p.partNo === ref!.no);
+  if (!s || !part || part.status !== "planned" || part.format !== "short" || s.cap.state === "over") return null;
+  const notes = [`Part ${part.partNo} of ${s.partsPlanned} of the series "${s.title}".`, s.premise && `Series idea: ${s.premise}`, part.oneLine && `This part: ${part.oneLine}`].filter(Boolean).join("\n");
+  return { topic: part.title, notes, channelId: s.channelId, lang: s.language === "ta" ? "ta" : "en" };
+}
+
+/** The form made a film for this part: the part now points at it. Does nothing for a part that is no longer planned. */
+export async function markPartFilmed(db: pg.Pool, seriesId: unknown, partNo: unknown, videoId: string, sessionId: string): Promise<void> {
+  const ref = partRef(seriesId, partNo);
+  if (!ref) return;
+  const marked = await atomic(db, async (q) => {
+    const r = await q.query("update series_parts set status = 'started', video_id = $3 where series_id = $1 and part_no = $2 and status = 'planned'", [ref.id, ref.no, videoId]);
+    if (r.rowCount) await q.query("update videos set series_id = $2, part_no = $3 where id = $1", [videoId, ref.id, ref.no]);
+    return Boolean(r.rowCount);
+  });
+  if (marked) await recordAudit(db, "series.part_started", { seriesId: ref.id, partNo: ref.no, videoId, sessionId });
 }
