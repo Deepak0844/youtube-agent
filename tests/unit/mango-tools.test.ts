@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import type { McpContent } from "@/server/engine/mcp/protocol";
-import { filmTools, ffmpegRunner, MILESTONES, type FilmToolDeps } from "@/server/mango/tools";
+import { filmTools, ffmpegRunner, MILESTONES, PICTURE_LIMITS, type FilmToolDeps } from "@/server/mango/tools";
 import type { MangoRequest } from "@/server/mango/jobs";
 
 // The AI's only hands: each tool copies the film first, does one fixed thing and answers short. The renderer is a fake that
@@ -140,10 +140,17 @@ describe("film tools", () => {
     expect(marks).toEqual([MILESTONES[0]]);
     await expect(run("milestone", { name: "done!!" })).rejects.toThrow(/one of/);
   });
-  it("stops after 60 picture calls", async () => {
-    const run = tools({ maxPictureCalls: 2 });
-    await run("still", { times: [0] });
-    await run("still", { times: [1] });
-    await expect(run("still", { times: [2] })).rejects.toThrow(/picture limit/);
+  it("counts every picture the AI sees (a sheet is one, each still is one), says how many are left, and stops at the limit", async () => {
+    const run = tools({ maxPictures: 4 });
+    expect(text(await run("contact_sheet", { from: 0, to: 2, step: 1 }))).toContain("Pictures left in this run: 3.");
+    expect(text(await run("still", { times: [0, 1] }))).toContain("Pictures left in this run: 1.");
+    const drawn = asked.length;
+    await expect(run("still", { times: [0, 1] })).rejects.toThrow("This needs 2 pictures and this run has 1 left.");
+    expect(asked).toHaveLength(drawn); // nothing was drawn for the refused call
+    expect(text(await run("still", { times: [2] }))).toContain("Pictures left in this run: 0.");
+    await expect(run("contact_sheet", { from: 0, to: 2, step: 1 })).rejects.toThrow(/has 0 left/);
+  });
+  it("gives each drawing step its own picture limit", () => {
+    expect(PICTURE_LIMITS).toEqual({ look: 10, build: 14, fix: 6 });
   });
 });

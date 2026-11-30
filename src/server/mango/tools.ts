@@ -8,6 +8,7 @@ import { runChild, type ChildRegistry } from "@/server/render/child";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { MangoJob, MangoRequest, MangoSize } from "./jobs";
+import { PICTURE_LIMITS } from "./prompts";
 import type { Drawn } from "./renderer";
 import { syncFilm } from "./sync";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
@@ -15,6 +16,7 @@ import { parseLines, type FilmLine, type Voiced } from "./voice";
 // The AI's only hands on a film: it cannot run anything itself. Every tool first copies its film (sync.ts), asks the
 // renderer for one fixed job, and answers with pictures or a few lines, never a long log.
 
+export { PICTURE_LIMITS };
 export const MILESTONES = ["page written", "first frames", "contact sheet pass", "readcheck pass", "sound pass", "film done"] as const;
 export type Milestone = (typeof MILESTONES)[number];
 
@@ -44,7 +46,8 @@ export interface FilmToolDeps {
   onMilestone?(m: Milestone): void;
   /** Voices lines with the studio's voice. Absent = this step may not change the voice. */
   voice?(lines: FilmLine[]): Promise<Voiced>;
-  maxPictureCalls?: number;
+  /** Pictures this run may see: a sheet is one, each still is one. Every picture is re-read by all later replies. */
+  maxPictures?: number;
 }
 
 const MAX_PICTURE_BYTES = 8 * 1024 * 1024;
@@ -87,8 +90,11 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
     await syncFilm(d.workDir, d.filmDir);
     return d.renderer.run(d.ctx, { videoId: d.videoId, size: d.size, job });
   };
+  const left = () => (d.maxPictures ?? 60) - pictures;
+  const needs = (n: number) => {
+    if (n > left()) throw new ToolMessage(`This needs ${n} ${n === 1 ? "picture" : "pictures"} and this run has ${left()} left. Ask for fewer, or finish with what you have seen.`);
+  };
   const frames = async (times: number[]): Promise<string[]> => {
-    if (++pictures > (d.maxPictureCalls ?? 60)) throw new ToolMessage("The picture limit of this run is reached. Finish with what you have seen.");
     const r = await draw({ kind: "stills", times });
     return times.map((t) => {
       const f = r.files.find((x) => x === `stills/t_${t}.jpg`);
@@ -155,9 +161,11 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
       run: guarded(async (a) => {
         const times = a.times;
         if (!Array.isArray(times) || times.length < 1 || times.length > 6 || !times.every(time)) throw new ToolMessage("times must be 1 to 6 numbers of seconds, 0 to 600.");
+        needs(times.length);
         const files = await frames(times);
+        pictures += times.length;
         return scratch(async (dir) => {
-          const out: McpContent[] = say(`Frames at ${times.map((t) => `t=${t}s`).join(", ")}, in this order.`);
+          const out: McpContent[] = say(`Frames at ${times.map((t) => `t=${t}s`).join(", ")}, in this order. Pictures left in this run: ${left()}.`);
           for (const [i, f] of files.entries()) {
             const small = path.join(dir, `${i}.jpg`);
             await d.ffmpeg(["-y", "-v", "error", "-i", f, "-vf", "scale=540:-2", "-q:v", "4", small]);
@@ -177,12 +185,14 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
         const times: number[] = [];
         for (let i = 0; from + i * step <= to + 1e-9 && times.length <= 24; i++) times.push(Math.round((from + i * step) * 100) / 100);
         if (times.length > 24) throw new ToolMessage("A contact sheet holds at most 24 frames: use a bigger step or a shorter range.");
+        needs(1);
         const files = await frames(times);
+        pictures += 1;
         return scratch(async (dir) => {
           for (const [i, f] of files.entries()) await d.ffmpeg(["-y", "-v", "error", "-i", f, "-vf", "scale=270:-2", "-q:v", "4", path.join(dir, `f_${String(i).padStart(2, "0")}.jpg`)]);
           const sheet = path.join(dir, "sheet.jpg");
           await d.ffmpeg(["-y", "-v", "error", "-framerate", "1", "-i", path.join(dir, "f_%02d.jpg"), "-vf", `tile=6x${Math.ceil(times.length / 6)}`, "-frames:v", "1", "-q:v", "4", sheet]);
-          return [...say(`Frames, left to right, top to bottom, at ${times.join(", ")} s.`), await picture(sheet)];
+          return [...say(`Frames, left to right, top to bottom, at ${times.join(", ")} s. Pictures left in this run: ${left()}.`), await picture(sheet)];
         });
       }),
     },
