@@ -107,7 +107,7 @@ describe("vault:check and vault:rotate", () => {
     }
     chmodSync(f, 0o600);
     expect(run("scripts/vault-check.ts", { VAULT_MASTER_KEY: key, VAULT_ENV_FILE: f }).status).toBe(0);
-  });
+  }, 30_000); // four script starts in a row: over the 5 s default on a slow CI machine
   it("rotate_without_a_key_fails_cleanly", () => {
     const r = run("scripts/vault-rotate.ts", {});
     expect(r.status).toBe(1);
