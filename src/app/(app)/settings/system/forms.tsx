@@ -82,20 +82,25 @@ export function KillSwitchForm({ on }: { on: boolean }) {
 
 const selectClass = cn("w-full rounded-control border border-control bg-surface px-4 text-body text-text", control, focusRing);
 
-export function EngineSwitchForm({ on, model }: { on: boolean; model: "sonnet" | "opus" }) {
+export function EngineSwitchForm({ on, model, filmLimitInr }: { on: boolean; model: "sonnet" | "opus"; filmLimitInr: number }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveEngineSwitchAction, {});
   return (
     <form action={action} className="flex flex-col gap-4">
       <label className="flex min-h-11 items-center gap-3 text-body">
         <input type="checkbox" name="engine" defaultChecked={on} className="size-5 accent-[var(--text)]" />
-        Claude Code draws Custom animation videos
+        Make films (Claude Code on your subscription)
       </label>
       <div className={field}>
         <Label htmlFor="engine-model">Model</Label>
         <select id="engine-model" name="model" defaultValue={model} className={selectClass}>
           <option value="sonnet">Sonnet (default)</option>
-          <option value="opus">Opus: draws more carefully, uses your Claude limit faster</option>
+          <option value="opus">Opus: about twice the price, so a film reaches its limit much sooner</option>
         </select>
+      </div>
+      <div className={field}>
+        <Label htmlFor="film-limit">Rupee limit for each new film (list price)</Label>
+        <Input id="film-limit" name="film_limit" type="number" inputMode="numeric" min={50} max={5000} step={1} required defaultValue={filmLimitInr} />
+        <p className="m-0 text-small text-muted">Films already started keep their own limit. The limit is not exact: the last reply can go over it.</p>
       </div>
       <div className="flex flex-wrap items-center gap-4">
         <Button type="submit" loading={pending}>Save</Button>

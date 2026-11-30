@@ -98,11 +98,15 @@ export async function loadEngineModel(db: pg.Pool): Promise<"sonnet" | "opus"> {
   return (await getSetting(db, "engine.model")) === "opus" ? "opus" : "sonnet";
 }
 
-/** Turns the new video engine on or off and, when given, sets its model (Sonnet or Opus). Session only (writeAudited), audited as setting.changed. */
-export async function saveEngineSwitch(db: pg.Pool, on: boolean, model?: "sonnet" | "opus"): Promise<SaveResult> {
+/**
+ * Turns the film engine on or off and, when given, sets its model (Sonnet or Opus) and the rupee limit new films get.
+ * Session only (writeAudited), audited as setting.changed.
+ */
+export async function saveEngineSwitch(db: pg.Pool, on: boolean, model?: "sonnet" | "opus", filmStopInr?: number): Promise<SaveResult> {
   if (model !== undefined && model !== "sonnet" && model !== "opus") return { ok: false, error: "Pick Sonnet or Opus. Nothing was saved." };
+  if (filmStopInr !== undefined && !(Number.isInteger(filmStopInr) && filmStopInr >= 50 && filmStopInr <= 5000)) return { ok: false, error: "Enter a whole number of rupees from 50 to 5000. Nothing was saved." };
   try {
-    return { ok: true, changed: await writeAudited(db, [{ key: "engine.enabled", value: on }, ...(model ? [{ key: "engine.model", value: model }] : [])]) };
+    return { ok: true, changed: await writeAudited(db, [{ key: "engine.enabled", value: on }, ...(model ? [{ key: "engine.model", value: model }] : []), ...(filmStopInr !== undefined ? [{ key: "film.stop_inr", value: filmStopInr }] : [])]) };
   } catch {
     return { ok: false, error: GENERIC };
   }

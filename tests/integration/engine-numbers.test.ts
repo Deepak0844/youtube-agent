@@ -5,6 +5,8 @@ import { SETTINGS } from "@/server/core/settings-registry";
 import { getSetting, setSetting } from "@/server/db/settings";
 import { listAudit } from "@/server/db/audit";
 import { loadEngineModel, loadEngineNumbers, loadEngineSwitch, saveEngineNumbers, saveEngineSwitch } from "@/server/db/system-settings";
+import { createFilm, loadFilm } from "@/server/db/films";
+import { createVideoRow } from "@/server/db/videos";
 
 let db: TestDb;
 beforeAll(async () => {
@@ -69,5 +71,31 @@ describe("the engine switch (engine.enabled)", () => {
     expect((await db.pool.query("select updated_by from settings where key = 'engine.model'")).rows[0].updated_by).toBe("session");
     expect(await saveEngineSwitch(db.pool, true, "haiku" as never)).toMatchObject({ ok: false });
     expect(await loadEngineModel(db.pool)).toBe("opus");
+  });
+});
+
+describe("the film limit on the engine card", () => {
+  it("is saved with the switch and the model, as a session, and audited", async () => {
+    expect(await saveEngineSwitch(db.pool, true, "sonnet", 450)).toMatchObject({ ok: true });
+    expect(await getSetting(db.pool, "film.stop_inr")).toBe(450);
+    expect((await db.pool.query("select updated_by from settings where key = 'film.stop_inr'")).rows[0].updated_by).toBe("session");
+    const audit = (await listAudit(db.pool, { eventPrefix: "setting.changed" })).rows.map((x) => x.detail as { setting: string });
+    expect(audit.some((d) => d.setting === "film.stop_inr")).toBe(true);
+  });
+
+  it("refuses a limit that is not a whole number from 50 to 5000, and saves nothing at all", async () => {
+    for (const bad of [49, 5001, 400.5, Number.NaN]) {
+      expect(await saveEngineSwitch(db.pool, true, "opus", bad)).toMatchObject({ ok: false, error: expect.stringMatching(/50 to 5000/) });
+    }
+    expect(await loadEngineSwitch(db.pool)).toBe(false);
+    expect(await loadEngineModel(db.pool)).toBe("sonnet");
+    expect(await getSetting(db.pool, "film.stop_inr")).toBe(400);
+  });
+
+  it("is only the default for new films: a film already made keeps its own limit", async () => {
+    const v = (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "x" })).id;
+    await createFilm(db.pool, v, { topic: "x", size: "1080x1920", seconds: [30, 60], lang: "en" }, 400, crypto.randomUUID());
+    await saveEngineSwitch(db.pool, true, "sonnet", 900);
+    expect((await loadFilm(db.pool, v))!.limitInr).toBe(400);
   });
 });
