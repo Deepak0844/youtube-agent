@@ -16,6 +16,7 @@ import type { Transcriber } from "@/server/providers/stt/voicestudio-stt";
 import { runChild, type ChildRegistry } from "@/server/render/child";
 import { openRegular } from "@/server/storage/regular-file";
 import { loadVideo, videoMoneyScopes, type StageDeps } from "@/worker/stages/deps";
+import { mangoBlocking } from "@/worker/stages/qa";
 import { createTranscriberFor } from "@/worker/stages/stt-for";
 import { createMeter } from "./budget";
 import { renderAndCheck } from "./check";
@@ -43,6 +44,8 @@ export interface FilmWiringArgs {
   /** The film's row. Its `state` object is the one the film steps are run on. */
   film: FilmRow;
   stage: StageDeps;
+  /** Once the plan is approved: the only narration that may be voiced or heard. */
+  approvedLines?: readonly FilmLine[];
   childRegistry?: ChildRegistry;
   /** Tests only: a stand-in Claude (`command`), another work folder root, renderer or listener. */
   engine?: Partial<EngineDeps>;
@@ -157,7 +160,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       try {
         if (r.keepWork) await restoreWork();
         const tools = (ws: Workspace): McpTool[] => {
-          const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => ctx.log(m), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}) });
+          const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => ctx.log(m), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}) });
           return r.step === "treatment" ? all.filter((t) => t.name === "milestone") : [...all, fontTool({ filmDir })];
         };
         const engine: EngineDeps = { db, root: engineRoot, config: ctx.config.engine, seeds: await seedsFor(r.seed, scratch), tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine };
@@ -177,7 +180,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         await syncFilm(workDir, filmDir).catch((e: unknown) => ctx.log(`not saved: ${e instanceof Error ? e.message : "the film folder could not be copied"}`));
         const spent = meter.usd() - state.spentUsd;
         if (res.ok) return { ok: true, usd: res.usage.costUsdEquiv || spent, usage: res.usage, turns: res.turns };
-        return res.limit ? { ok: false, limit: true, resumeAt: res.resumeAt, usd: spent } : { ok: false, limit: false, message: res.message, usd: spent };
+        return res.limit ? { ok: false, limit: true, resumeAt: res.resumeAt, usd: spent } : { ok: false, limit: false, message: res.message, noSession: res.noSession ?? false, usd: spent };
       } finally {
         clearTimeout(held);
         await writing;
@@ -185,8 +188,11 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       }
     },
     async render() {
-      const lines = parseLines((await readWork("film/lines.json")) ?? "[]");
-      return renderAndCheck({ ctx, renderer, videoId, filmDir, workDir, outDir, size: brief.size, seconds: brief.seconds, lang: brief.lang, narration: lines.map((l) => l.say ?? l.text).join(" "), transcriber: await transcriber(), ffmpeg });
+      const lines = a.approvedLines ?? parseLines((await readWork("film/lines.json")) ?? "[]");
+      const format = brief.size === "1920x1080" ? "long" : "short";
+      return renderAndCheck({
+        ...(a.approvedLines && { approvedLines: a.approvedLines }),
+        blocking: (file) => mangoBlocking(file, { signal: ctx.signal, storageRoot: root, attemptDir: ctx.attemptDir }, ctx.config.qa, format), ctx, renderer, videoId, filmDir, workDir, outDir, size: brief.size, seconds: brief.seconds, lang: brief.lang, narration: lines.map((l) => l.say ?? l.text).join(" "), transcriber: await transcriber(), ffmpeg });
     },
     now: () => Date.now(),
     newId: () => crypto.randomUUID(),

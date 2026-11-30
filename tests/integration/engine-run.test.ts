@@ -263,3 +263,13 @@ describe("runEngine", () => {
     expect(await row(v)).toMatchObject({ status: "killed", error: "The worker restarted during this run." });
   });
 });
+
+describe("a session Claude no longer has", () => {
+  it("is told apart from other failures, so the film can start a new one", async () => {
+    const v = await video();
+    const session = { id: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e95", resume: true };
+    const r = await runEngine(deps(), req(v, { mode: "nosession" }, { kind: "film", session, keepWork: true }));
+    expect(r).toEqual({ ok: false, limit: false, noSession: true, message: "Claude had not saved this film's session. Press Run again to start a new one." });
+    expect(await row(v)).toMatchObject({ status: "failed" });
+  });
+});

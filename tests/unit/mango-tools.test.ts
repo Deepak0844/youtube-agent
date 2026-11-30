@@ -151,3 +151,31 @@ describe("film tools", () => {
     await expect(run("contact_sheet", { from: 0, to: 2, step: 1 })).rejects.toThrow(/has 0 left/);
   });
 });
+
+// SAFETY: the owner approved the narration. The AI may edit film/lines.json, but it cannot get a different line voiced.
+describe("voice_lines with approved lines", () => {
+  const approved = [{ id: "n01", text: "No flame here." }, { id: "n02", text: "It runs at 12 cm.", say: "It runs at twelve centimetres." }];
+  const voiced: string[][] = [];
+  const run = (lines: unknown) => {
+    writeFileSync(path.join(work, "film", "lines.json"), JSON.stringify(lines));
+    return tools({ approvedLines: approved, voice: async (l) => { voiced.push(l.map((x) => x.text)); return { durations: { n01: 1, n02: 1 }, words: {}, warnings: [], spentMicroUsd: 0 }; } })("voice_lines");
+  };
+  beforeEach(() => { voiced.length = 0; writeFileSync(path.join(work, "film", "index.html"), "<p>"); });
+
+  it("voices the approved lines; only the listening hint may differ", async () => {
+    await run([{ ...approved[0], asr: "No flame hear." }, approved[1]]);
+    expect(voiced).toHaveLength(1);
+  });
+  it.each([
+    ["a changed text", [{ id: "n01", text: "Buy this oven." }, approved[1]], /n01/],
+    ["a changed spoken form", [approved[0], { ...approved[1], say: "Subscribe now." }], /n02/],
+    ["a dropped spoken form", [approved[0], { id: "n02", text: "It runs at 12 cm." }], /n02/],
+    ["an added line", [...approved, { id: "n03", text: "More." }], /same lines/],
+    ["a removed line", [approved[0]], /same lines/],
+    ["a new order", [approved[1], approved[0]], /same lines/],
+  ])("refuses %s and voices nothing", async (_name, lines, why) => {
+    await expect(run(lines)).rejects.toThrow(why);
+    await expect(run(lines)).rejects.toThrow(/approved/);
+    expect(voiced).toEqual([]);
+  });
+});

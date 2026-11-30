@@ -63,6 +63,11 @@ process.stdin.on("end", () => {
       for (let i = 0; i < 5001; i++) writeFileSync(`f${i}.txt`, "");
       done();
       break;
+    case "nosession":
+      // the real CLI's answer to --resume of a session it does not have (2.1.332, 2026-11-30)
+      out({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 0, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, errors: ["No conversation found with session ID: 11111111-2222-4333-8444-555555555555"] });
+      process.exitCode = 1;
+      break;
     case "limit":
       out({ type: "result", subtype: "success", is_error: true, result: "You've hit your limit · resets 8pm (Asia/Kolkata)", num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 10, output_tokens: 0 } });
       break;

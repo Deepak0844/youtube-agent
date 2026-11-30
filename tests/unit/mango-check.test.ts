@@ -80,3 +80,27 @@ describe("srtOf", () => {
     for (const bad of ["x", "{}", '[{"t0":2,"t1":1,"text":"a"}]', '[{"t0":0,"text":"a"}]']) expect(srtOf(bad), bad).toBeNull();
   });
 });
+
+// What the studio's final Check would block goes to the AI's fix round too: a paid film must not pass here and then be
+// unpublishable. After the plan is approved, the speech is compared with the approved lines, and the file must match them.
+describe("renderAndCheck for a film made from the app", () => {
+  const approved = [{ id: "n01", text: "No flame at all here" }];
+  beforeEach(() => writeFileSync(dir("work/film/lines.json"), JSON.stringify(approved)));
+
+  it("tells the fix round what the final Check would block, and keeps the film", async () => {
+    let checked = "";
+    const r = await renderAndCheck({ ...deps(), approvedLines: approved, blocking: async (file) => { checked = file; return ["The first frame is black, so the video starts without a composed picture."]; } });
+    expect(checked).toBe(dir("out", "final.mp4"));
+    expect(r.failures).toEqual(["The first frame is black, so the video starts without a composed picture."]);
+    expect(r.finalPath).toBe(dir("out", "final.mp4"));
+  }, 60_000);
+  it("compares the speech with the approved lines", async () => {
+    const r = await renderAndCheck({ ...deps(), narration: "something else entirely", approvedLines: approved });
+    expect(r.failures).toEqual([]);
+  }, 60_000);
+  it("fails a lines file that no longer matches what was approved", async () => {
+    writeFileSync(dir("work/film/lines.json"), JSON.stringify([{ id: "n01", text: "Buy this oven today." }]));
+    const r = await renderAndCheck({ ...deps(), approvedLines: approved });
+    expect(r.failures).toEqual([expect.stringMatching(/lines\.json does not match the approved lines: Line n01/)]);
+  }, 60_000);
+});

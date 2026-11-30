@@ -7,6 +7,7 @@ import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import type { MangoSize } from "./jobs";
 import { syncFilm } from "./sync";
 import type { Ffmpeg, FilmToolDeps } from "./tools";
+import { approvedProblem, parseLines, type FilmLine } from "./voice";
 
 // The app renders the finished film itself and checks it (DIRECTOR.md section 11): length, loudness, black stretches,
 // reading time, the narration as heard on the final mix, and no sign-off. What fails goes to the AI's one fix round.
@@ -23,6 +24,10 @@ export interface CheckDeps {
   seconds: [number, number];
   lang: "en" | "ta";
   narration: string;
+  /** The narration the owner approved. When given, it is what the speech is compared with, and film/lines.json must match it. */
+  approvedLines?: readonly FilmLine[];
+  /** What the studio's final Check would block in the finished file: the AI's fix round has to hear of it. */
+  blocking?(file: string): Promise<string[]>;
   transcriber: Transcriber;
   ffmpeg: Ffmpeg;
 }
@@ -93,6 +98,19 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
     return { finalPath: "", failures: [e.message] };
   }
 
+  if (d.blocking) failures.push(...(await d.blocking(out)));
+  let narration = d.narration;
+  if (d.approvedLines) {
+    narration = d.approvedLines.map((l) => l.say ?? l.text).join(" ");
+    let why: string | null;
+    try {
+      why = approvedProblem(parseLines((await readPlain(path.join(d.workDir, "film", "lines.json"))) ?? "[]"), d.approvedLines);
+    } catch (e) {
+      if (!(e instanceof KnownFailure)) throw e;
+      why = e.message;
+    }
+    if (why) failures.push(`film/lines.json does not match the approved lines: ${why}`);
+  }
   if (dur < d.seconds[0] - LENGTH_SLACK_S || dur > d.seconds[1] + LENGTH_SLACK_S) failures.push(`the film is ${Math.round(dur)} s long; the brief asks for ${d.seconds[0]} to ${d.seconds[1]} s`);
   const loud = await d.ffmpeg(["-nostats", "-i", out, "-vn", "-af", "ebur128", "-f", "null", "-"]);
   const lufs = Number([...loud.matchAll(/\bI:\s+(-?[\d.]+) LUFS/g)].at(-1)?.[1]);
@@ -105,7 +123,7 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
     await d.ffmpeg(["-y", "-v", "error", "-i", out, "-vn", "-ac", "1", "-ar", "16000", wav]);
     const heard = new Map<string, number>();
     for (const w of (await d.transcriber.transcribe(await readFile(wav), d.lang, d.ctx.signal)).flatMap((x) => words(x.word))) heard.set(w, (heard.get(w) ?? 0) + 1);
-    const said = words(d.narration);
+    const said = words(narration);
     let got = 0;
     for (const w of said) if ((heard.get(w) ?? 0) > 0) { got++; heard.set(w, heard.get(w)! - 1); }
     if (said.length > 0 && got / said.length < HEARD_SHARE) failures.push(`only ${Math.round((100 * got) / said.length)}% of the narration words are heard on the final mix: the music or effects cover the voice, or lines are missing`);
