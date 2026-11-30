@@ -69,9 +69,11 @@ export function buildEngineConfig(stored: ReadonlyMap<string, unknown>): EngineC
   return c;
 }
 
-/** Seconds a step may run. The script step done by the engine gets the engine's run limit plus 5 minutes to check and save. The code-scene step done by the engine (engine.enabled) gets the longer of the engine's two build limits (a long video draws every chapter in this one step) plus 15 minutes for the final render, never less than the stage limit. */
+/** Seconds a step may run. With the engine on, a film's render step gets two AI runs and two renders. The script step done by the engine gets the engine's run limit plus 5 minutes to check and save. The code-scene step done by the engine (engine.enabled) gets the longer of the engine's two build limits (a long video draws every chapter in this one step) plus 15 minutes for the final render, never less than the stage limit. */
 export function stageTimeoutS(config: EngineConfig, stageName: string): number {
   if (stageName === "tsx_author" && config.engine.enabled) return Math.max(config.timeoutStageS, Math.max(config.engine.buildTimeoutS, config.engine.longBuildTimeoutS) + 900);
+  // Making a Mango film: the build and fix runs, and a render after each.
+  if (stageName === "render" && config.engine.enabled) return Math.max(config.timeoutStageS, 2 * config.engine.buildTimeoutS + 2 * config.render.timeoutS);
   if (stageName === "draft" && config.engine.enabled) return Math.max(config.timeoutStageS, config.engine.buildTimeoutS + 300);
   return config.timeoutStageS;
 }
