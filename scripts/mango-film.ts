@@ -33,7 +33,7 @@ import type { FilmBrief } from "@/server/mango/prompts";
 import { helperFromEnv, mangoRenderer } from "@/server/mango/renderer";
 import { newFilmState, report, runFilm, type AiRequest, type FilmDeps, type FilmState } from "@/server/mango/steps";
 import { syncFilm } from "@/server/mango/sync";
-import { ffmpegRunner, filmTools } from "@/server/mango/tools";
+import { ffmpegRunner, filmTools, PICTURE_LIMITS } from "@/server/mango/tools";
 import { parseLines, voiceFilm, type FilmLine } from "@/server/mango/voice";
 import { selectRunner } from "@/server/providers/renderer/container-runner";
 import { runChild } from "@/server/render/child";
@@ -178,7 +178,7 @@ async function main(): Promise<number> {
               const web = createWebTools({ searxUrl: process.env.SEARXNG_URL ?? "" });
               return researchTools({ workDir: ws.workDir, web, fetched: new Map(), judge: () => ({ ok: true }) }).filter((t) => t.name === "web_search" || t.name === "web_fetch");
             }
-            const film = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: state.brief.size, ffmpeg, onMilestone: (m) => console.log(`  ${m}`), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}) });
+            const film = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: state.brief.size, ffmpeg, onMilestone: (m) => console.log(`  ${m}`), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(r.step === "look" || r.step === "build" || r.step === "fix" ? { maxPictures: PICTURE_LIMITS[r.step] } : {}) });
             return r.step === "treatment" ? film.filter((t) => t.name === "milestone") : [...film, fontTool({ filmDir })];
           };
           const res = await runEngine(
