@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { addIdea, dismissIdea, draftIdea, listIdeas } from "@/server/db/ideas";
+import { addIdea, dismissIdea, draftIdea, ideaForFilm, listIdeas, markIdeaFilmed } from "@/server/db/ideas";
 import { createVideoRow } from "@/server/db/videos";
 import { withTestDb, type TestDb } from "../support/db";
 
@@ -60,6 +60,30 @@ describe("listIdeas", () => {
     await addIdea(db.pool, actor, idea("Quick sort in forty seconds", { score: 5 }));
     await addIdea(db.pool, actor, idea("How DNS looks up a name", { score: 9 }));
     expect((await listIdeas(db.pool)).map((i) => i.score)).toEqual([9, 5]);
+  });
+});
+
+// "Make a film": the idea only fills the New video form in. The form alone starts a film (it spends money).
+describe("an idea as a film", () => {
+  const add = async () => {
+    const r = await addIdea(db.pool, actor, { topic: "How a microwave heats food quickly", hook: "No flame at all", why: "Searched often", sources: ["https://a.example/x"], score: 7 });
+    if (!r.ok) throw new Error(r.message);
+    return r.id;
+  };
+  it("fills the form with its topic and notes, and starts nothing", async () => {
+    const id = await add();
+    expect(await ideaForFilm(db.pool, id)).toEqual({ id, topic: "How a microwave heats food quickly", notes: "Hook: No flame at all\nWhy: Searched often", channelId: null, lang: "en" });
+    expect((await db.pool.query("select count(*)::int as n from videos")).rows[0].n).toBe(0);
+    for (const bad of ["nonsense", "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e00", undefined]) expect(await ideaForFilm(db.pool, bad)).toBeNull();
+  });
+  it("is marked as made only once its film exists, and then fills no other form", async () => {
+    const id = await add();
+    const video = await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "t" });
+    await markIdeaFilmed(db.pool, id, video.id, actor.sessionId);
+    await markIdeaFilmed(db.pool, id, video.id, actor.sessionId);
+    expect((await listIdeas(db.pool))[0]).toMatchObject({ status: "drafted", videoId: video.id });
+    expect(await ideaForFilm(db.pool, id)).toBeNull();
+    expect((await db.pool.query("select count(*)::int as n from audit_log where event = 'idea.filmed'")).rows[0].n).toBe(1);
   });
 });
 

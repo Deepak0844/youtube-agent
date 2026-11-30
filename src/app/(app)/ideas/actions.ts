@@ -1,13 +1,11 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { assertActionOrigin } from "@/lib/auth/action-origin";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { parseIdeaForm } from "@/server/core/ideas";
-import { addIdea, dismissIdea, draftIdea } from "@/server/db/ideas";
+import { addIdea, dismissIdea } from "@/server/db/ideas";
 import { getPool } from "@/server/db/pool";
-import { webStageQueue } from "@/server/queue/web-queues";
 
 export interface IdeaFormState {
   ok?: boolean;
@@ -42,16 +40,4 @@ export async function dismissIdeaAction(_prev: IdeaFormState, form: FormData): P
   if (!r.ok) return { error: r.message };
   refresh();
   return { ok: true };
-}
-
-// Starts a normal video and opens it. The video stops at its first approval step: nothing is approved or uploaded here.
-export async function draftIdeaAction(_prev: IdeaFormState, form: FormData): Promise<IdeaFormState> {
-  const owner = await requireOwner();
-  const origin = await assertActionOrigin();
-  if (origin) return { error: origin };
-  const id = text(form, "id");
-  if (!UUID.test(id)) return { error: "That idea is no longer waiting." };
-  const r = await draftIdea(getPool(), webStageQueue(), { kind: "session", sessionId: owner.sessionId }, id, { kind: text(form, "kind"), language: text(form, "language") });
-  if (!r.ok) return { error: r.message };
-  redirect(`/videos/${r.videoId}`);
 }

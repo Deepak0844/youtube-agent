@@ -42,7 +42,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/ideas">["sear
       <header className="xl:col-span-2">
         <h1 className="text-page-title font-semibold tracking-tight">Ideas</h1>
         <p className="mt-2 max-w-prose text-body text-muted">
-          Topics to make next. Draft now starts a normal video that stops at its first approval step: nothing is approved or uploaded for you. Ideas too like an old idea or an existing video are refused.
+          Topics to make next. Make a film opens the New video form filled in with the idea: nothing starts until you press Start film there. Ideas too like an old idea or an existing video are refused.
         </p>
       </header>
       <div className="flex min-w-0 flex-col gap-layout">

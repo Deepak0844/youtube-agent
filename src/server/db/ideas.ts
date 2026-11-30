@@ -74,6 +74,34 @@ export async function dismissIdea(db: pg.Pool, actor: GateActor, id: string): Pr
   return { ok: true };
 }
 
+const ideaNotes = (i: { hook: string; why: string }): string => [i.hook && `Hook: ${i.hook}`, i.why && `Why: ${i.why}`].filter(Boolean).join("\n");
+
+export interface IdeaPrefill {
+  id: string;
+  topic: string;
+  notes: string;
+  channelId: string | null;
+  /** A film is narrated in English or Tamil; any other channel language starts as English. */
+  lang: "en" | "ta";
+}
+
+/** What "Make a film" fills the New video form with, or null (not a waiting idea). It starts nothing: only the form does. */
+export async function ideaForFilm(db: pg.Pool, id: unknown): Promise<IdeaPrefill | null> {
+  if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  const r = await db.query<{ topic: string; hook: string; why: string; channel_id: string | null; lang: string | null }>(
+    "select i.topic, i.hook, i.why, i.channel_id, c.default_language as lang from ideas i left join youtube_channels c on c.channel_id = i.channel_id where i.id = $1 and i.status = 'proposed'",
+    [id],
+  );
+  const i = r.rows[0];
+  return i ? { id, topic: i.topic, notes: ideaNotes(i), channelId: i.channel_id, lang: channelLang(i.lang) === "ta" ? "ta" : "en" } : null;
+}
+
+/** The form made a film from this idea: the idea now points at it. Does nothing for an idea that is no longer waiting. */
+export async function markIdeaFilmed(db: pg.Pool, id: string, videoId: string, sessionId: string): Promise<void> {
+  const r = await db.query("update ideas set status = 'drafted', video_id = $2, updated_at = now() where id = $1 and status = 'proposed'", [id, videoId]);
+  if (r.rowCount) await recordAudit(db, "idea.filmed", { ideaId: id, videoId, sessionId });
+}
+
 /** Claims the idea (proposed -> drafting) so a double click makes one video, starts a normal video, then links it. */
 export async function draftIdea(db: pg.Pool, queue: EnqueueOnly, actor: GateActor, id: string, choice: { kind: string; language: string }): Promise<{ ok: true; videoId: string } | { ok: false; message: string }> {
   if (actorProblem(actor)) return { ok: false, message: ACTOR_REASON };
@@ -88,7 +116,7 @@ export async function draftIdeaAs(db: pg.Pool, queue: EnqueueOnly, sessionId: st
   );
   const idea = claim.rows[0];
   if (!idea) return { ok: false, message: "That idea is no longer waiting." };
-  const notes = [idea.hook && `Hook: ${idea.hook}`, idea.why && `Why: ${idea.why}`].filter(Boolean).join("\n");
+  const notes = ideaNotes(idea);
   const input = newVideoSchema.safeParse({ topic: idea.topic, language: choice.language, kind: choice.kind, format: "short", notes: notes || undefined });
   const release = () => db.query("update ideas set status = 'proposed', updated_at = now() where id = $1 and status = 'drafting'", [id]);
   if (!input.success) {

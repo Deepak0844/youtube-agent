@@ -1,13 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
-import { LANGUAGE_ORDER, LANGUAGE_WORDS } from "@/server/core/videos-view";
 import type { IdeaRow } from "@/server/db/ideas";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
-import { addIdeaAction, dismissIdeaAction, draftIdeaAction, type IdeaFormState } from "./actions";
+import { addIdeaAction, dismissIdeaAction, type IdeaFormState } from "./actions";
 
 const selectClass = cn("w-full rounded-control border border-control bg-surface px-4 text-body text-text disabled:opacity-50", control, fade, focusRing);
 const areaClass = cn("w-full rounded-control border border-control bg-surface px-4 py-2 text-body text-text", control, fade, focusRing);
@@ -60,7 +60,6 @@ export function AddIdeaForm({ channels }: { channels: ReadonlyArray<{ channelId:
 
 export function IdeaCard({ idea }: { idea: IdeaRow }) {
   const [dismissState, dismiss, dismissing] = useActionState<IdeaFormState, FormData>(dismissIdeaAction, {});
-  const [draftState, draft, drafting] = useActionState<IdeaFormState, FormData>(draftIdeaAction, {});
   const waiting = idea.status === "proposed";
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -80,24 +79,8 @@ export function IdeaCard({ idea }: { idea: IdeaRow }) {
       ) : null}
       {waiting ? (
         <div className="flex flex-wrap items-end gap-3">
-          <form action={draft} className="flex flex-wrap items-end gap-3">
-            <input type="hidden" name="id" value={idea.id} />
-            <div className="flex flex-col gap-1">
-              <Label htmlFor={`kind-${idea.id}`}>Video type</Label>
-              <select id={`kind-${idea.id}`} name="kind" defaultValue="tsx" className={selectClass}>
-                <option value="tsx">Custom animation (TSX)</option>
-              </select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor={`lang-${idea.id}`}>Language</Label>
-              <select id={`lang-${idea.id}`} name="language" defaultValue={idea.language} className={selectClass}>
-                {LANGUAGE_ORDER.map((l) => (
-                  <option key={l} value={l}>{LANGUAGE_WORDS[l]} ({l})</option>
-                ))}
-              </select>
-            </div>
-            <Button type="submit" loading={drafting}>Draft now</Button>
-          </form>
+          {/* Opens the New video form filled in. Only that form starts a film, because starting one spends money. */}
+          <Button asChild><Link href={`/videos/new?idea=${idea.id}`}>Make a film</Link></Button>
           <form action={dismiss}>
             <input type="hidden" name="id" value={idea.id} />
             <Button type="submit" variant="secondary" disabled={dismissing}>Dismiss</Button>
@@ -106,7 +89,7 @@ export function IdeaCard({ idea }: { idea: IdeaRow }) {
       ) : (
         <p className="m-0 text-small text-muted">{idea.status === "drafted" && idea.videoId ? <a className="underline" href={`/videos/${idea.videoId}`}>Drafted: open the video</a> : "Drafting..."}</p>
       )}
-      <Msg s={draftState.error ? draftState : dismissState} />
+      <Msg s={dismissState} />
     </div>
   );
 }
