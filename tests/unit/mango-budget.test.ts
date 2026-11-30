@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMeter, usdOf } from "@/server/mango/budget";
+import { createMeter, SEARCH_USD, usdOf } from "@/server/mango/budget";
 
 const U = (over: Record<string, unknown> = {}) => ({ input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, ...over });
 
@@ -33,6 +33,13 @@ describe("the rupee stop", () => {
     m.watch(msg("a", { output_tokens: 150_000 }));
     m.watch(msg("a", { output_tokens: 3 }));
     expect(m.usd()).toBeCloseTo(1.5, 6);
+  });
+  it("counts each built-in search: its own AI call and fee never appear in the live reply figures", () => {
+    const m = meter();
+    expect(m.watch({ id: "search-1", model: "web-search", usage: {}, chars: 0, searches: 2 })).toBeNull();
+    expect(m.usd()).toBeCloseTo(2 * SEARCH_USD, 6);
+    expect(SEARCH_USD).toBeGreaterThan(0.0121431); // what one search really cost in the measured run
+    expect(meter(3.999).watch({ id: "search-1", model: "web-search", usage: {}, chars: 0, searches: 1 })).toMatch(/over its ₹400 limit/);
   });
   it("includes what earlier steps spent", () => {
     expect(meter(3.9).watch(msg("a", { output_tokens: 20_000 }))).toMatch(/₹410/);

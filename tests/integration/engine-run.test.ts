@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildEngineConfig } from "@/server/core/engine-config";
 import { engineRunsOfVideo, killStaleEngineRuns } from "@/server/db/engine-runs";
 import { createVideoRow } from "@/server/db/videos";
-import { createMeter, type ReplyUsage } from "@/server/mango/budget";
+import { createMeter, SEARCH_USD, type ReplyUsage } from "@/server/mango/budget";
 import { runEngine, type EngineDeps } from "@/server/engine/run";
 import { withTestDb, type TestDb } from "../support/db";
 
@@ -109,6 +109,26 @@ describe("runEngine", () => {
     const seen: number[] = [];
     await runEngine(deps(), req(v, { mode: "replay", file: CAPTURED, endMs: 50 }, { kind: "film", watch: (m: ReplyUsage) => { seen.push(m.chars); return null; } }));
     expect(Math.max(...seen)).toBe(6000); // 4,000 and 2,000 characters of text, added up, not the biggest one
+  });
+
+  // Captured from a real run with Claude's built-in search (2026-11-30): the search's own small AI call and its fee are only
+  // in the result's total, never in the live replies.
+  const SEARCH = path.resolve("tests/fixtures/claude-websearch-stream.jsonl");
+
+  it("sees each built-in search as it happens, so the rupee stop counts it", async () => {
+    const v = await video();
+    const meter = createMeter({ stopInr: 10_000, rate: 100, spentUsd: 0 });
+    const r = await runEngine(deps(), req(v, { mode: "replay", file: SEARCH, endMs: 50, quiet: true }, { kind: "film", search: true, model: "claude-sonnet-5-5", watch: (m: ReplyUsage) => meter.watch(m) }));
+    expect(r.ok && r.usage.costUsdEquiv).toBeCloseTo(0.0338849, 6); // a first run: Claude Code's own total is complete
+    expect(meter.usd()).toBeGreaterThanOrEqual(0.0338849);
+    expect(meter.usd()).toBeLessThan(0.045);
+  });
+
+  it("a resumed run that searched is priced from its own tokens plus its searches", async () => {
+    const v = await video();
+    const session = { id: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e94", resume: true };
+    const r = await runEngine(deps(), req(v, { mode: "replay", file: SEARCH, endMs: 50, quiet: true }, { kind: "film", search: true, model: "claude-sonnet-5-5", session, keepWork: true }));
+    expect(r.ok && r.usage.costUsdEquiv).toBeCloseTo(0.0217418 + SEARCH_USD, 6);
   });
 
   it("records_the_model_cache_tokens_time_and_tool_calls", async () => {

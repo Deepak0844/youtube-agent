@@ -78,6 +78,18 @@ describe("film runs", () => {
     for (const kind of ["research", "build"] as const) expect(engineArgs(kind, base)).not.toContain("--include-partial-messages");
   });
 
+  it("gives built-in web search only when a film step asks, and never Claude's page reader", () => {
+    const on = engineArgs("film", { ...base, search: true });
+    expect(list(on, "--tools")).toContain("WebSearch");
+    expect(list(on, "--allowedTools")).toContain("WebSearch");
+    expect(list(on, "--disallowedTools")).not.toContain("WebSearch");
+    expect(list(on, "--disallowedTools")).toEqual(expect.arrayContaining(["WebFetch", "Bash", "Agent"]));
+    const off = engineArgs("film", base);
+    expect(list(off, "--tools")).not.toContain("WebSearch");
+    expect(list(off, "--disallowedTools")).toContain("WebSearch");
+    for (const kind of ["research", "build"] as const) expect(() => engineArgs(kind, { ...base, search: true })).toThrow(/search/);
+  });
+
   it("starts a named session, or resumes it, and passes model and effort", () => {
     const first = engineArgs("film", { ...base, session: { id: ID, resume: false }, effort: "medium", model: "claude-sonnet-5-5" });
     expect(flag(first, "--session-id")).toBe(ID);
