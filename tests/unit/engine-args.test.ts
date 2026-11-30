@@ -59,6 +59,46 @@ describe("engineArgs", () => {
   });
 });
 
+describe("film runs", () => {
+  const ID = "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91";
+  const base = { maxTurns: 150, mcpConfigPath: "/ws/mcp.json" };
+
+  it("has only file tools and the engine tools: no shell, web, skills or helper agents", () => {
+    const a = engineArgs("film", base);
+    expect(list(a, "--tools")).toEqual(["Read", "Glob", "Grep", "Write", "Edit", "mcp__engine__*"]);
+    expect(list(a, "--allowedTools")).toEqual(["Edit(./**)", "mcp__engine__*"]);
+    expect(list(a, "--disallowedTools")).toEqual(expect.arrayContaining(["Bash", "Agent", "Task", "Skill", "WebSearch", "WebFetch", "Edit(./ref/**)", "Edit(./input/**)"]));
+    expect(flag(a, "--permission-mode")).toBe("dontAsk");
+    expect(a).toContain("--strict-mcp-config");
+    expect(a).toContain("--no-session-persistence");
+  });
+
+  it("starts a named session, or resumes it, and passes model and effort", () => {
+    const first = engineArgs("film", { ...base, session: { id: ID, resume: false }, effort: "medium", model: "claude-sonnet-5-5" });
+    expect(flag(first, "--session-id")).toBe(ID);
+    expect(first).not.toContain("--no-session-persistence");
+    expect(first).not.toContain("--resume");
+    expect(flag(first, "--effort")).toBe("medium");
+    expect(flag(first, "--model")).toBe("claude-sonnet-5-5");
+    const again = engineArgs("film", { ...base, session: { id: ID, resume: true } });
+    expect(flag(again, "--resume")).toBe(ID);
+    expect(again).not.toContain("--session-id");
+    expect(again).not.toContain("--effort");
+  });
+
+  it("refuses a session id that is not a uuid (it becomes a command-line argument)", () => {
+    for (const id of ["", "--dangerously-skip-permissions", "abc"]) expect(() => engineArgs("film", { ...base, session: { id, resume: true } }), id).toThrow(/session/);
+  });
+
+  it("leaves research and build runs as they were: nothing is saved", () => {
+    for (const kind of ["research", "build"] as const) {
+      const a = engineArgs(kind, base);
+      expect(a).toContain("--no-session-persistence");
+      expect(list(a, "--tools")).toContain("Skill");
+    }
+  });
+});
+
 describe("engine settings", () => {
   it("settings_defaults_match_spec", () => {
     expect(buildEngineConfig(new Map()).engine).toEqual({ enabled: false, buildTimeoutS: 2700, longBuildTimeoutS: 5400, maxTurns: 150, limitRetryS: 1800, model: "sonnet" });

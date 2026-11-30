@@ -18,7 +18,7 @@ RUN install -d /usr/share/keyrings \
  && apt-get purge -y curl gnupg && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/*
 
-RUN npm i -g @anthropic-ai/claude-code@2.1.207 --no-audit --no-fund && claude --version
+RUN npm i -g @anthropic-ai/claude-code@2.1.332 --no-audit --no-fund && claude --version
 
 # The app user. uid/gid are build arguments: on Linux the bind-mounted data folder belongs to the host user, so the wrapper
 # (npm run compose:up) passes that uid/gid; the default suits macOS. The base image's own `node` user is removed so a host

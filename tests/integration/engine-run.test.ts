@@ -56,6 +56,19 @@ describe("runEngine", () => {
     expect(await row(v)).toMatchObject({ status: "succeeded", input_tokens: "1200", output_tokens: "300", cost: "0.250000", turns: 3 });
   });
 
+  it("a film run resumes its session in the same folder, which keeps the film", async () => {
+    const v = await video();
+    const session = { id: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e92", resume: false };
+    await runEngine(deps(), req(v, { mode: "ok" }, { kind: "film", session }));
+    const r = await runEngine(deps(), req(v, { mode: "args" }, { kind: "film", session: { ...session, resume: true }, keepWork: true, effort: "medium" }));
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    const seen = JSON.parse(r.text) as { cwd: string; args: string[] };
+    expect(seen.args[seen.args.indexOf("--resume") + 1]).toBe(session.id);
+    expect(seen.args[seen.args.indexOf("--effort") + 1]).toBe("medium");
+    expect(readFileSync(path.join(seen.cwd, "video.tsx"), "utf8")).toContain("meta");
+    expect(await row(v)).toMatchObject({ status: "succeeded" });
+  });
+
   it("records_the_model_cache_tokens_time_and_tool_calls", async () => {
     const v = await video();
     const r = await runEngine(deps(), req(v, { mode: "usage" }));

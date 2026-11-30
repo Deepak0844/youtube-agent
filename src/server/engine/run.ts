@@ -5,7 +5,7 @@ import { closeStaleRunsOf, finishEngineRun, startEngineRun, type EngineRunDetail
 import { isLoginProblem, LOGIN_MESSAGE, minimalEnv } from "@/server/llm/claude-code";
 import type { ChildRegistry } from "@/server/render/child";
 import { argsHash, commandLabelOf, readProcInfo } from "@/server/render/proc-info";
-import { engineArgs, type EngineRunKind } from "./args";
+import { engineArgs, type EngineRunKind, type EngineSession } from "./args";
 import { parseLimit } from "./limit";
 import { startToolsHost, type ToolsHost } from "./mcp/host";
 import type { McpTool } from "./mcp/protocol";
@@ -42,6 +42,11 @@ export interface EngineRequest {
   long: boolean;
   signal: AbortSignal;
   model?: string;
+  effort?: "medium" | "high";
+  /** Film runs only: save the conversation under this id, or continue it. */
+  session?: EngineSession;
+  /** Keep what the video's last run wrote (a resumed film). */
+  keepWork?: boolean;
   /** This run's own read-only files (work/input/<name>): the approved script, word times. */
   inputs?: Record<string, string>;
 }
@@ -146,10 +151,10 @@ export async function runEngine(d: EngineDeps, req: EngineRequest): Promise<Engi
   ACTIVE_RUNS.add(runId);
   let host: ToolsHost | null = null;
   try {
-    const ws = await prepareWorkspace(d.root, req.videoId, d.seeds ?? {}, req.inputs ?? {});
+    const ws = await prepareWorkspace(d.root, req.videoId, d.seeds ?? {}, req.inputs ?? {}, { keep: req.keepWork });
     host = await startToolsHost({ runDir: ws.dir, tools: d.tools?.(ws) ?? [] });
     const before = await ws.snapshot();
-    const args = engineArgs(req.kind, { maxTurns: d.config.maxTurns, model: req.model, ...(host ? { mcpConfigPath: host.mcpConfigPath } : {}) });
+    const args = engineArgs(req.kind, { maxTurns: d.config.maxTurns, model: req.model, session: req.session, effort: req.effort, ...(host ? { mcpConfigPath: host.mcpConfigPath } : {}) });
     const limitS = req.long ? d.config.longBuildTimeoutS : d.config.buildTimeoutS;
     const exit = await launch(d, ws, args, req.prompt, limitS * 1000, req.signal, req.stageRunId);
     const after = await ws.snapshot(); // before the host closes: closing removes its config file from the run folder
