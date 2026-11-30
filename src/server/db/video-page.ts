@@ -229,7 +229,9 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
       const step = s.stage as keyof typeof FILM_STEP_LABELS;
       if (!Object.hasOwn(FILM_STEP_LABELS, step)) return s;
       const running = s.state === "running" && facts[step]?.status === "running";
-      return { ...s, label: FILM_STEP_LABELS[step], ...(running && { detail: `${FILM_STEP_VERBS[step]}${s.percent !== null ? ` about ${s.percent}%` : ""}` }) };
+      // the film's first approval is of its plan, which uses the script gate
+      const detail = s.detail.replace(/on the script$/, "on the plan");
+      return { ...s, detail, label: FILM_STEP_LABELS[step], ...(running && { detail: `${FILM_STEP_VERBS[step]}${s.percent !== null ? ` about ${s.percent}%` : ""}` }) };
     });
   }
   const panel = film ? await filmPanel(db, film, facts, new Map([...newest].map(([name, r]) => [name, r.result])), live) : null;
