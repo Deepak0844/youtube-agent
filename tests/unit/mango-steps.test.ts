@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { FilmBrief } from "@/server/mango/prompts";
 import { newFilmState, report, runFilm, type AiRequest, type FilmDeps, type FilmState } from "@/server/mango/steps";
 
 // The order of a film's steps, what each AI run may see, the two approval stops, pauses and the single fix round.
-const brief = { topic: "How a microwave heats food", size: "1080x1920", seconds: [60, 90] as [number, number], lang: "en" as const };
+const brief: FilmBrief = { topic: "How a microwave heats food", size: "1080x1920", seconds: [60, 90], lang: "en" };
 
 function world(o: { failRender?: number; ai?: (r: AiRequest, n: number) => Awaited<ReturnType<FilmDeps["ai"]>> | undefined; files?: Record<string, string> } = {}) {
   const runs: AiRequest[] = [];
