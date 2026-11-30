@@ -56,6 +56,7 @@ async function Owned({ params }: { params: PageProps<"/series/[id]">["params"] }
               <li key={p.partNo} className="min-w-0 rounded-card border border-border bg-surface p-pad">
                 <PartCard
                   seriesId={s.id}
+                  capReached={s.cap.state === "over"}
                   part={{ ...p, canUp: planned.length > 0 && planned[0] !== p.partNo, canDown: planned.length > 0 && planned[planned.length - 1] !== p.partNo }}
                 />
               </li>

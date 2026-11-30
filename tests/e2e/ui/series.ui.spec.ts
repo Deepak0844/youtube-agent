@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-// Runs with the seeded owner's session. Starting a part makes a normal draft that waits at its first step; nothing is approved or uploaded.
-test("Series: create, plan episodes, reorder, drop, start a part", async ({ page }) => {
+// Runs with the seeded owner's session. Starting a part only fills the New video form in; nothing is made until that form is sent.
+test("Series: create, plan episodes, reorder, drop, open a part's form", async ({ page }) => {
   const stamp = Date.now().toString(36);
   const title = `Series ${stamp}`;
   await page.goto("/series/new");
@@ -25,17 +25,15 @@ test("Series: create, plan episodes, reorder, drop, start a part", async ({ page
   await items.nth(2).getByRole("button", { name: "Drop" }).click();
   await expect(items).toHaveCount(2);
 
-  await items.nth(0).getByRole("button", { name: "Start this part" }).click();
-  await expect(page).toHaveURL(/\/videos\/[0-9a-f-]{36}/);
+  await items.nth(0).getByRole("link", { name: "Start this part" }).click();
+  await expect(page).toHaveURL(/\/videos\/new\?series=[0-9a-f-]{36}&part=1$/);
+  await expect(page.locator("#film-topic")).toHaveValue(`Beta${stamp}`);
+  await expect(page.getByLabel("Notes for the director (optional)")).toHaveValue(new RegExp(`This part: second one$`));
 
-  await page.goBack();
+  // only opening the form starts nothing: the part is still planned
   await page.goto("/series");
-  await expect(page.getByRole("link", { name: title })).toBeVisible();
   await page.getByRole("link", { name: title }).click();
-  const started = page.getByRole("listitem").filter({ hasText: `Beta${stamp}` });
-  await expect(started.getByText("Started, short")).toBeVisible();
-  await expect(started.getByRole("link", { name: "Open the video" })).toBeVisible();
-  await expect(started.getByRole("button", { name: "Start this part" })).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: `Beta${stamp}` }).getByText("Planned, short")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
