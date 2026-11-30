@@ -24,7 +24,9 @@ export interface FilmChecks {
 const realChecks = (db: pg.Pool): FilmChecks => ({
   async voiceProblem(lang, format) {
     try {
-      await createVoiceFor(db, () => loadKeyring())({ lang, format, kind: "mango", budgetScopes: [] });
+      // The voice is only built, then dropped: nothing is spoken, reserved or paid. The local voices still need a scope named
+      // to be built, so the films' own template is named (the film's voice step uses the video's real scopes).
+      await createVoiceFor(db, () => loadKeyring())({ lang, format, kind: "mango", budgetScopes: ["video:mango"] });
       return null;
     } catch (e) {
       if (e instanceof KnownFailure) return e.message;
