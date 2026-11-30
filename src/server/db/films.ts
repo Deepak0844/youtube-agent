@@ -59,7 +59,7 @@ export async function raiseFilmLimit(db: pg.Pool, videoId: string, expectedInr: 
   return atomic(db, async (q) => {
     const r = await q.query("update films set limit_inr = limit_inr + $3, updated_at = now() where video_id = $1 and limit_inr = $2", [videoId, expectedInr, addInr]);
     if (r.rowCount !== 1) return { ok: false, message: "The limit changed while you were looking. Reload the page." };
-    await recordAudit(q, "film.limit_raised", { videoId, from: expectedInr, to: expectedInr + addInr, sessionId: actor.sessionId });
+    await recordAudit(q as pg.PoolClient, "film.limit_raised", { videoId, from: expectedInr, to: expectedInr + addInr, sessionId: actor.sessionId });
     return { ok: true, message: `This film may now use up to about ₹${expectedInr + addInr}.` };
   });
 }
