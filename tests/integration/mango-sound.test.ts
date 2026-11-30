@@ -56,6 +56,13 @@ describe("film sound container", () => {
     expect(existsSync(path.join(f.attemptDir, "sound-in"))).toBe(false);
   }, 300_000);
 
+  it("gives the script the film's voice folder", async () => {
+    const f = await film(`ms-voice-${process.pid}`, `import os, shutil\nopen("voice/n01.wav", "rb").close()\nos.makedirs("out", exist_ok=True)\nshutil.copy("voice/n01.wav", "out/mix.wav")\n`);
+    mkdirSync(path.join(f.dir, "voice"));
+    await run("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=f=300:d=3", "-ar", "24000", path.join(f.dir, "voice", "n01.wav")]);
+    await expect(go(f)).resolves.toMatchObject({ finalPath: expect.stringContaining("final.mp4") });
+  }, 120_000);
+
   it("has no network", async () => {
     const f = await film(`ms-net-${process.pid}`, `import socket\nsocket.create_connection(("1.1.1.1", 443), timeout=3)\n`);
     await expect(go(f)).rejects.toThrow(/sound step failed/);
