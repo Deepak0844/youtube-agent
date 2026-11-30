@@ -61,9 +61,13 @@ export async function loudnessDb(mix: MixDeps, ctx: StageContext, file: string, 
 /** A film line as it is mixed: 24 kHz mono, quiet ends cut off. Returns its length in seconds. */
 export async function trimmedWav(mix: MixDeps, ctx: StageContext, src: string, out: string): Promise<number> {
   const edge = "silenceremove=start_periods=1:start_threshold=-34dB:start_silence=0.05";
+  // One measured gain, not loudnorm: the app image's ffmpeg (5.1) gets loudnorm badly wrong on clips under about 3 s (a raw
+  // take at -17 LUFS came out near -45). The limiter keeps raised peaks under -1.5 dB. Silence has no figure: no gain.
+  const db = await loudnessDb(mix, ctx, src, await audioSeconds(mix, ctx, src));
+  const level = [`volume=${(Number.isFinite(db) ? -16 - db : 0).toFixed(2)}dB`, "alimiter=limit=0.84:level=false"];
   const make = async (trim: string[]) => {
-    // Level first, then trim: the app image's ffmpeg (5.1) turned a trimmed 2.9 s line down to -43 LUFS when it levelled last.
-    await tool(mix, ctx, "ffmpeg", ["-nostdin", "-hide_banner", "-y", "-protocol_whitelist", "file", "-i", src, "-vn", "-af", ["loudnorm=I=-16:TP=-1.5:LRA=11", "aresample=24000", ...trim].join(","), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", out]);
+    // Level first, then trim: the trim's threshold expects a line at normal level.
+    await tool(mix, ctx, "ffmpeg", ["-nostdin", "-hide_banner", "-y", "-protocol_whitelist", "file", "-i", src, "-vn", "-af", [...level, "aresample=24000", ...trim].join(","), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", out]);
     return wavSeconds(parseWav(await readFile(out)));
   };
   // Like tts.py: a clip that is quiet from end to end is kept as it is rather than trimmed away.

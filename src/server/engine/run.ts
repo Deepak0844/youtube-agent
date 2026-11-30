@@ -5,6 +5,7 @@ import { closeStaleRunsOf, finishEngineRun, startEngineRun, type EngineRunDetail
 import { isLoginProblem, LOGIN_MESSAGE, minimalEnv } from "@/server/llm/claude-code";
 import type { ChildRegistry } from "@/server/render/child";
 import { argsHash, commandLabelOf, readProcInfo } from "@/server/render/proc-info";
+import { usdOf } from "@/server/mango/budget";
 import { engineArgs, type EngineRunKind, type EngineSession } from "./args";
 import { parseLimit } from "./limit";
 import { startToolsHost, type ToolsHost } from "./mcp/host";
@@ -171,8 +172,11 @@ export async function runEngine(d: EngineDeps, req: EngineRequest): Promise<Engi
     host = null;
     const r = exit.result;
     const u = r?.usage as Record<string, unknown> | undefined;
+    // A resumed session's total_cost_usd also holds its earlier runs, so a resumed run is priced from its own tokens.
+    // A model without a price keeps the total: too high is safer than nothing for a limit.
+    const ownUsd = req.session?.resume && u ? usdOf(exit.model ?? req.model ?? "", u) : null;
     const usage: EngineUsage = {
-      inputTokens: num(u?.input_tokens), outputTokens: num(u?.output_tokens), costUsdEquiv: num(r?.total_cost_usd),
+      inputTokens: num(u?.input_tokens), outputTokens: num(u?.output_tokens), costUsdEquiv: ownUsd ?? num(r?.total_cost_usd),
       ...(u && Object.hasOwn(u, "cache_read_input_tokens") ? { cacheReadTokens: num(u.cache_read_input_tokens) } : {}),
       ...(u && Object.hasOwn(u, "cache_creation_input_tokens") ? { cacheCreationTokens: num(u.cache_creation_input_tokens) } : {}),
     };

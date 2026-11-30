@@ -185,7 +185,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
 }
 
 /** The terminal film this engine is measured against (its saved session). */
-const BAR = { minutes: 24, inr: 199 };
+const BAR = { minutes: 24, usd: 1.78 };
 
 export function report(s: FilmState, rate: number): string {
   const inr = (usd: number) => `₹${Math.round(usd * rate)}`;
@@ -198,7 +198,7 @@ export function report(s: FilmState, rate: number): string {
     ...s.rows.map((r) => `| ${r.step} | ${r.minutes.toFixed(1)} | ${r.turns} | ${r.input} | ${r.output} | ${r.cacheRead} | ${r.cacheWrite} | ${inr(r.usd)} |`),
     `| **Total** | **${minutes.toFixed(1)}** | | | | | | **${inr(s.spentUsd)}** |`,
     "",
-    `Terminal film: ${BAR.minutes} min, ₹${BAR.inr}. Target: at most 30 min and ₹240. Cost is list price at ₹${rate} a dollar; your approval waits are not counted.`,
+    `Terminal film: ${BAR.minutes} min, ${inr(BAR.usd)}. Target: at most 30 min and ₹240. Cost is list price at ₹${rate} a dollar; your approval waits are not counted.`,
     ...(s.checks?.length ? ["", "Checks still failing:", ...s.checks.map((c) => `- ${c}`)] : []),
   ].join("\n");
 }

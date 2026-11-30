@@ -69,6 +69,17 @@ describe("runEngine", () => {
     expect(await row(v)).toMatchObject({ status: "succeeded" });
   });
 
+  it("a resumed run is priced from its own tokens: Claude Code's total also holds the earlier runs of the session", async () => {
+    const v = await video();
+    const session = { id: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e93", resume: false };
+    const film = { kind: "film", model: "claude-sonnet-5-5" };
+    const first = await runEngine(deps(), req(v, { mode: "ok" }, { ...film, session }));
+    const resumed = await runEngine(deps(), req(v, { mode: "ok" }, { ...film, session: { ...session, resume: true }, keepWork: true }));
+    expect(first.ok && first.usage.costUsdEquiv).toBe(0.25);
+    expect(resumed.ok && resumed.usage.costUsdEquiv).toBeCloseTo(0.0054, 8); // 1200 in at $2 and 300 out at $10 a million
+    expect(await row(v)).toMatchObject({ cost: "0.005400" });
+  });
+
   it("a watcher sees each reply's usage as it arrives and can stop the run with its own sentence", async () => {
     const v = await video();
     const seen: Array<{ model: string; chars: number }> = [];
