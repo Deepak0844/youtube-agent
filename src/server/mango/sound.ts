@@ -19,7 +19,7 @@ async function stage(from: string, to: string, left: { files: number }): Promise
     const src = path.join(from, e.name);
     if (e.isSymbolicLink()) throw new KnownFailure("The film folder holds a link, which is not allowed.");
     if (e.isDirectory()) {
-      if (e.name === "voices" || e.name === "assets") {
+      if (e.name === "voice" || e.name === "assets") {
         await mkdir(path.join(to, e.name), { mode: 0o755 });
         await chmod(path.join(to, e.name), 0o755);
         await stage(src, path.join(to, e.name), left);

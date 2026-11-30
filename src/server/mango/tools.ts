@@ -9,6 +9,7 @@ import { openRegular } from "@/server/storage/regular-file";
 import type { MangoJob, MangoRequest, MangoSize } from "./jobs";
 import type { Drawn } from "./renderer";
 import { syncFilm } from "./sync";
+import { parseLines, type FilmLine, type Voiced } from "./voice";
 
 // The AI's only hands on a film: it cannot run anything itself. Every tool first copies its film (sync.ts), asks the
 // renderer for one fixed job, and answers with pictures or a few lines, never a long log.
@@ -40,6 +41,8 @@ export interface FilmToolDeps {
   size: MangoSize;
   ffmpeg: Ffmpeg;
   onMilestone?(m: Milestone): void;
+  /** Voices lines with the studio's voice. Absent = this step may not change the voice. */
+  voice?(lines: FilmLine[]): Promise<Voiced>;
   maxPictureCalls?: number;
 }
 
@@ -109,7 +112,25 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
     return { dur: j.dur, ev: Array.isArray(j.ev) ? (j.ev as Array<{ t: number; type: string }>) : [] };
   };
 
+  const voiceTools: McpTool[] = d.voice
+    ? [{
+        name: "voice_lines",
+        description: "Voice every line of film/lines.json ([{id, text, say?, asr?}]) with the studio's voice and check each by listening. Unchanged lines are not made again.",
+        inputSchema: noArgs,
+        run: guarded(async () => {
+          await syncFilm(d.workDir, d.filmDir);
+          const file = await readFile(path.join(d.filmDir, "lines.json"), "utf8").catch(() => {
+            throw new KnownFailure("Write film/lines.json first.");
+          });
+          const v = await d.voice!(parseLines(file));
+          const each = Object.entries(v.durations).map(([id, s]) => `${id} ${s}`).join(", ");
+          return say([`voiced ${Object.keys(v.durations).length} lines (seconds): ${each}. voice/dur.json and voice/words.json are updated.`, ...v.warnings].join("\n"));
+        }),
+      }]
+    : [];
+
   return [
+    ...voiceTools,
     {
       name: "still",
       description: "Draw up to 6 frames of film/index.html and look at them. times are seconds.",

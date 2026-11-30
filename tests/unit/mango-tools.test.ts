@@ -108,6 +108,18 @@ describe("film tools", () => {
     await expect(tools()("events")).rejects.toThrow(/run\.sh has a file type/);
     expect(asked).toHaveLength(0);
   });
+  it("voice_lines: voices the AI's lines.json and answers with each line's length", async () => {
+    const got: string[][] = [];
+    const voice = async (lines: Array<{ id: string }>) => { got.push(lines.map((l) => l.id)); return { durations: { n01: 2.5, n02: 3 }, words: {}, warnings: ["n02: check by ear"], spentMicroUsd: 0 }; };
+    writeFileSync(path.join(work, "film", "lines.json"), JSON.stringify([{ id: "n01", text: "A." }, { id: "n02", text: "B." }]));
+    expect(text(await tools({ voice })("voice_lines"))).toBe("voiced 2 lines (seconds): n01 2.5, n02 3. voice/dur.json and voice/words.json are updated.\nn02: check by ear");
+    expect(got).toEqual([["n01", "n02"]]);
+    writeFileSync(path.join(work, "film", "lines.json"), "[]");
+    await expect(tools({ voice })("voice_lines")).rejects.toThrow(/lines\.json/);
+  });
+  it("has no voice_lines tool when no voice is given", () => {
+    expect(filmTools({ ctx: ctx(), renderer: null as never, videoId: ID, filmDir: film, workDir: work, size: "1080x1920", ffmpeg: ffmpegRunner(ctx()) }).map((t) => t.name)).not.toContain("voice_lines");
+  });
   it("milestone takes only the fixed names", async () => {
     const run = tools();
     await run("milestone", { name: MILESTONES[0] });
