@@ -1,0 +1,82 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { KnownFailure } from "@/server/core/paid-call";
+import type { StageContext } from "@/server/core/stage-handler";
+import { renderAndCheck, srtOf, type CheckDeps } from "@/server/mango/check";
+import { ffmpegRunner } from "@/server/mango/tools";
+
+// The finished film and the checks the app runs on it. The renderer is a stand-in that makes real files with ffmpeg.
+const ID = "01890f3e-1111-7222-8333-123456789abc";
+let root: string;
+const dir = (...p: string[]) => path.join(root, ...p);
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(path.join(tmpdir(), "mcheck-")));
+  for (const d of ["work/film", "film", "attempt", "out"]) mkdirSync(dir(d), { recursive: true });
+  writeFileSync(dir("work/film/index.html"), "<p>");
+  writeFileSync(dir("work/film/TREATMENT.md"), "# T");
+  writeFileSync(dir("work/film/CREDITS"), "Picture: drawn in code. engine.js from the Lemo-Opuscar library.");
+  writeFileSync(dir("work/film/cues.json"), JSON.stringify([{ t0: 0.5, t1: 2, text: "No flame here" }]));
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+const ctx = () => ({ attemptDir: dir("attempt"), signal: new AbortController().signal, claim: { stageRunId: "r1" }, log: () => undefined }) as unknown as StageContext;
+function deps(o: { volume?: string; video?: string; dur?: number; readcheck?: string[]; heard?: string; drawFails?: string } = {}): CheckDeps {
+  const dur = o.dur ?? 4;
+  return {
+    ctx: ctx(), videoId: ID, filmDir: dir("film"), workDir: dir("work"), outDir: dir("out"), size: "1080x1920", seconds: [3, 5], lang: "en", ffmpeg: ffmpegRunner(ctx()),
+    narration: "No flame at all here",
+    transcriber: { transcribe: async () => (o.heard ?? "no flame at all here").split(" ").map((word, i) => ({ word, startS: i, endS: i + 1 })) },
+    renderer: {
+      async run(_c, req) {
+        if (req.job.kind === "events") { writeFileSync(dir("film", "events.json"), JSON.stringify({ dur, ev: [] })); return { where: "gpu", files: ["events.json"], code: 0, lines: [] }; }
+        if (req.job.kind === "video") {
+          if (o.drawFails) throw new KnownFailure(o.drawFails);
+          writeFileSync(dir("film", "video.mp4"), "v");
+          return { where: "gpu", files: ["video.mp4"], code: 0, lines: [] };
+        }
+        if (req.job.kind === "stills") { mkdirSync(dir("film", "stills"), { recursive: true }); writeFileSync(dir("film", "stills", `t_${req.job.times[0]}.jpg`), "poster"); return { where: "gpu", files: [`stills/t_${req.job.times[0]}.jpg`], code: 0, lines: [] }; }
+        return { where: "gpu", files: [], code: o.readcheck ? 1 : 0, lines: o.readcheck ?? [] };
+      },
+      async finish() {
+        const finalPath = dir("attempt", "final.mp4");
+        execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", o.video ?? `testsrc2=s=360x640:r=24:d=${dur}`, "-f", "lavfi", "-i", `sine=f=300:d=${dur}`, "-af", o.volume ?? "loudnorm=I=-14", "-t", String(dur), "-pix_fmt", "yuv420p", finalPath]);
+        return { finalPath, mixPath: finalPath };
+      },
+    },
+  };
+}
+
+describe("renderAndCheck", () => {
+  it("a good film passes and its files are saved together", async () => {
+    const r = await renderAndCheck(deps());
+    expect(r.failures).toEqual([]);
+    expect(r.finalPath).toBe(dir("out", "final.mp4"));
+    for (const f of ["final.mp4", "subtitles.srt", "poster.jpg", "TREATMENT.md", "CREDITS"]) expect(existsSync(dir("out", f)), f).toBe(true);
+    expect(readFileSync(dir("out", "subtitles.srt"), "utf8")).toBe("1\n00:00:00,500 --> 00:00:02,000\nNo flame here\n");
+  }, 60_000);
+  it("reports a quiet mix, a black stretch, a wrong length, unreadable text and words that are not heard", async () => {
+    expect((await renderAndCheck(deps({ volume: "volume=-25dB" }))).failures.join()).toMatch(/loudness is -\d+(\.\d)? LUFS/);
+    expect((await renderAndCheck(deps({ video: "color=c=black:s=360x640:r=24:d=4" }))).failures.join()).toMatch(/black from 0/);
+    expect((await renderAndCheck(deps({ dur: 20 }))).failures.join()).toMatch(/film is 20 s long; the brief asks for 3 to 5/);
+    expect((await renderAndCheck(deps({ readcheck: ["BAD cap need 3s got 1s"] }))).failures.join()).toMatch(/BAD cap/);
+    expect((await renderAndCheck(deps({ heard: "something else" }))).failures.join()).toMatch(/narration words are heard/);
+  }, 120_000);
+  it("finds a sign-off in the film's files, but not in CREDITS", async () => {
+    writeFileSync(dir("work/film/film.js"), "text('Lemo Lab × Claude Opus 5.5')");
+    expect((await renderAndCheck(deps())).failures.join()).toMatch(/sign-off in film\.js/);
+  }, 60_000);
+  it("a film that cannot be drawn is a failure to fix, not a crash", async () => {
+    const r = await renderAndCheck(deps({ drawFails: "The drawing step failed (exit 1). Last lines: [pageerror] boom" }));
+    expect(r).toEqual({ finalPath: "", failures: ["The drawing step failed (exit 1). Last lines: [pageerror] boom"] });
+  });
+});
+
+describe("srtOf", () => {
+  it("cuts overlaps and refuses what is not a cue list", () => {
+    expect(srtOf('[{"t0":2,"t1":9,"text":"b"},{"t0":0,"t1":3,"text":"a"}]')).toBe("1\n00:00:00,000 --> 00:00:02,000\na\n\n2\n00:00:02,000 --> 00:00:09,000\nb\n");
+    for (const bad of ["x", "{}", '[{"t0":2,"t1":1,"text":"a"}]', '[{"t0":0,"text":"a"}]']) expect(srtOf(bad), bad).toBeNull();
+  });
+});
