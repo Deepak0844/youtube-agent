@@ -92,6 +92,17 @@ describe("startFilm", () => {
     expect(q.calls).toEqual([]);
   });
 
+  // Run with the app's own checks: a stand-in here once hid that the real one refused every local voice.
+  it.each(["voicestudio", "local_openai"])("the real voice check lets a film start with the %s voice, and reserves nothing", async (provider) => {
+    await db.ownerPool.query(`insert into media_providers (id, kind, label, enabled, price) values ($1, 'voice', $1, true, '{"unit":"free","microUsd":0}') on conflict (id) do update set enabled = true, price = excluded.price`, [provider]);
+    await db.ownerPool.query("insert into media_routes (kind, scope, provider, voice) values ('voice', 'default', $1, 'v1') on conflict (kind, scope) do update set provider = $1, voice = 'v1'", [provider]);
+    await setSetting(db.pool, provider === "voicestudio" ? "voice.voicestudio_url" : "voice.local_url", "http://127.0.0.1:3900", { actor: "session" });
+    const made = await startFilm(db.pool, queue(), OWNER, request());
+    expect(made.ok ? "started" : made.message).toBe("started");
+    expect(await counts()).toEqual({ videos: 1, films: 1 });
+    expect((await db.pool.query("select count(*)::int as n from spend_intents")).rows[0].n).toBe(0);
+  });
+
   it("the real voice check refuses when no voice is routed", async () => {
     const r = await startFilm(db.pool, queue(), OWNER, request());
     expect(r).toMatchObject({ ok: false, message: expect.stringMatching(/Pick a voice/) });
