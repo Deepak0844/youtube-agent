@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -119,6 +119,20 @@ describe("film tools", () => {
   });
   it("has no voice_lines tool when no voice is given", () => {
     expect(filmTools({ ctx: ctx(), renderer: null as never, videoId: ID, filmDir: film, workDir: work, size: "1080x1920", ffmpeg: ffmpegRunner(ctx()) }).map((t) => t.name)).not.toContain("voice_lines");
+  });
+  it("copy_from_ref: copies a style or library file into the film, and nothing from or to anywhere else", async () => {
+    mkdirSync(path.join(work, "ref", "style", "demo"), { recursive: true });
+    mkdirSync(path.join(work, "ref", "core"), { recursive: true });
+    writeFileSync(path.join(work, "ref", "style", "demo", "engine.js"), "E");
+    writeFileSync(path.join(work, "secret.txt"), "s");
+    const run = tools();
+    await run("copy_from_ref", { from: "style/demo/engine.js", to: "engine.js" });
+    expect(readFileSync(path.join(work, "film", "engine.js"), "utf8")).toBe("E");
+    symlinkSync(path.join(work, "secret.txt"), path.join(work, "ref", "core", "link.js"));
+    for (const bad of [{ from: "../secret.txt", to: "a.txt" }, { from: "/etc/hosts", to: "a.txt" }, { from: "core/link.js", to: "a.js" }, { from: "style/demo/engine.js", to: "../a.js" }, { from: "style/demo/engine.js", to: "fonts/a.js" }, { from: "style/demo/engine.js", to: "a.sh" }, { from: "style/demo/none.js", to: "a.js" }]) {
+      await expect(run("copy_from_ref", bad), JSON.stringify(bad)).rejects.toMatchObject({ toolMessage: true });
+    }
+    expect(readdirSync(path.join(work, "film")).sort()).toEqual(["engine.js", "index.html"]);
   });
   it("milestone takes only the fixed names", async () => {
     const run = tools();
