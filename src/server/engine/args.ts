@@ -22,7 +22,8 @@ const NEVER = ["Bash", "BashOutput", "KillShell", "Agent", "Task", "NotebookEdit
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-export function engineArgs(kind: EngineRunKind, o: { mcpConfigPath?: string; maxTurns: number; model?: string; session?: EngineSession; effort?: "medium" | "high" }): string[] {
+export function engineArgs(kind: EngineRunKind, o: { mcpConfigPath?: string; maxTurns: number; model?: string; session?: EngineSession; effort?: "medium" | "high"; search?: boolean }): string[] {
+  if (o.search && kind !== "film") throw new Error("only a film run can be given web search");
   if (o.session && (kind !== "film" || !SESSION_ID.test(o.session.id))) throw new Error("bad engine session");
   const saved = o.session ? [o.session.resume ? "--resume" : "--session-id", o.session.id] : ["--no-session-persistence"];
   const base = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", ...saved, "--setting-sources", "project", "--max-turns", String(o.maxTurns)];
@@ -35,9 +36,10 @@ export function engineArgs(kind: EngineRunKind, o: { mcpConfigPath?: string; max
       ...base,
       // The rupee stop needs each reply's real output tokens as the run goes: only the partial stream has them (see run.ts).
       "--include-partial-messages",
-      "--tools", "Read,Glob,Grep,Write,Edit,mcp__engine__*",
-      "--allowedTools", "Edit(./**),mcp__engine__*",
-      "--disallowedTools", [...NEVER, "Skill", "WebSearch", "WebFetch", ...READ_ONLY].join(","),
+      // Claude's own web search only for the film step that researches (like the terminal's). Never its page reader.
+      "--tools", `Read,Glob,Grep,Write,Edit,${o.search ? "WebSearch," : ""}mcp__engine__*`,
+      "--allowedTools", `Edit(./**),${o.search ? "WebSearch," : ""}mcp__engine__*`,
+      "--disallowedTools", [...NEVER, "Skill", ...(o.search ? [] : ["WebSearch"]), "WebFetch", ...READ_ONLY].join(","),
       "--mcp-config", o.mcpConfigPath,
       "--strict-mcp-config",
       ...model,

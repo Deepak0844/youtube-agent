@@ -22,7 +22,8 @@ process.stdin.on("end", () => {
     case "replay":
       // stream lines captured from the real CLI; it then keeps going until it is stopped, or ends after `endMs`
       for (const line of readFileSync(job.file, "utf8").split("\n").filter(Boolean)) process.stdout.write(line + "\n");
-      if (job.endMs) setTimeout(done, job.endMs);
+      if (job.endMs && job.quiet) setTimeout(() => process.exit(0), job.endMs); // the file holds its own result line
+      else if (job.endMs) setTimeout(done, job.endMs);
       else setInterval(() => {}, 1000);
       break;
     case "args":

@@ -5,7 +5,7 @@ import { closeStaleRunsOf, finishEngineRun, startEngineRun, type EngineRunDetail
 import { isLoginProblem, LOGIN_MESSAGE, minimalEnv } from "@/server/llm/claude-code";
 import type { ChildRegistry } from "@/server/render/child";
 import { argsHash, commandLabelOf, readProcInfo } from "@/server/render/proc-info";
-import { usdOf } from "@/server/mango/budget";
+import { SEARCH_USD, usdOf } from "@/server/mango/budget";
 import { engineArgs, type EngineRunKind, type EngineSession } from "./args";
 import { parseLimit } from "./limit";
 import { startToolsHost, type ToolsHost } from "./mcp/host";
@@ -46,10 +46,12 @@ export interface EngineRequest {
   effort?: "medium" | "high";
   /** Film runs only: save the conversation under this id, or continue it. */
   session?: EngineSession;
+  /** Film runs only: give this run Claude's built-in web search (never its page reader). */
+  search?: boolean;
   /** Keep what the video's last run wrote (a resumed film). */
   keepWork?: boolean;
   /** Sees each reply's usage as it arrives; a sentence back stops the run and is the run's message. */
-  watch?(reply: { id: string; model: string; usage: Record<string, unknown>; chars: number }): string | null;
+  watch?(reply: { id: string; model: string; usage: Record<string, unknown>; chars: number; searches?: number }): string | null;
   /** This run's own read-only files (work/input/<name>): the approved script, word times. */
   inputs?: Record<string, string>;
 }
@@ -63,7 +65,7 @@ const MAX_STDOUT = 32 * 1024 * 1024;
 /** A film run also streams every partial message, beside the pictures it is shown: several times more output. */
 const MAX_FILM_STDOUT = 128 * 1024 * 1024;
 
-interface Exit { stopped: string | null; code: number | null; timedOut: boolean; aborted: boolean; result: Record<string, unknown> | null; model: string | null; toolCalls: Record<string, number> }
+interface Exit { searches: number; stopped: string | null; code: number | null; timedOut: boolean; aborted: boolean; result: Record<string, unknown> | null; model: string | null; toolCalls: Record<string, number> }
 
 const ENGINE_TOOL = /^mcp__engine__([a-z_]{1,40})$/;
 
@@ -76,12 +78,13 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
     let aborted = false;
     let stopped: string | null = null;
     let replies = 0;
+    let searches = 0;
     // The reply being streamed. Claude Code's `assistant` lines repeat the reply's starting usage (a few output tokens) and
     // carry one block each; the real output count only arrives in the stream's message_delta. A rupee stop that read the
     // former let a Rs 400 film spend Rs 460.
     let streamed = false;
     let live: { id: string; model: string; usage: Record<string, unknown>; chars: number } | null = null;
-    const see = (reply: { id: string; model: string; usage: Record<string, unknown>; chars: number }) => {
+    const see = (reply: { id: string; model: string; usage: Record<string, unknown>; chars: number; searches?: number }) => {
       if (!watch || stopped) return;
       stopped = watch(reply);
       if (stopped) killGroup();
@@ -138,6 +141,12 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
           const m = JSON.parse(line) as Record<string, unknown>;
           if (m.type === "result") result = m;
           else if (m.type === "system" && m.subtype === "init" && typeof m.model === "string") model = m.model.slice(0, 80);
+          // A built-in search finished: its own AI call and fee are in no live figure, so the watcher is told of the search.
+          else if (m.type === "user" && typeof (m.tool_use_result as { searchCount?: unknown } | undefined)?.searchCount === "number") {
+            const count = Math.max(0, Math.floor((m.tool_use_result as { searchCount: number }).searchCount));
+            searches += count;
+            if (count > 0) see({ id: `search-${searches}`, model: "web-search", usage: {}, chars: 0, searches: count });
+          }
           else if (m.type === "stream_event") onStream((m.event ?? {}) as Parameters<typeof onStream>[0]);
           else if (m.type === "assistant") {
             // tool use, counted by our engine tools' short names; any other tool is "other" (never the model's own text)
@@ -158,7 +167,7 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
       clearTimeout(timer);
       signal.removeEventListener("abort", onAbort);
       if (child.pid && d.registry && registered) void d.registry.unregister(child.pid, startedAtEpoch).catch(() => undefined);
-      resolve({ code, timedOut, aborted, stopped, result, model, toolCalls });
+      resolve({ code, timedOut, aborted, stopped, result, model, toolCalls, searches });
     });
     child.stdin.on("error", () => undefined);
     child.stdin.end(prompt);
@@ -185,7 +194,7 @@ export async function runEngine(d: EngineDeps, req: EngineRequest): Promise<Engi
     const ws = await prepareWorkspace(d.root, req.videoId, d.seeds ?? {}, req.inputs ?? {}, { keep: req.keepWork });
     host = await startToolsHost({ runDir: ws.dir, tools: d.tools?.(ws) ?? [] });
     const before = await ws.snapshot();
-    const args = engineArgs(req.kind, { maxTurns: d.config.maxTurns, model: req.model, session: req.session, effort: req.effort, ...(host ? { mcpConfigPath: host.mcpConfigPath } : {}) });
+    const args = engineArgs(req.kind, { maxTurns: d.config.maxTurns, model: req.model, session: req.session, effort: req.effort, search: req.search, ...(host ? { mcpConfigPath: host.mcpConfigPath } : {}) });
     const limitS = req.long ? d.config.longBuildTimeoutS : d.config.buildTimeoutS;
     const exit = await launch(d, ws, args, req.prompt, limitS * 1000, req.signal, req.stageRunId, req.watch);
     const after = await ws.snapshot(); // before the host closes: closing removes its config file from the run folder
@@ -197,7 +206,7 @@ export async function runEngine(d: EngineDeps, req: EngineRequest): Promise<Engi
     // A model without a price keeps the total: too high is safer than nothing for a limit.
     const ownUsd = req.session?.resume && u ? usdOf(exit.model ?? req.model ?? "", u) : null;
     const usage: EngineUsage = {
-      inputTokens: num(u?.input_tokens), outputTokens: num(u?.output_tokens), costUsdEquiv: ownUsd ?? num(r?.total_cost_usd),
+      inputTokens: num(u?.input_tokens), outputTokens: num(u?.output_tokens), costUsdEquiv: ownUsd === null ? num(r?.total_cost_usd) : ownUsd + exit.searches * SEARCH_USD,
       ...(u && Object.hasOwn(u, "cache_read_input_tokens") ? { cacheReadTokens: num(u.cache_read_input_tokens) } : {}),
       ...(u && Object.hasOwn(u, "cache_creation_input_tokens") ? { cacheCreationTokens: num(u.cache_creation_input_tokens) } : {}),
     };

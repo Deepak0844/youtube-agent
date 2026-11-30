@@ -11,7 +11,15 @@ const PRICES: Record<string, { in: number; out: number; read: number; write: num
 export const FILM_STOP_INR = 400;
 const CHARS_PER_TOKEN = 4;
 
+/**
+ * One built-in web search: the search fee (1 cent) and the small model call it makes. Neither shows in the live reply figures
+ * or in a run's `usage`. A measured search cost $0.0121 (2026-11-30); this rounds up.
+ */
+export const SEARCH_USD = 0.015;
+
 export interface ReplyUsage {
+  /** Built-in web searches this line reports (then the other figures are empty). */
+  searches?: number;
   id: string;
   model: string;
   usage: Record<string, unknown>;
@@ -41,7 +49,7 @@ export function createMeter(o: { stopInr?: number; rate: number; spentUsd: numbe
     watch(m: ReplyUsage): string | null {
       if (m.model === "<synthetic>") return null;
       written.set(m.id, Math.max(written.get(m.id) ?? 0, m.chars));
-      const usd = usdOf(m.model, { ...m.usage, output_tokens: Math.max(n(m.usage.output_tokens), Math.ceil(written.get(m.id)! / CHARS_PER_TOKEN)) });
+      const usd = m.searches ? m.searches * SEARCH_USD : usdOf(m.model, { ...m.usage, output_tokens: Math.max(n(m.usage.output_tokens), Math.ceil(written.get(m.id)! / CHARS_PER_TOKEN)) });
       if (usd === null) return `Stopped: the app has no price for the model ${/^[a-z0-9][a-z0-9.-]{0,59}$/i.test(m.model) ? m.model : "it reported"}, so it cannot hold the rupee limit.`;
       replies.set(m.id, { usd: Math.max(usd, replies.get(m.id)?.usd ?? 0) }); // a reply never gets cheaper
       const inr = total() * o.rate;
