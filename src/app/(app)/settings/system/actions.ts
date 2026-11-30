@@ -37,11 +37,12 @@ export async function saveKillSwitchAction(_prev: FormState, form: FormData): Pr
   return r.ok ? { ok: true } : { error: r.error };
 }
 
-// Owner session only. The new video engine (Claude Code with tools) for Custom animation videos: one click either way.
+// Owner session only. The film engine: on or off, its model, and the rupee limit new films get.
 export async function saveEngineSwitchAction(_prev: FormState, form: FormData): Promise<FormState> {
   await requireOwner();
   const model = form.get("model");
-  const r = await saveEngineSwitch(getPool(), form.get("engine") === "on", model === "opus" ? "opus" : "sonnet");
+  const limit = form.get("film_limit");
+  const r = await saveEngineSwitch(getPool(), form.get("engine") === "on", model === "opus" ? "opus" : "sonnet", typeof limit === "string" && /^\d{1,5}$/.test(limit.trim()) ? Number(limit) : Number.NaN);
   if (r.ok) revalidatePath("/settings/system");
   return r.ok ? { ok: true } : { error: r.error };
 }
