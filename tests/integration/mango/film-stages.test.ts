@@ -30,7 +30,7 @@ const brief: FilmBrief = { topic: "How a microwave heats food", size: "1080x1920
 const LINES: FilmLine[] = [{ id: "n01", text: "No flame here." }, { id: "n02", text: "It runs at 12 cm.", say: "It runs at twelve centimetres." }];
 const PLAN_FILES = { "film/FACTS.md": "- Waves heat water | sourced | https://a.example/x | a maker says so\n- bad line", "film/TREATMENT.md": "# Treatment", "film/lines.json": JSON.stringify(LINES) };
 const PLAN = { write: PLAN_FILES };
-const BUILD = { write: { "film/index.html": "<p>film</p>", "film/mix.py": "x" } };
+const BUILD = { write: { "film/TIMING.md": "shot 1: 0 to 3", "film/index.html": "<p>film</p>", "film/mix.py": "x" } };
 
 let db: TestDb;
 let root: string;
@@ -259,6 +259,8 @@ describe("the film stage", () => {
     const result = await w.again("render");
     expect(result.files).toContain("final.mp4");
     expect(w.seen.index.at(-1)).toBe(true); // the drawing code came back before the render
+    // the timings the drawing run wrote survive the restart and the approved files being put back
+    expect(readFileSync(path.join(root, "videos", w.videoId, "mango", "TIMING.md"), "utf8")).toBe("shot 1: 0 to 3");
     expect(w.runs()).toHaveLength(3); // no new AI run
     expect(w.voiced).toHaveLength(1);
   }, 60_000);

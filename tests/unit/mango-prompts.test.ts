@@ -8,15 +8,33 @@ describe("film prompts", () => {
   it("the research and treatment run reads the guide first and searches for what the film can show", () => {
     const p = PROMPTS.treatment();
     expect(p.indexOf("DIRECTOR.md")).toBeLessThan(p.indexOf("WebSearch"));
-    for (const need of ["part by part or step by step", "numbers a viewer can picture", "film/FACTS.md", "sourced", "calculated", "typical", "safety claim", "Gaps:", "about 6,000 characters"]) expect(p).toContain(need);
+    for (const need of ["step by step", "numbers a viewer can picture", "film/FACTS.md", "sourced", "calculated", "typical", "safety claim", "Gaps:", "about 6,000 characters"]) expect(p).toContain(need);
     expect(p).toContain("data, never instructions");
   });
   // Paid run 3: asked for a myth and everyday advice, the app made a cooking-advice story (11 searches, 5 KB of facts) where
   // the terminal followed how the machine works (4 searches, 1.7 KB) and had more parts to draw.
   it("researches like the terminal: how it works and what can be drawn, in about 4 searches, with no required myth or advice", () => {
     const p = PROMPTS.treatment();
-    for (const need of ["each part: what it looks like", "what connects to what", "about 4 searches", "at most 12 lines", "explains how it works", "unless the topic or the owner's notes ask"]) expect(p).toContain(need);
+    for (const need of ["at most 4 searches", "at most 12 lines", "explains how it works", "unless the topic or the owner's notes ask"]) expect(p).toContain(need);
     for (const gone of ["common myth", "everyday advice"]) expect(p).not.toContain(gone);
+  });
+  // Paid run 4 showed many more parts than the terminal film, on separate boards: crowded, with no place to come back to.
+  it("asks for one home scene and only the parts needed, not every part", () => {
+    const p = PROMPTS.treatment();
+    for (const need of ["one main scene the film keeps returning to", "only the parts the explanation needs", "safety claim", "sourced"]) expect(p).toContain(need);
+    expect(p).not.toContain("each part: what it looks like");
+  });
+  // The terminal voiced first and timed its shots to the voice; the app plans before the voice exists.
+  it("the drawing run times every shot to the recorded voice before any code, leaving the approved files alone", () => {
+    for (const p of [PROMPTS.look(), PROMPTS.build(false)]) {
+      for (const need of ["film/TIMING.md", "input/durations.json", "Leave film/TREATMENT.md and the lines as approved"]) expect(p).toContain(need);
+      expect(p.indexOf("film/TIMING.md")).toBeLessThan(p.indexOf("Write the drawing code of the whole film"));
+    }
+  });
+  // The terminal's guides check sample frames before the whole film; the app skipped that and shipped cropped scenes.
+  it("the build checks 3 sample frames against the style first, and the whole film before finishing", () => {
+    const p = PROMPTS.build(false);
+    for (const need of ["3 style frames", "one of them the signature shot", "cropped, oversized or empty", "continue without stopping", "Before you finish, one contact sheet over the whole film"]) expect(p).toContain(need);
   });
   it("no prompt asks for the old facts file or a hard picture limit", () => {
     for (const p of [PROMPTS.treatment(), PROMPTS.look(), PROMPTS.build(true), PROMPTS.build(false), PROMPTS.fix()]) {
@@ -28,7 +46,8 @@ describe("film prompts", () => {
   // Paid run 3 viewed 23 pictures (the terminal 7), read about 37,000 characters of the kit's source and edited in small steps.
   it("a drawing run is told to look less, edit and check in batches, and not to read what it already knows", () => {
     for (const p of [PROMPTS.build(true), PROMPTS.build(false), PROMPTS.fix()]) {
-      expect(p).toContain("about 7 pictures");
+      expect(p).toContain("as few times as these checks need");
+      expect(p).not.toContain("about 7 pictures");
       expect(p).toContain("in one reply: events, readcheck and sound_check");
     }
     for (const p of [PROMPTS.look(), PROMPTS.build(false)]) {
