@@ -59,6 +59,14 @@ describe("trimmedWav (a film line)", () => {
     expect(Math.abs(lufs(path.join(dir, "t.wav")) + 16)).toBeLessThan(4);
   });
 
+  // ffmpeg 5.1 mis-levels clips under about 3 s (as low as -50 LUFS). This machine's ffmpeg does not, so the filter order is pinned.
+  it("pads a short line with silence before levelling it, then trims", async () => {
+    const calls: string[] = [];
+    const spy = { audioRoot: "", runChild: (s: ChildSpec) => { calls.push(s.args[s.args.indexOf("-af") + 1]!); return runChild(s); } };
+    await trimmedWav(spy, ctx(), path.join(dir, "in.wav"), path.join(dir, "o.wav"));
+    expect(calls[0]).toMatch(/^apad=whole_dur=3\.5,loudnorm=I=-16.*,silenceremove=/);
+  });
+
   // The real recording that came out almost silent (2026-11-29). Made-up audio does not trigger it, and only the app image's
   // ffmpeg (5.1) shows it, so this runs there. The recording is a real voice: it is never committed.
   it.skipIf(!process.env.FILM_L02_WAV)("keeps the recorded line that came out silent at normal loudness", async () => {
