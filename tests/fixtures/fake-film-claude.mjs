@@ -22,6 +22,11 @@ process.stdin.on("end", () => {
   out({ type: "system", subtype: "init", model: "claude-sonnet-5-5" });
   const usage = { input_tokens: 1000, output_tokens: 1000 };
   if (action.then === "hang") setInterval(() => {}, 1000);
+  else if (action.then === "spend") {
+    // one very long reply (about $5), then it keeps going until the rupee stop ends it
+    out({ type: "assistant", message: { id: "big", model: "claude-sonnet-5-5", content: [{ type: "text", text: "drawing" }], usage: { input_tokens: 10, output_tokens: 500000 } } });
+    setInterval(() => {}, 1000);
+  }
   else if (action.then === "limit") out({ type: "result", subtype: "success", is_error: true, result: "You've hit your limit · resets 8pm (Asia/Kolkata)", num_turns: 1, total_cost_usd: 0.01, usage });
   else if (action.then === "nosession") { out({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 0, total_cost_usd: 0, usage: {}, errors: ["No conversation found with session ID: x"] }); process.exitCode = 1; }
   else out({ type: "result", subtype: "success", is_error: false, result: "done", num_turns: 2, total_cost_usd: 0.25, usage });
