@@ -25,8 +25,10 @@ export interface FilmStageDeps {
   root: string;
   stage: StageDeps;
   childRegistry?: ChildRegistry;
-  /** Tests only: a stand-in Claude and work folder, and stand-ins for the voice and the renderer. */
+  /** Tests only: a stand-in Claude and work folder, a stand-in renderer and listener, or whole stand-in steps. */
   engine?: FilmWiringArgs["engine"];
+  renderer?: FilmWiringArgs["renderer"];
+  transcriber?: FilmWiringArgs["transcriber"];
   override?(wiring: FilmWiring): Partial<Pick<FilmDeps, "voice" | "render">>;
 }
 
@@ -38,7 +40,7 @@ async function filmOf(deps: FilmStageDeps, ctx: StageContext): Promise<FilmRow> 
 }
 
 async function wire(deps: FilmStageDeps, ctx: StageContext, film: FilmRow, approvedLines?: FilmLine[]): Promise<{ wiring: FilmWiring; steps: FilmDeps }> {
-  const wiring = await filmDeps({ db: deps.db, ctx, root: deps.root, film, stage: deps.stage, ...(deps.childRegistry && { childRegistry: deps.childRegistry }), ...(deps.engine && { engine: deps.engine }), ...(approvedLines && { approvedLines }) });
+  const wiring = await filmDeps({ db: deps.db, ctx, root: deps.root, film, stage: deps.stage, ...(deps.childRegistry && { childRegistry: deps.childRegistry }), ...(deps.engine && { engine: deps.engine }), ...(deps.renderer && { renderer: deps.renderer }), ...(deps.transcriber && { transcriber: deps.transcriber }), ...(approvedLines && { approvedLines }) });
   return { wiring, steps: { ...wiring, ...deps.override?.(wiring) } };
 }
 
