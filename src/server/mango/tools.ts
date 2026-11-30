@@ -1,0 +1,200 @@
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, rm } from "node:fs/promises";
+import path from "node:path";
+import { KnownFailure } from "@/server/core/paid-call";
+import type { StageContext } from "@/server/core/stage-handler";
+import { ToolMessage, type McpContent, type McpTool } from "@/server/engine/mcp/protocol";
+import { runChild, type ChildRegistry } from "@/server/render/child";
+import { openRegular } from "@/server/storage/regular-file";
+import type { MangoJob, MangoRequest, MangoSize } from "./jobs";
+import type { Drawn } from "./renderer";
+import { syncFilm } from "./sync";
+
+// The AI's only hands on a film: it cannot run anything itself. Every tool first copies its film (sync.ts), asks the
+// renderer for one fixed job, and answers with pictures or a few lines, never a long log.
+
+export const MILESTONES = ["page written", "first frames", "contact sheet pass", "readcheck pass", "sound pass", "film done"] as const;
+export type Milestone = (typeof MILESTONES)[number];
+
+/** Runs ffmpeg with fixed arguments and returns what it printed (its log goes to stderr, which runChild captures too). */
+export type Ffmpeg = (args: string[]) => Promise<string>;
+export const ffmpegRunner = (ctx: StageContext, registry?: ChildRegistry): Ffmpeg => async (args) => {
+  const lines: string[] = [];
+  const r = await runChild({
+    command: "ffmpeg", args: ["-nostdin", "-hide_banner", ...args], cwd: ctx.attemptDir, envAllow: ["PATH"], timeoutMs: 120_000,
+    maxOutputBytes: 2 * 1024 * 1024, signal: ctx.signal, stageRunId: ctx.claim.stageRunId, onLine: (l) => { lines.push(l); if (lines.length > 4000) lines.shift(); },
+  }, { registry });
+  if (r.code !== 0) throw new KnownFailure(`ffmpeg failed: ${lines.slice(-3).join(" | ")}`.slice(0, 400));
+  return lines.join("\n");
+};
+
+export interface FilmToolDeps {
+  ctx: StageContext;
+  renderer: {
+    run(ctx: StageContext, req: MangoRequest): Promise<Drawn>;
+    finish(ctx: StageContext, videoId: string, o: { fps: 24 | 30; grain: number }): Promise<{ finalPath: string; mixPath: string }>;
+  };
+  videoId: string;
+  filmDir: string;
+  workDir: string;
+  size: MangoSize;
+  ffmpeg: Ffmpeg;
+  onMilestone?(m: Milestone): void;
+  maxPictureCalls?: number;
+}
+
+const MAX_PICTURE_BYTES = 8 * 1024 * 1024;
+const obj = (a: unknown): Record<string, unknown> => (typeof a === "object" && a !== null ? (a as Record<string, unknown>) : {});
+const time = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 600;
+const say = (text: string): McpContent[] => [{ type: "text", text }];
+const noArgs = { type: "object", properties: {}, additionalProperties: false };
+
+async function picture(file: string): Promise<McpContent> {
+  const fh = await openRegular(file);
+  try {
+    if ((await fh.stat()).size > MAX_PICTURE_BYTES) throw new KnownFailure("a picture is too big");
+    return { type: "image", data: (await fh.readFile()).toString("base64"), mimeType: "image/jpeg" };
+  } finally {
+    await fh.close();
+  }
+}
+
+export function filmTools(d: FilmToolDeps): McpTool[] {
+  let pictures = 0;
+  let tail: Promise<unknown> = Promise.resolve(); // one tool at a time: they share the film folder
+
+  /** A plain reason reaches the AI (with the frame times when given); anything else becomes the fixed sentence. */
+  const guarded = (fn: (a: Record<string, unknown>) => Promise<McpContent[]>) => (args: unknown) => {
+    const turn = tail.then(async () => {
+      try {
+        return await fn(obj(args));
+      } catch (e) {
+        if (e instanceof ToolMessage) throw e;
+        if (!(e instanceof KnownFailure)) throw e;
+        const times = obj(args).times;
+        throw new ToolMessage(`${Array.isArray(times) ? `At ${times.map((t) => `t=${String(t)}s`).join(", ")}: ` : ""}${e.message}`);
+      }
+    });
+    tail = turn.catch(() => undefined);
+    return turn;
+  };
+
+  const draw = async (job: MangoJob): Promise<Drawn> => {
+    await syncFilm(d.workDir, d.filmDir);
+    return d.renderer.run(d.ctx, { videoId: d.videoId, size: d.size, job });
+  };
+  const frames = async (times: number[]): Promise<string[]> => {
+    if (++pictures > (d.maxPictureCalls ?? 60)) throw new ToolMessage("The picture limit of this run is reached. Finish with what you have seen.");
+    const r = await draw({ kind: "stills", times });
+    return times.map((t) => {
+      const f = r.files.find((x) => x === `stills/t_${t}.jpg`);
+      if (!f) throw new KnownFailure(`No frame was made for t=${t}s.`);
+      return path.join(d.filmDir, f);
+    });
+  };
+  /** A scratch folder in the attempt folder, removed afterwards. */
+  const scratch = async <T>(fn: (dir: string) => Promise<T>): Promise<T> => {
+    const dir = path.join(d.ctx.attemptDir, `tool-${randomBytes(4).toString("hex")}`);
+    await mkdir(dir);
+    try {
+      return await fn(dir);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  };
+  const events = async (): Promise<{ dur: number; ev: Array<{ t: number; type: string }> }> => {
+    await draw({ kind: "events" });
+    const j = JSON.parse(await readFile(path.join(d.filmDir, "events.json"), "utf8")) as { dur?: unknown; ev?: unknown };
+    if (typeof j.dur !== "number" || !(j.dur > 0) || j.dur > 600) throw new KnownFailure("window.DUR must be the film's length in seconds (at most 600).");
+    return { dur: j.dur, ev: Array.isArray(j.ev) ? (j.ev as Array<{ t: number; type: string }>) : [] };
+  };
+
+  return [
+    {
+      name: "still",
+      description: "Draw up to 6 frames of film/index.html and look at them. times are seconds.",
+      inputSchema: { type: "object", properties: { times: { type: "array", items: { type: "number", minimum: 0, maximum: 600 }, minItems: 1, maxItems: 6 } }, required: ["times"], additionalProperties: false },
+      run: guarded(async (a) => {
+        const times = a.times;
+        if (!Array.isArray(times) || times.length < 1 || times.length > 6 || !times.every(time)) throw new ToolMessage("times must be 1 to 6 numbers of seconds, 0 to 600.");
+        const files = await frames(times);
+        return scratch(async (dir) => {
+          const out: McpContent[] = say(`Frames at ${times.map((t) => `t=${t}s`).join(", ")}, in this order.`);
+          for (const [i, f] of files.entries()) {
+            const small = path.join(dir, `${i}.jpg`);
+            await d.ffmpeg(["-y", "-v", "error", "-i", f, "-vf", "scale=540:-2", "-q:v", "4", small]);
+            out.push(await picture(small));
+          }
+          return out;
+        });
+      }),
+    },
+    {
+      name: "contact_sheet",
+      description: "Up to 24 frames from `from` to `to` every `step` seconds, tiled into one picture, 6 per row, left to right.",
+      inputSchema: { type: "object", properties: { from: { type: "number" }, to: { type: "number" }, step: { type: "number" } }, required: ["from", "to", "step"], additionalProperties: false },
+      run: guarded(async (a) => {
+        const { from, to, step } = a;
+        if (!time(from) || !time(to) || typeof step !== "number" || !(step >= 0.1) || to < from) throw new ToolMessage("Give from, to (seconds, to not before from) and a step of at least 0.1.");
+        const times: number[] = [];
+        for (let i = 0; from + i * step <= to + 1e-9 && times.length <= 24; i++) times.push(Math.round((from + i * step) * 100) / 100);
+        if (times.length > 24) throw new ToolMessage("A contact sheet holds at most 24 frames: use a bigger step or a shorter range.");
+        const files = await frames(times);
+        return scratch(async (dir) => {
+          for (const [i, f] of files.entries()) await d.ffmpeg(["-y", "-v", "error", "-i", f, "-vf", "scale=270:-2", "-q:v", "4", path.join(dir, `f_${String(i).padStart(2, "0")}.jpg`)]);
+          const sheet = path.join(dir, "sheet.jpg");
+          await d.ffmpeg(["-y", "-v", "error", "-framerate", "1", "-i", path.join(dir, "f_%02d.jpg"), "-vf", `tile=6x${Math.ceil(times.length / 6)}`, "-frames:v", "1", "-q:v", "4", sheet]);
+          return [...say(`Frames, left to right, top to bottom, at ${times.join(", ")} s.`), await picture(sheet)];
+        });
+      }),
+    },
+    {
+      name: "events",
+      description: "Run the page and export its length (window.DUR) and sound events (window.EV).",
+      inputSchema: noArgs,
+      run: guarded(async () => {
+        const e = await events();
+        return say(`length ${e.dur} s, ${e.ev.length} events: ${e.ev.slice(0, 80).map((x) => `${x.t} ${x.type}`).join(", ")}`.slice(0, 4000));
+      }),
+    },
+    {
+      name: "readcheck",
+      description: "Check that every on-screen text (window.TEXTS) stays long enough to read.",
+      inputSchema: noArgs,
+      run: guarded(async () => {
+        const r = await draw({ kind: "readcheck" });
+        if (r.code === 0) return say("readcheck: all texts pass");
+        const bad = r.lines.filter((l) => l.startsWith("BAD"));
+        if (r.code === 1 && bad.length > 0) return say(`${bad.length} texts do not stay long enough:\n${bad.slice(0, 20).join("\n")}`);
+        return say(`readcheck could not check: ${r.lines.slice(-3).join(" | ")}`.slice(0, 600));
+      }),
+    },
+    {
+      name: "sound_check",
+      description: "Run film/mix.py against a silent picture of the film's length and measure the mixed sound.",
+      inputSchema: noArgs,
+      run: guarded(async () => {
+        const e = await events();
+        await d.ffmpeg(["-y", "-v", "error", "-f", "lavfi", "-i", `color=c=black:s=320x568:r=24:d=${e.dur}`, "-pix_fmt", "yuv420p", path.join(d.filmDir, "video.mp4")]);
+        try {
+          const { finalPath } = await d.renderer.finish(d.ctx, d.videoId, { fps: 24, grain: 0 });
+          const log = await d.ffmpeg(["-nostats", "-i", finalPath, "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"]);
+          const last = (re: RegExp) => [...log.matchAll(re)].at(-1)?.[1] ?? "?";
+          return say(`mix ok: ${last(/\bI:\s+(-?[\d.]+) LUFS/g)} LUFS, peak ${last(/Peak:\s+(-?[\d.]+) dBFS/g)} dB, length ${e.dur} s`);
+        } finally {
+          await rm(path.join(d.filmDir, "video.mp4"), { force: true }); // the silent stand-in must never pass for the film
+        }
+      }),
+    },
+    {
+      name: "milestone",
+      description: `Report progress. name is one of: ${MILESTONES.join(", ")}.`,
+      inputSchema: { type: "object", properties: { name: { type: "string", enum: [...MILESTONES] } }, required: ["name"], additionalProperties: false },
+      run: guarded(async (a) => {
+        if (!(MILESTONES as readonly unknown[]).includes(a.name)) throw new ToolMessage(`name must be one of: ${MILESTONES.join(", ")}.`);
+        d.onMilestone?.(a.name as Milestone);
+        return say("ok");
+      }),
+    },
+  ];
+}
