@@ -41,6 +41,21 @@
   "core/render/still.mjs": "e28e7182f2b5769e329b68578d8cd37dea9cfda8b590318f473f5b0a354f5171",
   "core/render/video.mjs": "128ef01b864d4e642900f9de575c03532cd2747c3b5a860ac8cd20bb607c08bd",
   "core/three/post.js": "531c3eca482dadeac5dc5255449aaaf52d69fc755b1c27f1ad3207590a546750",
+  "guides/DIRECTOR.md": "520c1b5ca2238ba4a2cba48a165a20b4513ceacf6cd061483d3f61d6e9848196",
+  "guides/TECHNIQUE.md": "78dfa5191c2d17b80a6552ff4d9f4baddd758c57fe1b8336e6edb411f26d7d12",
   "requirements-music.txt": "f7bb6cb9a060d0776a9ffeb1fa4dbc9388dffb8b8a891400ccc971defb5ea543",
-  "requirements.txt": "4881ea917cf46a5e0acfb3e5f1912a532027bee4d6e2052ad69f2d7efb43bf9b"
+  "requirements.txt": "4881ea917cf46a5e0acfb3e5f1912a532027bee4d6e2052ad69f2d7efb43bf9b",
+  "styles/iso-infographic/DEMO.md": "2c1d4afe38a71d25af3146c6455ef0816c5d0127852b5d86cf9ce58da801d4cf",
+  "styles/iso-infographic/STYLE.md": "a3bf89913255043ff2c8616bff9be9f9536efe1eb7a3b98c755cb4189bd7dff1",
+  "styles/iso-infographic/demo/engine.js": "0c2fd6fb834acda6bbe708caa3360e59e4c1573e34bf3d5edb6f624c9f2a3eae",
+  "styles/iso-infographic/demo/film.js": "516b3b1cc93bdf92b65c0eabb7b8978e03dad53220c243c0a88445b29510bccc",
+  "styles/iso-infographic/demo/hero.js": "3865cd23a64f4c8a2498f48f9c84320f3892777eb4be8a173a06e560a0a01b0f",
+  "styles/iso-infographic/demo/index.html": "ec5d3523a7912ef5722c6db6592b3008927816a40c2927859ec6ac3ee930d614",
+  "styles/iso-infographic/demo/main.js": "84dee292534d5441dce1c20477cacd749aa2e6f8e678a39c153a36da6eaaec10",
+  "styles/iso-infographic/demo/mix.py": "7c4fc488c277a6920f8fa7b0611f95ad0cb2ff93471f0d342d590e298866c73b",
+  "styles/iso-infographic/demo/tests.js": "b5274803b52b7e56b90198d43e55f9530cc2400865d270847b49b88631dd6d6a",
+  "styles/iso-infographic/demo/timeline.js": "7b96865c9cf886581353818fe7c96e0a2273117d78fbc4ac9759a9fc1b742e79",
+  "styles/iso-infographic/demo/world.js": "d4396537628d37e1fd3209871ff854fb31b1e5b73572e3e36cbac4a3cca5aa6d",
+  "styles/iso-infographic/poster.jpg": "13ad16df2b297a11fa2199cbdf0b23d6cfcd38129edd8dbfdf45da674ed77ed1",
+  "styles/iso-infographic/style.json": "d97a992c4294c2d277ae28686fb24069f8b6626b2e08caba8f7f6e3d86ef84d6"
 }

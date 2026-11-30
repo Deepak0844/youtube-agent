@@ -11,22 +11,37 @@ const [clone, commit] = process.argv.slice(2);
 if (!clone || !commit) throw new Error("usage: npm run mango:update -- <path to the clone> <commit>");
 
 const WANTED = ["core/render", "core/audio/sfx.py", "core/audio/sampler.py", "core/audio/pluck.py", "core/audio/INSTRUMENTS.md", "core/audio/instruments/index.json", "core/lib.js", "core/three", "core/post", "core/fonts", "requirements.txt", "requirements-music.txt", "LICENSE", "LICENSES"];
+// The directing guides and the styles the app offers, given to the AI exactly as a terminal run reads them. The guides are
+// kept under guides/. A style brings its text, its poster and its demo's code (not the demo's voices, music, stills or fonts).
+const GUIDES: Record<string, string> = { "DIRECTOR.md": "guides/DIRECTOR.md", "TECHNIQUE.md": "guides/TECHNIQUE.md" };
+const STYLES = ["iso-infographic"];
+const styleFiles = (slug: string) => ["STYLE.md", "DEMO.md", "style.json", "poster.jpg", "demo/index.html", "demo/mix.py", "demo/*.js"].map((f) => `styles/${slug}/${f}`);
 const git = (...args: string[]) => execFileSync("git", ["-C", clone, ...args], { maxBuffer: 32 * 1024 * 1024 });
 const full = git("rev-parse", `${commit}^{commit}`).toString().trim();
-const files = git("ls-tree", "-r", "--name-only", full, "--", ...WANTED).toString().split("\n").filter(Boolean);
+const listed = (paths: string[]) => git("ls-tree", "-r", "--name-only", full, "--", ...paths).toString().split("\n").filter(Boolean);
+const inStyle = (slug: string) => {
+  const wanted = styleFiles(slug);
+  return listed([`styles/${slug}`]).filter((f) => wanted.some((w) => (w.endsWith("*.js") ? f.startsWith(w.slice(0, -4)) && f.endsWith(".js") && !f.slice(w.length - 4).includes("/") : f === w)));
+};
+const sources = [...listed(WANTED), ...listed(Object.keys(GUIDES)), ...STYLES.flatMap(inStyle)];
 
 // The original name stays in the licence texts and nowhere else.
 const NAME = ["le", "mo"].join("");
 const RENAMES: Array<[RegExp, string]> = [
+  [new RegExp(`${NAME} \\?${"lab"}`, "gi"), "upstream ?lab"],
+  [new RegExp(`${NAME}lab`, "gi"), "the upstream authors"],
   [new RegExp(`sh plugin/skills/${NAME}-opuscar/scripts/setup\\.sh( deps( music| voice)?)?`, "g"), "npm run mango:setup"],
   [new RegExp(`${NAME.toUpperCase()}_`, "g"), "MANGO_"],
   [new RegExp(`${NAME}-opuscar`, "gi"), "mango"],
 ];
-const keep = (f: string) => f === "LICENSE" || f.startsWith("LICENSES/") || /\.(woff2|ttf)$/.test(f);
+const keep = (f: string) => f === "LICENSE" || f.startsWith("LICENSES/") || /\.(woff2|ttf|jpg)$/.test(f);
 
-for (const entry of ["core", "LICENSE", "LICENSES", "requirements.txt", "requirements-music.txt"]) rmSync(path.join(KIT, entry), { recursive: true, force: true });
-for (const file of files) {
-  let body = git("show", `${full}:${file}`);
+for (const entry of ["core", "guides", "styles", "LICENSE", "LICENSES", "requirements.txt", "requirements-music.txt"]) rmSync(path.join(KIT, entry), { recursive: true, force: true });
+const files: string[] = [];
+for (const source of sources) {
+  const file = GUIDES[source] ?? source;
+  files.push(file);
+  let body = git("show", `${full}:${source}`);
   if (!keep(file)) body = Buffer.from(RENAMES.reduce((t, [from, to]) => t.replace(from, to), body.toString("utf8")), "utf8");
   mkdirSync(path.dirname(path.join(KIT, file)), { recursive: true });
   writeFileSync(path.join(KIT, file), body);
