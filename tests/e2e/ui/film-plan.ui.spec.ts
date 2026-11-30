@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { failStage } from "../../../src/server/db/stages";
+import { failStage, writeProgress } from "../../../src/server/db/stages";
 import { filmAtPlanGate, filmBeingMade } from "../../support/film";
 import { db, endQueuePool } from "../fixtures/queue";
 
@@ -73,10 +73,12 @@ for (const scheme of ["light", "dark"] as const) {
       await look(page, `plan-${scheme}`);
 
       const claim = await filmBeingMade(db(), f.videoId, 52);
+      await writeProgress(db(), claim, 52, "Checking the sound");
       await page.goto(`/videos/${f.videoId}`);
       await expect(page.getByTestId("film-running")).toContainText("Make the film");
       await expect(page.getByTestId("film-running")).toContainText("about 52%");
       await expect(page.getByTestId("film-running")).toContainText("IST");
+      await expect(page.getByTestId("film-now")).toContainText(/Checking the sound · updated .*IST/);
       await expect(page.getByTestId("film-money")).toContainText("₹48 of ₹400");
       await expect(page.getByRole("button", { name: "Allow ₹100 more" })).toHaveCount(0);
       await look(page, `making-${scheme}`);

@@ -176,12 +176,12 @@ export async function commitStage(db: Db, claim: Claim, result: unknown): Promis
 }
 
 // Live render percent for the video page. Same fence as commitStage; the commit overwrites it with the real result.
-export async function writeProgress(db: Db, claim: Claim, percent: number): Promise<void> {
+export async function writeProgress(db: Db, claim: Claim, percent: number, note?: string): Promise<void> {
   await db.query(
     `update stage_runs
-        set result = jsonb_build_object('percent', $4::int)
+        set result = jsonb_strip_nulls(jsonb_build_object('percent', $4::int, 'note', $5::text))
       where id = $1 and status = 'running' and fence = $2 and lease_owner = $3`,
-    [claim.stageRunId, claim.fence, claim.workerId, Math.trunc(percent)],
+    [claim.stageRunId, claim.fence, claim.workerId, Math.trunc(percent), note?.slice(0, 200) ?? null],
   );
 }
 

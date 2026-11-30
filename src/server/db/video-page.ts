@@ -3,7 +3,7 @@ import { engineRunsOfVideo, engineUsageByStage } from "@/server/db/engine-runs";
 import { engineRunView, engineTotals, usageLine } from "@/server/engine/usage";
 import { loadInrRate } from "@/server/db/system-settings";
 import { costByStep, FILM_STEP_LABELS, FILM_STEP_VERBS, filmEta, moneyLine, stoppedByLimit } from "@/server/core/film-view";
-import { isEnginePause } from "@/server/engine/limit";
+import { isEnginePause, istTime } from "@/server/engine/limit";
 import { loadFilm, type FilmRow } from "@/server/db/films";
 import { redactLine } from "@/server/core/log-redact";
 import { STAGE_NAMES, stagePlan, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
@@ -41,7 +41,7 @@ export interface FilmPanelData {
   money: string;
   steps: Array<{ label: string; inr: number; minutes: number }>;
   /** The step being made now, or null. `percent` is null while it cannot be measured. */
-  running: { label: string; percent: number | null; eta: string } | null;
+  running: { label: string; percent: number | null; eta: string; /** what is happening now, and the IST time that was last heard */ note: string | null; heard: string | null } | null;
   /** Why the film is paused by the Claude usage limit, or null. */
   paused: string | null;
   /** The film's present limit stopped it: raising it is offered. Running the step again stays its own button. */
@@ -169,7 +169,10 @@ async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<Stage
   for (const step of ["draft", "render"] as const) {
     const r = facts[step];
     if (!r || !live) continue;
-    if (r.status === "running") running = { label: FILM_STEP_LABELS[step], percent: r.percent, eta: filmEta({ step, startedAt: r.createdAt, now: Date.now(), pastMs: await pastFilmMs(db, film.videoId, step) }) };
+    if (r.status === "running") {
+      const note = asObj(results.get(step)).note;
+      running = { label: FILM_STEP_LABELS[step], percent: r.percent, eta: filmEta({ step, startedAt: r.createdAt, now: Date.now(), pastMs: await pastFilmMs(db, film.videoId, step) }), note: typeof note === "string" ? note : null, heard: typeof note === "string" ? `${istTime(new Date(r.updatedAt), new Date())} IST` : null };
+    }
     if (r.status === "failed" && isEnginePause(results.get(step))) paused = r.error;
     if (r.status === "failed" && stoppedByLimit(r.error, film.limitInr)) allowMore = true;
   }

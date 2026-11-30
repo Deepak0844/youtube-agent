@@ -83,6 +83,20 @@ describe("filmDeps", () => {
     expect((await w.film()).state.rows.filter((x) => x.step === "stopped run")).toEqual([]);
   }, 30_000);
 
+  // The wiring: what the AI's stream shows moves the film step's bar while the run is still going.
+  it("moves the film step's bar from the AI's own stream, before the AI reports anything", async () => {
+    const w = await world();
+    const seen: Array<[number, string | undefined]> = [];
+    const a = await w.args();
+    a.ctx = { ...a.ctx, stage: { ...a.ctx.stage, name: "render" }, progress: (n, note) => seen.push([n, note]) };
+    const deps = await filmDeps(a);
+    const running = deps.ai({ ...request({ mode: "replay", file: CAPTURED }), step: "build" });
+    await until(async () => seen.length > 0);
+    w.abort.abort(new Error("done looking"));
+    await expect(running).rejects.toThrow(/done looking/);
+    expect(seen.at(-1)![1]).toMatch(/^The AI is working: about [\d,]+ characters written so far$/);
+  }, 30_000);
+
   it("saves the spend while the run is still going, and the next try after a crash starts from it", async () => {
     const w = await world();
     const deps = await filmDeps(await w.args());

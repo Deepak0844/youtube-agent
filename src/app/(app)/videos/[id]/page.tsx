@@ -84,7 +84,7 @@ async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]
         </ul>
       ) : null}
       {p.frameReviewNote ? <p data-testid="frame-review-note" className={`m-0 rounded-card border border-border bg-surface p-pad text-body ${p.frameReviewNote.warn ? "text-warning" : "text-muted"}`}>{p.frameReviewNote.text}</p> : null}
-      <LiveFeed />
+      <LiveFeed everyMs={p.film?.running ? 5000 : undefined} />
 
       <div className="grid min-w-0 gap-layout lg:grid-cols-[minmax(320px,38%)_minmax(0,1fr)] lg:items-start">
         <div className="flex min-w-0 flex-col gap-gap">
