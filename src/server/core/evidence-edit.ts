@@ -53,6 +53,7 @@ export function evidenceVerified(body: unknown): boolean {
 export function evidenceVerificationProblem(requireEvidence: unknown, body: unknown): string | null {
   if (requireEvidence === false) return null;
   if (!isObj(body)) return "the evidence must be claims that are verified (Evidence tab: Save and verify) before publishing";
+  if (claimsOf(body)?.length === 0) return "this video has no facts yet. On the Evidence tab press Add claim, write one, then Save and verify";
   return evidenceVerified(body) ? null : "the evidence must be verified (Evidence tab: Save and verify) before publishing";
 }
 
