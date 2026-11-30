@@ -41,8 +41,9 @@ export async function mixAndJoin(
   for (const need of ["mix.py", "events.json", "video.mp4"]) {
     if (!(await lstat(path.join(a.filmDir, need)).catch(() => null))?.isFile()) throw new KnownFailure(`The film has no ${need}.`);
   }
-  const inDir = path.join(ctx.attemptDir, "sound-in");
-  const outDir = path.join(ctx.attemptDir, "sound-out");
+  const tag = randomBytes(4).toString("hex"); // new folder names every time (see renderer.ts)
+  const inDir = path.join(ctx.attemptDir, `sound-in-${tag}`);
+  const outDir = path.join(ctx.attemptDir, `sound-out-${tag}`);
   const cleanup = () => Promise.all([inDir, outDir].map((d) => rm(d, { recursive: true, force: true }))).catch(() => undefined);
   await cleanup();
   try {
