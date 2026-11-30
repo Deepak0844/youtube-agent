@@ -88,6 +88,11 @@ export async function loadEngineSwitch(db: pg.Pool): Promise<boolean> {
   return (await getSetting(db, "engine.enabled")) === true;
 }
 
+/** The rupee limit each new Mango film gets. */
+export async function loadFilmStopInr(db: pg.Pool): Promise<number> {
+  return Number(await getSetting(db, "film.stop_inr"));
+}
+
 /** The Claude model engine runs use: Sonnet unless the owner picked Opus. */
 export async function loadEngineModel(db: pg.Pool): Promise<"sonnet" | "opus"> {
   return (await getSetting(db, "engine.model")) === "opus" ? "opus" : "sonnet";

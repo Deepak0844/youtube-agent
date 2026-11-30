@@ -1,0 +1,41 @@
+import { z } from "zod";
+import type { FilmBrief } from "@/server/mango/prompts";
+
+// The New video form for a Mango film. Pure: no IO.
+
+export const FILM_SIZES = [
+  { id: "1080x1920", label: "Tall, 1080×1920 (a Short)" },
+  { id: "1920x1080", label: "Wide, 1920×1080 (a long video)" },
+] as const;
+/** The lengths on offer. A longer film could pass its own checks and then fail the studio's final Check (180 s). */
+export const FILM_LENGTHS = [
+  { id: "30-60", label: "30 to 60 seconds", seconds: [30, 60] },
+  { id: "60-90", label: "60 to 90 seconds", seconds: [60, 90] },
+] as const;
+export const FILM_LANGUAGES = [{ id: "en", label: "English" }, { id: "ta", label: "Tamil" }] as const;
+export const TOPIC_MAX = 300;
+export const NOTES_MAX = 4000;
+
+export const filmRequestSchema = z.object({
+  topic: z.string().trim().min(1, "Enter a topic.").max(TOPIC_MAX, `Keep the topic to ${TOPIC_MAX} characters or fewer.`),
+  size: z.enum(["1080x1920", "1920x1080"], "Pick a shape: tall or wide."),
+  seconds: z.union([z.tuple([z.literal(30), z.literal(60)]), z.tuple([z.literal(60), z.literal(90)])], "Pick a length."),
+  lang: z.enum(["en", "ta"], "Pick English or Tamil."),
+  notes: z.string().trim().max(NOTES_MAX, `Keep the notes to ${NOTES_MAX} characters or fewer.`).optional(),
+  channelId: z.string().max(200).nullable(),
+  /** Made once each time the form is opened: one id starts at most one film. */
+  requestId: z.uuid("Reload the page and try again."),
+});
+export type FilmRequest = FilmBrief & { channelId: string | null; requestId: string };
+
+export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest } | { ok: false; message: string } {
+  const r = filmRequestSchema.safeParse(raw);
+  if (!r.success) return { ok: false, message: r.error.issues[0]?.message ?? "Check the form and try again." };
+  const { notes, seconds, ...rest } = r.data;
+  return { ok: true, value: { ...rest, seconds: [seconds[0], seconds[1]], ...(notes ? { notes } : {}) } };
+}
+
+export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {
+  const g = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : "");
+  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), notes: g("notes") || undefined, channelId: g("channel") || null, requestId: g("requestId") });
+}

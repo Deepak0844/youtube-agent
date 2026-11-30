@@ -1,0 +1,127 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { parseFilmForm, type FilmRequest } from "@/server/core/film-form";
+import { startFilm, type FilmChecks } from "@/server/db/film-create";
+import { loadFilm } from "@/server/db/films";
+import { setSetting } from "@/server/db/settings";
+import { withTestDb, type TestDb } from "../support/db";
+
+// The New video form's side of a film: the only place a film is started. Starting one spends money, so everything that
+// would make it fail is refused first, and one submit makes at most one film.
+
+let db: TestDb;
+beforeAll(async () => {
+  db = await withTestDb();
+}, 120_000);
+afterAll(async () => {
+  await db?.stop();
+});
+beforeEach(async () => {
+  await db.reset();
+  await setSetting(db.pool, "engine.enabled", true, { actor: "session" });
+});
+
+const OWNER = { kind: "session" as const, sessionId: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e93" };
+const request = (over: Partial<FilmRequest> = {}): FilmRequest => ({ topic: "How a microwave heats food", size: "1080x1920", seconds: [30, 60], lang: "en", channelId: null, requestId: crypto.randomUUID(), ...over });
+const queue = () => {
+  const calls: string[] = [];
+  return { calls, enqueue: async (id: string) => (calls.push(id), `job.${id}`) };
+};
+const ready: FilmChecks = { voiceProblem: async () => null };
+const claudeSaid = (result: string) => db.ownerPool.query("insert into claude_code_status (id, result, result_at) values (true, $1, now()) on conflict (id) do update set result = excluded.result, result_at = excluded.result_at", [result]);
+const counts = async () => ({
+  videos: (await db.pool.query("select count(*)::int as n from videos")).rows[0].n as number,
+  films: (await db.pool.query("select count(*)::int as n from films")).rows[0].n as number,
+});
+const none = { videos: 0, films: 0 };
+
+describe("startFilm", () => {
+  it("makes one video and one film with the current limit, and queues the research step", async () => {
+    await setSetting(db.pool, "film.stop_inr", 450, { actor: "session" });
+    const q = queue();
+    const r = await startFilm(db.pool, q, OWNER, request({ notes: "keep it calm" }), ready);
+    if (!r.ok) throw new Error(r.message);
+    expect(await counts()).toEqual({ videos: 1, films: 1 });
+    expect(await loadFilm(db.pool, r.videoId)).toMatchObject({ limitInr: 450, brief: { topic: "How a microwave heats food", size: "1080x1920", seconds: [30, 60], lang: "en", notes: "keep it calm" } });
+    expect((await db.pool.query("select format, kind, language, notes from videos")).rows).toEqual([{ format: "short", kind: "mango", language: "en", notes: "keep it calm" }]);
+    expect((await db.pool.query("select name from stage_runs")).rows).toEqual([{ name: "draft" }]);
+    expect(q.calls).toHaveLength(1);
+    expect((await db.pool.query("select count(*)::int as n from audit_log where event = 'video.created'")).rows[0].n).toBe(1);
+  });
+
+  it("a wide film is a long video", async () => {
+    const r = await startFilm(db.pool, queue(), OWNER, request({ size: "1920x1080" }), ready);
+    expect(r.ok).toBe(true);
+    expect((await db.pool.query("select format from videos")).rows).toEqual([{ format: "long" }]);
+  });
+
+  it("one request id makes one film, even when both submits arrive at once", async () => {
+    const q = queue();
+    const one = request();
+    const both = await Promise.all([startFilm(db.pool, q, OWNER, one, ready), startFilm(db.pool, q, OWNER, one, ready)]);
+    const third = await startFilm(db.pool, q, OWNER, one, ready);
+    const ids = [...both, third].map((r) => (r.ok ? r.videoId : r.message));
+    expect(new Set(ids).size).toBe(1);
+    expect(await counts()).toEqual({ videos: 1, films: 1 });
+    expect((await db.pool.query("select count(*)::int as n from stage_runs")).rows[0].n).toBe(1);
+  });
+
+  it.each([
+    ["the engine is switched off", async () => setSetting(db.pool, "engine.enabled", false, { actor: "session" }), ready, /switched off/],
+    ["Claude is not signed in", async () => claudeSaid("not_logged_in"), ready, /not signed in/i],
+    ["Claude Code is not installed", async () => claudeSaid("not_found"), ready, /not installed/i],
+    ["no voice is chosen", async () => undefined, { voiceProblem: async (): Promise<string | null> => "Pick a voice provider in Settings → Providers (no voice is chosen for this kind of video)." } as FilmChecks, /Pick a voice/],
+  ])("refuses when %s, and creates nothing", async (_name, arrange, checks, why) => {
+    await arrange();
+    const q = queue();
+    const r = await startFilm(db.pool, q, OWNER, request(), checks);
+    expect(r).toMatchObject({ ok: false, message: expect.stringMatching(why) });
+    expect(await counts()).toEqual(none);
+    expect(q.calls).toEqual([]);
+  });
+
+  it("the real voice check refuses when no voice is routed", async () => {
+    const r = await startFilm(db.pool, queue(), OWNER, request());
+    expect(r).toMatchObject({ ok: false, message: expect.stringMatching(/Pick a voice/) });
+    expect(await counts()).toEqual(none);
+  });
+
+  it("refuses anyone but the signed-in owner, an unknown channel, and a request that did not come from the form", async () => {
+    for (const who of [null, { kind: "token", sessionId: OWNER.sessionId }, { kind: "system" }]) {
+      expect((await startFilm(db.pool, queue(), who as never, request(), ready)).ok).toBe(false);
+    }
+    expect(await startFilm(db.pool, queue(), OWNER, request({ channelId: "UCnotconnected" }), ready)).toMatchObject({ ok: false, message: "That channel is not connected." });
+    expect((await startFilm(db.pool, queue(), OWNER, request({ seconds: [90, 180] as never }), ready)).ok).toBe(false);
+    expect(await counts()).toEqual(none);
+  });
+});
+
+describe("parseFilmForm", () => {
+  const form = (over: Record<string, string> = {}) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries({ topic: " How a microwave heats food ", size: "1080x1920", length: "30-60", lang: "en", channel: "", notes: "", requestId: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91", ...over })) f.set(k, v);
+    return parseFilmForm(f);
+  };
+  it("reads the form", () => {
+    expect(form()).toEqual({ ok: true, value: { topic: "How a microwave heats food", size: "1080x1920", seconds: [30, 60], lang: "en", channelId: null, requestId: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91" } });
+    expect(form({ length: "60-90", lang: "ta", channel: "UC1", notes: " calm ", size: "1920x1080" })).toMatchObject({ ok: true, value: { seconds: [60, 90], lang: "ta", channelId: "UC1", notes: "calm" } });
+  });
+  it.each([
+    [{ topic: "  " }, /topic/i], [{ topic: "x".repeat(301) }, /300/], [{ size: "720x1280" }, /shape/i], [{ length: "90-180" }, /length/i],
+    [{ lang: "hi" }, /English or Tamil/], [{ notes: "x".repeat(4001) }, /4000/], [{ requestId: "1" }, /reload/i],
+  ])("refuses %o", (over, why) => {
+    expect(form(over)).toMatchObject({ ok: false, message: expect.stringMatching(why) });
+  });
+});
+
+// SAFETY: a films row is what lets the worker spend on a film, so only the New video form's code may make one.
+describe("who can make a film row", () => {
+  it("is only the film form's database code", () => {
+    const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(path.join(d, n)).isDirectory() ? walk(path.join(d, n)) : [path.join(d, n)]));
+    const users = walk("src").filter((f) => /\.(ts|tsx)$/.test(f) && /\bcreateFilm\b|insert into films\b/i.test(readFileSync(f, "utf8"))).sort();
+    expect(users).toEqual(["src/server/db/film-create.ts", "src/server/db/films.ts"]);
+    const callers = walk("src").filter((f) => /\.(ts|tsx)$/.test(f) && /\bstartFilm\b/.test(readFileSync(f, "utf8"))).sort();
+    expect(callers).toEqual(["src/app/(app)/videos/new/actions.ts", "src/server/db/film-create.ts"]);
+  });
+});
