@@ -36,7 +36,7 @@ export function TokenForm() {
           <p className="text-small text-faint">A token can never approve a step, change a safety setting, or open settings, keys or tokens.</p>
         </fieldset>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="cap">Drafts it may create per day (India time)</Label>
+          <Label htmlFor="cap">Ideas it may add per day (India time)</Label>
           <Input id="cap" name="cap" type="number" min={0} max={MAX_DAILY_CAP} defaultValue={DEFAULT_DAILY_CAP} inputMode="numeric" />
         </div>
         <div aria-live="polite" className="min-h-5 text-body">

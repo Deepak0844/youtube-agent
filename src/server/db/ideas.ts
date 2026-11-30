@@ -5,6 +5,7 @@ import { channelLang } from "@/server/core/idea-research";
 import type { Lang } from "@/server/core/lang";
 import { newVideoSchema } from "@/server/core/videos-view";
 import { recordAudit } from "@/server/db/audit";
+import type { Db } from "@/server/db/stages";
 import type { EnqueueOnly } from "@/server/db/pipeline";
 import { startVideo } from "@/server/db/video-create";
 
@@ -54,7 +55,8 @@ export async function addResearchIdea(db: pg.Pool, i: IdeaInput, sessionId: stri
   return insertIdea(db, i, "research", sessionId, channelId);
 }
 
-async function insertIdea(db: pg.Pool, i: IdeaInput, origin: "manual" | "research", sessionId: string | null, channelId: string | null): Promise<{ ok: true; id: string } | { ok: false; message: string }> {
+/** `db` may be one client inside a transaction (the API token's door). `by` adds who asked to the audit line. */
+export async function insertIdea(db: Db, i: IdeaInput, origin: "manual" | "research", sessionId: string | null, channelId: string | null, by: { tokenId?: string } = {}): Promise<{ ok: true; id: string } | { ok: false; message: string }> {
   const { rows: known } = await db.query<{ topic: string }>("select topic from ideas union all select topic from videos");
   const dup = findSimilar(i.topic, known.map((k) => k.topic));
   if (dup) return { ok: false, message: `Too like a topic you already have: "${dup.slice(0, 80)}".` };
@@ -63,7 +65,7 @@ async function insertIdea(db: pg.Pool, i: IdeaInput, origin: "manual" | "researc
     [i.topic, i.hook, i.why, JSON.stringify(i.sources), i.score, origin, channelId],
   );
   const id = rows[0]!.id;
-  await recordAudit(db, "idea.added", { ideaId: id, sources: i.sources.length, origin, sessionId, channelId });
+  await recordAudit(db, "idea.added", { ideaId: id, sources: i.sources.length, origin, sessionId, channelId, ...by });
   return { ok: true, id };
 }
 

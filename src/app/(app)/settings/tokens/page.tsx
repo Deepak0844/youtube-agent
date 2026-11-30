@@ -28,7 +28,7 @@ async function Owned() {
     <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
       <header className="xl:col-span-2 flex flex-col gap-1">
         <h1 className="text-page-title font-semibold tracking-tight">API tokens</h1>
-        <p className="text-body text-muted">For your own scripts. A token can read status and create drafts, nothing more: it cannot pass gates, change safety settings, or reach settings, keys or tokens.</p>
+        <p className="text-body text-muted">For your own scripts. A token can read status and add ideas, nothing more: it cannot pass gates, change safety settings, or reach settings, keys or tokens.</p>
       </header>
       <section aria-labelledby="new-h" className="rounded-card border border-border bg-surface p-pad">
         <h2 id="new-h" className="mb-4 text-title font-semibold">
@@ -49,7 +49,7 @@ async function Owned() {
                   {t.name} <span className="font-mono text-small text-muted">{t.prefix}…</span>
                 </p>
                 <p className="text-small text-muted">
-                  {t.scopes.map((s) => SCOPE_LABEL[s]).join(", ")} · {t.draftsToday}/{t.dailyDraftCap} drafts today · made {fmt.format(t.createdAt)} · {t.lastUsedAt ? `used ${fmt.format(t.lastUsedAt)}` : "never used"}
+                  {t.scopes.map((s) => SCOPE_LABEL[s]).join(", ")} · {t.draftsToday}/{t.dailyDraftCap} ideas today · made {fmt.format(t.createdAt)} · {t.lastUsedAt ? `used ${fmt.format(t.lastUsedAt)}` : "never used"}
                 </p>
               </div>
               {t.revokedAt ? (

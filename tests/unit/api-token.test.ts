@@ -79,7 +79,7 @@ describe("hard rules: what a token can never do", () => {
     for (const f of src) {
       if (allowed(f)) continue;
       const t = text(f);
-      expect(t, f).not.toMatch(/require-token|authenticateToken|createDraftForToken|parseBearer|requireTokenApi/);
+      expect(t, f).not.toMatch(/require-token|authenticateToken|createIdeaForToken|parseBearer|requireTokenApi/);
     }
   });
   it("the /api/v1 routes never import gates, approvals, settings, vault, keys, publish or token management", () => {

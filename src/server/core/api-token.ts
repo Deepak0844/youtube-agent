@@ -10,7 +10,7 @@ export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
 export const SCOPE_LABEL: Record<TokenScope, string> = {
   read: "Read status",
-  create_draft: "Create drafts",
+  create_draft: "Add ideas",
 };
 
 export const MAX_DAILY_CAP = 100;
@@ -54,7 +54,7 @@ export function parseNewToken(raw: { name: unknown; scopes: unknown[]; cap: unkn
   const scopes = [...new Set(raw.scopes as TokenScope[])];
   if (scopes.length < 1) return { ok: false, error: "Pick at least one permission." };
   const cap = typeof raw.cap === "string" && /^\d{1,3}$/.test(raw.cap.trim()) ? Number(raw.cap.trim()) : typeof raw.cap === "number" ? raw.cap : NaN;
-  if (!Number.isInteger(cap) || cap < 0 || cap > MAX_DAILY_CAP) return { ok: false, error: `The daily draft limit must be a whole number from 0 to ${MAX_DAILY_CAP}.` };
-  if (cap === 0 && scopes.includes("create_draft")) return { ok: false, error: "A token that may create drafts needs a daily limit of at least 1." };
+  if (!Number.isInteger(cap) || cap < 0 || cap > MAX_DAILY_CAP) return { ok: false, error: `The daily idea limit must be a whole number from 0 to ${MAX_DAILY_CAP}.` };
+  if (cap === 0 && scopes.includes("create_draft")) return { ok: false, error: "A token that may add ideas needs a daily limit of at least 1." };
   return { ok: true, value: { name, scopes, dailyDraftCap: cap } };
 }
