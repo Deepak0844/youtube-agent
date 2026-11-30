@@ -67,6 +67,17 @@ describe("startFilm", () => {
     expect((await db.pool.query("select count(*)::int as n from stage_runs")).rows[0].n).toBe(1);
   });
 
+  // The browser's Back button can bring a used form back, still carrying its old id.
+  it("a used form with something else typed is refused, not silently turned into the earlier film", async () => {
+    const one = request({ notes: "calm" });
+    expect((await startFilm(db.pool, queue(), OWNER, one, ready)).ok).toBe(true);
+    for (const changed of [{ topic: "How a fridge cools" }, { size: "1920x1080" as const }, { seconds: [60, 90] as [number, number] }, { lang: "ta" as const }, { notes: "loud" }]) {
+      const r = await startFilm(db.pool, queue(), OWNER, { ...one, ...changed }, ready);
+      expect(r, JSON.stringify(changed)).toMatchObject({ ok: false, message: expect.stringMatching(/already used.*Reload/) });
+    }
+    expect(await counts()).toEqual({ videos: 1, films: 1 });
+  });
+
   it.each([
     ["the engine is switched off", async () => setSetting(db.pool, "engine.enabled", false, { actor: "session" }), ready, /switched off/],
     ["Claude is not signed in", async () => claudeSaid("not_logged_in"), ready, /not signed in/i],
