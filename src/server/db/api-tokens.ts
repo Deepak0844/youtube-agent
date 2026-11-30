@@ -1,6 +1,6 @@
 import type pg from "pg";
 import { generateToken, hashesEqual, hashToken, prefixOf, type NewTokenInput, type TokenScope } from "@/server/core/api-token";
-import { createVideoRow, type VideoRow } from "@/server/db/videos";
+import { insertIdea } from "@/server/db/ideas";
 
 export interface ApiTokenRow {
   id: string;
@@ -64,14 +64,14 @@ export async function authenticateToken(db: pg.Pool, secret: string): Promise<Au
   return { id: hit.id, name: hit.name, scopes: hit.scopes, dailyDraftCap: hit.daily_draft_cap };
 }
 
-export type DraftResult = { ok: true; video: VideoRow } | { ok: false; reason: "cap_reached" };
+export type TokenIdeaResult = { ok: true; ideaId: string } | { ok: false; reason: "cap_reached" | "too_similar" };
 
 /**
- * Creates one draft video for a token, counting it against the token's cap for the current IST day. The count and the video
- * are one transaction, and the count is one atomic upsert, so parallel calls can never pass the cap. A token revoked after it
- * authenticated creates nothing.
+ * Adds one idea for a token (never a video: only the owner's New video form starts one), counting it against the token's cap
+ * for the current IST day. The count and the idea are one transaction, and the count is one atomic upsert, so parallel calls
+ * can never pass the cap. A refused idea is rolled back, so it does not count. A token revoked after it authenticated adds nothing.
  */
-export async function createDraftForToken(db: pg.Pool, token: AuthedToken, draft: { topic: string; notes?: string | null }): Promise<DraftResult> {
+export async function createIdeaForToken(db: pg.Pool, token: AuthedToken, idea: { topic: string; notes: string }): Promise<TokenIdeaResult> {
   const c = await db.connect();
   try {
     await c.query("begin");
@@ -87,9 +87,9 @@ export async function createDraftForToken(db: pg.Pool, token: AuthedToken, draft
       await c.query("rollback");
       return { ok: false, reason: "cap_reached" };
     }
-    const video = await createVideoRow(c, { format: "short", kind: "tsx", language: "en", topic: draft.topic, notes: draft.notes ?? null });
-    await c.query("commit");
-    return { ok: true, video };
+    const added = await insertIdea(c, { topic: idea.topic, hook: "", why: idea.notes, sources: [], score: 6 }, "manual", null, null, { tokenId: token.id });
+    await c.query(added.ok ? "commit" : "rollback");
+    return added.ok ? { ok: true, ideaId: added.id } : { ok: false, reason: "too_similar" };
   } catch (e) {
     await c.query("rollback").catch(() => {});
     throw e;
