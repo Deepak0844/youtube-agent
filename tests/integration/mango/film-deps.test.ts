@@ -90,7 +90,7 @@ describe("filmDeps", () => {
     await until(async () => (await w.film()).liveUsd > 0.5);
     expect((await w.film()).state.spentUsd).toBe(0);
     w.abort.abort(new Error("the worker is going away"));
-    await running; // and then the state is never saved: a crash
+    await expect(running).rejects.toThrow(/going away/); // and then the state is never saved: as after a crash
     const a = await w.args();
     await filmDeps(a);
     const f = await w.film();

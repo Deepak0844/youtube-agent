@@ -79,7 +79,10 @@ async function world(plan: Action[]) {
   };
   const handlers = { draft: withAttempt({ db: db.pool, root }, filmDraftAttempt(deps)), render: withAttempt({ db: db.pool, root }, filmRenderAttempt(deps)) };
   const queue = { calls: [] as string[], async enqueue(id: string) { queue.calls.push(id); return `job.${id}`; } };
-  const abort = new AbortController();
+  let abort = new AbortController();
+  /** The worker stops (restart, shutdown or cancel); the next stage runs in a new one. */
+  const stopWorker = () => abort.abort(new Error("cancelled"));
+  const newWorker = () => void (abort = new AbortController());
 
   /** Runs one stage row as the worker does: claim, handler, commit or fail. */
   async function run(stageId: string) {
@@ -124,7 +127,7 @@ async function world(plan: Action[]) {
     existsSync(path.join(bin, "log.jsonl")) ? readFileSync(path.join(bin, "log.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
   const film = async () => (await loadFilm(db.pool, videoId))!;
   const arg = (i: number, flag: string) => runs()[i]!.args[runs()[i]!.args.indexOf(flag) + 1];
-  return { videoId, deps, say, engineRoot, voiced, seen, renders, queue, abort, next, again, approve, back, runs, film, arg };
+  return { videoId, deps, say, engineRoot, voiced, seen, renders, queue, stopWorker, newWorker, next, again, approve, back, runs, film, arg };
 }
 
 describe("the plan stage", () => {
@@ -179,9 +182,22 @@ describe("the plan stage", () => {
     const w = await world([{ then: "hang" }]);
     const running = w.next("draft");
     for (let i = 0; i < 100 && w.runs().length === 0; i++) await new Promise((r) => setTimeout(r, 50));
-    w.abort.abort(new Error("cancelled"));
+    w.stopWorker();
     await expect(running).rejects.toThrow(/cancelled/i);
     expect((await db.pool.query("select status from engine_runs where video_id = $1", [w.videoId])).rows).toEqual([{ status: "killed" }]);
+  }, 60_000);
+
+  it("after the worker stops in the middle of a run, the next try carries on in the same session", async () => {
+    const w = await world([{ then: "hang" }, PLAN]);
+    const running = w.next("draft");
+    for (let i = 0; i < 100 && w.runs().length === 0; i++) await new Promise((r) => setTimeout(r, 50));
+    w.stopWorker();
+    await expect(running).rejects.toThrow();
+    expect((await w.film()).state).toMatchObject({ open: "treatment", session: w.arg(0, "--session-id") });
+    w.newWorker();
+    await w.again("draft");
+    expect(w.arg(1, "--resume")).toBe(w.arg(0, "--session-id"));
+    expect(w.runs()[1]!.prompt).toMatch(/^You were stopped part way/);
   }, 60_000);
 
   it("does nothing for a video without a film row", async () => {

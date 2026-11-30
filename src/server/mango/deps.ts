@@ -178,11 +178,14 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         await writing;
         // What the run wrote is kept outside the scratch space. A refused file must not lose the run's cost.
         await syncFilm(workDir, filmDir).catch((e: unknown) => ctx.log(`not saved: ${e instanceof Error ? e.message : "the film folder could not be copied"}`));
+        // The worker is stopping (restart, cancel, time limit): this is no failure of the film. Nothing more is recorded, so
+        // the run stays marked as unfinished and the next try carries on in its session. The spend is already written down.
+        ctx.signal.throwIfAborted();
         const spent = meter.usd() - state.spentUsd;
         if (res.ok) return { ok: true, usd: res.usage.costUsdEquiv || spent, usage: res.usage, turns: res.turns };
         return res.limit ? { ok: false, limit: true, resumeAt: res.resumeAt, usd: spent } : { ok: false, limit: false, message: res.message, noSession: res.noSession ?? false, usd: spent };
       } finally {
-        clearTimeout(held);
+        if (held) note();
         await writing;
         await rm(scratch, { recursive: true, force: true });
       }
