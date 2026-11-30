@@ -47,7 +47,7 @@ export default function VideoPage({ params, searchParams }: PageProps<"/videos/[
 
 const STATE_TONE: Record<UiState, "neutral" | "positive" | "negative" | "warning"> = { pending: "neutral", running: "neutral", done: "positive", failed: "negative", needs_you: "warning" };
 const usd = (micro: number) => `$${microToUsd(micro)}`;
-const dt = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+const dt = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 const asObj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]">["params"]; searchParams: PageProps<"/videos/[id]">["searchParams"] }) {
@@ -100,9 +100,9 @@ async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]
           <dl className="m-0 grid min-w-0 grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
             <Detail label="Language">{LANGUAGE_WORDS[p.head.language]}</Detail>
             <Detail label="Type"><span data-testid="video-kind">Type: {KIND_WORDS[p.head.kind]}, {FORMAT_WORDS[p.head.format].toLowerCase()}</span></Detail>
-            <Detail label="Style"><span data-testid="video-style">Style: {presetOf(p.head.style).label}{p.head.captionStyle ? ", punchy captions" : ""}</span></Detail>
-            <Detail label="Spent"><span data-testid="total-spend" className="tabular-nums">{usd(p.spend.totalMicroUsd)} spent</span></Detail>
-            <Detail label="Started"><span>{dt.format(new Date(p.head.createdAt))} UTC</span></Detail>
+            <Detail label="Style"><span data-testid="video-style">Style: {p.film ? "Isometric Infographic" : `${presetOf(p.head.style).label}${p.head.captionStyle ? ", punchy captions" : ""}`}</span></Detail>
+            <Detail label={p.film ? "Paid services" : "Spent"}><span data-testid="total-spend" className="tabular-nums">{usd(p.spend.totalMicroUsd)} spent</span></Detail>
+            <Detail label="Started"><span>{dt.format(new Date(p.head.createdAt))} IST</span></Detail>
           </dl>
           {card ? card.kind === "gate" ? <GateCard item={card} index={0} rate={await loadInrRate(db)} /> : <DecisionCard item={card} /> : null}
           {live && !card ? <CancelForm videoId={p.head.id} topic={p.head.topic} /> : null}
@@ -159,8 +159,8 @@ function StepBar({ p }: { p: VideoPage }) {
   return (
     <ol aria-label="Progress" data-testid="step-bar" className="m-0 flex min-w-0 list-none overflow-x-auto rounded-card border border-border bg-surface p-0">
       {stepBar(p.stages).map((s, i) => (
-        <li key={i} className={`flex min-w-28 flex-1 flex-col gap-0.5 border-r border-border px-3 py-2 last:border-0 ${STEP_LOOK[s.state]}`}>
-          <span className="text-small opacity-80">{i + 1} · {STEP_WORD[s.state]}</span>
+        <li key={i} className={`flex min-w-max flex-1 flex-col gap-0.5 border-r border-border px-3 py-2 last:border-0 ${STEP_LOOK[s.state]}`}>
+          <span className="text-small">{i + 1} · {STEP_WORD[s.state]}</span>
           <span className="flex items-center gap-1.5 text-body font-medium whitespace-nowrap">
             {s.state === "done" ? <Check size={14} aria-hidden className="text-positive" /> : s.state === "failed" ? <X size={14} aria-hidden /> : s.state === "running" ? <Spinner /> : null}
             {s.label}
@@ -192,7 +192,7 @@ function StageStrip({ p, live }: { p: VideoPage; live: boolean }) {
               <p className="m-0 text-small text-muted [overflow-wrap:anywhere]">{s.detail}{s.timeLeft ? ` · ${s.timeLeft}` : ""}</p>
               {isTts && p.voice.stored ? <p data-testid="narration-voice" className="m-0 text-small text-muted [overflow-wrap:anywhere]">Voice: {p.voice.stored.provider} / {p.voice.stored.voice}</p> : null}
               {s.state === "running" && s.percent !== null ? <progress value={s.percent} max={100} aria-label={`${s.label} progress`} className="h-1 w-full" /> : null}
-              {live && again ? <RerunForm videoId={p.head.id} stage={s.stage} label={s.label} estimate={estimateLabel(p.estimates[s.stage as StageName] ?? null)} costNote={p.film && s.stage !== "qa" ? `Uses your Claude subscription, up to this film's ₹${p.film.limitInr} limit. Work already done is kept.` : rerunCostNote(s.stage as StageName, p.costPlanTotalMicroUsd)} /> : null}
+              {live && again ? <RerunForm videoId={p.head.id} stage={s.stage} label={s.label} estimate={p.film ? null : estimateLabel(p.estimates[s.stage as StageName] ?? null)} costNote={p.film && s.stage !== "qa" ? `Uses your Claude subscription, up to this film's ₹${p.film.limitInr} limit. Work already done is kept.` : rerunCostNote(s.stage as StageName, p.costPlanTotalMicroUsd)} /> : null}
               {live && paidVoice ? <p data-testid="paid-voice" className="m-0 text-small text-muted">{paidVoice}</p> : null}
               {live && force ? <ForceRerunForm videoId={p.head.id} stage={s.stage} label={STAGE_LABELS[s.stage as StageName]} {...(isTts && { hint: "Narration, picture render, mix and check run again.", changed: voiceChanged(p.voice.stored, p.voice.current) })} {...(s.stage === "tsx_author" && { hint: "Saved chapters are reused (no new drawing); they are re-rendered. Voice, sound and check run again." })} /> : null}
             </li>

@@ -6,8 +6,6 @@ import { Pill } from "@/ui/primitives/pill";
 
 type Plan = Extract<GateContent, { kind: "film_plan" }>;
 const LABEL = { sourced: "Sourced", calculated: "Calculated", typical: "Typical" } as const;
-const head = "px-2 py-2 text-small font-normal text-faint first:pl-0";
-const cell = "px-2 py-3 align-top [overflow-wrap:anywhere] first:pl-0";
 
 export const filmAsk = (c: Plan): string =>
   `Approving makes the film from this plan, speaking exactly these lines. It uses your Claude subscription. Claude stops at about ₹${c.limitInr}; the last reply can go over. A paid voice is counted separately. ₹${c.usedInr} used so far.`;
@@ -34,35 +32,23 @@ export function FilmPlan({ c, lang }: { c: Plan; lang: string }) {
         <h3 className="m-0 text-section font-medium">Facts ({c.facts.length})</h3>
         <p className="m-0 max-w-[68ch] text-small text-muted">The notes are the film&rsquo;s own words, not quotes from the pages. Before publishing, you check the links on the video&rsquo;s Evidence tab.</p>
         {c.facts.length === 0 ? <p className="m-0 text-body text-muted">This plan lists no facts.</p> : (
-          <div className="min-w-0 overflow-x-auto">
-            <table className="w-full min-w-[560px] border-collapse text-left text-body">
-              <caption className="sr-only">The film&rsquo;s facts and where they come from</caption>
-              <thead>
-                <tr className="border-b border-rule">
-                  <th scope="col" className={head}>Fact</th>
-                  <th scope="col" className={head}>Kind</th>
-                  <th scope="col" className={head}>Links</th>
-                  <th scope="col" className={head}>Film&rsquo;s note</th>
-                </tr>
-              </thead>
-              <tbody>
-                {c.facts.map((f, i) => (
-                  <tr key={i} className="border-b border-rule">
-                    <td className={cell}>{f.claim}</td>
-                    <td className={cell}><Pill tone={f.label === "typical" ? "warning" : "neutral"}>{LABEL[f.label]}</Pill></td>
-                    <td className={cell}>
-                      {f.links.length > 0 ? (
-                        <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                          {f.links.map((href) => <li key={href}><a href={href} target="_blank" rel="noreferrer" className="underline">{href}</a></li>)}
-                        </ul>
-                      ) : <span className="text-muted">{f.linkText || "None"}</span>}
-                    </td>
-                    <td className={`${cell} text-muted`}>{f.note}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          // A list, not a table: on a phone every fact's links and note must be readable without sideways scrolling.
+          <ul aria-label="The film’s facts and where they come from" className="m-0 flex list-none flex-col p-0">
+            {c.facts.map((f, i) => (
+              <li key={i} className="flex min-w-0 flex-col gap-1 border-b border-rule py-3 first:border-t">
+                <span className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                  <span className="min-w-0 text-body [overflow-wrap:anywhere]">{f.claim}</span>
+                  <Pill tone={f.label === "typical" ? "warning" : "neutral"}>{LABEL[f.label]}</Pill>
+                </span>
+                {f.links.length > 0 ? (
+                  <span className="flex min-w-0 flex-col gap-1 text-small">
+                    {f.links.map((href) => <a key={href} href={href} target="_blank" rel="noreferrer" className="underline [overflow-wrap:anywhere]">{href}</a>)}
+                  </span>
+                ) : <span className="text-small text-muted [overflow-wrap:anywhere]">Link: {f.linkText || "none"}</span>}
+                {f.note ? <span className="text-small text-muted [overflow-wrap:anywhere]">Film&rsquo;s note: {f.note}</span> : null}
+              </li>
+            ))}
+          </ul>
         )}
         {c.skipped.length > 0 ? (
           <div role="note" data-testid="film-skipped" className="flex min-w-0 flex-col gap-2 rounded-card bg-pill-warning-bg p-4 text-pill-warning-ink">

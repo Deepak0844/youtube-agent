@@ -1,8 +1,9 @@
 import type pg from "pg";
 import { approvalReaders } from "../../src/server/db/approval-readers";
+import { approveGate, liveGateHash } from "../../src/server/db/approvals";
 import { createFilm } from "../../src/server/db/films";
 import { advanceVideo } from "../../src/server/db/pipeline";
-import { claimStage, commitStage, getStage } from "../../src/server/db/stages";
+import { claimStage, commitStage, getStage, type Claim } from "../../src/server/db/stages";
 import { addContent, createVideoRow } from "../../src/server/db/videos";
 import { filmScript } from "../../src/server/mango/content";
 
@@ -27,4 +28,18 @@ export async function filmAtPlanGate(db: pg.Pool, o: { topic?: string; facts?: s
   await commitStage(db, claim, { ok: true });
   await advanceVideo(db, { enqueue: async (id) => `job.${id}` }, videoId, approvalReaders);
   return { videoId, topic };
+}
+
+/** The plan approved and the film step running, as a worker leaves it part way: for the video page tests. */
+export async function filmBeingMade(db: pg.Pool, videoId: string, percent: number): Promise<Claim> {
+  const sid = crypto.randomUUID();
+  await db.query("insert into sessions (id, token_hash, expires_at, absolute_expires_at) values ($1, $2, clock_timestamp() + interval '1 hour', clock_timestamp() + interval '7 days')", [sid, `film-${sid}`]);
+  const live = (await liveGateHash(db, videoId, "script"))!;
+  await approveGate(db, { videoId, gate: "script", seenHash: live.hash, actor: { kind: "session", sessionId: sid } });
+  await advanceVideo(db, { enqueue: async (id) => `job.${id}` }, videoId, approvalReaders);
+  const run = (await db.query<{ id: string }>("select id from stage_runs where video_id = $1 and name = 'render'", [videoId])).rows[0]!;
+  const row = (await getStage(db, run.id))!;
+  const claim = (await claimStage(db, { id: run.id, inputHash: row.inputHash, workerId: "seed", ttlMs: 3_600_000 }))!;
+  await db.query("update stage_runs set result = jsonb_build_object('percent', $2::int) where id = $1", [run.id, percent]);
+  return claim;
 }

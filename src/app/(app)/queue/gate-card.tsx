@@ -195,7 +195,8 @@ export function GateCard({ item, index, rate }: { item: GateItem; index: number;
           <span className="text-small text-faint">waiting {ageLabel(item.waitingSince)}</span>
         </div>
         <h2 lang={item.language} className="m-0 min-w-0 text-title font-semibold leading-tight [overflow-wrap:anywhere]">{item.topic}</h2>
-        <CutStrip format={item.format} aspect={aspectFor(item.format)} stages={cutStages(item.strip, item.format)} thumbnail={false} layout="stack" />
+        {/* The strip draws the older step list; a film has its own three steps (shown on its video page). */}
+        {item.content.kind === "film_plan" ? null : <CutStrip format={item.format} aspect={aspectFor(item.format)} stages={cutStages(item.strip, item.format)} thumbnail={false} layout="stack" />}
       </header>
       <p data-testid="gate-ask" className="m-0 max-w-[68ch] text-body text-muted">
         {item.content.kind === "publish"
