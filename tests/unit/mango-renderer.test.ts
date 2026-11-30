@@ -100,6 +100,18 @@ describe("where films are drawn", () => {
     const r = await make(helper({ run: async (_q, on) => { on({ t: "line", s: "BAD title" }); return { code: 1, timedOut: false }; } })).run(ctx(), { videoId: ID, size: "1080x1920", job: { kind: "readcheck" } });
     expect(r).toMatchObject({ code: 1, files: [], lines: ["BAD title"] });
   });
+  // A real film printed its failing texts first, then 40 passing ones: the AI was told "could not check" and never saw them.
+  it("keeps every failing text of a long reading-time check, once each, however early it was printed", async () => {
+    const h = helper({ run: async (_q, on) => {
+      on({ t: "line", s: "BAD MAGNETRON          at 14.44s  got 0.12s" });
+      for (const t of ["26.48", "26.52", "26.56"]) on({ t: "line", s: `BAD ghz                at ${t}s  got 0.04s` });
+      on({ t: "line", s: "BAD HOT CENTRE ROD     at 16.92s  got 2.00s" });
+      for (let i = 0; i < 60; i++) on({ t: "line", s: `OK  title${i}` });
+      return { code: 1, timedOut: false };
+    } });
+    const r = await make(h).run(ctx(), { videoId: ID, size: "1080x1920", job: { kind: "readcheck" } });
+    expect(r.lines).toEqual(["BAD MAGNETRON          at 14.44s  got 0.12s", "BAD ghz                at 26.48s  got 0.04s", "BAD HOT CENTRE ROD     at 16.92s  got 2.00s"]);
+  });
   it("takes stills from the container one by one and no links", async () => {
     const req: MangoRequest = { videoId: ID, size: "1080x1920", job: { kind: "stills", times: [1] } };
     const c = containers((r) => { mkdirSync(path.join(r.outDir, "stills")); writeFileSync(path.join(r.outDir, "stills", "t_1.jpg"), "j"); symlinkSync("/etc/hosts", path.join(r.outDir, "stills", "t_2.jpg")); return 0; });

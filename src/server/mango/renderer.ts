@@ -145,6 +145,9 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
         let r: { code: number | null; timedOut: boolean; lines: string[] };
         if (place === "gpu") {
           const lines: string[] = [];
+          // The reading-time check prints its failing texts among the passing ones: they are kept apart, or the early ones
+          // fall off the end of the tail. A text that fails many times (a running counter) is kept once.
+          const failing = new Map<string, string>();
           let end: Awaited<ReturnType<Helper["run"]>>;
           try {
             end = await deps.helper!.run(req, (e) => {
@@ -153,6 +156,8 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
               ctx.log(`draw: ${s}`);
               lines.push(s);
               if (lines.length > 40) lines.shift();
+              const text = req.job.kind === "readcheck" && s.startsWith("BAD") ? s.split(" at ")[0]! : null;
+              if (text !== null && failing.size < 40 && !failing.has(text)) failing.set(text, s);
             }, ctx.signal);
           } catch (e) {
             if (ctx.signal.aborted) throw ctx.signal.reason ?? new Error("drawing aborted");
@@ -160,7 +165,7 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
             throw new NotProcessedError("The render helper stopped. Press retry.");
           }
           if (end.error) throw new NotProcessedError("The render helper could not run the job. Press retry.");
-          r = { ...end, lines };
+          r = { ...end, lines: failing.size > 0 ? [...failing.values()] : lines };
         } else r = await inContainer(ctx, req, filmDir);
         if (r.timedOut) throw new KnownFailure("The drawing step took too long and was stopped.");
         const answered = r.code === 0 || (req.job.kind === "readcheck" && (r.code === 1 || r.code === 2));
