@@ -5,7 +5,8 @@ import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import { ToolMessage, type McpContent, type McpTool } from "@/server/engine/mcp/protocol";
 import { runChild, type ChildRegistry } from "@/server/render/child";
-import { openRegular } from "@/server/storage/regular-file";
+import { copyRegular, openRegular } from "@/server/storage/regular-file";
+import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { MangoJob, MangoRequest, MangoSize } from "./jobs";
 import type { Drawn } from "./renderer";
 import { syncFilm } from "./sync";
@@ -131,6 +132,22 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
 
   return [
     ...voiceTools,
+    {
+      name: "copy_from_ref",
+      description: "Copy a file of the style's demo or the library (ref/style/demo/... or ref/core/...) into film/ as it is. from is relative to ref/, to is relative to film/.",
+      inputSchema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" } }, required: ["from", "to"], additionalProperties: false },
+      run: guarded(async (a) => {
+        const from = typeof a.from === "string" && /^(style\/demo|core)\//.test(a.from) ? safeWorkPath(path.join(d.workDir, "ref"), a.from) : null;
+        const to = typeof a.to === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*){0,2}\.(js|json|html|css|py|txt)$/.test(a.to) && !/^(voice|fonts|stills|out)\//.test(a.to) ? safeWorkPath(path.join(d.workDir, "film"), a.to) : null;
+        if (!from || !to) throw new ToolMessage("from is a file under style/demo/ or core/ in ref/; to is a plain file name under film/ (.js .json .html .css .py .txt).");
+        await noLinks(d.workDir, from);
+        await noLinks(d.workDir, to);
+        await mkdir(path.dirname(to), { recursive: true });
+        await rm(to, { force: true });
+        await copyRegular(from, to, 2 * 1024 * 1024);
+        return say(`copied to film/${String(a.to)}`);
+      }),
+    },
     {
       name: "still",
       description: "Draw up to 6 frames of film/index.html and look at them. times are seconds.",
