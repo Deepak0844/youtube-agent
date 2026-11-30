@@ -25,11 +25,18 @@ describe("pinned toolkit", () => {
       expect(createHash("sha256").update(readFileSync(path.join(KIT, file))).digest("hex"), file).toBe(sha);
     }
   });
+  it("carries the directing guides and the first style, whole, as the terminal reads them", () => {
+    for (const f of ["guides/DIRECTOR.md", "guides/TECHNIQUE.md", "styles/iso-infographic/STYLE.md", "styles/iso-infographic/DEMO.md", "styles/iso-infographic/style.json", "styles/iso-infographic/poster.jpg", "styles/iso-infographic/demo/engine.js", "styles/iso-infographic/demo/film.js", "styles/iso-infographic/demo/mix.py", "styles/iso-infographic/demo/index.html"]) {
+      expect(Object.keys(manifest), f).toContain(f);
+    }
+    expect(readFileSync(path.join(KIT, "guides/DIRECTOR.md"), "utf8")).toContain("## 11. Before you deliver");
+    expect(Object.keys(manifest).filter((f) => /demo\/(voices|music|stills|fonts)\//.test(f))).toEqual([]);
+  });
   it("has no file over 2 MB", () => {
     for (const f of copied()) expect(statSync(path.join(KIT, f)).size, f).toBeLessThan(2 * 1024 * 1024);
   });
   it("names the original project only in its licence files", () => {
-    for (const f of copied().filter((x) => x !== "LICENSE" && !x.startsWith("LICENSES/") && !/\.(woff2|ttf)$/.test(x))) {
+    for (const f of copied().filter((x) => x !== "LICENSE" && !x.startsWith("LICENSES/") && !/\.(woff2|ttf|jpg)$/.test(x))) {
       expect(readFileSync(path.join(KIT, f), "utf8"), f).not.toMatch(/lemo(?!mo)/i);
     }
   });
