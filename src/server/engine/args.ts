@@ -33,6 +33,8 @@ export function engineArgs(kind: EngineRunKind, o: { mcpConfigPath?: string; max
   if (kind === "film") {
     return [
       ...base,
+      // The rupee stop needs each reply's real output tokens as the run goes: only the partial stream has them (see run.ts).
+      "--include-partial-messages",
       "--tools", "Read,Glob,Grep,Write,Edit,mcp__engine__*",
       "--allowedTools", "Edit(./**),mcp__engine__*",
       "--disallowedTools", [...NEVER, "Skill", "WebSearch", "WebFetch", ...READ_ONLY].join(","),

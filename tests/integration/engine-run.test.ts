@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildEngineConfig } from "@/server/core/engine-config";
 import { engineRunsOfVideo, killStaleEngineRuns } from "@/server/db/engine-runs";
 import { createVideoRow } from "@/server/db/videos";
+import { createMeter, type ReplyUsage } from "@/server/mango/budget";
 import { runEngine, type EngineDeps } from "@/server/engine/run";
 import { withTestDb, type TestDb } from "../support/db";
 
@@ -88,6 +89,26 @@ describe("runEngine", () => {
     expect(seen[0]).toMatchObject({ model: "claude-sonnet-5-5" });
     expect(seen[0]!.chars).toBeGreaterThan(0);
     expect(await row(v)).toMatchObject({ status: "killed", error: "Stopped: over the limit." });
+  });
+
+  // Captured from Claude Code 2.1.332 against a fake API that reports 50,000 output tokens. The `assistant` lines carry only
+  // the reply's starting figure (3) and one block each; the real figure comes in message_delta. A film that read the former
+  // passed its Rs 400 limit and spent Rs 460 (2026-11-30).
+  const CAPTURED = path.resolve("tests/fixtures/claude-partial-stream.jsonl");
+
+  it("the rupee stop holds on Claude Code's real live stream, where output tokens arrive only at the end of a reply", async () => {
+    const v = await video();
+    const meter = createMeter({ stopInr: 30, rate: 100, spentUsd: 0 }); // $0.30; this one reply is about $0.52
+    const r = await runEngine(deps(), req(v, { mode: "replay", file: CAPTURED }, { kind: "film", watch: (m: ReplyUsage) => meter.watch(m) }));
+    expect(r).toEqual({ ok: false, limit: false, message: "Stopped: this film reached about ₹52, over its ₹30 limit." });
+    expect(meter.usd()).toBeCloseTo(0.51802, 5);
+  }, 20_000);
+
+  it("counts every block of a reply while it is still being written", async () => {
+    const v = await video();
+    const seen: number[] = [];
+    await runEngine(deps(), req(v, { mode: "replay", file: CAPTURED, endMs: 50 }, { kind: "film", watch: (m: ReplyUsage) => { seen.push(m.chars); return null; } }));
+    expect(Math.max(...seen)).toBe(6000); // 4,000 and 2,000 characters of text, added up, not the biggest one
   });
 
   it("records_the_model_cache_tokens_time_and_tool_calls", async () => {

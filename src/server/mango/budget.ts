@@ -43,7 +43,7 @@ export function createMeter(o: { stopInr?: number; rate: number; spentUsd: numbe
       written.set(m.id, Math.max(written.get(m.id) ?? 0, m.chars));
       const usd = usdOf(m.model, { ...m.usage, output_tokens: Math.max(n(m.usage.output_tokens), Math.ceil(written.get(m.id)! / CHARS_PER_TOKEN)) });
       if (usd === null) return `Stopped: the app has no price for the model ${/^[a-z0-9][a-z0-9.-]{0,59}$/i.test(m.model) ? m.model : "it reported"}, so it cannot hold the rupee limit.`;
-      replies.set(m.id, { usd });
+      replies.set(m.id, { usd: Math.max(usd, replies.get(m.id)?.usd ?? 0) }); // a reply never gets cheaper
       const inr = total() * o.rate;
       return inr > stopInr ? `Stopped: this film reached about ₹${Math.round(inr)}, over its ₹${stopInr} limit.` : null;
     },

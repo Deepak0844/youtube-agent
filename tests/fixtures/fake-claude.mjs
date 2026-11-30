@@ -1,7 +1,7 @@
 // A scripted stand-in for `claude -p --output-format stream-json` (engine-core tests). The prompt on stdin is JSON:
 // { mode, ... }. It prints stream-json lines like the real CLI and behaves per mode. Never used outside tests.
 import { spawn } from "node:child_process";
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 
 let input = "";
 process.stdin.on("data", (c) => (input += c));
@@ -18,6 +18,12 @@ process.stdin.on("end", () => {
     case "spend":
       for (const id of ["m1", "m2"]) out({ type: "assistant", message: { id, model: "claude-sonnet-5-5", content: [{ type: "text", text: "drawing" }], usage: { input_tokens: 5, output_tokens: 7 } } });
       setInterval(() => {}, 1000); // keeps going until it is stopped
+      break;
+    case "replay":
+      // stream lines captured from the real CLI; it then keeps going until it is stopped, or ends after `endMs`
+      for (const line of readFileSync(job.file, "utf8").split("\n").filter(Boolean)) process.stdout.write(line + "\n");
+      if (job.endMs) setTimeout(done, job.endMs);
+      else setInterval(() => {}, 1000);
       break;
     case "args":
       done({ result: JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2) }) });
