@@ -9,6 +9,7 @@ import { cutStages } from "@/ui/domain/queue-strip";
 import { aspectFor } from "@/ui/domain/stages";
 import { Pill } from "@/ui/primitives/pill";
 import { clock } from "@/server/core/long-form";
+import { FilmPlan, filmAsk } from "./film-plan";
 import { CancelForm, GateForms, OutlineEditForm, PublishChoiceForm, type GateFields } from "./forms";
 
 const GATE_LABEL: Record<GateItem["gate"], { name: string; ask: string; approve: string }> = {
@@ -93,6 +94,8 @@ function OutlineContent({ c, lang, fields }: { c: Extract<GateContent, { kind: "
 
 function Content({ c, lang, videoId, rate, long, fields }: { c: GateContent; lang: string; videoId: string; rate: number; long: boolean; fields: GateFields }) {
   switch (c.kind) {
+    case "film_plan":
+      return <FilmPlan c={c} lang={lang} />;
     case "outline":
       return <OutlineContent c={c} lang={lang} fields={fields} />;
     case "script":
@@ -178,7 +181,8 @@ function Content({ c, lang, videoId, rate, long, fields }: { c: GateContent; lan
 }
 
 export function GateCard({ item, index, rate }: { item: GateItem; index: number; rate: number }) {
-  const g = GATE_LABEL[item.gate];
+  // A film's plan is approved at the script gate; it is named for what the owner reads.
+  const g = item.content.kind === "film_plan" ? { name: "Plan", ask: filmAsk(item.content), approve: "Approve plan" } : GATE_LABEL[item.gate];
   const sentBack = item.sentBackNote !== null;
   return (
     <article aria-label={`${g.name} gate: ${item.topic}`} data-testid="gate-card" data-gate={item.gate} data-video={item.videoId} className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-surface p-pad">
