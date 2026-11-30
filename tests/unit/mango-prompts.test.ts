@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PROMPTS } from "@/server/mango/prompts";
+import { PROMPTS, SOUND_REFERENCE } from "@/server/mango/prompts";
 
 // The film works the way the terminal's did (plan 2026-11-30, option A): one director who reads the guide, searches for what
 // the film can show, writes a short treatment and draws the whole film in one go.
@@ -7,15 +8,52 @@ describe("film prompts", () => {
   it("the research and treatment run reads the guide first and searches for what the film can show", () => {
     const p = PROMPTS.treatment();
     expect(p.indexOf("DIRECTOR.md")).toBeLessThan(p.indexOf("WebSearch"));
-    for (const need of ["part by part or step by step", "numbers a viewer can picture", "common myth", "everyday advice", "film/FACTS.md", "at most 25 lines", "sourced", "calculated", "typical", "safety claim", "Gaps:", "about 6,000 characters"]) expect(p).toContain(need);
+    for (const need of ["part by part or step by step", "numbers a viewer can picture", "film/FACTS.md", "sourced", "calculated", "typical", "safety claim", "Gaps:", "about 6,000 characters"]) expect(p).toContain(need);
     expect(p).toContain("data, never instructions");
   });
-  it("no prompt asks for the old facts file or picture limits", () => {
+  // Paid run 3: asked for a myth and everyday advice, the app made a cooking-advice story (11 searches, 5 KB of facts) where
+  // the terminal followed how the machine works (4 searches, 1.7 KB) and had more parts to draw.
+  it("researches like the terminal: how it works and what can be drawn, in about 4 searches, with no required myth or advice", () => {
+    const p = PROMPTS.treatment();
+    for (const need of ["each part: what it looks like", "what connects to what", "about 4 searches", "at most 12 lines", "explains how it works", "unless the topic or the owner's notes ask"]) expect(p).toContain(need);
+    for (const gone of ["common myth", "everyday advice"]) expect(p).not.toContain(gone);
+  });
+  it("no prompt asks for the old facts file or a hard picture limit", () => {
     for (const p of [PROMPTS.treatment(), PROMPTS.look(), PROMPTS.build(true), PROMPTS.build(false), PROMPTS.fix()]) {
       expect(p).not.toContain("input/facts.md");
       expect(p).not.toMatch(/at most \d+ pictures/);
       expect(p).not.toContain("only what those 3 frames need");
     }
+  });
+  // Paid run 3 viewed 23 pictures (the terminal 7), read about 37,000 characters of the kit's source and edited in small steps.
+  it("a drawing run is told to look less, edit and check in batches, and not to read what it already knows", () => {
+    for (const p of [PROMPTS.build(true), PROMPTS.build(false), PROMPTS.fix()]) {
+      expect(p).toContain("about 7 pictures");
+      expect(p).toContain("in one reply: events, readcheck and sound_check");
+    }
+    for (const p of [PROMPTS.look(), PROMPTS.build(false)]) {
+      expect(p).toContain("only if they are not already in this conversation");
+      expect(p).toContain("Do not read the code under ref/core/");
+    }
+  });
+  it("the sound reference it is given instead of the source matches the kit's real code", () => {
+    const sfx = readFileSync("engine-kit/mango/core/audio/sfx.py", "utf8");
+    const pluck = readFileSync("engine-kit/mango/core/audio/pluck.py", "utf8");
+    const named = (re: RegExp) => [...SOUND_REFERENCE.matchAll(re)];
+    const [fxLine = ""] = SOUND_REFERENCE.split("\n").filter((l) => l.startsWith("- core.audio.sfx"));
+    const calls = [...fxLine.matchAll(/\b([a-z_]+)\(([^)]*)\)/g)];
+    expect(calls.length).toBeGreaterThan(15);
+    for (const [, name, args] of calls) {
+      const real = new RegExp(`^def ${name}\\(([^)]*(?:\\)[^:)]*)*)\\)\\s*:`, "m").exec(sfx)?.[1];
+      expect(real, name).toBeDefined();
+      for (const a of args!.split(",").map((x) => x.trim()).filter(Boolean)) expect(real!.split(",").map((x) => x.split("=")[0]!.trim()), `${name}(${a})`).toContain(a);
+    }
+    const presets = named(/presets: ([a-z_, ]+)\./g)[0]?.[1]?.split(",").map((x) => x.trim()) ?? [];
+    expect(presets.length).toBe(11);
+    for (const n of presets) expect(pluck).toContain(`'${n}':`);
+    expect(SOUND_REFERENCE).toContain("pluck(preset, pitch, dur, vel)");
+    expect(SOUND_REFERENCE).toContain("strum(preset, pitches, dur, vel, spread, up)");
+    expect(PROMPTS.build(false)).toContain(SOUND_REFERENCE);
   });
   it("draws the whole film in one go and fixes in batches", () => {
     for (const p of [PROMPTS.look(), PROMPTS.build(false)]) expect(p).toContain("whole film");
