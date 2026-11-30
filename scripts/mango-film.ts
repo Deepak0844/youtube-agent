@@ -4,7 +4,8 @@
 //   npm run mango:film -- --resume <video id>                     continue after a pause or a failure
 //   npm run mango:film -- --resume <video id> --approve           approve what is waiting
 //   npm run mango:film -- --resume <video id> --send-back "..."   send it back with notes
-// It stops at the two approvals. Its files are in the studio's data folder: data/videos/<video id>/mango-out/.
+//   ... --review-frames                                           also stop at three sample frames before the build
+// It stops for the treatment (and the frames, if asked for). Its files are in the studio's data folder: data/videos/<video id>/mango-out/.
 import { createHash } from "node:crypto";
 import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,11 +21,9 @@ import { commitStage, failStage, type Claim } from "@/server/db/stages";
 import { createVideoRow } from "@/server/db/videos";
 import { runEngine } from "@/server/engine/run";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
-import { researchTools } from "@/server/engine/mcp/research-tools";
 import type { McpTool } from "@/server/engine/mcp/protocol";
 import { defaultEngineRoot, type Workspace, type WorkspaceSeeds } from "@/server/engine/workspace";
 import { istTime } from "@/server/engine/limit";
-import { createWebTools } from "@/server/llm/web-tools";
 import { createMeter } from "@/server/mango/budget";
 import { renderAndCheck } from "@/server/mango/check";
 import { fontTool } from "@/server/mango/fonts";
@@ -33,7 +32,7 @@ import type { FilmBrief } from "@/server/mango/prompts";
 import { helperFromEnv, mangoRenderer } from "@/server/mango/renderer";
 import { newFilmState, report, runFilm, type AiRequest, type FilmDeps, type FilmState } from "@/server/mango/steps";
 import { syncFilm } from "@/server/mango/sync";
-import { ffmpegRunner, filmTools, PICTURE_LIMITS } from "@/server/mango/tools";
+import { ffmpegRunner, filmTools } from "@/server/mango/tools";
 import { parseLines, voiceFilm, type FilmLine } from "@/server/mango/voice";
 import { selectRunner } from "@/server/providers/renderer/container-runner";
 import { runChild } from "@/server/render/child";
@@ -52,7 +51,7 @@ function args(argv: string[]) {
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i]!;
     if (!k.startsWith("--")) throw new Error(`unexpected ${k}`);
-    if (k === "--approve") out.set(k, "yes");
+    if (k === "--approve" || k === "--review-frames") out.set(k, "yes");
     else out.set(k, argv[++i] ?? "");
   }
   return out;
@@ -72,7 +71,6 @@ function briefFrom(a: Map<string, string>): FilmBrief {
 
 /** The read-only files a run gets, laid out in a scratch folder. The treatment gets no demo: it is not there at all. */
 async function seedsFor(seed: AiRequest["seed"], scratch: string): Promise<WorkspaceSeeds> {
-  if (seed === "none") return {};
   if (seed === "film") {
     return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: path.join(KIT, "styles", STYLE), to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };
   }
@@ -100,7 +98,7 @@ async function main(): Promise<number> {
     } else {
       const brief = briefFrom(a);
       videoId = (await createVideoRow(db, { format: "short", kind: "mango", language: brief.lang, topic: brief.topic })).id;
-      state = newFilmState(brief);
+      state = newFilmState(brief, { reviewFrames: a.has("--review-frames") });
     }
     const out = outOf(videoId);
     const filmDir = path.join(root, "videos", videoId, "mango");
@@ -143,6 +141,7 @@ async function main(): Promise<number> {
     const engineRoot = defaultEngineRoot();
     const workDir = path.join(engineRoot, "videos", videoId, "engine", "work");
     const readWork = async (rel: string): Promise<string | null> => {
+      if (rel.startsWith("film/") && state.session) await restoreWork(); // the work folder does not survive a container restart
       const full = safeWorkPath(workDir, rel);
       if (!full) return null;
       await noLinks(workDir, full);
@@ -174,17 +173,15 @@ async function main(): Promise<number> {
         try {
           if (r.keepWork) await restoreWork();
           const tools = (ws: Workspace): McpTool[] => {
-            if (r.kind === "research") {
-              const web = createWebTools({ searxUrl: process.env.SEARXNG_URL ?? "" });
-              return researchTools({ workDir: ws.workDir, web, fetched: new Map(), judge: () => ({ ok: true }) }).filter((t) => t.name === "web_search" || t.name === "web_fetch");
-            }
-            const film = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: state.brief.size, ffmpeg, onMilestone: (m) => console.log(`  ${m}`), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(r.step === "look" || r.step === "build" || r.step === "fix" ? { maxPictures: PICTURE_LIMITS[r.step] } : {}) });
+            const film = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: state.brief.size, ffmpeg, onMilestone: (m) => console.log(`  ${m}`), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}) });
             return r.step === "treatment" ? film.filter((t) => t.name === "milestone") : [...film, fontTool({ filmDir })];
           };
           const res = await runEngine(
             { db, root: engineRoot, config: { ...config.engine, enabled: true }, seeds: await seedsFor(r.seed, scratch), tools },
-            { videoId, stageRunId, kind: r.kind, prompt: r.prompt, long: false, signal: stop.signal, model: MODEL, inputs: r.inputs, keepWork: r.keepWork, watch: (m) => meter.watch(m), ...(r.session && { session: r.session }) },
+            { videoId, stageRunId, kind: "film", prompt: r.prompt, long: false, signal: stop.signal, model: MODEL, inputs: r.inputs, keepWork: r.keepWork, watch: (m) => meter.watch(m), session: r.session, search: r.search },
           );
+          // What the run wrote is kept outside the container's scratch space. A refused file must not lose the run's cost.
+          await syncFilm(workDir, filmDir).catch((e: unknown) => console.log(`  not saved: ${e instanceof Error ? e.message : "the film folder could not be copied"}`));
           const spent = meter.usd() - state.spentUsd;
           if (res.ok) return { ok: true, usd: res.usage.costUsdEquiv || spent, usage: res.usage, turns: res.turns };
           return res.limit ? { ok: false, limit: true, resumeAt: res.resumeAt, usd: spent } : { ok: false, limit: false, message: res.message, usd: spent };
@@ -230,7 +227,7 @@ async function main(): Promise<number> {
         await mkdir(path.join(out, "review"), { recursive: true });
         shown = await Promise.all(result.files.map(async (f) => { const name = `review/${path.basename(f)}`; await writeFile(path.join(out, name), (await readWork(f)) ?? ""); return name; }));
       }
-      console.log(`WAITING FOR YOU: ${result.gate === "treatment" ? "the treatment and the narration" : "the sample frames"}. Look at:`);
+      console.log(`WAITING FOR YOU: ${result.gate === "treatment" ? "the facts, the treatment and the narration" : "the sample frames"}. Look at:`);
       for (const f of shown) console.log(`  data/videos/${videoId}/mango-out/${f}`);
       console.log(`Approve:    ${again} --approve\nSend back:  ${again} --send-back "what to change"`);
       return 0;

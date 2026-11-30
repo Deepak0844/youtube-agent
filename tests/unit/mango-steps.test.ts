@@ -11,7 +11,7 @@ function world(o: { failRender?: number; ai?: (r: AiRequest, n: number) => Await
   const saved: FilmState[] = [];
   let renders = 0;
   let ids = 0;
-  const files: Record<string, string> = { "draft/FACTS.md": "- fact | https://x | quote", "film/TREATMENT.md": "# T", "film/lines.json": '[{"id":"n01","text":"Hi."}]', "film/FRAMES.json": "[1, 5, 9]", ...o.files };
+  const files: Record<string, string> = { "film/FACTS.md": "- fact | sourced | https://x", "film/TREATMENT.md": "# T", "film/lines.json": '[{"id":"n01","text":"Hi."}]', "film/FRAMES.json": "[1, 5, 9]", ...o.files };
   const deps: FilmDeps = {
     async ai(r) {
       runs.push(structuredClone({ ...r }));
@@ -30,45 +30,50 @@ function world(o: { failRender?: number; ai?: (r: AiRequest, n: number) => Await
 const steps = (runs: AiRequest[]) => runs.map((r) => r.step);
 
 describe("runFilm", () => {
-  it("researches, writes the treatment and stops for the owner; the demo is not there yet", async () => {
+  it("one run researches and writes the treatment, with web search and without the demo, then stops for the owner", async () => {
     const w = world();
     const s = newFilmState(brief);
-    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
-    expect(steps(w.runs)).toEqual(["research", "treatment"]);
-    expect(w.runs[0]).toMatchObject({ kind: "research", seed: "none", keepWork: false });
-    expect(w.runs[0]!.session).toBeUndefined();
-    expect(w.runs[1]).toMatchObject({ kind: "film", seed: "treatment", keepWork: false, session: { resume: false } });
-    expect(w.runs[1]!.inputs["facts.md"]).toContain("fact");
-    expect(w.runs[1]!.inputs["brief.md"]).toContain("How a microwave heats food");
-    expect(w.runs[1]!.prompt).not.toMatch(/DEMO\.md|style\/demo/);
+    expect(await runFilm(w.deps, s)).toEqual({ status: "waiting", gate: "treatment", files: ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json"] });
+    expect(steps(w.runs)).toEqual(["treatment"]);
+    expect(w.runs[0]).toMatchObject({ seed: "treatment", search: true, keepWork: false, session: { resume: false } });
+    expect(w.runs[0]!.inputs["brief.md"]).toContain("How a microwave heats food");
+    expect(w.runs[0]!.inputs["facts.md"]).toBeUndefined();
+    expect(w.runs[0]!.prompt).not.toMatch(/DEMO\.md|style\/demo/);
     expect(w.voiced).toEqual([]);
   });
 
-  it("notes at a stop go back to the same session; approval moves on to voice and the sample frames", async () => {
+  it("notes at the stop go back to the same session, which may search again", async () => {
     const w = world();
     const s = newFilmState(brief);
     await runFilm(w.deps, s);
     expect(await runFilm(w.deps, s, { notes: "Make the hook faster" })).toMatchObject({ status: "waiting", gate: "treatment" });
     const redo = w.runs.at(-1)!;
-    expect(redo).toMatchObject({ step: "treatment", session: { id: w.runs[1]!.session!.id, resume: true }, keepWork: true });
+    expect(redo).toMatchObject({ step: "treatment", search: true, keepWork: true, session: { id: w.runs[0]!.session.id, resume: true } });
     expect(redo.inputs["notes.md"]).toBe("Make the hook faster");
-    const out = await runFilm(w.deps, s, { approve: true });
-    expect(out).toMatchObject({ status: "waiting", gate: "look", files: ["frame_1.jpg", "frame_5.jpg", "frame_9.jpg"] });
-    expect(w.voiced).toEqual([["n01"]]);
-    const look = w.runs.at(-1)!;
-    expect(look).toMatchObject({ step: "look", seed: "film", keepWork: true, session: { resume: false } });
-    expect(look.session!.id).not.toBe(redo.session!.id);
-    expect(look.inputs["durations.json"]).toBe('{"n01":2}');
   });
 
-  it("then builds in the look's session, renders, and is done", async () => {
+  it("by default approval goes straight to the finished film, in the same session, without web search", async () => {
     const w = world();
     const s = newFilmState(brief);
     await runFilm(w.deps, s);
-    await runFilm(w.deps, s, { approve: true });
     expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "done", finalPath: "final.mp4", failures: [] });
-    expect(steps(w.runs)).toEqual(["research", "treatment", "look", "build"]);
-    expect(w.runs[3]!.session).toEqual({ id: w.runs[2]!.session!.id, resume: true });
+    expect(steps(w.runs)).toEqual(["treatment", "build"]);
+    expect(w.voiced).toEqual([["n01"]]);
+    expect(w.runs[1]).toMatchObject({ seed: "film", search: false, keepWork: true, session: { id: w.runs[0]!.session.id, resume: true } });
+    expect(w.runs[1]!.inputs["durations.json"]).toBe('{"n01":2}');
+    expect(w.runs[1]!.prompt).toContain("ref/style/DEMO.md"); // with no frame step, the build is where the demo is first read
+  });
+
+  it("with frame review asked for, it stops at three sample frames, then builds in the same session", async () => {
+    const w = world();
+    const s = newFilmState(brief, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "waiting", gate: "look", files: ["frame_1.jpg", "frame_5.jpg", "frame_9.jpg"] });
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "done" });
+    expect(steps(w.runs)).toEqual(["treatment", "look", "build"]);
+    expect(new Set(w.runs.map((r) => r.session.id)).size).toBe(1);
+    expect(w.runs.map((r) => r.search)).toEqual([true, false, false]);
+    expect(w.runs[2]!.prompt).toContain("approved the frames");
   });
 
   it("an answer without a stop waiting changes nothing, and a stop needs an answer", async () => {
@@ -86,38 +91,49 @@ describe("runFilm", () => {
       const w = world({ failRender });
       const s = newFilmState(brief);
       await runFilm(w.deps, s);
-      await runFilm(w.deps, s, { approve: true });
       const out = await runFilm(w.deps, s, { approve: true });
       expect(out).toMatchObject({ status: "done" });
       expect((out as { failures: string[] }).failures).toHaveLength(left);
       expect(steps(w.runs).filter((x) => x === "fix")).toHaveLength(1);
+      expect(w.runs.at(-1)).toMatchObject({ search: false, session: { id: w.runs[0]!.session.id, resume: true } });
       expect(w.runs.at(-1)!.inputs["checks.md"]).toContain("too quiet");
     }
   });
 
   it("a usage limit pauses; the next call continues the same session and repeats nothing finished", async () => {
     const resumeAt = new Date("2026-11-30T10:00:00Z");
-    const w = world({ ai: (r, n) => (r.step === "treatment" && n === 2 ? { ok: false, limit: true, resumeAt, usd: 0.2 } : undefined) });
+    const w = world({ ai: (r, n) => (r.step === "treatment" && n === 1 ? { ok: false, limit: true, resumeAt, usd: 0.2 } : undefined) });
     const s = newFilmState(brief);
     expect(await runFilm(w.deps, s)).toEqual({ status: "paused", until: resumeAt });
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
-    expect(steps(w.runs)).toEqual(["research", "treatment", "treatment"]);
-    expect(w.runs[2]!.session).toEqual({ id: w.runs[1]!.session!.id, resume: true });
-    expect(w.runs[2]!.prompt).toMatch(/^You were stopped/);
-    expect(s.spentUsd).toBeCloseTo(1.2);
+    expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
+    expect(w.runs[1]!.session).toEqual({ id: w.runs[0]!.session.id, resume: true });
+    expect(w.runs[1]!.prompt).toMatch(/^You were stopped/);
+    expect(s.spentUsd).toBeCloseTo(0.7);
   });
 
-  it("a failed run stops with its sentence, keeps what was spent, and can be tried again", async () => {
-    const w = world({ ai: (r, n) => (n === 2 ? { ok: false, limit: false, message: "Stopped: this film reached about ₹410, over its ₹400 limit.", usd: 3.8 } : undefined) });
+  it("a failed first run keeps what was spent and starts a new session next time", async () => {
+    const w = world({ ai: (r, n) => (n === 1 ? { ok: false, limit: false, message: "Stopped: this film reached about ₹410, over its ₹400 limit.", usd: 3.8 } : undefined) });
     const s = newFilmState(brief);
     expect(await runFilm(w.deps, s)).toEqual({ status: "failed", message: "Stopped: this film reached about ₹410, over its ₹400 limit." });
-    expect(s.spentUsd).toBeCloseTo(4.3);
-    expect(s.done).toEqual(["research"]);
+    expect(s.spentUsd).toBeCloseTo(3.8);
+    expect(s.session).toBeUndefined();
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting" });
+    expect(w.runs[1]!.session.resume).toBe(false);
   });
 
   it("says which file the AI did not write", async () => {
-    const w = world({ files: { "film/TREATMENT.md": "" } });
-    expect(await runFilm(w.deps, newFilmState(brief))).toEqual({ status: "failed", message: "The AI did not write film/TREATMENT.md." });
+    for (const missing of ["film/FACTS.md", "film/TREATMENT.md"]) {
+      const w = world({ files: { [missing]: "" } });
+      expect(await runFilm(w.deps, newFilmState(brief))).toEqual({ status: "failed", message: `The AI did not write ${missing}.` });
+    }
+  });
+
+  it("a film started under the old two-session layout says plainly that it cannot go on", async () => {
+    const w = world();
+    const old = { ...newFilmState(brief), sessions: { a: "x" } };
+    expect(await runFilm(w.deps, old)).toEqual({ status: "failed", message: "This film was started before the one-session change and cannot be continued. Start a new one." });
+    expect(w.runs).toEqual([]);
   });
 
   it("report: per step and in total, against the terminal film", async () => {
@@ -125,8 +141,9 @@ describe("runFilm", () => {
     const s = newFilmState(brief);
     await runFilm(w.deps, s);
     const md = report(s, 95.05);
-    expect(md).toContain("| research |");
-    expect(md).toMatch(/\*\*Total\*\*.*₹95/);
-    expect(md).toContain("Terminal film: 24 min, ₹169"); // $1.78 at this rate
+    expect(md).toContain("| treatment |");
+    expect(md).toContain("New memory");
+    expect(md).toMatch(/\*\*Total\*\*.*₹48/);
+    expect(md).toContain("Terminal film: 24 min, ₹174 with its 4 searches. Target: close to it; up to ₹200 counts as close.");
   });
 });
