@@ -6,7 +6,7 @@ import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import { recordLiveSpend, saveFilmState, type FilmRow } from "@/server/db/films";
 import { loadKeyring } from "@/server/db/master-key";
-import { getSetting } from "@/server/db/settings";
+import { loadInrRate } from "@/server/db/system-settings";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { McpTool } from "@/server/engine/mcp/protocol";
 import { runEngine, type EngineDeps } from "@/server/engine/run";
@@ -89,7 +89,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     await save(state);
   }
 
-  const rate = Number(await getSetting(db, "display.inr_rate"));
+  const rate = await loadInrRate(db);
   const engineRoot = a.engine?.root ?? defaultEngineRoot();
   const workDir = path.join(engineRoot, "videos", videoId, "engine", "work");
   const filmDir = path.join(root, "videos", videoId, "mango");
