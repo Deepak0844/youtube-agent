@@ -3,6 +3,7 @@ import { actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approv
 import { parseFilmRequest, type FilmRequest } from "@/server/core/film-form";
 import { KnownFailure } from "@/server/core/paid-call";
 import { approvalReaders } from "@/server/db/approval-readers";
+import type { FilmBrief } from "@/server/mango/prompts";
 import { recordAudit } from "@/server/db/audit";
 import { getClaudeCodeStatus } from "@/server/db/claude-code";
 import { createFilm } from "@/server/db/films";
@@ -41,17 +42,26 @@ export async function filmBlocker(db: pg.Pool): Promise<string | null> {
   return null;
 }
 
-const existing = async (db: pg.Pool, requestId: string): Promise<string | null> =>
-  (await db.query<{ video_id: string }>("select video_id from films where request_id = $1", [requestId])).rows[0]?.video_id ?? null;
+type Made = { ok: true; videoId: string } | { ok: false; message: string };
+
+/**
+ * The answer for a form that already made its film: that film when the same thing is asked again (a double submit). Asked
+ * for something else (the Back button can bring a used form back), it is refused, never turned into the earlier film.
+ */
+async function existing(db: pg.Pool, requestId: string, brief: FilmBrief): Promise<Made | null> {
+  const row = (await db.query<{ video_id: string; brief: FilmBrief }>("select video_id, brief from films where request_id = $1", [requestId])).rows[0];
+  if (!row) return null;
+  const asked = (b: FilmBrief) => JSON.stringify([b.topic, b.size, b.seconds, b.lang, b.notes ?? ""]);
+  return asked(row.brief) === asked(brief) ? { ok: true, videoId: row.video_id } : { ok: false, message: "This form was already used for another film. Reload the page to start a new one." };
+}
 
 export async function startFilm(db: pg.Pool, queue: EnqueueOnly, actor: GateActor, input: FilmRequest, checks: FilmChecks = realChecks(db)): Promise<{ ok: true; videoId: string } | { ok: false; message: string }> {
   if (actorProblem(actor)) return { ok: false, message: ACTOR_REASON };
   const parsed = parseFilmRequest(input);
   if (!parsed.ok) return parsed;
   const { channelId, requestId, ...brief } = parsed.value;
-  // A repeat of a submit that already made its film gets that film.
-  const made = await existing(db, requestId);
-  if (made) return { ok: true, videoId: made };
+  const made = await existing(db, requestId, brief);
+  if (made) return made;
   const format: VideoFormat = brief.size === "1920x1080" ? "long" : "short";
   const blocked = (await filmBlocker(db)) ?? (await checks.voiceProblem(brief.lang, format));
   if (blocked) return { ok: false, message: blocked };
@@ -70,8 +80,8 @@ export async function startFilm(db: pg.Pool, queue: EnqueueOnly, actor: GateActo
   } catch (e) {
     await client.query("rollback").catch(() => undefined);
     // Two submits at once: the other one won, and its film is this submit's film.
-    const won = (e as { code?: string }).code === "23505" ? await existing(db, requestId) : null;
-    if (won) return { ok: true, videoId: won };
+    const won = (e as { code?: string }).code === "23505" ? await existing(db, requestId, brief) : null;
+    if (won) return won;
     throw e;
   } finally {
     client.release();
