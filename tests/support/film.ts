@@ -43,3 +43,11 @@ export async function filmBeingMade(db: pg.Pool, videoId: string, percent: numbe
   await db.query("update stage_runs set result = jsonb_build_object('percent', $2::int) where id = $1", [run.id, percent]);
   return claim;
 }
+
+/** The film step finished, with the files it keeps, as a worker leaves it. */
+export async function filmMade(db: pg.Pool, videoId: string): Promise<void> {
+  const claim = await filmBeingMade(db, videoId, 99);
+  await commitStage(db, claim, { files: ["final.mp4", "poster.jpg", "subtitles.srt", "CREDITS.txt"], warnings: [] });
+  // as long as a real film takes: this step's time is what later films' "time left" is worked out from
+  await db.query("update stage_runs set created_at = updated_at - interval '21 minutes' where id = $1", [claim.stageRunId]);
+}
