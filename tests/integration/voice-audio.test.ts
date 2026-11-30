@@ -59,12 +59,14 @@ describe("trimmedWav (a film line)", () => {
     expect(Math.abs(lufs(path.join(dir, "t.wav")) + 16)).toBeLessThan(4);
   });
 
-  // ffmpeg 5.1 mis-levels clips under about 3 s (as low as -50 LUFS). This machine's ffmpeg does not, so the filter order is pinned.
-  it("pads a short line with silence before levelling it, then trims", async () => {
+  // The app image's ffmpeg (5.1) gets loudnorm badly wrong on clips under about 3 s (as low as -50 LUFS, or far too loud when
+  // padded with silence). This machine's ffmpeg does not show it, so the method is pinned: measure, then one fixed gain.
+  it("levels a film line with one measured gain and a limiter, never with loudnorm", async () => {
     const calls: string[] = [];
-    const spy = { audioRoot: "", runChild: (s: ChildSpec) => { calls.push(s.args[s.args.indexOf("-af") + 1]!); return runChild(s); } };
+    const spy = { audioRoot: "", runChild: (s: ChildSpec) => { calls.push(s.args[s.args.indexOf("-af") + 1] ?? ""); return runChild(s); } };
     await trimmedWav(spy, ctx(), path.join(dir, "in.wav"), path.join(dir, "o.wav"));
-    expect(calls[0]).toMatch(/^apad=whole_dur=3\.5,loudnorm=I=-16.*,silenceremove=/);
+    expect(calls.join(" ")).not.toContain("loudnorm");
+    expect(calls.at(-1)).toMatch(/^volume=-?[\d.]+dB,alimiter=.*,silenceremove=/);
   });
 
   // The real recording that came out almost silent (2026-11-29). Made-up audio does not trigger it, and only the app image's
