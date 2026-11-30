@@ -98,8 +98,9 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
   }
 
   async function inContainer(ctx: StageContext, req: MangoRequest, filmDir: string) {
-    const outDir = path.join(ctx.attemptDir, "draw-out");
-    await rm(outDir, { recursive: true, force: true });
+    // A new name every time: on a Mac, a folder removed and made again under the same name can look gone inside the container
+    // (half of quick jobs failed to write their output that way).
+    const outDir = path.join(ctx.attemptDir, `draw-out-${randomBytes(4).toString("hex")}`);
     try {
       await mkdir(outDir, { mode: 0o700 });
       await chmod(outDir, 0o777); // the container runs as uid 10001; this folder holds nothing else

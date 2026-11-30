@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -53,7 +53,7 @@ describe("film sound container", () => {
     const lufs = Number([...stderr.matchAll(/I:\s+(-?[\d.]+) LUFS/g)].at(-1)![1]);
     expect(lufs).toBeGreaterThan(-15);
     expect(lufs).toBeLessThan(-13);
-    expect(existsSync(path.join(f.attemptDir, "sound-in"))).toBe(false);
+    expect(readdirSync(f.attemptDir).filter((x) => x.startsWith("sound-"))).toEqual([]);
   }, 300_000);
 
   it("gives the script the film's voice folder", async () => {

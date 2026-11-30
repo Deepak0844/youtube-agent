@@ -67,6 +67,14 @@ describe("where films are drawn", () => {
     expect(existsSync(path.join(film(), "video.mp4"))).toBe(true);
     expect(existsSync(path.join(attempt(), "draw-out"))).toBe(false);
   });
+  it("gives every container job its own new output folder (a reused name can be stale inside the container on a Mac)", async () => {
+    const c = containers();
+    const r = make(null, c.runner);
+    await r.run(ctx(), video);
+    await r.run(ctx(), video);
+    expect(new Set(c.seen.map((x) => x.outDir)).size).toBe(2);
+    expect(readdirSync(attempt())).toEqual([]);
+  });
   it("a helper that stops mid-job fails the step, leaves no half file, and never switches inside the job", async () => {
     const c = containers();
     const h = helper({ run: async () => { writeFileSync(path.join(film(), "video.mp4"), "half"); throw new Error("socket hang up"); } });
