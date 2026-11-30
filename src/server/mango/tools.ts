@@ -8,7 +8,6 @@ import { runChild, type ChildRegistry } from "@/server/render/child";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { MangoJob, MangoRequest, MangoSize } from "./jobs";
-import { PICTURE_LIMITS } from "./prompts";
 import type { Drawn } from "./renderer";
 import { syncFilm } from "./sync";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
@@ -16,7 +15,6 @@ import { parseLines, type FilmLine, type Voiced } from "./voice";
 // The AI's only hands on a film: it cannot run anything itself. Every tool first copies its film (sync.ts), asks the
 // renderer for one fixed job, and answers with pictures or a few lines, never a long log.
 
-export { PICTURE_LIMITS };
 export const MILESTONES = ["page written", "first frames", "contact sheet pass", "readcheck pass", "sound pass", "film done"] as const;
 export type Milestone = (typeof MILESTONES)[number];
 
