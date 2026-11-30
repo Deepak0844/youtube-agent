@@ -2,6 +2,9 @@ import type pg from "pg";
 import { engineRunsOfVideo, engineUsageByStage } from "@/server/db/engine-runs";
 import { engineRunView, engineTotals, usageLine } from "@/server/engine/usage";
 import { loadInrRate } from "@/server/db/system-settings";
+import { costByStep, FILM_STEP_LABELS, FILM_STEP_VERBS, filmEta, moneyLine, stoppedByLimit } from "@/server/core/film-view";
+import { isEnginePause } from "@/server/engine/limit";
+import { loadFilm, type FilmRow } from "@/server/db/films";
 import { redactLine } from "@/server/core/log-redact";
 import { STAGE_NAMES, stagePlan, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
 import { median, parseFindings, scriptSuggestion, stageViews, type QaFinding, type RunFact, type StageGate, type StageView, type VoiceId } from "@/server/core/video-page-view";
@@ -32,8 +35,23 @@ export interface VideoHead {
 export interface LogRow { time: string; level: "info" | "warn" | "error"; text: string }
 export interface AuditItem { id: string; at: string; event: string; detail: Record<string, unknown> }
 export interface SpendRow { stage: string; spentMicroUsd: number; heldMicroUsd: number }
+export interface FilmPanelData {
+  limitInr: number;
+  usedInr: number;
+  money: string;
+  steps: Array<{ label: string; inr: number; minutes: number }>;
+  /** The step being made now, or null. `percent` is null while it cannot be measured. */
+  running: { label: string; percent: number | null; eta: string } | null;
+  /** Why the film is paused by the Claude usage limit, or null. */
+  paused: string | null;
+  /** The film's present limit stopped it: raising it is offered. Running the step again stays its own button. */
+  allowMore: boolean;
+}
+
 export interface VideoPage {
   head: VideoHead;
+  /** A Mango film made from the app, else null. */
+  film: FilmPanelData | null;
   /** Plain note when a code-scene video was switched to the scene kit; null otherwise. */
   kindNote: string | null;
   /** Claude engine usage per step (ADR 0015), only steps that ran on the engine. */
@@ -118,6 +136,32 @@ async function engineSection(db: pg.Pool, videoId: string): Promise<{ engineRuns
   return { engineRuns: runs.map((r) => engineRunView(r, rate)), engineTotals: engineTotals(runs, rate) };
 }
 
+/** How long this step took on earlier films, newest first. */
+async function pastFilmMs(db: pg.Pool, videoId: string, stage: string): Promise<number[]> {
+  const r = await db.query<{ ms: number }>(
+    `select extract(epoch from (s.updated_at - s.created_at)) * 1000 as ms from stage_runs s join films f on f.video_id = s.video_id
+      where s.name = $2 and s.status = 'succeeded' and s.video_id <> $1 order by s.created_at desc limit 20`,
+    [videoId, stage],
+  );
+  return r.rows.map((x) => Number(x.ms));
+}
+
+async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<StageName, RunFact>>, results: ReadonlyMap<string, unknown>, live: boolean): Promise<FilmPanelData> {
+  const rate = await loadInrRate(db);
+  const usedInr = Math.round(Math.max(film.liveUsd, film.state.spentUsd) * rate);
+  let running: FilmPanelData["running"] = null;
+  let paused: string | null = null;
+  let allowMore = false;
+  for (const step of ["draft", "render"] as const) {
+    const r = facts[step];
+    if (!r || !live) continue;
+    if (r.status === "running") running = { label: FILM_STEP_LABELS[step], percent: r.percent, eta: filmEta({ step, startedAt: r.createdAt, now: Date.now(), pastMs: await pastFilmMs(db, film.videoId, step) }) };
+    if (r.status === "failed" && isEnginePause(results.get(step))) paused = r.error;
+    if (r.status === "failed" && stoppedByLimit(r.error, film.limitInr)) allowMore = true;
+  }
+  return { limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), steps: costByStep(film.state.rows, rate), running, paused, allowMore };
+}
+
 export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<VideoPage | null> {
   const vr = await db.query("select id, topic, language, kind, kind_origin, format, status, created_at, style, caption_style from videos where id = $1", [videoId]);
   const v = vr.rows[0];
@@ -175,9 +219,20 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
     const next = await readNextAction(db, videoId, approvalReaders).catch(() => null);
     if (next?.kind === "wait_gate") openGate = next.gate;
   }
-  const estimates = await stageEstimates(db);
+  const film = head.kind === "mango" ? await loadFilm(db, videoId) : null;
+  // A film has its own times (filmPanel): the shared estimates mix in other kinds of video.
+  const estimates = film ? {} : await stageEstimates(db);
   const cfg = await getEngineConfig(db);
-  const stages = stageViews({ plan: plan.map((s) => s.stage), gates, openGate, runs: facts, estimates, maxTries: cfg.retryAttempts, now: Date.now() });
+  let stages = stageViews({ plan: plan.map((s) => s.stage), gates, openGate, runs: facts, estimates, maxTries: cfg.retryAttempts, now: Date.now() });
+  if (film) {
+    stages = stages.map((s) => {
+      const step = s.stage as keyof typeof FILM_STEP_LABELS;
+      if (!Object.hasOwn(FILM_STEP_LABELS, step)) return s;
+      const running = s.state === "running" && facts[step]?.status === "running";
+      return { ...s, label: FILM_STEP_LABELS[step], ...(running && { detail: `${FILM_STEP_VERBS[step]}${s.percent !== null ? ` about ${s.percent}%` : ""}` }) };
+    });
+  }
+  const panel = film ? await filmPanel(db, film, facts, new Map([...newest].map(([name, r]) => [name, r.result])), live) : null;
 
   // Content. The script shown is the one the owner approved, else the newest draft.
   const body = async (kind: ContentKind) => latestContent(db, videoId, kind);
@@ -221,6 +276,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
   }
 
   return {
+    film: panel,
     head, kindNote: v.kind_origin === "tsx" ? KIND_NOTE_TSX_FALLBACK : null, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: head.kind === "tsx" ? frameReviewNote((await latestContent(db, videoId, "frame_review"))?.body) : null, stages, runStatus, hasUpload, voice, estimates, openGate, script, scriptSuggestion: suggestion,
     beats: beats?.body ?? null,
     evidence: evidence ? { body: evidence.body, fileSrc: sign?.(evidence.filePath) ?? null } : null,
