@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { claimsOf, parseClaims } from "@/server/core/evidence-edit";
 import { scriptSchema } from "@/server/core/script-contract";
-import { factClaims, filmScript } from "@/server/mango/content";
+import { factClaims, factRows, filmScript } from "@/server/mango/content";
 import { PROMPTS } from "@/server/mango/prompts";
 
 // A film's plan becomes the studio's script, beats and facts. Nothing in the facts may vanish without the owner seeing it.
@@ -68,5 +68,17 @@ describe("filmScript", () => {
 describe("the research instructions", () => {
   it("keep the links within what the facts screen can check", () => {
     expect(PROMPTS.treatment()).toContain("at most 10 different links");
+  });
+});
+
+describe("factRows (the table the owner approves)", () => {
+  it("keeps claim, label, note, and as links only http and https addresses", () => {
+    expect(factRows("- A | sourced | https://a.example/x, http://b.example | why\n- <script>alert(1)</script> | typical | javascript:alert(1) data:text/html,x | note | with a bar")).toEqual({
+      rows: [
+        { claim: "A", label: "sourced", links: ["https://a.example/x", "http://b.example"], linkText: "", note: "why" },
+        { claim: "<script>alert(1)</script>", label: "typical", links: [], linkText: "javascript:alert(1) data:text/html,x", note: "note | with a bar" },
+      ],
+      skipped: [],
+    });
   });
 });

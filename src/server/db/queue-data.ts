@@ -14,6 +14,9 @@ import { getCachedMediaKey, getOrCreateMediaKey } from "@/server/db/media-key";
 import { readNextAction } from "@/server/db/pipeline";
 import { getSetting } from "@/server/db/settings";
 import { latestContent } from "@/server/db/videos";
+import { loadFilm } from "@/server/db/films";
+import { loadInrRate } from "@/server/db/system-settings";
+import { factRows, type FactRow } from "@/server/mango/content";
 import { signMediaUrl, stableExpiry } from "@/server/storage/sign";
 
 // Everything /queue shows, read in one place. Read only: nothing here writes (a signed media key is created on first use,
@@ -25,6 +28,17 @@ export interface GateClaim {
   detail: string;
 }
 export type GateContent =
+  | {
+      /** A Mango film's plan: what the owner approves before anything is voiced or drawn. All of it is AI-written text. */
+      kind: "film_plan";
+      facts: FactRow[];
+      /** fact lines that could not be read: they will not be on the facts screen */
+      skipped: string[];
+      treatment: string;
+      lines: Array<{ id: string; text: string; say?: string }>;
+      limitInr: number;
+      usedInr: number;
+    }
   | {
       kind: "outline";
       /** null when the stored outline could not be read in its usual shape */
@@ -151,6 +165,18 @@ export async function uploadFor(db: pg.Pool, videoId: string): Promise<StripInpu
   return r.rows[0]?.status ?? null;
 }
 
+/** The plan card of a film made from the app, or null for every other video. */
+async function filmPlan(db: pg.Pool, videoId: string, body: unknown): Promise<GateContent | null> {
+  const film = await loadFilm(db, videoId);
+  if (!film) return null;
+  const b = asObj(body);
+  if (typeof b.treatment !== "string" || typeof b.facts !== "string" || !Array.isArray(b.lines)) return null;
+  const { rows, skipped } = factRows(b.facts);
+  const lines = b.lines.map(asObj).filter((l) => typeof l.text === "string").map((l) => ({ id: str(l.id), text: str(l.text), ...(typeof l.say === "string" && { say: l.say }) }));
+  const usedUsd = Math.max(film.liveUsd, film.state.spentUsd);
+  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, limitInr: film.limitInr, usedInr: Math.round(usedUsd * (await loadInrRate(db))) };
+}
+
 async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<ReturnType<typeof readSnapshot>>, "no_video">, lang: string, videoId: string, sign: Awaited<ReturnType<typeof mediaSigner>>, style: string | null): Promise<GateContent> {
   const c = snap.inputs.content;
   const src = (rel: string | null | undefined) => (sign ? sign(rel) : null);
@@ -161,6 +187,8 @@ async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<Re
     return { kind: "outline", outline: { chapters: e.chapters, totalS: e.totalS, words: e.words, minMinutes: p.data.length.min_minutes, maxMinutes: p.data.length.max_minutes } };
   }
   if (gate === "script") {
+    const plan = await filmPlan(db, videoId, c.script?.body);
+    if (plan) return plan;
     const { parsed } = claimsOf(c.script?.body);
     if (!parsed.success) return { kind: "script", title: "Script", description: null, narration: JSON.stringify(c.script?.body ?? null), words: 0, beats: 0, beatRows: [], shownForReal: null, style, claims: [], readable: false, spoken: [] };
     const s = parsed.data;
