@@ -7,6 +7,7 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { BAD_FORM, parseIdForm } from "@/server/core/queue-input";
 import { getPool } from "@/server/db/pool";
 import type { ActionResult } from "@/server/db/queue-actions";
+import { raiseFilmLimit } from "@/server/db/films";
 import { forceRerunStageById, rerunStageById } from "@/server/db/video-page-actions";
 import { webStageQueue } from "@/server/queue/web-queues";
 
@@ -39,3 +40,16 @@ export async function forceRerunStageAction(_prev: RerunState, form: FormData): 
   return r;
 }
 
+
+/** "Allow ₹100 more" on a film its limit stopped. Same guard order; the amount is fixed here, never read from the form. */
+export async function allowFilmMoreAction(_prev: RerunState, form: FormData): Promise<RerunState> {
+  const owner = await requireOwner();
+  const origin = await assertActionOrigin();
+  if (origin) return { ok: false, message: origin };
+  const id = parseIdForm(form, "videoId");
+  const limit = z.coerce.number().int().min(50).max(5000).safeParse(form.get("limit"));
+  if (!id.ok || !limit.success) return { ok: false, message: BAD_FORM };
+  const r = await raiseFilmLimit(getPool(), id.value, limit.data, 100, { kind: "session", sessionId: owner.sessionId });
+  refresh();
+  return r;
+}

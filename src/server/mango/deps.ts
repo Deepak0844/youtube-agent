@@ -2,6 +2,7 @@ import { cp, lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type pg from "pg";
+import { createFilmProgress, filmRenderer } from "@/server/core/film-view";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import { recordLiveSpend, saveFilmState, type FilmRow } from "@/server/db/films";
@@ -96,13 +97,19 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const outDir = path.join(root, "videos", videoId, "mango-out");
   for (const d of [filmDir, outDir]) await mkdir(d, { recursive: true });
   const run = (spec: Parameters<typeof runChild>[0]) => runChild(spec, { registry: a.childRegistry });
-  const renderer = a.renderer ?? mangoRenderer({ root, helper: helperFromEnv(process.env), runner: selectRunner(process.env, { storageRoot: root, docker: { runChild: run } }) });
+  // Only the long "make the film" step has a bar; research and plan cannot be measured, so it shows none.
+  const progress = createFilmProgress((percent) => (ctx.stage.name === "render" ? ctx.progress?.(percent) : undefined));
+  const drawer = a.renderer ?? mangoRenderer({ root, helper: helperFromEnv(process.env), runner: selectRunner(process.env, { storageRoot: root, docker: { runChild: run } }) });
+  const renderer = filmRenderer(drawer, progress) as NonNullable<FilmWiringArgs["renderer"]>;
   const ffmpeg = ffmpegRunner(ctx);
   const transcriber = async () => a.transcriber ?? (await createTranscriberFor(db, () => loadKeyring())());
   const speak = async (lines: FilmLine[]) => {
     const video = await loadVideo(db, ctx);
     const choice = await a.stage.voiceFor({ lang: brief.lang, format: video.format, kind: "mango", budgetScopes: await videoMoneyScopes(db, video) });
-    return voiceFilm(ctx, a.stage, { lines, lang: brief.lang, filmDir, choice, transcriber: await transcriber(), onLine: (i) => ctx.log(`voice: line ${i + 1} of ${lines.length}`) });
+    return voiceFilm(ctx, a.stage, { lines, lang: brief.lang, filmDir, choice, transcriber: await transcriber(), onLine: (i) => {
+      ctx.log(`voice: line ${i + 1} of ${lines.length}`);
+      progress.voice(i, lines.length);
+    } });
   };
 
   const restoreWork = async () => {
@@ -160,7 +167,10 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       try {
         if (r.keepWork) await restoreWork();
         const tools = (ws: Workspace): McpTool[] => {
-          const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => ctx.log(m), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}) });
+          const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
+            ctx.log(m);
+            progress.milestone(m);
+          }, ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}) });
           return r.step === "treatment" ? all.filter((t) => t.name === "milestone") : [...all, fontTool({ filmDir })];
         };
         const engine: EngineDeps = { db, root: engineRoot, config: ctx.config.engine, seeds: await seedsFor(r.seed, scratch), tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine };
