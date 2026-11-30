@@ -169,7 +169,9 @@ describe("fonts are self-hosted", () => {
       readdirSync(d, { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? walk(join(d, e.name)) : /\.(tsx?|css|mts)$/.test(e.name) ? [join(d, e.name)] : [],
       );
-    for (const f of walk("src")) {
+    // One exception, by name: the video engine's font tool downloads open-licence fonts into a film on the server
+    // (mango-fonts.test.ts holds its rules). No screen of the app loads anything from Google.
+    for (const f of walk("src").filter((x) => x !== join("src", "server", "mango", "fonts.ts"))) {
       const s = readFileSync(f, "utf8");
       expect(s, f).not.toMatch(/fonts\.googleapis|fonts\.gstatic|next\/font\/google/);
     }
