@@ -85,7 +85,7 @@ export async function TitlesTabPanel({ p }: { p: VideoPage }) {
           <UploadDetailsForm key={JSON.stringify(details.saved ?? details.draft)} videoId={p.head.id} details={details.saved ?? details.draft} saved={details.saved !== null} channelTitle={details.channelTitle} chapterLines={chapterLines} />
         </>
       ) : null}
-      <p className="m-0 text-small text-muted">Nothing is uploaded from here. Uploading arrives in the next step of Phase 5; saving these details only stores them with the video.</p>
+      <p className="m-0 text-small text-muted">Nothing is uploaded from here. Publishing is a separate approval.</p>
     </>
   );
 }
