@@ -18,6 +18,11 @@ export function FilmPanel({ videoId, film }: { videoId: string; film: FilmPanelD
         </div>
       ) : null}
       {film.paused ? <p role="status" data-testid="film-paused" className="m-0 max-w-prose rounded-card bg-pill-warning-bg p-4 text-body text-pill-warning-ink">Paused. {film.paused}</p> : null}
+      {film.downloads.length > 0 ? (
+        <ul aria-label="Film downloads" className="m-0 flex list-none flex-wrap gap-x-4 p-0">
+          {film.downloads.map((d) => <li key={d.label}><a href={d.href} download className="inline-flex min-h-11 items-center text-body underline sm:min-h-9">{d.label}</a></li>)}
+        </ul>
+      ) : null}
       <div className="flex min-w-0 flex-col gap-2">
         <h2 className="m-0 text-section font-semibold">Cost</h2>
         <p data-testid="film-money" className="m-0 text-body tabular-nums">{film.money}</p>

@@ -46,6 +46,8 @@ export interface FilmPanelData {
   paused: string | null;
   /** The film's present limit stopped it: raising it is offered. Running the step again stays its own button. */
   allowMore: boolean;
+  /** The made film's papers, as signed links; empty before it is made or while the media key is locked. */
+  downloads: Array<{ label: string; href: string }>;
 }
 
 export interface VideoPage {
@@ -146,7 +148,19 @@ async function pastFilmMs(db: pg.Pool, videoId: string, stage: string): Promise<
   return r.rows.map((x) => Number(x.ms));
 }
 
-async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<StageName, RunFact>>, results: ReadonlyMap<string, unknown>, live: boolean): Promise<FilmPanelData> {
+const FILM_PAPERS = [["subtitles.srt", "Captions (subtitles.srt)"], ["CREDITS.txt", "Credits (CREDITS.txt)"]] as const;
+
+/** Only a finished film step has papers, and only the ones it saved. */
+function filmDownloads(videoId: string, render: { status?: RunStatus; result: unknown }, sign: Awaited<ReturnType<typeof mediaSigner>>): FilmPanelData["downloads"] {
+  const kept = render.status === "succeeded" ? asObj(render.result).files : undefined;
+  if (!Array.isArray(kept) || !sign) return [];
+  return FILM_PAPERS.flatMap(([name, label]) => {
+    const href = kept.includes(name) ? sign(`videos/${videoId}/${name}`) : null;
+    return href ? [{ label, href }] : [];
+  });
+}
+
+async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<StageName, RunFact>>, results: ReadonlyMap<string, unknown>, live: boolean): Promise<Omit<FilmPanelData, "downloads">> {
   const rate = await loadInrRate(db);
   const usedInr = Math.round(Math.max(film.liveUsd, film.state.spentUsd) * rate);
   let running: FilmPanelData["running"] = null;
@@ -234,7 +248,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
       return { ...s, detail, label: FILM_STEP_LABELS[step], ...(running && { detail: `${FILM_STEP_VERBS[step]}${s.percent !== null ? ` about ${s.percent}%` : ""}` }) };
     });
   }
-  const panel = film ? await filmPanel(db, film, facts, new Map([...newest].map(([name, r]) => [name, r.result])), live) : null;
+  const panel = film ? { ...(await filmPanel(db, film, facts, new Map([...newest].map(([name, r]) => [name, r.result])), live)), downloads: filmDownloads(film.videoId, { status: runStatus.render, result: newest.get("render")?.result }, sign) } : null;
 
   // Content. The script shown is the one the owner approved, else the newest draft.
   const body = async (kind: ContentKind) => latestContent(db, videoId, kind);

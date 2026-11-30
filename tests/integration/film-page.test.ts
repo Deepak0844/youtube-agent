@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { randomBytes } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { raiseFilmLimit } from "@/server/db/films";
 import { advanceVideo } from "@/server/db/pipeline";
 import { approvalReaders } from "@/server/db/approval-readers";
@@ -6,12 +7,13 @@ import { approveGate, liveGateHash } from "@/server/db/approvals";
 import { claimStage, failStage, getStage } from "@/server/db/stages";
 import { loadVideoPage } from "@/server/db/video-page";
 import { withTestDb, type TestDb } from "../support/db";
-import { filmAtPlanGate } from "../support/film";
+import { filmAtPlanGate, filmMade } from "../support/film";
 
 // The video page of a film: its own step names, money, time left and the Allow more button.
 
 let db: TestDb;
 beforeAll(async () => {
+  vi.stubEnv("VAULT_MASTER_KEY", randomBytes(32).toString("base64")); // links are signed with a key the vault protects
   db = await withTestDb();
 }, 120_000);
 afterAll(async () => {
@@ -60,6 +62,15 @@ describe("a film's video page", () => {
     const p = (await loadVideoPage(db.pool, f.videoId))!;
     expect(p.film).toMatchObject({ limitInr: 500, allowMore: false });
     expect(p.runStatus.render).toBe("failed"); // raising the limit does not run the step: Run again stays its own click
+  });
+
+  it("a made film offers its captions and credits as signed links, and none before it is made", async () => {
+    const f = await filmAtPlanGate(db.pool);
+    expect((await loadVideoPage(db.pool, f.videoId))!.film!.downloads).toEqual([]);
+    await filmMade(db.pool, f.videoId);
+    const links = (await loadVideoPage(db.pool, f.videoId))!.film!.downloads;
+    expect(links.map((l) => l.label)).toEqual(["Captions (subtitles.srt)", "Credits (CREDITS.txt)"]);
+    for (const [i, name] of ["subtitles.srt", "CREDITS.txt"].entries()) expect(links[i]!.href).toMatch(new RegExp(`^/api/media/videos/${f.videoId}/${name.replace(".", "\\.")}\\?e=\\d+&s=`));
   });
 
   it("another kind of video has no film panel", async () => {

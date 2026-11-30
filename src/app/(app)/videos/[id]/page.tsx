@@ -254,7 +254,7 @@ function Panel({ tab, p }: { tab: TabId; p: VideoPage }) {
           <p className="m-0 flex flex-wrap items-center gap-2"><Pill tone={p.script.approved ? "positive" : "warning"}>{p.script.approved ? "Approved script" : "Draft, not approved yet"}</Pill><span className="text-small text-muted">version {p.script.version}</span></p>
           {p.scriptSuggestion ? <p data-testid="type-suggestion" className="m-0 text-small text-muted [overflow-wrap:anywhere]">Suggested video type: {p.scriptSuggestion.name}. {p.scriptSuggestion.reason} This is only a suggestion; the type is not changed.</p> : null}
           {s.success && p.head.format === "long" && p.head.kind === "tsx" && !p.script.approved && longDrawNote(s.data.beats) ? <p data-testid="long-draw-note" className="m-0 max-w-[68ch] text-small text-muted [overflow-wrap:anywhere]">{longDrawNote(s.data.beats)}</p> : null}
-          {s.success ? (
+          {p.film ? <FilmScript body={asObj(p.script.body)} lang={lang} /> : s.success ? (
             <>
               <H>{s.data.title}</H>
               <p lang={lang} data-testid="script-text" className="m-0 max-w-[68ch] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{s.data.narration}</p>
@@ -285,7 +285,7 @@ function Panel({ tab, p }: { tab: TabId; p: VideoPage }) {
       return (
         <>
           <p className="m-0 text-body"><span data-testid="spend-total" className="text-kpi font-semibold tabular-nums">{usd(p.spend.totalMicroUsd)}</span> <span className="text-muted">spent so far{p.spend.heldMicroUsd > 0 ? `, ${usd(p.spend.heldMicroUsd)} held for calls still open` : ""}</span></p>
-          {p.costPlanTotalMicroUsd === null ? <Empty>No cost plan yet. The build step writes it.</Empty> : (
+          {p.film ? <p data-testid="film-cost-note" className="m-0 max-w-[68ch] text-body text-muted">A film has no cost plan. The figure above is paid services only (such as a paid voice). What Claude used is in the film&apos;s Cost box at the top of this page.</p> : p.costPlanTotalMicroUsd === null ? <Empty>No cost plan yet. The build step writes it.</Empty> : (
             <div className="flex min-w-0 flex-col gap-1">
               <H>Cost plan</H>
               <p className="m-0 text-body text-muted">Most this video can spend on paid generation: <span className="tabular-nums">{usd(p.costPlanTotalMicroUsd)}</span></p>
@@ -339,6 +339,23 @@ function Panel({ tab, p }: { tab: TabId; p: VideoPage }) {
     case "log":
       return p.log.length === 0 ? <Empty>Nothing logged yet. Step logs show up here while the video is being made.</Empty> : <LogTail lines={p.log} max={100} />;
   }
+}
+
+/** A film's approved plan: the lines the voice speaks and the treatment. Both are AI-written, so shown as plain text. */
+function FilmScript({ body, lang }: { body: Record<string, unknown>; lang: string }) {
+  const lines = Array.isArray(body.lines) ? body.lines.map(asObj) : [];
+  return (
+    <>
+      <H>{String(body.title ?? "")}</H>
+      <ol data-testid="film-lines" lang={lang} className="m-0 flex max-w-[68ch] list-none flex-col gap-2 p-0 text-body">
+        {lines.map((l, i) => (
+          <li key={i} className="[overflow-wrap:anywhere]">{String(l.text ?? "")}{typeof l.say === "string" && l.say !== l.text ? <span className="block text-small text-muted">Spoken as: {l.say}</span> : null}</li>
+        ))}
+      </ol>
+      <h3 className="m-0 text-section font-medium">Treatment</h3>
+      <p data-testid="film-treatment" className="m-0 max-w-[68ch] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{String(body.treatment ?? "")}</p>
+    </>
+  );
 }
 
 function BeatList({ beats }: { beats: unknown[] }) {
