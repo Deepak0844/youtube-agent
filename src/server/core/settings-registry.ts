@@ -88,6 +88,8 @@ export const SETTINGS = {
   "engine.log_cap_bytes": { schema: posInt, default: 5_000_000, safety: true, label: "Stage log cap, bytes (config.py:31)" },
   // Reserved: unused until the owner reverses open question 4 (cheap text steps).
   "engine.cheap_text_run_budget_micro_usd": { schema: nonNegInt, default: 50_000, safety: true, label: "Cheap text run budget (micro-USD, reserved)" },
+  // The rupee limit each new Mango film gets (list price). Safety: it bounds what one film may use.
+  "film.stop_inr": { schema: posInt.min(50).max(5000), default: 400, safety: true, label: "Rupee limit for each new film (list price)" },
   "breaker.threshold": { schema: nonNegInt.max(100), default: 3, safety: true, label: "Breaker threshold, 0 = off (config.py:46)" },
   "breaker.cooldown_s": { schema: nonNegInt.max(86_400), default: 900, safety: true, label: "Breaker cooldown, seconds (config.py:47)" },
   "breaker.stages": { schema: z.array(z.string().min(1)), default: ["draft", "build", "voice"], safety: true, label: "Breaker stages (config.py:48)" },

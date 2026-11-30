@@ -96,6 +96,8 @@ export const AUDIT_EVENTS = {
   "video.character_set": "The owner chose (or cleared) the locked character picture of an AI video (detail: video, asset id)",
   "outline.edited": "The owner edited the chapters of a long video's outline (detail: video id, session id, chapter count; never the text)",
   "dryrun.started": "A development dry run was started",
+  // Mango films (detail: video id, old and new rupee limit, session id)
+  "film.limit_raised": "The owner let one film use more (its rupee limit was raised)",
   // Phase 2 notifications (detail: event, channel, error class only)
   "notify.delivery_failed": "A notification channel failed to deliver",
   // Phase 3 budgets (detail: template scope, old and new cap in micro-USD; null means no limit)

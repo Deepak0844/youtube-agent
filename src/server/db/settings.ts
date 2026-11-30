@@ -99,6 +99,8 @@ export const SESSION_BATCH_KEYS: readonly string[] = [
   // The new video engine's switch on /settings/system (saveEngineSwitch, after requireOwner). A safety key: session only.
   "engine.enabled",
   "engine.model",
+  // The film settings card on /settings/system, after requireOwner. A safety key.
+  "film.stop_inr",
 ];
 
 export interface SessionWrite {
