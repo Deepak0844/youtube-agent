@@ -32,6 +32,7 @@ const ALTERNATE: Record<string, unknown> = {
   "voice.voicestudio_url": "http://127.0.0.1:8881",
   "claude_code.enabled": true,
   "claude_code.daily_cap": 5,
+  "film.stop_inr": 500,
   "llm.call_gap_ms": 5000,
   "ai.previous_routes": { outline: null },
   "assets.max_image_bytes": 1_000_000,
