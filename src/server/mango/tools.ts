@@ -10,7 +10,7 @@ import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { MangoJob, MangoRequest, MangoSize } from "./jobs";
 import type { Drawn } from "./renderer";
 import { syncFilm } from "./sync";
-import { parseLines, type FilmLine, type Voiced } from "./voice";
+import { approvedProblem, parseLines, type FilmLine, type Voiced } from "./voice";
 
 // The AI's only hands on a film: it cannot run anything itself. Every tool first copies its film (sync.ts), asks the
 // renderer for one fixed job, and answers with pictures or a few lines, never a long log.
@@ -46,6 +46,8 @@ export interface FilmToolDeps {
   voice?(lines: FilmLine[]): Promise<Voiced>;
   /** Pictures this run may see: a sheet is one, each still is one. Every picture is re-read by all later replies. */
   maxPictures?: number;
+  /** The narration the owner approved: nothing else is voiced. */
+  approvedLines?: readonly FilmLine[];
 }
 
 const MAX_PICTURE_BYTES = 8 * 1024 * 1024;
@@ -127,7 +129,10 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
           const file = await readFile(path.join(d.filmDir, "lines.json"), "utf8").catch(() => {
             throw new KnownFailure("Write film/lines.json first.");
           });
-          const v = await d.voice!(parseLines(file));
+          const lines = parseLines(file);
+          const why = d.approvedLines ? approvedProblem(lines, d.approvedLines) : null;
+          if (why) throw new KnownFailure(why);
+          const v = await d.voice!(lines);
           const each = Object.entries(v.durations).map(([id, s]) => `${id} ${s}`).join(", ");
           return say([`voiced ${Object.keys(v.durations).length} lines (seconds): ${each}. voice/dur.json and voice/words.json are updated.`, ...v.warnings].join("\n"));
         }),

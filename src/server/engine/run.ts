@@ -58,7 +58,7 @@ export interface EngineRequest {
 export type EngineResult =
   | { ok: true; text: string; usage: EngineUsage; turns: number; workDir: string }
   | { ok: false; limit: true; resumeAt: Date }
-  | { ok: false; limit: false; message: string };
+  | { ok: false; limit: false; message: string; noSession?: true };
 
 const say = (message: string): EngineResult => ({ ok: false, limit: false, message });
 const MAX_STDOUT = 32 * 1024 * 1024;
@@ -230,6 +230,11 @@ export async function runEngine(d: EngineDeps, req: EngineRequest): Promise<Engi
         await finishEngineRun(d.db, runId, { status: "limit", usage, turns, resumeAt, details });
         return { ok: false, limit: true, resumeAt };
       }
+    }
+    // Seen from the real CLI (2.1.332): resuming a session it never saved, or no longer has, answers with this, at no cost.
+    if (req.session?.resume && r?.is_error === true && Array.isArray(r.errors) && r.errors.some((e) => typeof e === "string" && e.startsWith("No conversation found with session ID"))) {
+      const message = "Claude had not saved this film's session. Press Run again to start a new one.";
+      return end("failed", message, { ok: false, limit: false, message, noSession: true });
     }
     if (r?.is_error === true && isLoginProblem(text)) return end("failed", `${LOGIN_MESSAGE.replace(/\.$/, "")}, then run the step again.`);
     if (r?.subtype === "error_max_turns") return end("failed", "Claude used all its turns without finishing.");

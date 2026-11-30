@@ -147,3 +147,31 @@ describe("runFilm", () => {
     expect(md).toContain("Terminal film: 24 min, ₹174 with its 4 searches. Target: close to it; up to ₹200 counts as close.");
   });
 });
+
+describe("runFilm when Claude has no saved session", () => {
+  const gone = (n: number) => (_r: AiRequest, i: number) => (i === n ? { ok: false as const, limit: false as const, message: "Claude had not saved this film's session. Press Run again to start a new one.", noSession: true, usd: 0 } : undefined);
+
+  it("after a limit before the first session was saved, the next try starts a new one instead of failing for ever", async () => {
+    const w = world({ ai: (r, i) => (i === 1 ? { ok: false, limit: true, resumeAt: new Date("2026-11-30T10:00:00Z"), usd: 0 } : gone(2)(r, i)) });
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "failed", message: expect.stringContaining("had not saved") });
+    expect(s.session).toBeUndefined();
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting" });
+    expect(w.runs[2]!.session).toMatchObject({ resume: false });
+    expect(w.runs[2]!.session.id).not.toBe(w.runs[0]!.session.id);
+  });
+
+  it("a session lost after the plan is replaced too, and the new one is told how this app works", async () => {
+    const w = world({ ai: gone(2) });
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "failed" });
+    expect(s.session).toBeUndefined();
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "done" });
+    expect(w.runs[1]!.prompt).not.toContain("You are making one film");
+    expect(w.runs[2]!).toMatchObject({ step: "build", session: { resume: false } });
+    expect(w.runs[2]!.prompt).toContain("You are making one film");
+    expect(w.runs[2]!.prompt).toContain("This app runs the guides' commands for you");
+  });
+});

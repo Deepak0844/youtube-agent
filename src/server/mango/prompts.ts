@@ -12,7 +12,7 @@ export interface FilmBrief {
 export const briefText = (b: FilmBrief): string =>
   [`Style: Isometric Infographic`, `Topic: ${b.topic}`, `Shape: ${b.size}, 24 fps`, `Length: ${b.seconds[0]} to ${b.seconds[1]} seconds`, `Language: ${b.lang === "ta" ? "Tamil" : "English"}`, `Voice: narration, voiced by the studio. Captions burned in.`, ...(b.notes ? [`Owner's notes: ${b.notes}`] : [])].join("\n");
 
-const HERE = `You are making one film, in one session from the research to the finished film. The owner's brief is in input/brief.md.
+export const HERE = `You are making one film, in one session from the research to the finished film. The owner's brief is in input/brief.md.
 This app runs the guides' commands for you. Where a guide tells you to run something, use these tools instead; everything else in the guides applies.
 - You have no shell. Do not ask the owner questions.
 - still(times) draws frames and shows them to you (core/render/still.mjs). contact_sheet(from, to, step) shows up to 24 frames as one picture. events() = events.mjs. readcheck() = readcheck.mjs. sound_check() runs film/mix.py and reports loudness.

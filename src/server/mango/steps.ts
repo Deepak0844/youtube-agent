@@ -1,7 +1,7 @@
 import type { EngineUsage } from "@/server/db/engine-runs";
 import type { EngineSession } from "@/server/engine/args";
 import { KnownFailure } from "@/server/core/paid-call";
-import { briefText, PROMPTS, type FilmBrief } from "./prompts";
+import { briefText, HERE, PROMPTS, type FilmBrief } from "./prompts";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
 
 // The order of a film: research and treatment (owner), voice, sample frames (owner, only if asked for), build, render and
@@ -24,7 +24,7 @@ export interface AiRequest {
 export type AiOutcome =
   | { ok: true; usd: number; usage: EngineUsage; turns: number }
   | { ok: false; limit: true; resumeAt: Date; usd: number }
-  | { ok: false; limit: false; message: string; usd: number };
+  | { ok: false; limit: false; message: string; noSession?: boolean; usd: number };
 
 export interface FilmDeps {
   ai(r: AiRequest): Promise<AiOutcome>;
@@ -49,6 +49,8 @@ export interface FilmState {
   notes: string | null;
   /** The film's one AI session. */
   session?: string;
+  /** The id of the last send-back whose note was given to the AI, so each one is applied once. */
+  appliedSendBack?: string;
   /** Stop at three sample frames before the build. Off by default. */
   reviewFrames: boolean;
   /** The step whose run was started and has not finished: its session is continued. */
@@ -101,15 +103,17 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     s.open = step;
     await deps.save(s);
     const from = deps.now();
-    const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : task, session, seed: step === "treatment" ? "treatment" : "film", search: step === "treatment", inputs: inputs(), keepWork: resume });
+    // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
+    const asked = !resume && step !== "treatment" ? `${HERE}\n\n${task}` : task;
+    const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: step === "treatment", inputs: inputs(), keepWork: resume });
     s.spentUsd += r.usd;
     const u = r.ok ? r.usage : null;
     s.rows.push({ step, minutes: (deps.now() - from) / 60_000, turns: r.ok ? r.turns : 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
     if (!r.ok) {
       if (!r.limit) {
         s.open = null;
-        // A first run that failed may have saved no session: the next try starts a new one.
-        if (!resume) delete s.session;
+        // A first run that failed may have saved no session, and Claude says when a saved one is gone: the next try starts a new one.
+        if (!resume || r.noSession) delete s.session;
         await deps.save(s);
         throw new Stop({ status: "failed", message: r.message });
       }

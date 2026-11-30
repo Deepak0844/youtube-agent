@@ -3,7 +3,7 @@ import { evaluateQa } from "@/server/core/qa";
 import { tsxCaptionsStatus } from "@/server/core/tsx-captions";
 import { qaFindings, FINDING_DEFAULTS, type Finding } from "@/server/core/qa-findings";
 import { probeVideo, ProbeError } from "@/server/render/probe";
-import { STILLS } from "@/server/render/qa-scan";
+import { scanVideo, STILLS } from "@/server/render/qa-scan";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { StageContext } from "@/server/core/stage-handler";
@@ -30,6 +30,32 @@ export function qaFindingOpts(qaConfig: StageContext["config"]["qa"], format: "s
   const f = qaConfig[format];
   // film styles are drawn at 24 or 30 frames a second
   return { ...FINDING_DEFAULTS, ...(kind === "mango" ? { fps: [24, 30] } : {}), stillMaxS: 2, width: size.width, height: size.height, minS: f.minS, maxS: f.maxS };
+}
+
+/**
+ * What the Check step below would block in a finished Mango film, in plain sentences; warnings are left out. The film's own
+ * render asks this, so the AI can fix such a fault before the film reaches the Check, which has no repair of its own.
+ */
+export async function mangoBlocking(
+  file: string,
+  o: { signal: AbortSignal; storageRoot: string; attemptDir: string },
+  qa: StageContext["config"]["qa"],
+  format: "short" | "long",
+  probe: typeof probeVideo = probeVideo,
+  scan: NonNullable<StageDeps["qaScan"]> = scanVideo,
+): Promise<string[]> {
+  const where = { storageRoot: o.storageRoot, attemptDir: o.attemptDir };
+  try {
+    const probed = await probe(file, o.signal, where);
+    const { size, qaConfig } = qaSizeFor(mangoQa(qa, format), format, format === "long" ? "landscape" : undefined);
+    const bad = evaluateQa(probed, qaConfig, { expectAudio: true, format }).checks.filter((c) => !c.ok && c.level === "fail");
+    const known = new Set(bad.map((c) => c.id));
+    const found = qaFindings(await scan(file, o.signal, where), qaFindingOpts(qaConfig, format, size, "mango")).filter((f) => f.severity === "block" && !known.has(f.id));
+    return [...bad.map((c) => c.detail), ...found.map((f) => f.text)];
+  } catch (e) {
+    if (e instanceof ProbeError) return [e.message];
+    throw e;
+  }
 }
 
 /**

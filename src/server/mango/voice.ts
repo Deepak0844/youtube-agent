@@ -37,6 +37,13 @@ export function parseLines(text: string): FilmLine[] {
   return r.data;
 }
 
+/** Why these lines are not the ones the owner approved, or null. The listening hint (asr) may differ: it is never spoken. */
+export function approvedProblem(lines: readonly FilmLine[], approved: readonly FilmLine[]): string | null {
+  if (lines.length !== approved.length || lines.some((l, i) => l.id !== approved[i]!.id)) return "film/lines.json must keep the same lines in the same order as the owner approved.";
+  const changed = lines.find((l, i) => l.text !== approved[i]!.text || l.say !== approved[i]!.say);
+  return changed ? `Line ${changed.id} is not as the owner approved it. The approved text and spoken form cannot change; put them back.` : null;
+}
+
 export interface Voiced {
   durations: Record<string, number>;
   words: Record<string, Array<{ word: string; startS: number; endS: number }>>;
