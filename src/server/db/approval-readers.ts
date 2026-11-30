@@ -32,6 +32,15 @@ export const approvalReaders: PipelineReaders = {
     );
     return r.rows[0]?.note ?? null;
   },
+  /** "<count>:<newest note>" of the script send-backs of a Mango film, or null. It is the film draft's input. */
+  async filmFeedback(db: pg.PoolClient, videoId: string): Promise<string | null> {
+    const r = await db.query<{ note: string | null; n: string }>(
+      "select (select note from approvals where video_id = $1 and gate = 'script' and decision = 'sent_back' order by seq desc limit 1) as note, (select count(*) from approvals where video_id = $1 and gate = 'script' and decision = 'sent_back') as n",
+      [videoId],
+    );
+    const row = r.rows[0];
+    return row?.note ? `${Number(row.n)}:${row.note}` : null;
+  },
   /** "<count>:<newest note>" of the outline send-backs (long videos), or null. It changes the outline step's input hash, so a new outline is written once per send-back; the count keeps a repeated note from being ignored. */
   async outlineFeedback(db: pg.PoolClient, videoId: string): Promise<string | null> {
     const r = await db.query<{ note: string | null; n: string }>(

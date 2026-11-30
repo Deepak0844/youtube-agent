@@ -306,3 +306,21 @@ describe("existing kinds", () => {
     expect(stagePlan("collage", "short", f).map((s) => s.stage)).toEqual(["draft", "pictures", "build", "tts", "render", "voice", "sfx", "qa"]);
   });
 });
+
+describe("a Mango film's route", () => {
+  const film = (over: Partial<PipelineView> = {}) => base({ kind: "mango", flags: { requireEvidence: true, paidGeneration: false }, film: true, ...over });
+
+  it("is the plan (then the owner's approval), the film, the check (then the video approval), evidence and publish", () => {
+    expect(stagePlan("mango", "short", { requireEvidence: true, paidGeneration: false })).toEqual([
+      { stage: "draft", gateAfter: "script", resource: "net" },
+      { stage: "render", resource: "render" },
+      { stage: "qa", gateAfter: "video", resource: "cpu" },
+    ]);
+    expect(walk(film()).trail).toEqual(["draft", "gate:script", "render", "qa", "gate:video", "gate:evidence", "gate:publish", "done"]);
+  });
+
+  it("does nothing at all for a film video with no film row", () => {
+    expect(nextActions(film({ film: false }))).toEqual([]);
+    expect(nextActions(film({ film: undefined, content: { script: "s1" } }))).toEqual([]);
+  });
+});

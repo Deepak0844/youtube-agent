@@ -37,9 +37,14 @@ export interface PlanFlags {
 }
 
 export function stagePlan(kind: VideoKind, format: VideoFormat, flags: PlanFlags): PlanStep[] {
-  // Mango film: final.mp4
-  // already exists, so only the check runs, after the owner approves the narration. Tall (short) and wide (long) alike.
-  if (kind === "mango") return [{ stage: "qa", gateBefore: "script", gateAfter: "video", resource: "cpu" }];
+  // Mango film, tall (short) and wide (long) alike: research and plan, the owner's approval of the plan, the film, the check.
+  if (kind === "mango") {
+    return [
+      { stage: "draft", gateAfter: "script", resource: "net" },
+      { stage: "render", resource: "render" },
+      { stage: "qa", gateAfter: "video", resource: "cpu" },
+    ];
+  }
   // Derived short (Phase 6b.4) was made with the scene kit, which is removed: refused.
   if (flags.derived) throw new Error("clips from a long video are not available: they were made with the scene kit, which is removed");
   // Long code-scene video: the outline (the owner approves the chapters), the script that follows them (the owner approves it), the narration of the whole
@@ -147,6 +152,8 @@ export interface PipelineView {
   kind: VideoKind;
   format: VideoFormat;
   flags: PlanFlags;
+  /** Mango videos: true when the app's New video form made it (a films row). Without that it is never worked on. */
+  film?: boolean;
   /** hash of the video's own parameters (topic, language, notes, kind, format) */
   paramsHash: string;
   /** chosen look and caption layer; absent when none was chosen (then no hash changes) */
@@ -230,7 +237,8 @@ export function expectedInputHash(view: PipelineView, stage: StageName, prevHash
 /** Exactly one next action for a video (the route is sequential). Never reruns a stage that has an active run and never
  *  touches anything after the last stage except to say which owner gate is open. */
 export function nextActions(view: PipelineView): Action[] {
-  if (view.kind === "mango" && !view.content.script) return []; // the film is still being made: no gate, no job
+  // SAFETY: a Mango video without a films row (made earlier by the terminal command) gets no job and no gate: work on it spends money.
+  if (view.kind === "mango" && !view.film) return [];
   const plan = routeFor(view);
   let prevHash: string | null = null;
   let prev: PlanStep | undefined;
