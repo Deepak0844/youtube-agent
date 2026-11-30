@@ -14,7 +14,8 @@ const TYPES = [
 const FALLBACK_MS = 20_000;
 const DEBOUNCE_MS = 250;
 
-export function LiveFeed() {
+/** `everyMs`: how often to look again between events. A film being made writes its progress without an event, so it looks sooner. */
+export function LiveFeed({ everyMs = FALLBACK_MS }: { everyMs?: number } = {}) {
   const router = useRouter();
   const [state, setState] = useState<"connecting" | "live" | "paused">("connecting");
   const lastId = useRef<string | null>(null);
@@ -46,7 +47,7 @@ export function LiveFeed() {
       }
       fallback = setInterval(() => {
         if (!document.hidden) safeRefresh();
-      }, FALLBACK_MS);
+      }, everyMs);
     };
     const close = () => {
       es?.close();
@@ -68,7 +69,7 @@ export function LiveFeed() {
       document.removeEventListener("visibilitychange", onVisibility);
       close();
     };
-  }, [router]);
+  }, [router, everyMs]);
 
   return (
     <p data-testid="live-feed" data-state={state} className="m-0 text-small text-faint">

@@ -44,6 +44,42 @@ describe("film progress", () => {
   });
 });
 
+// Paid run 3 stood at 14% for 12 minutes: the bar moved only when the AI chose to report. These use what the app sees.
+describe("film progress from what the app sees", () => {
+  const seen = () => {
+    const out: Array<[number, string]> = [];
+    return { out, p: createFilmProgress((n, note) => out.push([n, note])) };
+  };
+  it("moves and says so while the AI writes for minutes with no tool call", () => {
+    const { out, p } = seen();
+    p.voice(13, 14);
+    for (let chars = 5_000; chars <= 60_000; chars += 5_000) p.writing("reply-1", chars);
+    expect(out.at(-1)).toEqual([24, "The AI is working: about 60,000 characters written so far"]);
+    expect(new Set(out.map(([n]) => n)).size).toBeGreaterThan(5);
+    p.writing("reply-2", 9_000);
+    expect(out.at(-1)).toEqual([24, "The AI is working: about 69,000 characters written so far"]);
+  });
+  it("each tool the AI uses moves the bar and names what is happening, with no report from the AI", () => {
+    const { out, p } = seen();
+    p.tool("events");
+    p.tool("contact_sheet");
+    p.tool("readcheck");
+    p.tool("readcheck");
+    p.tool("sound_check");
+    expect(out).toEqual([[35, "Timing the film"], [50, "Looking at frames of the film"], [60, "Checking that the on-screen text can be read"], [61, "Checking that the on-screen text can be read"], [68, "Checking the sound"]]);
+    for (let i = 0; i < 40; i++) p.tool("contact_sheet");
+    expect(out.at(-1)![0]).toBe(74); // below the final render, however many checks are made
+    p.render(50);
+    expect(out.at(-1)).toEqual([86, "Rendering the final video: 50%"]);
+  });
+  it("shows the voice line being recorded, and keeps quiet about tools it does not know", () => {
+    const { out, p } = seen();
+    p.voice(0, 14);
+    p.tool("milestone");
+    expect(out).toEqual([[5, "Recording the voice: line 1 of 14"]]);
+  });
+});
+
 describe("film money", () => {
   it("says what was used against the limit, and that nothing is billed", () => {
     expect(moneyLine(48, 400)).toBe("₹48 of ₹400 (list price; your subscription, nothing is billed)");

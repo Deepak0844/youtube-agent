@@ -2,6 +2,17 @@ import { describe, expect, it } from "vitest";
 import { makeProgressThrottle } from "@/server/core/stage-handler";
 
 describe("makeProgressThrottle", () => {
+  it("writes a new line about what is happening even when the percent stays the same", () => {
+    const out: Array<[number, string | undefined]> = [];
+    let t = 0;
+    const p = makeProgressThrottle((n, note) => out.push([n, note]), () => t);
+    p(24, "writing 60,000");
+    t = 5_000;
+    p(24, "writing 61,000");
+    t = 10_000;
+    p(24, "writing 61,000");
+    expect(out).toEqual([[24, "writing 60,000"], [24, "writing 61,000"]]);
+  });
   it("writes the first value, skips unchanged and too-soon values", () => {
     let t = 0;
     const out: number[] = [];

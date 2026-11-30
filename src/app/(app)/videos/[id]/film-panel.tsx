@@ -15,6 +15,7 @@ export function FilmPanel({ videoId, film }: { videoId: string; film: FilmPanelD
             <span className="text-muted tabular-nums">{film.running.percent !== null ? `about ${film.running.percent}% · ` : ""}{film.running.eta}</span>
           </p>
           {film.running.percent !== null ? <Progress value={film.running.percent} aria-label={`${film.running.label} progress`} /> : null}
+          {film.running.note ? <p data-testid="film-now" className="m-0 text-small text-muted tabular-nums [overflow-wrap:anywhere]">{film.running.note} · updated {film.running.heard}</p> : null}
         </div>
       ) : null}
       {film.paused ? <p role="status" data-testid="film-paused" className="m-0 max-w-prose rounded-card bg-pill-warning-bg p-4 text-body text-pill-warning-ink">Paused. {film.paused}</p> : null}

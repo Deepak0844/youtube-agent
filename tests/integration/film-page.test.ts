@@ -4,7 +4,7 @@ import { raiseFilmLimit } from "@/server/db/films";
 import { advanceVideo } from "@/server/db/pipeline";
 import { approvalReaders } from "@/server/db/approval-readers";
 import { approveGate, liveGateHash } from "@/server/db/approvals";
-import { claimStage, failStage, getStage } from "@/server/db/stages";
+import { claimStage, failStage, getStage, writeProgress } from "@/server/db/stages";
 import { loadVideoPage } from "@/server/db/video-page";
 import { withTestDb, type TestDb } from "../support/db";
 import { filmAtPlanGate, filmMade } from "../support/film";
@@ -51,6 +51,14 @@ describe("a film's video page", () => {
     const p = (await loadVideoPage(db.pool, f.videoId))!;
     expect(p.film!.running).toMatchObject({ label: "Make the film", eta: expect.stringMatching(/^about \d+ min left, ready around .* IST$/) });
     expect(p.stages.find((s) => s.stage === "render")!.timeLeft).toBeNull();
+  });
+
+  it("while it is made: what is happening now, and when that was last heard, in IST", async () => {
+    const f = await filmAtPlanGate(db.pool);
+    const claim = await renderRunning(f.videoId);
+    await writeProgress(db.pool, claim, 24, "The AI is working: about 60,000 characters written so far");
+    const p = (await loadVideoPage(db.pool, f.videoId))!;
+    expect(p.film!.running).toMatchObject({ percent: 24, note: "The AI is working: about 60,000 characters written so far", heard: expect.stringMatching(/IST/) });
   });
 
   it("offers Allow ₹100 more only on a film its limit stopped, and no longer after the limit is raised", async () => {

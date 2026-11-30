@@ -19,32 +19,61 @@ export function filmEta(a: { step: keyof typeof BASELINE_MS; startedAt: number; 
   return `about ${fmtDuration(left)} left, ready around ${istTime(new Date(a.now + left), new Date(a.now))} IST`;
 }
 
-/** Where each mark of the film step stands, of 100. The AI's own marks are estimates, so the page says "about". */
+/** Where each mark of the film step stands, of 100. The AI's work cannot be measured exactly, so the page says "about". */
 const VOICE = [5, 15] as const;
+const WRITING = { from: 15, to: 24, chars: 60_000 } as const; // a film's drawing code is about this long
 const MARKS: Readonly<Record<string, number>> = { "page written": 25, "first frames": 35, "contact sheet pass": 50, "readcheck pass": 60, "sound pass": 68, "film done": 72 };
+const CHECKS_END = 74;
 const RENDER = [75, 97] as const;
+/** What the AI's own tools say about where the film stands: seen by the app, whether or not the AI reports anything. */
+const TOOLS: Readonly<Record<string, readonly [number, string]>> = {
+  events: [35, "Timing the film"],
+  still: [35, "Looking at frames of the film"],
+  contact_sheet: [50, "Looking at frames of the film"],
+  readcheck: [60, "Checking that the on-screen text can be read"],
+  sound_check: [68, "Checking the sound"],
+};
 
 export interface FilmProgress {
   voice(line: number, of: number): void;
+  /** The characters one reply of the AI has written so far, as it streams. */
+  writing(reply: string, chars: number): void;
+  /** The AI started one of the film's tools. */
+  tool(name: string): void;
   milestone(name: string): void;
   /** The final video render's own 0 to 100. */
   render(percent: number): void;
 }
 
-/** Progress that only rises and stays under 100 until the step really ends. */
-export function createFilmProgress(write: (percent: number) => void): FilmProgress {
+/** Progress that only rises and stays under 100 until the step really ends, with a line saying what is happening now. */
+export function createFilmProgress(write: (percent: number, note: string) => void): FilmProgress {
   let last = 0;
-  const at = (p: number) => {
-    const next = Math.min(99, Math.round(p));
-    if (next <= last) return;
+  let said = "";
+  const replies = new Map<string, number>();
+  const at = (p: number, note: string) => {
+    const next = Math.max(last, Math.min(99, Math.round(p)));
+    if (next === 0 || (next === last && note === said)) return;
     last = next;
-    write(next);
+    said = note;
+    write(next, note);
   };
-  const within = ([from, to]: readonly [number, number], share: number) => at(from + (to - from) * Math.max(0, Math.min(1, share)));
+  const share = ([from, to]: readonly [number, number], part: number) => from + (to - from) * Math.max(0, Math.min(1, part));
   return {
-    voice: (line, of) => within(VOICE, of > 0 ? line / of : 0),
-    milestone: (name) => at(Object.hasOwn(MARKS, name) ? MARKS[name]! : 0),
-    render: (percent) => within(RENDER, percent / 100),
+    voice: (line, of) => at(share(VOICE, of > 0 ? line / of : 0), `Recording the voice: line ${Math.min(line + 1, of)} of ${of}`),
+    writing(reply, chars) {
+      replies.set(reply, Math.max(chars, replies.get(reply) ?? 0));
+      const total = Math.floor([...replies.values()].reduce((a, n) => a + n, 0) / 1000) * 1000;
+      if (total > 0) at(share([WRITING.from, WRITING.to], total / WRITING.chars), `The AI is working: about ${total.toLocaleString("en-IN")} characters written so far`);
+    },
+    tool(name) {
+      const t = Object.hasOwn(TOOLS, name) ? TOOLS[name]! : null;
+      if (t) at(Math.max(t[0], Math.min(CHECKS_END, last + 1)), t[1]); // each further check still moves the bar a step
+    },
+    milestone: (name) => {
+      const mark = Object.hasOwn(MARKS, name) ? MARKS[name]! : 0;
+      if (mark > last) at(mark, name === "film done" ? "The AI has finished; the studio now renders and checks the film" : said);
+    },
+    render: (percent) => at(share(RENDER, percent / 100), `Rendering the final video: ${Math.round(Math.max(0, Math.min(100, percent)))}%`),
   };
 }
 

@@ -91,6 +91,20 @@ describe("stage handler on Postgres", () => {
     expect((await getStage(db.pool, id))?.result).toEqual({ done: true });
   });
 
+  it("the_line_about_what_is_happening_is_written_with_the_percent", async () => {
+    const id = await newStage();
+    await runStage(
+      db.pool,
+      deps(async (ctx) => {
+        ctx.progress?.(24, "Checking the sound");
+        await waitFor(async () => ((await getStage(db.pool, id))?.result as { percent?: number } | null)?.percent === 24, "percent 24 on the running row");
+        expect((await getStage(db.pool, id))?.result).toEqual({ percent: 24, note: "Checking the sound" });
+        return { done: true };
+      }),
+      job(id),
+    );
+  });
+
   it("a_failing_progress_write_does_not_fail_the_stage", async () => {
     const id = await newStage();
     const failing = new Proxy(db.pool, {

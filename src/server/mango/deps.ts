@@ -98,7 +98,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   for (const d of [filmDir, outDir]) await mkdir(d, { recursive: true });
   const run = (spec: Parameters<typeof runChild>[0]) => runChild(spec, { registry: a.childRegistry });
   // Only the long "make the film" step has a bar; research and plan cannot be measured, so it shows none.
-  const progress = createFilmProgress((percent) => (ctx.stage.name === "render" ? ctx.progress?.(percent) : undefined));
+  const progress = createFilmProgress((percent, note) => (ctx.stage.name === "render" ? ctx.progress?.(percent, note) : undefined));
   const drawer = a.renderer ?? mangoRenderer({ root, helper: helperFromEnv(process.env), runner: selectRunner(process.env, { storageRoot: root, docker: { runChild: run } }) });
   const renderer = filmRenderer(drawer, progress) as NonNullable<FilmWiringArgs["renderer"]>;
   const ffmpeg = ffmpegRunner(ctx);
@@ -171,12 +171,15 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
             ctx.log(m);
             progress.milestone(m);
           }, ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}) });
-          return r.step === "treatment" ? all.filter((t) => t.name === "milestone") : [...all, fontTool({ filmDir })];
+          const offered = r.step === "treatment" ? all.filter((t) => t.name === "milestone") : [...all, fontTool({ filmDir })];
+          // The bar follows the tools the AI really uses, not only what it chooses to report.
+          return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };
         const engine: EngineDeps = { db, root: engineRoot, config: ctx.config.engine, seeds: await seedsFor(r.seed, scratch), tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine };
         const res = await runEngine(engine, {
           videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: ctx.signal, model: MODELS[ctx.config.engine.model], inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
           watch: (m) => {
+            if (!m.searches) progress.writing(m.id, m.chars); // moves the bar while the AI writes for minutes with no tool call
             const stop = meter.watch(m);
             const wait = wroteAt + SPEND_EVERY_MS - Date.now();
             if (stop || wait <= 0) note();
