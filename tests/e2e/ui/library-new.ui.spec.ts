@@ -12,12 +12,23 @@ const stamp = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 const noPageScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
-test("New video says there is no engine yet and offers no form", async ({ page }) => {
+// The engine is off in this database (its default), so nothing here can start a film or spend anything.
+test("New video offers the film form, says the cost, and explains why a film cannot start yet", async ({ page }) => {
   await page.goto("/videos/new");
   await expect(page.getByRole("heading", { level: 1, name: "New video" })).toBeVisible();
-  await expect(page.getByTestId("no-engine")).toContainText("No video engine yet");
-  await expect(page.getByRole("button", { name: "Start video" })).toHaveCount(0);
+  await expect(page.getByTestId("film-cost")).toContainText("₹400");
+  await expect(page.getByTestId("film-blocker")).toContainText("switched off");
+  await expect(page.getByLabel("Length").locator("option")).toHaveText(["30 to 60 seconds", "60 to 90 seconds"]);
   await noPageScroll(page);
+
+  await page.getByLabel("Topic").fill("How a microwave heats food");
+  await page.getByLabel("Notes for the director (optional)").fill("keep it calm");
+  await page.getByRole("button", { name: "Start film" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "switched off" })).toBeVisible();
+  // a refusal keeps what was typed
+  await expect(page.getByLabel("Topic")).toHaveValue("How a microwave heats food");
+  await expect(page.getByLabel("Notes for the director (optional)")).toHaveValue("keep it calm");
+  await expect(page).toHaveURL(/\/videos\/new$/);
 });
 
 test("Videos filters narrow the list and an unmatched filter shows the empty state", async ({ page }) => {
