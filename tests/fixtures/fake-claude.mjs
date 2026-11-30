@@ -15,6 +15,10 @@ process.stdin.on("end", () => {
       writeFileSync("video.tsx", "export const meta = {};");
       done();
       break;
+    case "spend":
+      for (const id of ["m1", "m2"]) out({ type: "assistant", message: { id, model: "claude-sonnet-5-5", content: [{ type: "text", text: "drawing" }], usage: { input_tokens: 5, output_tokens: 7 } } });
+      setInterval(() => {}, 1000); // keeps going until it is stopped
+      break;
     case "args":
       done({ result: JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2) }) });
       break;

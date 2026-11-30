@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { createMeter, usdOf } from "@/server/mango/budget";
+
+const U = (over: Record<string, unknown> = {}) => ({ input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, ...over });
+
+describe("usdOf", () => {
+  it("prices the terminal microwave film as measured: $2.10", () => {
+    expect(usdOf("claude-sonnet-5-5", U({ input_tokens: 56, output_tokens: 69_663, cache_read_input_tokens: 3_165_127, cache_creation_input_tokens: 191_670 }))).toBeCloseTo(2.1, 2);
+  });
+  it("knows no price for another model, and haiku's long-prompt rate", () => {
+    expect(usdOf("claude-unknown-9", U({ output_tokens: 1 }))).toBeNull();
+    expect(usdOf("claude-haiku-5-5", U({ input_tokens: 200_000 }))).toBeCloseTo(0.1, 6);
+    expect(usdOf("claude-haiku-5-5", U({ input_tokens: 100_000 }))).toBeCloseTo(0.01, 6);
+  });
+});
+
+describe("the rupee stop", () => {
+  const meter = (spentUsd = 0) => createMeter({ stopInr: 400, rate: 100, spentUsd }); // stop at $4
+  const msg = (id: string, usage: Record<string, unknown>, chars = 0, model = "claude-sonnet-5-5") => ({ id, model, usage: U(usage), chars });
+
+  it("counts each message once (its latest figures) and stops past the limit, saying the amount", () => {
+    const m = meter();
+    expect(m.watch(msg("a", { output_tokens: 100_000 }))).toBeNull(); // $1
+    expect(m.watch(msg("a", { output_tokens: 150_000 }))).toBeNull(); // $1.50, not $2.50
+    expect(m.usd()).toBeCloseTo(1.5, 6);
+    expect(m.watch(msg("b", { output_tokens: 260_000 }))).toBe("Stopped: this film reached about ₹410, over its ₹400 limit.");
+  });
+  it("includes what earlier steps spent", () => {
+    expect(meter(3.9).watch(msg("a", { output_tokens: 20_000 }))).toMatch(/₹410/);
+  });
+  it("counts what was written even before Claude reports it", () => {
+    const m = meter();
+    m.watch(msg("a", { output_tokens: 1 }, 400_000)); // about 100k tokens of text
+    expect(m.usd()).toBeCloseTo(1.0, 2);
+  });
+  it("stops on a model it has no price for, but not on Claude Code's own placeholder", () => {
+    expect(meter().watch(msg("s", {}, 0, "<synthetic>"))).toBeNull();
+    expect(meter().watch(msg("a", { output_tokens: 1 }, 0, "claude-new-1"))).toBe("Stopped: the app has no price for the model claude-new-1, so it cannot hold the rupee limit.");
+  });
+});

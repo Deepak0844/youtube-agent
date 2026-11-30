@@ -47,6 +47,8 @@ export interface EngineRequest {
   session?: EngineSession;
   /** Keep what the video's last run wrote (a resumed film). */
   keepWork?: boolean;
+  /** Sees each reply's usage as it arrives; a sentence back stops the run and is the run's message. */
+  watch?(reply: { id: string; model: string; usage: Record<string, unknown>; chars: number }): string | null;
   /** This run's own read-only files (work/input/<name>): the approved script, word times. */
   inputs?: Record<string, string>;
 }
@@ -58,17 +60,19 @@ export type EngineResult =
 const say = (message: string): EngineResult => ({ ok: false, limit: false, message });
 const MAX_STDOUT = 32 * 1024 * 1024;
 
-interface Exit { code: number | null; timedOut: boolean; aborted: boolean; result: Record<string, unknown> | null; model: string | null; toolCalls: Record<string, number> }
+interface Exit { stopped: string | null; code: number | null; timedOut: boolean; aborted: boolean; result: Record<string, unknown> | null; model: string | null; toolCalls: Record<string, number> }
 
 const ENGINE_TOOL = /^mcp__engine__([a-z_]{1,40})$/;
 
-function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, timeoutMs: number, signal: AbortSignal, stageRunId: string): Promise<Exit> {
+function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, timeoutMs: number, signal: AbortSignal, stageRunId: string, watch?: EngineRequest["watch"]): Promise<Exit> {
   return new Promise((resolve) => {
     const cmd = d.command ?? { cmd: "claude", prefix: [] };
     const child = spawn(cmd.cmd, [...cmd.prefix, ...args], { cwd: ws.workDir, env: minimalEnv(d.env ?? process.env) as NodeJS.ProcessEnv, shell: false, detached: true, stdio: ["pipe", "pipe", "ignore"] as const });
     const started = Date.now();
     let timedOut = false;
     let aborted = false;
+    let stopped: string | null = null;
+    let replies = 0;
     let result: Record<string, unknown> | null = null;
     let model: string | null = null;
     const toolCalls: Record<string, number> = {};
@@ -112,7 +116,12 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
           else if (m.type === "system" && m.subtype === "init" && typeof m.model === "string") model = m.model.slice(0, 80);
           else if (m.type === "assistant") {
             // tool use, counted by our engine tools' short names; any other tool is "other" (never the model's own text)
-            const content = (m.message as { content?: unknown } | undefined)?.content;
+            const msg = m.message as { id?: unknown; model?: unknown; content?: unknown; usage?: Record<string, unknown> } | undefined;
+            const content = msg?.content;
+            if (watch && msg?.usage && !stopped) {
+              stopped = watch({ id: typeof msg.id === "string" ? msg.id : `reply-${++replies}`, model: typeof msg.model === "string" ? msg.model : "", usage: msg.usage, chars: Array.isArray(content) ? JSON.stringify(content).length : 0 });
+              if (stopped) killGroup();
+            }
             for (const c of Array.isArray(content) ? content : []) {
               if ((c as { type?: unknown })?.type !== "tool_use") continue;
               const name = ENGINE_TOOL.exec(String((c as { name?: unknown }).name))?.[1] ?? "other";
@@ -127,7 +136,7 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
       clearTimeout(timer);
       signal.removeEventListener("abort", onAbort);
       if (child.pid && d.registry && registered) void d.registry.unregister(child.pid, startedAtEpoch).catch(() => undefined);
-      resolve({ code, timedOut, aborted, result, model, toolCalls });
+      resolve({ code, timedOut, aborted, stopped, result, model, toolCalls });
     });
     child.stdin.on("error", () => undefined);
     child.stdin.end(prompt);
@@ -156,7 +165,7 @@ export async function runEngine(d: EngineDeps, req: EngineRequest): Promise<Engi
     const before = await ws.snapshot();
     const args = engineArgs(req.kind, { maxTurns: d.config.maxTurns, model: req.model, session: req.session, effort: req.effort, ...(host ? { mcpConfigPath: host.mcpConfigPath } : {}) });
     const limitS = req.long ? d.config.longBuildTimeoutS : d.config.buildTimeoutS;
-    const exit = await launch(d, ws, args, req.prompt, limitS * 1000, req.signal, req.stageRunId);
+    const exit = await launch(d, ws, args, req.prompt, limitS * 1000, req.signal, req.stageRunId, req.watch);
     const after = await ws.snapshot(); // before the host closes: closing removes its config file from the run folder
     await host?.close();
     host = null;
@@ -173,6 +182,7 @@ export async function runEngine(d: EngineDeps, req: EngineRequest): Promise<Engi
       await finishEngineRun(d.db, runId, { status, usage, turns, details, ...(message ? { error: message } : {}) });
       return ok ?? say(message ?? "Claude Code stopped with an error.");
     };
+    if (exit.stopped) return end("killed", exit.stopped.slice(0, 500));
     if (exit.aborted) return end("killed", "The run was cancelled.");
     if (exit.timedOut) return end("killed", `The Claude run took longer than its ${Math.max(1, Math.round(limitS / 60))} min limit and was stopped.`);
     const problems = checkAfterRun(before, after);

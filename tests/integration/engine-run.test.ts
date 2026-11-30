@@ -69,6 +69,16 @@ describe("runEngine", () => {
     expect(await row(v)).toMatchObject({ status: "succeeded" });
   });
 
+  it("a watcher sees each reply's usage as it arrives and can stop the run with its own sentence", async () => {
+    const v = await video();
+    const seen: Array<{ model: string; chars: number }> = [];
+    const r = await runEngine(deps(), req(v, { mode: "spend" }, { kind: "film", watch: (m: { model: string; chars: number }) => { seen.push(m); return seen.length >= 2 ? "Stopped: over the limit." : null; } }));
+    expect(r).toEqual({ ok: false, limit: false, message: "Stopped: over the limit." });
+    expect(seen[0]).toMatchObject({ model: "claude-sonnet-5-5" });
+    expect(seen[0]!.chars).toBeGreaterThan(0);
+    expect(await row(v)).toMatchObject({ status: "killed", error: "Stopped: over the limit." });
+  });
+
   it("records_the_model_cache_tokens_time_and_tool_calls", async () => {
     const v = await video();
     const r = await runEngine(deps(), req(v, { mode: "usage" }));
