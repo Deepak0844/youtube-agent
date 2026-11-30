@@ -106,7 +106,6 @@ describe("no code path in src writes a safety setting as anything but a session"
       "src/server/db/queue-data.ts": ["getSetting"],
       "src/server/db/ingest-jobs.ts": ["getSetting"],
       "src/server/db/comments.ts": ["getSetting"],
-      "src/server/db/targets.ts": ["pauseDraftingForTargets"],
       "src/worker/stages/voice-for.ts": ["getSetting"],
       "src/worker/stages/stt-for.ts": ["getSetting"], // reads the VoiceStudio address (read only), same as narration
       "src/server/llm/default-deps.ts": ["getSetting"],

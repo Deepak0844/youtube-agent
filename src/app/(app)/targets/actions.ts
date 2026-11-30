@@ -46,11 +46,11 @@ export async function startingTargetsAction(): Promise<TargetFormState> {
   return { ok: true, note: made.length ? `Added ${made.length} starting target${made.length === 1 ? "" : "s"}.` : "You already have all the starting targets." };
 }
 
-export async function savePauseAction(_prev: TargetFormState, form: FormData): Promise<TargetFormState> {
+export async function saveRevenueAction(_prev: TargetFormState, form: FormData): Promise<TargetFormState> {
   await requireOwner();
   const origin = await assertActionOrigin();
   if (origin) return { error: origin };
-  const r = await saveTargetSettings(getPool(), { pauseN: text(form, "pause_n", 4), rpmUsd: text(form, "rpm_usd", 12) });
+  const r = await saveTargetSettings(getPool(), { rpmUsd: text(form, "rpm_usd", 12) });
   if (r.ok) refresh();
   return r.ok ? { ok: true } : { error: r.error };
 }

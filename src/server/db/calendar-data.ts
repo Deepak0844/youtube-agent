@@ -1,9 +1,6 @@
 import type pg from "pg";
 import { listIdeas, type IdeaRow } from "@/server/db/ideas";
-import { budgetLeftMicro, waitingForOwner } from "@/server/db/drafting";
 import { recentRuns, type ScheduleRunRow } from "@/server/db/scheduler";
-import { loadInrRate, loadScheduler } from "@/server/db/system-settings";
-import type { SchedulerSettings } from "@/server/core/scheduler";
 
 // Read only data for /calendar. Nothing here writes.
 export interface UploadLine {
@@ -14,12 +11,7 @@ export interface UploadLine {
 }
 
 export interface CalendarData {
-  settings: SchedulerSettings;
   runs: ScheduleRunRow[]; // newest first, about 15
-  lastDrafting: ScheduleRunRow | null;
-  waiting: number;
-  budgetLeftMicro: number | null;
-  rate: number;
   ideas: IdeaRow[]; // top 10 proposed by score
   queue: UploadLine[];
   uploaded: UploadLine[];
@@ -36,23 +28,14 @@ async function uploadLines(db: pg.Pool, statuses: string[], limit: number): Prom
 }
 
 export async function loadCalendar(db: pg.Pool): Promise<CalendarData> {
-  const [settings, runs, waiting, left, rate, ideas, queue, uploaded] = await Promise.all([
-    loadScheduler(db),
-    recentRuns(db, 30),
-    waitingForOwner(db),
-    budgetLeftMicro(db),
-    loadInrRate(db),
+  const [runs, ideas, queue, uploaded] = await Promise.all([
+    recentRuns(db, 15),
     listIdeas(db),
     uploadLines(db, ["publish_approved", "uploading", "upload_failed"], 20),
     uploadLines(db, ["uploaded"], 20),
   ]);
   return {
-    settings,
-    runs: runs.slice(0, 15),
-    lastDrafting: runs.find((r) => r.job === "drafting") ?? null,
-    waiting,
-    budgetLeftMicro: left,
-    rate,
+    runs,
     ideas: ideas.filter((i) => i.status === "proposed").slice(0, 10),
     queue,
     uploaded,

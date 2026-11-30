@@ -336,27 +336,12 @@ export async function saveEngineNumbers(db: pg.Pool, input: Record<string, unkno
   }
 }
 
-/**
- * Saves /settings/schedule. Turning overnight drafting ON (it was off) needs the owner's explicit "I understand it spends money"
- * confirmation; the form sends it as `confirmSpend`. Everything else in the file is already validated by the schema.
- */
-export async function saveSchedulerSettings(db: pg.Pool, input: unknown, confirmSpend: boolean): Promise<SaveResult> {
+/** Saves /settings/schedule. */
+export async function saveSchedulerSettings(db: pg.Pool, input: unknown): Promise<SaveResult> {
   const p = schedulerSchema.safeParse(input);
-  if (!p.success) return { ok: false, error: "Check the values: hours are 0 to 23, drafts per night 0 to 5, waiting drafts 1 to 10." };
+  if (!p.success) return { ok: false, error: "Check the values: hours are 0 to 23." };
   try {
-    let refused = false;
-    const changed = await writeAudited(db, [
-      {
-        key: "scheduler",
-        value: (cur: unknown) => {
-          const was = (cur as { enabled?: boolean } | null)?.enabled === true;
-          if (p.data.enabled && !was && !confirmSpend) refused = true;
-          return refused ? cur : p.data;
-        },
-      },
-    ]);
-    if (refused) return { ok: false, error: "Tick the box to confirm that overnight drafting spends money (up to your limits). Nothing was saved." };
-    return { ok: true, changed };
+    return { ok: true, changed: await writeAudited(db, [{ key: "scheduler", value: p.data }]) };
   } catch {
     return { ok: false, error: GENERIC };
   }
@@ -369,40 +354,21 @@ export async function loadScheduler(db: pg.Pool): Promise<SchedulerSettings> {
 }
 
 export interface TargetSettings {
-  pauseN: number;
   rpmUsd: number;
-  pauseFired: string | null;
 }
 
-/** The pause rule's N, the manual revenue rate and when the rule last fired; hand-edited bad values fall back to off / 0 / never. */
+/** The manual revenue rate; a hand-edited bad value falls back to 0. */
 export async function loadTargetSettings(db: pg.Pool): Promise<TargetSettings> {
-  const m = await getStoredSettings(db, ["targets.pause_n", "targets.rpm_usd", "targets.pause_fired"]);
-  const n = m.get("targets.pause_n");
-  const r = m.get("targets.rpm_usd");
-  const f = m.get("targets.pause_fired");
-  return {
-    pauseN: typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 50 ? n : 0,
-    rpmUsd: typeof r === "number" && r >= 0 && r <= 1000 ? r : 0,
-    pauseFired: typeof f === "string" ? f : null,
-  };
+  const r = (await getStoredSettings(db, ["targets.rpm_usd"])).get("targets.rpm_usd");
+  return { rpmUsd: typeof r === "number" && r >= 0 && r <= 1000 ? r : 0 };
 }
 
-/** Saves the pause rule and the revenue rate. Saving the rule clears "fired", so it can pause drafting once more. */
-export async function saveTargetSettings(db: pg.Pool, input: { pauseN: unknown; rpmUsd: unknown }): Promise<SaveResult> {
-  const n = typeof input.pauseN === "string" && /^\d{1,2}$/.test(input.pauseN.trim()) ? Number(input.pauseN.trim()) : NaN;
+export async function saveTargetSettings(db: pg.Pool, input: { rpmUsd: unknown }): Promise<SaveResult> {
   const rpmRaw = typeof input.rpmUsd === "string" ? input.rpmUsd.trim() : "";
   const rpm = /^\d{1,4}(\.\d{1,4})?$/.test(rpmRaw) ? Number(rpmRaw) : NaN;
-  if (!(n >= 0 && n <= 50)) return { ok: false, error: "Use a whole number from 0 (off) to 50 shorts." };
   if (!(rpm >= 0 && rpm <= 1000)) return { ok: false, error: "Enter the revenue per 1,000 views in dollars, such as 0.50. Use 0 to hide the estimate." };
   try {
-    return {
-      ok: true,
-      changed: await writeAudited(db, [
-        { key: "targets.pause_n", value: n },
-        { key: "targets.rpm_usd", value: rpm },
-        { key: "targets.pause_fired", value: null },
-      ]),
-    };
+    return { ok: true, changed: await writeAudited(db, [{ key: "targets.rpm_usd", value: rpm }]) };
   } catch {
     return { ok: false, error: GENERIC };
   }

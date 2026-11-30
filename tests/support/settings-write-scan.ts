@@ -27,8 +27,6 @@ export const SETTINGS_IMPORT_ALLOW: ImportAllow = {
   // transaction with the routes and an audit row. Called only from the Models page action after requireOwner.
   "src/server/db/claude-code.ts": ["getSetting", "setSessionSettings", "Actor"],
   "src/server/db/system-settings.ts": ["getSetting", "getStoredSettings", "setSessionSettings"],
-  // The pause rule's narrow write: turns the scheduler's drafting OFF only, once, as the system.
-  "src/server/db/targets.ts": ["pauseDraftingForTargets"],
   // Reads the asset day counts and limits with getSetting; its writer goes through system-settings (writeAudited).
   "src/server/db/asset-settings.ts": ["getSetting"],
   // Reads policy.require_evidence to decide whether the route has an evidence gate; never writes.
@@ -62,7 +60,7 @@ export const SESSION_WRITER_IMPORT_ALLOW: ImportAllow = {
   // Engagement page: the dry-run switch for comment replies (comments.dry_run), after requireOwner and the origin check.
   "src/app/(app)/engagement/actions.ts": ["saveUploadSwitches"],
   "src/app/(app)/settings/policies/actions.ts": ["saveUploadSwitches"],
-  // Schedule page: scheduler settings (overnight drafting spends money), after requireOwner.
+  // Schedule page: scheduler settings (some jobs spend money), after requireOwner.
   "src/app/(app)/settings/schedule/actions.ts": ["saveSchedulerSettings"],
   // Targets page: the pause rule and revenue rate, after requireOwner.
   "src/app/(app)/targets/actions.ts": ["saveTargetSettings"],

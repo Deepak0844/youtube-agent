@@ -61,10 +61,3 @@ export function evaluate(a: Actual, op: ">=" | "<=", target: number, minSample =
 export function revenueEstimateUsd(totalViews: number, rpmUsd: number): number | null {
   return rpmUsd > 0 ? round((totalViews / 1000) * rpmUsd, 2) : null;
 }
-
-/** True when cost per 1,000 views was over the target for EACH of the last n shorts (n = 0 means the rule is off). Shorts without views are skipped. */
-export function overTargetForLast(shortsOldestFirst: readonly ShortNumbers[], n: number, targetUsd: number): boolean {
-  if (n <= 0) return false;
-  const last = shortsOldestFirst.filter((s) => (s.views ?? 0) > 0).slice(-n);
-  return last.length === n && last.every((s) => s.spendMicroUsd / 1e6 / ((s.views ?? 0) / 1000) > targetUsd);
-}

@@ -15,7 +15,7 @@ export async function startNewVideo(db: pg.Pool, queue: EnqueueOnly, actor: Gate
   return startVideo(db, queue, actor.sessionId, i, channelId);
 }
 
-/** The same start for the overnight scheduler (sessionId null). Creates a draft only: no gate is approved, nothing is uploaded. */
+/** Creates a draft only: no gate is approved, nothing is uploaded. */
 export async function startVideo(db: pg.Pool, queue: EnqueueOnly, sessionId: string | null, i: NewVideoInput, channelId: string | null = null): Promise<{ ok: true; videoId: string } | { ok: false; message: string }> {
   // A long video is a Custom animation only, and its length must fit what one code scene per chapter can hold and what QA will accept, BEFORE any money is spent.
   if (i.format === "long") {

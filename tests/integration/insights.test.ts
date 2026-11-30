@@ -215,7 +215,7 @@ describe("title experiments", () => {
 
 describe("scheduler jobs", () => {
   it("weekly_review_and_optimizer_run_once_per_period_through_runDueJobs", async () => {
-    await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, analytics: false, weekly_review: true, weekly_day: 0, weekly_hour: 20, optimizer: true, optimizer_hour: 21 }, false);
+    await saveSchedulerSettings(db.pool, { ...SCHEDULER_DEFAULTS, analytics: false, weekly_review: true, weekly_day: 0, weekly_hour: 20, optimizer: true, optimizer_hour: 21 });
     const ran: string[] = [];
     const runners = { weekly_review: async () => { ran.push("w"); return "ok"; }, optimizer: async () => { ran.push("o"); } };
     expect(await runDueJobs(db.pool, runners, undefined, NOW)).toEqual(["weekly_review", "optimizer"]);

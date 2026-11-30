@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { requireOwner } from "@/lib/auth/require-owner";
-import { formatIst, formatMoney } from "@/server/core/display-format";
+import { formatMoney } from "@/server/core/display-format";
 import { TARGET_MIN_SAMPLE } from "@/server/core/targets";
 import { getPool } from "@/server/db/pool";
 import { loadInrRate } from "@/server/db/system-settings";
 import { loadTargets, type TargetRow } from "@/server/db/targets";
-import { AddTargetForm, PauseForm, RemoveTargetForm, StartingTargetsButton } from "./target-forms";
+import { AddTargetForm, RemoveTargetForm, RevenueForm, StartingTargetsButton } from "./target-forms";
 
 export const metadata = { title: "Targets" };
 
@@ -77,12 +77,8 @@ async function Owned() {
       </section>
 
       <section aria-labelledby="p-h" className="flex flex-col gap-4 rounded-card border border-border bg-surface p-pad">
-        <h2 id="p-h" className="text-title font-semibold">Pause rule and revenue estimate</h2>
-        <p className="max-w-[60ch] text-body text-muted">
-          If cost per 1,000 views is over your target for each of the last N shorts, overnight drafting is switched off once and you get a notice. It never switches anything on. Overnight drafting is currently {v.drafting ? "on" : "off"}.
-          {v.pauseFired ? ` It last paused drafting on ${formatIst(new Date(v.pauseFired))}. Saving below lets it fire again.` : ""}
-        </p>
-        <PauseForm pauseN={v.pauseN} rpmUsd={v.rpmUsd} />
+        <h2 id="p-h" className="text-title font-semibold">Revenue estimate</h2>
+        <RevenueForm rpmUsd={v.rpmUsd} />
         {v.estimateUsd !== null ? (
           <p className="text-body" data-testid="revenue-estimate">
             Revenue estimate: {money(v.estimateUsd, rate)} <span className="text-muted">(an estimate from your own rate and {v.totalViews.toLocaleString("en-US")} views, not real revenue)</span>
