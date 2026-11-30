@@ -1,0 +1,272 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { buildEngineConfig } from "@/server/core/engine-config";
+import { scriptSchema } from "@/server/core/script-contract";
+import { createStageContext } from "@/server/core/stage-handler";
+import { approvalReaders } from "@/server/db/approval-readers";
+import { approveGate, liveGateHash, sendBack } from "@/server/db/approvals";
+import { createFilm, loadFilm } from "@/server/db/films";
+import { createPgPaidCallPorts } from "@/server/db/paid-call-adapter";
+import { advanceVideo } from "@/server/db/pipeline";
+import { claimStage, commitStage, failStage, getStage, insertQueuedStage } from "@/server/db/stages";
+import { createVideoRow, latestContent } from "@/server/db/videos";
+import { EngineLimitError } from "@/server/engine/limit";
+import type { FilmBrief } from "@/server/mango/prompts";
+import type { FilmLine } from "@/server/mango/voice";
+import { resumeLimitedSteps } from "@/worker/engine-resume";
+import { productionHandlers, NO_ENGINE_MESSAGE } from "@/worker/handlers";
+import { withAttempt } from "@/worker/stages/attempt";
+import type { StageDeps } from "@/worker/stages/deps";
+import { filmDraftAttempt, filmRenderAttempt, type FilmStageDeps } from "@/worker/stages/film";
+import { withTestDb, type TestDb } from "../../support/db";
+
+// The two stages of a Mango film: research and plan, then (once the owner approved it) the film. The pipeline, database,
+// approvals and engine runner are real; the AI, the voice and the renderer are stand-ins. No paid call is possible.
+
+const FAKE = path.resolve("tests/fixtures/fake-film-claude.mjs");
+const brief: FilmBrief = { topic: "How a microwave heats food", size: "1080x1920", seconds: [30, 60], lang: "en" };
+const LINES: FilmLine[] = [{ id: "n01", text: "No flame here." }, { id: "n02", text: "It runs at 12 cm.", say: "It runs at twelve centimetres." }];
+const PLAN_FILES = { "film/FACTS.md": "- Waves heat water | sourced | https://a.example/x | a maker says so\n- bad line", "film/TREATMENT.md": "# Treatment", "film/lines.json": JSON.stringify(LINES) };
+const PLAN = { write: PLAN_FILES };
+const BUILD = { write: { "film/index.html": "<p>film</p>", "film/mix.py": "x" } };
+
+let db: TestDb;
+let root: string;
+beforeAll(async () => {
+  db = await withTestDb();
+}, 120_000);
+afterAll(async () => {
+  rmSync(root, { recursive: true, force: true });
+  await db?.stop();
+});
+beforeEach(async () => {
+  await db.reset();
+  if (root) rmSync(root, { recursive: true, force: true });
+  root = realpathSync(mkdtempSync(path.join(tmpdir(), "mstages-")));
+});
+
+type Action = { write?: Record<string, string>; then?: "ok" | "limit" | "nosession" | "hang" };
+interface Rendered { finalPath: string; failures: string[] }
+
+async function world(plan: Action[]) {
+  const videoId = (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: brief.topic })).id;
+  await createFilm(db.pool, videoId, brief, 400, crypto.randomUUID());
+  const bin = path.join(root, "bin");
+  mkdirSync(bin, { recursive: true });
+  const say = (p: Action[]) => writeFileSync(path.join(bin, "plan.json"), JSON.stringify(p));
+  say(plan);
+  const engineRoot = path.join(root, "engine");
+  const voiced: FilmLine[][] = [];
+  const seen: { index: boolean[]; lines: string[] } = { index: [], lines: [] };
+  const renders: Array<(out: string) => Rendered> = [];
+  const good = (out: string): Rendered => {
+    for (const [f, body] of [["final.mp4", "video"], ["poster.jpg", "jpg"], ["subtitles.srt", "srt"], ["CREDITS", "credits"]] as const) writeFileSync(path.join(out, f), body);
+    return { finalPath: path.join(out, "final.mp4"), failures: [] };
+  };
+  const deps: FilmStageDeps = {
+    db: db.pool, root, stage: {} as StageDeps,
+    engine: { root: engineRoot, command: { cmd: process.execPath, prefix: [FAKE, bin] }, killGraceMs: 200 },
+    override: (wiring) => ({
+      voice: async (lines) => (voiced.push(lines), { durations: Object.fromEntries(lines.map((l) => [l.id, 2])), words: {}, warnings: [], spentMicroUsd: 0 }),
+      render: async () => {
+        seen.index.push(existsSync(path.join(wiring.workDir, "film", "index.html")));
+        seen.lines.push(readFileSync(path.join(wiring.workDir, "film", "lines.json"), "utf8"));
+        return (renders.shift() ?? good)(wiring.outDir);
+      },
+    }),
+  };
+  const handlers = { draft: withAttempt({ db: db.pool, root }, filmDraftAttempt(deps)), render: withAttempt({ db: db.pool, root }, filmRenderAttempt(deps)) };
+  const queue = { calls: [] as string[], async enqueue(id: string) { queue.calls.push(id); return `job.${id}`; } };
+  const abort = new AbortController();
+
+  /** Runs one stage row as the worker does: claim, handler, commit or fail. */
+  async function run(stageId: string) {
+    const row = (await getStage(db.pool, stageId))!;
+    const claim = (await claimStage(db.pool, { id: stageId, inputHash: row.inputHash, workerId: "w1", ttlMs: 600_000 }))!;
+    const config = buildEngineConfig(new Map<string, unknown>([["engine.enabled", true]]));
+    const ctx = createStageContext({ stage: { id: stageId, name: row.name, inputHash: row.inputHash, videoId }, claim, config, signal: abort.signal, paid: createPgPaidCallPorts(db.pool) }).ctx;
+    try {
+      const result = await handlers[row.name as "draft" | "render"](ctx);
+      await commitStage(db.pool, claim, result);
+      return result as { files: string[]; warnings?: string[] };
+    } catch (e) {
+      await failStage(db.pool, claim, e instanceof Error ? e.message : "failed");
+      throw e;
+    }
+  }
+  /** Moves the video on and runs the stage that appears; `name` is checked. */
+  async function next(name: "draft" | "render") {
+    await advanceVideo(db.pool, queue, videoId, approvalReaders);
+    const row = (await db.pool.query<{ id: string; name: string }>("select id, name from stage_runs where video_id = $1 and status = 'queued'", [videoId])).rows[0];
+    expect(row?.name).toBe(name);
+    return run(row!.id);
+  }
+  /** Runs a stage handler again on its own row, as a redelivered job would. */
+  const again = async (name: "draft" | "render") => run(await insertQueuedStage(db.pool, { videoId, name, inputHash: `again-${crypto.randomUUID()}` }));
+  const session = async () => {
+    const id = crypto.randomUUID();
+    await db.pool.query("insert into sessions (id, token_hash, expires_at, absolute_expires_at) values ($1, $2, clock_timestamp() + interval '1 hour', clock_timestamp() + interval '7 days')", [id, `t-${id}`]);
+    return { kind: "session" as const, sessionId: id };
+  };
+  const approve = async () => {
+    await advanceVideo(db.pool, queue, videoId, approvalReaders);
+    const live = (await liveGateHash(db.pool, videoId, "script"))!;
+    expect((await approveGate(db.pool, { videoId, gate: "script", seenHash: live.hash, actor: await session() })).ok).toBe(true);
+  };
+  const back = async (note: string) => {
+    await advanceVideo(db.pool, queue, videoId, approvalReaders);
+    const live = (await liveGateHash(db.pool, videoId, "script"))!;
+    expect((await sendBack(db.pool, { videoId, gate: "script", seenHash: live.hash, note, actor: await session() })).ok).toBe(true);
+  };
+  const runs = (): Array<{ args: string[]; prompt: string; inputs: Record<string, string>; had: string[] }> =>
+    existsSync(path.join(bin, "log.jsonl")) ? readFileSync(path.join(bin, "log.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const film = async () => (await loadFilm(db.pool, videoId))!;
+  const arg = (i: number, flag: string) => runs()[i]!.args[runs()[i]!.args.indexOf(flag) + 1];
+  return { videoId, deps, say, engineRoot, voiced, seen, renders, queue, abort, next, again, approve, back, runs, film, arg };
+}
+
+describe("the plan stage", () => {
+  it("saves the script, beats and facts for the owner, voices nothing, and may search the web", async () => {
+    const w = await world([PLAN]);
+    await w.next("draft");
+    const script = (await latestContent(db.pool, w.videoId, "script"))!.body as Record<string, unknown>;
+    expect(scriptSchema.safeParse(script).success).toBe(true);
+    expect(script).toMatchObject({ lines: LINES, treatment: "# Treatment", skippedFacts: ["- bad line"] });
+    expect((await latestContent(db.pool, w.videoId, "beats"))!.body).toEqual({ beats: script.beats });
+    expect((await latestContent(db.pool, w.videoId, "evidence"))!.body).toMatchObject({ claims: [{ kind: "sourced", source_url: "https://a.example/x" }] });
+    expect(w.arg(0, "--tools")).toContain("WebSearch");
+    expect(w.voiced).toEqual([]);
+    const f = await w.film();
+    expect(f.state.gate?.id).toBe("treatment");
+    expect(f.liveUsd).toBeCloseTo(f.state.spentUsd, 6);
+    expect(f.state.spentUsd).toBeCloseTo(0.25, 6);
+  }, 60_000);
+
+  it("says which file the AI did not write", async () => {
+    const w = await world([{ write: { "film/FACTS.md": "x" } }]);
+    await expect(w.next("draft")).rejects.toThrow("The AI did not write film/TREATMENT.md.");
+  }, 60_000);
+
+  it("gives each send-back to the AI once, even the same note twice, and a redelivered job asks nothing", async () => {
+    const w = await world([PLAN, PLAN, PLAN]);
+    await w.next("draft");
+    const first = (await latestContent(db.pool, w.videoId, "script"))!.sha256;
+    await w.back("make it shorter");
+    await w.next("draft");
+    expect(w.runs()[1]!.inputs["notes.md"]).toBe("make it shorter");
+    expect(w.arg(1, "--resume")).toBe(w.arg(0, "--session-id"));
+    const second = (await latestContent(db.pool, w.videoId, "script"))!.sha256;
+    expect(second).not.toBe(first); // the AI wrote the same files, yet it is a new plan the owner can approve
+    await w.again("draft"); // the stage's end was lost after the film's state was saved
+    expect(w.runs()).toHaveLength(2);
+    await w.back("make it shorter");
+    await w.next("draft");
+    expect(w.runs()).toHaveLength(3);
+    await w.approve();
+  }, 60_000);
+
+  it("is paused by the usage limit and resumes by itself", async () => {
+    const w = await world([{ then: "limit" }, PLAN]);
+    await expect(w.next("draft")).rejects.toBeInstanceOf(EngineLimitError);
+    expect((await db.pool.query("select status from engine_runs where video_id = $1", [w.videoId])).rows).toEqual([{ status: "limit" }]);
+    expect(await resumeLimitedSteps(db.pool, w.queue, approvalReaders, new Date(Date.now() + 48 * 3600_000))).toBe(1);
+    expect((await db.pool.query("select name from stage_runs where video_id = $1 and status = 'queued'", [w.videoId])).rows).toEqual([{ name: "draft" }]);
+  }, 60_000);
+
+  it("stops the AI when the owner cancels", async () => {
+    const w = await world([{ then: "hang" }]);
+    const running = w.next("draft");
+    for (let i = 0; i < 100 && w.runs().length === 0; i++) await new Promise((r) => setTimeout(r, 50));
+    w.abort.abort(new Error("cancelled"));
+    await expect(running).rejects.toThrow(/cancelled/i);
+    expect((await db.pool.query("select status from engine_runs where video_id = $1", [w.videoId])).rows).toEqual([{ status: "killed" }]);
+  }, 60_000);
+
+  it("does nothing for a video without a film row", async () => {
+    const w = await world([PLAN]);
+    await db.pool.query("delete from films where video_id = $1", [w.videoId]);
+    await expect(w.again("draft")).rejects.toThrow(/New video form/);
+    await expect(w.again("render")).rejects.toThrow(/approved/);
+    expect(w.runs()).toEqual([]);
+  }, 60_000);
+});
+
+describe("the film stage", () => {
+  it("runs nothing while the plan is not approved", async () => {
+    const w = await world([PLAN]);
+    await w.next("draft");
+    await expect(w.again("render")).rejects.toThrow(/not approved/);
+    expect(w.runs()).toHaveLength(1);
+    expect(w.voiced).toEqual([]);
+  }, 60_000);
+
+  it("voices and draws the approved text, even when the files were changed, and saves the film and its papers", async () => {
+    const w = await world([PLAN, BUILD]);
+    await w.next("draft");
+    await w.approve();
+    const changed = JSON.stringify([{ id: "n01", text: "Buy this oven." }]);
+    for (const f of [path.join(w.engineRoot, "videos", w.videoId, "engine", "work", "film", "lines.json"), path.join(root, "videos", w.videoId, "mango", "lines.json")]) writeFileSync(f, changed);
+    const result = await w.next("render");
+    expect(w.voiced).toEqual([LINES]);
+    expect(JSON.parse(w.seen.lines[0]!)).toEqual(LINES);
+    expect(result.files).toEqual(["final.mp4", "poster.jpg", "subtitles.srt", "CREDITS.txt"]);
+    for (const f of result.files) expect(existsSync(path.join(root, "videos", w.videoId, f)), f).toBe(true);
+    expect(result.warnings).toEqual([]);
+    expect(w.arg(1, "--tools")).not.toContain("WebSearch");
+    await w.again("render"); // a redelivered job of a finished film
+    expect(w.runs()).toHaveLength(2);
+    expect(w.voiced).toHaveLength(1);
+  }, 60_000);
+
+  it("keeps a film whose checks still fail, and says what fails", async () => {
+    const w = await world([PLAN, BUILD, {}]);
+    await w.next("draft");
+    await w.approve();
+    const flawed = (out: string): Rendered => (writeFileSync(path.join(out, "final.mp4"), "v"), { finalPath: path.join(out, "final.mp4"), failures: ["loudness is -20 LUFS"] });
+    w.renders.push(flawed, flawed);
+    const result = await w.next("render");
+    expect(result.warnings).toEqual(["loudness is -20 LUFS"]);
+    expect(result.files).toEqual(["final.mp4"]);
+    expect(w.runs()).toHaveLength(3); // plan, build, the one fix round
+  }, 60_000);
+
+  it("with no film file it fails, and the next try renders again from the saved code, after the work folder is gone", async () => {
+    const w = await world([PLAN, BUILD, {}]);
+    await w.next("draft");
+    await w.approve();
+    const none = (): Rendered => ({ finalPath: "", failures: ["The drawing step failed."] });
+    w.renders.push(none, none);
+    await expect(w.next("render")).rejects.toThrow(/could not be rendered: The drawing step failed\..*Run again/s);
+    rmSync(w.engineRoot, { recursive: true, force: true }); // a container restart
+    const result = await w.again("render");
+    expect(result.files).toContain("final.mp4");
+    expect(w.seen.index.at(-1)).toBe(true); // the drawing code came back before the render
+    expect(w.runs()).toHaveLength(3); // no new AI run
+    expect(w.voiced).toHaveLength(1);
+  }, 60_000);
+
+  it("a plan can no longer be redone once it is approved and being made", async () => {
+    const w = await world([PLAN, BUILD]);
+    await w.next("draft");
+    await w.approve();
+    await w.next("render");
+    await expect(w.again("draft")).rejects.toThrow(/already approved/);
+    expect(w.runs()).toHaveLength(2);
+  }, 60_000);
+});
+
+describe("the real worker's draft and render steps", () => {
+  const ctx = (videoId: string, name: string) => ({ stage: { id: "s", name, inputHash: "h", videoId } }) as never;
+  it("go to the film stages for a Mango video only", async () => {
+    const h = productionHandlers(db.pool);
+    const mango = (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "x" })).id;
+    const other = (await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "y" })).id;
+    for (const name of ["draft", "render"] as const) {
+      await expect(h[name]!(ctx(other, name))).rejects.toThrow(NO_ENGINE_MESSAGE);
+      await expect(h[name]!(ctx(mango, name))).rejects.not.toThrow(NO_ENGINE_MESSAGE);
+    }
+    expect((await db.pool.query("select count(*)::int as n from engine_runs")).rows[0].n).toBe(0);
+  });
+});

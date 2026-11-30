@@ -34,6 +34,7 @@ import { replyDraftsAttempt } from "./stages/reply-drafts";
 import { seoAttempt } from "./stages/seo";
 import type { StageDeps } from "./stages/deps";
 import { dryRunDraftHandler } from "./stages/draft";
+import { filmDraftAttempt, filmRenderAttempt } from "./stages/film";
 import { generateAttempt } from "./stages/generate";
 import { outlineAttempt } from "./stages/outline";
 import { qaAttempt } from "./stages/qa";
@@ -131,7 +132,8 @@ export function productionStageDeps(pool: pg.Pool, env: { childRegistry?: ChildR
 
 /**
  * The handlers the real worker runs: tts, voice (mux), sfx (mixer), qa, thumbnail, SEO and reply drafts.
- * outline, draft, build and render refuse (NO_ENGINE_MESSAGE); pictures and generate are absent.
+ * draft and render make Mango films; for every other kind they refuse, as outline and build always do (NO_ENGINE_MESSAGE).
+ * pictures and generate are absent.
  */
 export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRegistry; workerId?: string } = {}): StageHandlers {
   const deps = productionStageDeps(pool, env);
@@ -148,15 +150,21 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
     const models = await defaultModelDeps(pool, () => loadKeyring());
     return withAttempt(fin, replyDraftsAttempt({ ...deps, makeLlm: (scopes) => createLlmClient({ db: pool, ...models, budgetScopes: () => scopes }) }))(ctx);
   };
+  // draft and render are the two stages of a Mango film (stages/film.ts). Every other kind of video has no engine.
+  const film = { db: pool, root: deps.root, stage: deps, ...(env.childRegistry && { childRegistry: env.childRegistry }) };
+  const mangoOnly = (mango: StageHandler): StageHandler => async (ctx) => {
+    const kind = (await pool.query<{ kind: string }>("select kind from videos where id = $1", [ctx.stage.videoId])).rows[0]?.kind;
+    return kind === "mango" ? mango(ctx) : noEngine(ctx);
+  };
   return {
     outline: refuseDryRunVideos(pool, noEngine),
-    draft: refuseDryRunVideos(pool, noEngine),
+    draft: refuseDryRunVideos(pool, mangoOnly(withAttempt(fin, filmDraftAttempt(film)))),
     thumbnail: refuseDryRunVideos(pool, withAttempt(fin, thumbnailAttempt(deps))),
     seo: refuseDryRunVideos(pool, seo),
     reply_drafts: refuseDryRunVideos(pool, replyDrafts),
     build: refuseDryRunVideos(pool, noEngine),
     tts: refuseDryRunVideos(pool, withAttempt(fin, ttsAttempt(deps))),
-    render: refuseDryRunVideos(pool, noEngine),
+    render: refuseDryRunVideos(pool, mangoOnly(withAttempt(fin, filmRenderAttempt(film)))),
     voice: refuseDryRunVideos(pool, withAttempt(fin, voiceAttempt(deps))),
     sfx: refuseDryRunVideos(pool, sfxHandler(fin, deps)),
     qa: refuseDryRunVideos(pool, withAttempt(fin, qaAttempt(deps))),
