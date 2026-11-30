@@ -4,8 +4,11 @@ import { createMeter, usdOf } from "@/server/mango/budget";
 const U = (over: Record<string, unknown> = {}) => ({ input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, ...over });
 
 describe("usdOf", () => {
-  it("prices the terminal microwave film as measured: $2.10", () => {
-    expect(usdOf("claude-sonnet-5-5", U({ input_tokens: 56, output_tokens: 69_663, cache_read_input_tokens: 3_165_127, cache_creation_input_tokens: 191_670 }))).toBeCloseTo(2.1, 2);
+  it("prices the terminal microwave film as measured: $1.78", () => {
+    expect(usdOf("claude-sonnet-5-5", U({ input_tokens: 56, output_tokens: 69_663, cache_read_input_tokens: 3_165_127, cache_creation_input_tokens: 191_670 }))).toBeCloseTo(1.78, 2);
+  });
+  it("matches Claude Code's own figure for the first in-app film's look run: $1.569", () => {
+    expect(usdOf("claude-sonnet-5-5", U({ input_tokens: 30, output_tokens: 71_851, cache_read_input_tokens: 1_538_130, cache_creation_input_tokens: 174_153 }))).toBeCloseTo(1.568995, 5);
   });
   it("knows no price for another model, and haiku's long-prompt rate", () => {
     expect(usdOf("claude-unknown-9", U({ output_tokens: 1 }))).toBeNull();

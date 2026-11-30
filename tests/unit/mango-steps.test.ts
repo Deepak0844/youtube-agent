@@ -127,6 +127,6 @@ describe("runFilm", () => {
     const md = report(s, 95.05);
     expect(md).toContain("| research |");
     expect(md).toMatch(/\*\*Total\*\*.*₹95/);
-    expect(md).toContain("Terminal film: 24 min, ₹199");
+    expect(md).toContain("Terminal film: 24 min, ₹169"); // $1.78 at this rate
   });
 });
