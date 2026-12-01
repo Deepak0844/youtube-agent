@@ -150,6 +150,11 @@ describe("story shape prompt", () => {
       expect(p).not.toContain("LADDER");
     }
   });
+  it("has no research step and no explainer FACTS format, but keeps the treatment and lines tasks", () => {
+    const p = PROMPTS.treatment(undefined, { shape: "story" });
+    for (const gone of ["Then research with WebSearch", "at most 4 searches", "End with \"Gaps:\"", "how-something-works"]) expect(p).not.toContain(gone);
+    for (const need of ["Your task now: research, then the treatment", "Then write film/TREATMENT.md", "film/lines.json", "No facts needed.", "follow the notes"]) expect(p).toContain(need);
+  });
   it("names the shape in the brief", () => {
     expect(briefText({ topic: "T", size: "1080x1920", seconds: [15, 30], lang: "en", shape: "story" })).toContain("Script shape: story");
   });

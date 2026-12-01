@@ -50,9 +50,11 @@ export function evidenceVerified(body: unknown): boolean {
 }
 
 /** Does the publish approval have to refuse for lack of verification? Claim-based evidence must be verified; a body that is not claims (a file-only row) is refused too. */
-export function evidenceVerificationProblem(requireEvidence: unknown, body: unknown): string | null {
+export function evidenceVerificationProblem(requireEvidence: unknown, body: unknown, o: { story?: boolean } = {}): string | null {
   if (requireEvidence === false) return null;
   if (!isObj(body)) return "the evidence must be claims that are verified (Evidence tab: Save and verify) before publishing";
+  // A kids story is fiction: with no claims there is nothing to verify. Any claim it does carry must still be verified below.
+  if (claimsOf(body)?.length === 0 && o.story) return null;
   if (claimsOf(body)?.length === 0) return "this video has no facts yet. On the Evidence tab press Add claim, write one, then Save and verify";
   return evidenceVerified(body) ? null : "the evidence must be verified (Evidence tab: Save and verify) before publishing";
 }

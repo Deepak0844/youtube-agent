@@ -20,7 +20,7 @@ export const STORY_RULES = `This film is a children's STORY, not an explainer. D
 - The plot is a retelling, in your own words, of a public-domain fable (Aesop and the like), or an original story with one clear moral. Never copy a published translation or a known film.
 - Short lines of 8 to 14 spoken words, one idea each, so the picture changes every 2 to 5 seconds.
 - The story ends with its moral, said plainly in one line. Warm and simple, nothing scary. No call to action (no subscribe, no comment below).
-- film/FACTS.md: one line for each health or safety claim in the story with its source; if there are none, one line saying there are no factual claims because this is a story.
+- Write film/FACTS.md only for health or safety claims the story makes, one per line as "- claim | sourced | source link | note" from an official body or a maker; if there are none, write "No facts needed."
 Also write film/STORY.json beside lines.json: {"character":"...","problem":"...","moral":"..."}.`;
 
 export function parseStory(raw: string): { ok: true; value: Story } | { ok: false; problem: string } {

@@ -77,7 +77,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="film-length">Length</Label>
-        <select id="film-length" name="length" defaultValue={FILM_LENGTHS[0].id} className={selectClass}>
+        <select key={shape === "story" ? "story" : "other"} id="film-length" name="length" defaultValue={FILM_LENGTHS[0].id} className={selectClass}>
           {FILM_LENGTHS.filter((l) => shape === "story" || l.id !== "15-30").map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
         </select>
       </div>

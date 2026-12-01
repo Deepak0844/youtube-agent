@@ -60,3 +60,18 @@ describe("seedClaims / sourceUrls", () => {
     expect(r.ok && sourceUrls(r.claims)).toEqual(["https://example.com/a"]);
   });
 });
+
+describe("a kids story and the evidence rule", () => {
+  const none = { claims: [] };
+  it("a story with no claims has nothing to verify, any other video still needs facts", () => {
+    expect(evidenceVerificationProblem(true, none, { story: true })).toBeNull();
+    expect(evidenceVerificationProblem(true, none)).toMatch(/no facts yet/);
+    expect(evidenceVerificationProblem(true, none, { story: false })).toMatch(/no facts yet/);
+  });
+  it("a story that does carry a claim must still verify it, and a file-only row is still refused", () => {
+    const claims = [{ text: "Sugar causes cavities", kind: "sourced", source_url: "https://example.com/a", quote: "sugar feeds the bacteria that cause cavities" }];
+    expect(evidenceVerificationProblem(true, { claims }, { story: true })).toMatch(/verified/);
+    expect(evidenceVerificationProblem(true, "not claims", { story: true })).toMatch(/claims that are verified/);
+  });
+});
+
