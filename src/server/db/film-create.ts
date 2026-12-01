@@ -54,7 +54,7 @@ type Made = { ok: true; videoId: string } | { ok: false; message: string };
 async function existing(db: pg.Pool, requestId: string, brief: FilmBrief): Promise<Made | null> {
   const row = (await db.query<{ video_id: string; brief: FilmBrief }>("select video_id, brief from films where request_id = $1", [requestId])).rows[0];
   if (!row) return null;
-  const asked = (b: FilmBrief) => JSON.stringify([b.topic, b.size, b.seconds, b.lang, b.notes ?? "", filmStyle(b.style)?.id, b.slowerPct ?? 0]);
+  const asked = (b: FilmBrief) => JSON.stringify([b.topic, b.size, b.seconds, b.lang, b.notes ?? "", filmStyle(b.style)?.id, b.slowerPct ?? 0, b.shape ?? "", b.niche ?? "", b.hook?.text ?? ""]);
   return asked(row.brief) === asked(brief) ? { ok: true, videoId: row.video_id } : { ok: false, message: "This form was already used for another film. Reload the page to start a new one." };
 }
 

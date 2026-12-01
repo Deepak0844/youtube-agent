@@ -109,6 +109,15 @@ describe("startFilm", () => {
     expect(await startFilm(db.pool, queue(), OWNER, asked, ready)).toEqual(r);
     expect(await startFilm(db.pool, queue(), OWNER, { ...asked, slowerPct: 20 }, ready)).toMatchObject({ ok: false, message: expect.stringContaining("already used") });
   });
+  it("keeps the ladder shape and hook, and the same request id with another hook is refused", async () => {
+    const hook = { text: "If you lock a door with a stick, you have a lock.", formula: "invention-ladder" };
+    const asked = request({ shape: "ladder", niche: "objects", hook });
+    const r = await startFilm(db.pool, queue(), OWNER, asked, ready);
+    if (!r.ok) throw new Error(r.message);
+    expect((await loadFilm(db.pool, r.videoId))!.brief).toMatchObject({ shape: "ladder", niche: "objects", hook });
+    expect(await startFilm(db.pool, queue(), OWNER, asked, ready)).toEqual(r);
+    expect(await startFilm(db.pool, queue(), OWNER, { ...asked, hook: { ...hook, text: "If you wedge a door shut, you have a lock." } }, ready)).toMatchObject({ ok: false, message: expect.stringContaining("already used") });
+  });
 
   it("a style that is not in the list starts nothing", async () => {
     expect(await startFilm(db.pool, queue(), OWNER, request({ style: "claymation" as never }), ready)).toMatchObject({ ok: false, message: "Pick a style from the list." });

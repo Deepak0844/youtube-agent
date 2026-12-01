@@ -37,7 +37,11 @@ export const filmRequestSchema = z.object({
   requestId: z.uuid("Reload the page and try again."),
   style: z.enum(["iso-infographic", "whiteboard", "blender-3d"], "Pick a style from the list.").optional(),
   slowerPct: z.literal(FILM_PACES, "Pick a voice pace from the list.").optional(),
-}).refine((f) => f.style !== "blender-3d" || f.size === "1080x1920", "A 3D film is tall only.");
+  shape: z.enum(["explain", "ladder"], "Pick a script shape from the list.").optional(),
+  niche: z.enum(["objects", "tech", "science-history", "money"], "Pick a topic area from the list.").optional(),
+  hook: z.object({ text: z.string().trim().min(1).max(200), textEn: z.string().trim().min(1).max(200).optional(), formula: z.string().trim().min(1).max(60) }).optional(),
+}).refine((f) => f.style !== "blender-3d" || f.size === "1080x1920", "A 3D film is tall only.")
+  .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.");
 export type FilmRequest = FilmBrief & { channelId: string | null; requestId: string };
 
 export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest } | { ok: false; message: string } {
@@ -49,5 +53,5 @@ export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest }
 
 export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {
   const g = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : "");
-  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, notes: g("notes") || undefined, channelId: g("channel") || null, requestId: g("requestId") });
+  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, hook: g("hookText") ? { text: g("hookText"), ...(g("hookTextEn") ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
 }

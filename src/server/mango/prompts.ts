@@ -3,6 +3,14 @@ import { filmStyle, type FilmStyle, type SlowerPct } from "@/server/core/film-fo
 // What each AI run of a film is asked. The directing rules come only from the guides, given whole: these prompts say the
 // step's task, what to read, and how this app's tools stand in for the guides' commands.
 
+export type LadderNiche = "objects" | "tech" | "science-history" | "money";
+export interface FilmHook {
+  text: string;
+  /** English version, the one the hook scorer reads. */
+  textEn?: string;
+  formula: string;
+}
+
 export interface FilmBrief {
   topic: string;
   size: "1080x1920" | "1920x1080";
@@ -13,10 +21,14 @@ export interface FilmBrief {
   style?: FilmStyle;
   /** How much slower than normal the narration is. Absent: normal. */
   slowerPct?: SlowerPct;
+  /** Absent: an explainer, exactly as before. */
+  shape?: "explain" | "ladder";
+  niche?: LadderNiche;
+  hook?: FilmHook;
 }
 
 export const briefText = (b: FilmBrief): string =>
-  [`Style: ${filmStyle(b.style)?.label}`, `Topic: ${b.topic}`, `Shape: ${b.size}, 24 fps`, `Length: ${b.seconds[0]} to ${b.seconds[1]} seconds`, `Language: ${b.lang === "ta" ? "Tamil" : "English"}`, `Voice: narration, voiced by the studio. Captions burned in.`, ...(b.slowerPct ? [`The voice is slowed by ${b.slowerPct}%: write about ${Math.round(100 - 10_000 / (100 + b.slowerPct))}% fewer words, so the film stays within its length.`] : []), ...(b.notes ? [`Owner's notes: ${b.notes}`] : [])].join("\n");
+  [`Style: ${filmStyle(b.style)?.label}`, `Topic: ${b.topic}`, `Shape: ${b.size}, 24 fps`, `Length: ${b.seconds[0]} to ${b.seconds[1]} seconds`, `Language: ${b.lang === "ta" ? "Tamil" : "English"}`, `Voice: narration, voiced by the studio. Captions burned in.`, ...(b.slowerPct ? [`The voice is slowed by ${b.slowerPct}%: write about ${Math.round(100 - 10_000 / (100 + b.slowerPct))}% fewer words, so the film stays within its length.`] : []), ...(b.notes ? [`Owner's notes: ${b.notes}`] : []), ...(b.shape === "ladder" ? [`Script shape: ladder${b.niche ? ` (${b.niche})` : ""}`] : []), ...(b.hook ? [`Opening hook (use it as the first narration line): ${b.hook.text}`] : [])].join("\n");
 
 export const HERE = `You are making one film, in one session from the research to the finished film. The owner's brief is in input/brief.md.
 This app runs the guides' commands for you. Where a guide tells you to run something, use these tools instead; everything else in the guides applies.
