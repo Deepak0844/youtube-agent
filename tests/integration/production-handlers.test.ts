@@ -24,7 +24,7 @@ const registry = () => {
 describe("production handlers", () => {
   it("wires every step of the routes that remain; paid generation is not wired", () => {
     const h = productionHandlers(db.pool);
-    expect(Object.keys(h).sort()).toEqual(["build", "draft", "outline", "qa", "render", "reply_drafts", "seo", "sfx", "thumbnail", "tts", "voice"]);
+    expect(Object.keys(h).sort()).toEqual(["build", "draft", "look", "outline", "qa", "render", "reply_drafts", "seo", "sfx", "thumbnail", "tts", "voice"]);
   });
 
   it("the old engines' steps refuse with a plain sentence and reserve nothing", async () => {
