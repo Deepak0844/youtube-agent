@@ -23,7 +23,7 @@ export function hostRootChecker(cfg: Pick<RunnerConfig, "root" | "hostRoot" | "i
     if (now() < okUntil) return null;
     try {
       const mine = (await list(cfg.root)).sort().join("\n");
-      const theirs = (await probe(["run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "-v", `${cfg.hostRoot}:/probe:ro`, "--entrypoint", "ls", cfg.image, "-1A", "/probe"])).split("\n").filter(Boolean).sort().join("\n");
+      const theirs = (await probe(["run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--mount", `type=bind,source=${cfg.hostRoot},target=/probe,readonly`, "--entrypoint", "ls", cfg.image, "-1A", "/probe"])).split("\n").filter(Boolean).sort().join("\n");
       if (mine === theirs) { okUntil = now() + 600_000; return null; }
       return `HOST_STORAGE_ROOT (${cfg.hostRoot}) is not the folder mounted at ${cfg.root}: renders would see the wrong files. Set it to the host path of the data folder.`;
     } catch {

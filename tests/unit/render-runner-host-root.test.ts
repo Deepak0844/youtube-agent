@@ -26,7 +26,7 @@ describe("hostRootChecker", () => {
   it("mounts the host root read-only with no network", async () => {
     let args: string[] = [];
     await hostRootChecker(cfg, async () => [], async (a) => { args = a; return ""; })();
-    expect(args).toEqual(expect.arrayContaining(["--network", "none", "--read-only", "-v", "/Users/me/data:/probe:ro"]));
+    expect(args).toEqual(expect.arrayContaining(["--network", "none", "--read-only", "--mount", "type=bind,source=/Users/me/data,target=/probe,readonly"]));
   });
   it("says the check could not run when the test container does not start", async () => {
     expect(await hostRootChecker(cfg, async () => ["videos"], async () => { throw new Error("no docker"); })()).toMatch(/could not be checked/);

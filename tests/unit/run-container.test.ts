@@ -37,7 +37,7 @@ const ctx = () => ({
   log: (l: string) => logs.push(l), nextStep: () => 0, paid: async () => { throw new Error("no paid calls"); },
 }) as unknown as StageContext;
 
-const mountOf = (args: string[], dst: string) => args[args.findIndex((a, i) => args[i - 1] === "-v" && a.split(":")[1] === dst)]!;
+const mountOf = (args: string[], dst: string) => args[args.findIndex((a, i) => args[i - 1] === "--mount" && a.includes(`,target=${dst}`))]!;
 const pngHead = () => {
   const b = Buffer.alloc(33);
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]).copy(b, 0);
@@ -63,7 +63,7 @@ function renderer(behave?: (spec: ChildSpec, outDir: string) => ChildResult, ove
           spec.onLine?.("not-an-id; rm -rf /");
         }
         if (spec.args[0] !== "run") return OK;
-        const outDir = mountOf(spec.args, "/out").split(":")[0]!;
+        const outDir = /source=([^,]+),/.exec(mountOf(spec.args, "/out"))![1]!;
         if (behave) return behave(spec, outDir);
         for (const l of ["PROGRESS 0", "PROGRESS 55", "PROGRESS 100"]) spec.onLine?.(l);
         writeFileSync(path.join(outDir, "out.png"), pngHead());
@@ -95,7 +95,7 @@ describe("render container", () => {
       "--user", "10001:10001", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
       "--pids-limit", "512", "--memory", "2700m", "--memory-swap", "2700m", "--cpus", "2", // clamped to the daemon (2 CPUs, 90% of 3000 MB)
       "--log-driver", "none", "--label", `ytstudio.job=${name}`, "--label", "ytstudio.worker=w-1",
-      "-v", `${attemptDir}/thumb-in:/in:ro`, "-v", `${attemptDir}/thumb-out:/out:rw`, "-v", `${path.resolve("remotion/kit")}:/opt/render/kit:ro`,
+      "--mount", `type=bind,source=${attemptDir}/thumb-in,target=/in,readonly`, "--mount", `type=bind,source=${attemptDir}/thumb-out,target=/out`, "--mount", `type=bind,source=${path.resolve("remotion/kit")},target=/opt/render/kit,readonly`,
       "-w", "/tmp", "--entrypoint", "node", IMAGE_ID, "/opt/render/kit/render-entry.mjs", "/in", "/out/out.png",
     ]);
     expect(removed().slice(0, 2)).toEqual([["rm", "-f", name], ["rm", "-f", "abcdef123456"]]);
@@ -110,15 +110,15 @@ describe("render container", () => {
   it("without kitDir (production) only /in and /out are mounted: the kit is inside the image", async () => {
     await draw(renderer(undefined, { kitDir: undefined }));
     const a = run().args;
-    expect(a.filter((_, i) => a[i - 1] === "-v")).toEqual([`${attemptDir}/thumb-in:/in:ro`, `${attemptDir}/thumb-out:/out:rw`]);
+    expect(a.filter((_, i) => a[i - 1] === "--mount")).toEqual([`type=bind,source=${attemptDir}/thumb-in,target=/in,readonly`, `type=bind,source=${attemptDir}/thumb-out,target=/out`]);
   });
 
   it("mounts the host-side path of /in and /out when a mapper is given", async () => {
     const toHost = (q: string) => q.replace(root, "/host-root");
     await draw(renderer((_, outDir) => (writeFileSync(path.join(outDir.replace("/host-root", root), "out.png"), pngHead()), OK), { hostPath: toHost }));
     const a = run().args;
-    expect(mountOf(a, "/in")).toBe(`${toHost(attemptDir)}/thumb-in:/in:ro`);
-    expect(mountOf(a, "/out")).toBe(`${toHost(attemptDir)}/thumb-out:/out:rw`);
+    expect(mountOf(a, "/in")).toBe(`type=bind,source=${toHost(attemptDir)}/thumb-in,target=/in,readonly`);
+    expect(mountOf(a, "/out")).toBe(`type=bind,source=${toHost(attemptDir)}/thumb-out,target=/out`);
   });
 
   it("surfaces progress as stage log lines", async () => {

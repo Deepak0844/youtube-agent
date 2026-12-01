@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SETTINGS } from "@/server/core/settings-registry";
-import { MAX_OUTPUT_BYTES, renderArgs, renderJobSchema, renderPlan, RENDER_KINDS, type RenderJob } from "@/server/render/render-job";
+import { MAX_OUTPUT_BYTES, mountable, renderArgs, renderJobSchema, renderPlan, RENDER_KINDS, type RenderJob } from "@/server/render/render-job";
 
 // A job is the only thing the worker hands to whoever starts the container.
 const IMAGE = "sha256:" + "a".repeat(64);
@@ -23,10 +23,10 @@ describe("renderPlan", () => {
     expect(renderPlan(job({ config: { ...CONFIG, timeoutS: 120 } }), at).timeoutMs).toBe(120_000);
   });
   it("passes the dev kit override and the host-path rewrite through, only when the caller gives them", () => {
-    expect(renderPlan(job(), at).args.some((a) => a.includes("/opt/render/kit:ro"))).toBe(false);
+    expect(renderPlan(job(), at).args.some((a) => a.includes("target=/opt/render/kit"))).toBe(false);
     const dev = renderPlan(job(), { ...at, kitDir: "/repo/remotion/kit", hostPath: (p) => p.replace("/data", "/host") }).args;
-    expect(dev).toContain("/repo/remotion/kit:/opt/render/kit:ro");
-    expect(dev).toContain("/host/videos/v1/attempt-1/render-in:/in:ro");
+    expect(dev).toContain("type=bind,source=/repo/remotion/kit,target=/opt/render/kit,readonly");
+    expect(dev).toContain("type=bind,source=/host/videos/v1/attempt-1/render-in,target=/in,readonly");
   });
   it("covers every kind and nothing else", () => {
     expect([...RENDER_KINDS]).toEqual(["thumbnail", "mango-sound", "mango-render"]);
@@ -79,5 +79,20 @@ describe("the schema ceilings never reject what the settings page allows", () =>
     while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (schema.safeParse(mid).success) lo = mid; else hi = mid; }
     const config = { ...CONFIG, [field]: lo };
     expect(renderJobSchema.safeParse({ ...job(), config }).success, `${key} max ${lo}`).toBe(true);
+  });
+});
+
+describe("mountable", () => {
+  it("accepts a path with a colon (a --mount source may hold one)", () => {
+    expect(mountable("/Users/jane doe/data:x")).toBe("/Users/jane doe/data:x");
+  });
+  it.each([["/a,b"], ['/a"b'], ["/a\nb"], ["/a\0b"], ["relative"]])("still refuses %j", (p) => {
+    expect(() => mountable(p)).toThrow("cannot be mounted safely");
+  });
+  it("mounts /in read-only and /out writable with --mount, never -v", () => {
+    const a = renderPlan(job(), at).args;
+    expect(a).toContain("type=bind,source=/data/videos/v1/attempt-1/render-in,target=/in,readonly");
+    expect(a).toContain("type=bind,source=/data/videos/v1/attempt-1/render-out,target=/out");
+    expect(a).not.toContain("-v");
   });
 });

@@ -17,7 +17,7 @@ describe("the sound job", () => {
       "--pids-limit", "512", "--memory", "3000m", "--memory-swap", "3000m", "--cpus", "2",
       "--ulimit", `fsize=${1024 ** 3}:${1024 ** 3}`, "--ulimit", "core=0:0",
       "--log-driver", "none", "--label", "ytstudio.job=ytstudio-render-run1-abcd1234", "--label", "ytstudio.worker=w-1",
-      "-v", "/d/in:/in:ro", "-v", "/d/out:/out:rw", "-w", "/tmp", "--entrypoint", "sh", at.imageRef, "/opt/mango/sound.sh", "24", "2",
+      "--mount", "type=bind,source=/d/in,target=/in,readonly", "--mount", "type=bind,source=/d/out,target=/out", "-w", "/tmp", "--entrypoint", "sh", at.imageRef, "/opt/mango/sound.sh", "24", "2",
     ]);
     expect(p.timeoutMs).toBe(30 * 60_000);
   });
