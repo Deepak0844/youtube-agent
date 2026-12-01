@@ -3,6 +3,7 @@ import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import type { Transcriber } from "@/server/providers/stt/voicestudio-stt";
+import { RendererUnavailable } from "./blender-renderer";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import type { MangoSize } from "./jobs";
 import { syncFilm } from "./sync";
@@ -94,7 +95,8 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
     const { finalPath } = await d.renderer.finish(d.ctx, d.videoId, { fps: FPS, grain: 0 });
     await copyRegular(finalPath, out);
   } catch (e) {
-    if (!(e instanceof KnownFailure)) throw e;
+    // A Mac that cannot draw is no fault of the film: it must not reach the AI's fix round.
+    if (!(e instanceof KnownFailure) || e instanceof RendererUnavailable) throw e;
     return { finalPath: "", failures: [e.message] };
   }
 
