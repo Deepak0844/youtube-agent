@@ -1,0 +1,4 @@
+# Keep Linux line endings on every computer: a Windows checkout must not turn the scripts that run inside Linux containers into CRLF.
+* text=auto eol=lf
+# Licence texts are kept as the authors shipped them.
+infra/render/fonts/OFL-*.txt -text
