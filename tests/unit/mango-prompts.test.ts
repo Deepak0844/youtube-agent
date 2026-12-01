@@ -96,6 +96,10 @@ describe("film styles", () => {
       expect([PROMPTS.treatment(), PROMPTS.look(style), PROMPTS.build(true, style), PROMPTS.build(false, style), PROMPTS.fix(), briefText({ ...brief, ...(style && { style }) })].map(hash)).toEqual(pinned);
     }
   });
+  it("a slower voice pace is told to the director, so the script has fewer words", () => {
+    expect(briefText({ ...brief, slowerPct: 15 })).toContain("The voice is slowed by 15%: write about 13% fewer words, so the film stays within its length.");
+    expect(briefText(brief)).not.toContain("slowed");
+  });
   it("the brief names the film's style", () => {
     expect(briefText({ ...brief, style: "whiteboard" }).split("\n")[0]).toBe("Style: Whiteboard");
   });

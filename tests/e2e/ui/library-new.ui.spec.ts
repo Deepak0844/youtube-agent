@@ -21,6 +21,7 @@ test("New video offers the film form, says the cost, and explains why a film can
   await expect(page.getByLabel("Length").locator("option")).toHaveText(["30 to 60 seconds", "60 to 90 seconds"]);
   await expect(page.getByLabel("Style").locator("option")).toHaveText(["Isometric Infographic", "Whiteboard"]);
   await page.getByLabel("Style").selectOption("whiteboard");
+  await expect(page.getByLabel("Voice pace").locator("option")).toHaveText(["Normal", "10% slower", "15% slower", "20% slower"]);
   await noPageScroll(page);
 
   await page.getByLabel("Topic").fill("How a microwave heats food");

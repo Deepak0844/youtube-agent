@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, startTransition } from "react";
-import { FILM_LANGUAGES, FILM_LENGTHS, FILM_SIZES, FILM_STYLES, NOTES_MAX, TOPIC_MAX } from "@/server/core/film-form";
+import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, NOTES_MAX, TOPIC_MAX } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -22,10 +22,10 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
     startTransition(() => run(data));
   };
   return (
-    <form onSubmit={submit} className="grid min-w-0 gap-4 rounded-card border border-border bg-surface p-pad md:grid-cols-2 xl:grid-cols-5">
+    <form onSubmit={submit} className="grid min-w-0 gap-4 rounded-card border border-border bg-surface p-pad md:grid-cols-2 xl:grid-cols-6">
       <input type="hidden" name="requestId" value={requestId} />
       {Object.entries(from).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-      <div className="flex flex-col gap-2 md:col-span-2 xl:col-span-5">
+      <div className="flex flex-col gap-2 md:col-span-2 xl:col-span-6">
         <Label htmlFor="film-topic">Topic</Label>
         <Input id="film-topic" name="topic" defaultValue={prefill?.topic} required maxLength={TOPIC_MAX} autoComplete="off" placeholder="How a microwave heats food" />
       </div>
@@ -54,20 +54,27 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
         </select>
       </div>
       <div className="flex flex-col gap-2">
+        <Label htmlFor="film-pace">Voice pace</Label>
+        <select id="film-pace" name="pace" defaultValue="" className={selectClass}>
+          <option value="">Normal</option>
+          {FILM_PACES.map((p) => <option key={p} value={p}>{p}% slower</option>)}
+        </select>
+      </div>
+      <div className="flex flex-col gap-2">
         <Label htmlFor="film-channel">Channel (optional)</Label>
         <select id="film-channel" name="channel" defaultValue={channels.some((c) => c.channelId === prefill?.channelId) ? prefill!.channelId! : ""} className={selectClass}>
           <option value="">Choose later</option>
           {channels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>)}
         </select>
       </div>
-      <div className="flex flex-col gap-2 md:col-span-2 xl:col-span-5">
+      <div className="flex flex-col gap-2 md:col-span-2 xl:col-span-6">
         <Label htmlFor="film-notes">Notes for the director (optional)</Label>
         <textarea id="film-notes" name="notes" defaultValue={prefill?.notes} rows={4} maxLength={NOTES_MAX} className={areaClass} />
       </div>
-      <p data-testid="film-cost" className="m-0 max-w-prose text-body text-muted md:col-span-2 xl:col-span-5">
+      <p data-testid="film-cost" className="m-0 max-w-prose text-body text-muted md:col-span-2 xl:col-span-6">
         Research starts when you press Start film, and uses your Claude subscription. It then stops for you to approve the plan before anything is drawn. Claude stops at about ₹{limitInr} for this film; its last reply can go over. A paid voice is counted separately.
       </p>
-      <div className="flex flex-wrap items-center gap-4 md:col-span-2 xl:col-span-5">
+      <div className="flex flex-wrap items-center gap-4 md:col-span-2 xl:col-span-6">
         <Button type="submit" loading={pending}>Start film</Button>
         {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{state.error}</p> : null}
       </div>

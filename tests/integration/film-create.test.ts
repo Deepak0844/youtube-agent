@@ -149,7 +149,14 @@ describe("parseFilmForm", () => {
     expect(form()).toEqual({ ok: true, value: { topic: "How a microwave heats food", size: "1080x1920", seconds: [30, 60], lang: "en", channelId: null, requestId: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91" } });
     expect(form({ length: "60-90", lang: "ta", channel: "UC1", notes: " calm ", size: "1920x1080" })).toMatchObject({ ok: true, value: { seconds: [60, 90], lang: "ta", channelId: "UC1", notes: "calm" } });
   });
+  it("reads the voice pace; normal is saved as no choice", () => {
+    expect(form({ pace: "15" })).toMatchObject({ ok: true, value: { slowerPct: 15 } });
+    const normal = form({ pace: "" });
+    expect(normal.ok && normal.value.slowerPct).toBeUndefined();
+    expect(normal.ok).toBe(true);
+  });
   it.each([
+    [{ pace: "50" }, /voice pace/i], [{ pace: "fast" }, /voice pace/i],
     [{ topic: "  " }, /topic/i], [{ topic: "x".repeat(301) }, /300/], [{ size: "720x1280" }, /shape/i], [{ length: "90-180" }, /length/i],
     [{ lang: "hi" }, /English or Tamil/], [{ notes: "x".repeat(4001) }, /4000/], [{ requestId: "1" }, /reload/i],
   ])("refuses %o", (over, why) => {

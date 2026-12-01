@@ -19,6 +19,10 @@ export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
 /** The listed style, or undefined for a value that is not in the list: it names a folder, so nothing else is ever used. */
 export const filmStyle = (id: string = FILM_STYLES[0].id) => FILM_STYLES.find((s) => s.id === id);
 
+/** "N% slower": every narration line lasts N% longer. Applied by the app, so it works with any voice. Normal is saved as nothing. */
+export const FILM_PACES = [10, 15, 20] as const;
+export type SlowerPct = (typeof FILM_PACES)[number];
+
 export const TOPIC_MAX = 300;
 export const NOTES_MAX = 4000;
 
@@ -32,6 +36,7 @@ export const filmRequestSchema = z.object({
   /** Made once each time the form is opened: one id starts at most one film. */
   requestId: z.uuid("Reload the page and try again."),
   style: z.enum(["iso-infographic", "whiteboard"], "Pick a style from the list.").optional(),
+  slowerPct: z.literal(FILM_PACES, "Pick a voice pace from the list.").optional(),
 });
 export type FilmRequest = FilmBrief & { channelId: string | null; requestId: string };
 
@@ -44,5 +49,5 @@ export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest }
 
 export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {
   const g = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : "");
-  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, notes: g("notes") || undefined, channelId: g("channel") || null, requestId: g("requestId") });
+  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, notes: g("notes") || undefined, channelId: g("channel") || null, requestId: g("requestId") });
 }

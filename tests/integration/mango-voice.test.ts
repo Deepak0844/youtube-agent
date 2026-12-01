@@ -73,6 +73,20 @@ describe("voiceFilm", () => {
     expect(r.spentMicroUsd).toBe(0);
   }, 120_000);
 
+  it("slows every line by the film's voice pace, word times too, without voicing it again", async () => {
+    const speak = (slowerPct?: number) => {
+      const e = ears(LINES);
+      return voiceFilm(ctx(), deps(), { lines: LINES, lang: "en", filmDir: film(), choice: choice(), transcriber: e.transcriber, onLine: e.onLine, ...(slowerPct && { slowerPct }) });
+    };
+    const normal = await speak();
+    said = [];
+    const slow = await speak(20);
+    expect(said).toEqual([]); // the saved takes are reused
+    expect(slow.durations.n01! / normal.durations.n01!).toBeCloseTo(1.2, 1);
+    expect(slow.words.n01![1]).toEqual({ word: "flame", startS: 0.12, endS: 0.24 });
+    expect(JSON.parse(readFileSync(path.join(film(), "voice", "dur.json"), "utf8"))).toEqual(slow.durations);
+  }, 120_000);
+
   it("retries a free line three times, then names it and keeps the good ones", async () => {
     const e = ears(LINES, ["It runs at 12 cm."]);
     await expect(voiceFilm(ctx(), deps(), { lines: LINES, lang: "en", filmDir: film(), choice: choice(), transcriber: e.transcriber, onLine: e.onLine })).rejects.toThrow(/Line n02 .*wrong words.*The other lines are kept/);
