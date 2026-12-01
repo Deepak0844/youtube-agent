@@ -1,3 +1,4 @@
+import { focusRing } from "@/ui/lib/cn";
 import Link from "next/link";
 import { SpokenDifferently } from "@/ui/domain/spoken-differently";
 import { buildBeatRows } from "@/server/core/beat-rows";
@@ -158,7 +159,8 @@ const STEP_WORD: Record<StepBarState, string> = { done: "done", waiting: "waitin
 /** One line of steps (spec §4.3): done ✓, waiting for you, running, failed ✕, to do; words and marks, not colour alone. */
 function StepBar({ p }: { p: VideoPage }) {
   return (
-    <ol aria-label="Progress" data-testid="step-bar" className="m-0 flex min-w-0 list-none overflow-x-auto rounded-card border border-border bg-surface p-0">
+    // tabIndex: with four or more steps the bar scrolls on a phone, and the keyboard must be able to scroll it.
+    <ol tabIndex={0} aria-label="Progress" data-testid="step-bar" className={`m-0 flex min-w-0 list-none overflow-x-auto rounded-card border border-border bg-surface p-0 ${focusRing}`}>
       {stepBar(p.stages).map((s, i) => (
         <li key={i} className={`flex min-w-max flex-1 flex-col gap-0.5 border-r border-border px-3 py-2 last:border-0 ${STEP_LOOK[s.state]}`}>
           <span className="text-small">{i + 1} · {STEP_WORD[s.state]}</span>

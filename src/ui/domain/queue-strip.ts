@@ -3,7 +3,7 @@ import { stagesFor, type CutStage, type StageStatus } from "./stages";
 // Plain string unions on purpose: the UI layer does not import from the server layers (eslint import boundaries).
 export type EngineStage = "outline" | "draft" | "pictures" | "build" | "generate" | "tts" | "render" | "voice" | "sfx" | "qa";
 export type RunState = "queued" | "running" | "succeeded" | "failed" | "needs_decision" | "cancelled";
-export type OpenGate = "outline" | "script" | "cost" | "video" | "evidence" | "publish";
+export type OpenGate = "outline" | "script" | "look" | "cost" | "video" | "evidence" | "publish";
 
 // Turns what the engine knows about one short video (newest run per stage, the open gate, the upload row) into the
 // eight segments of the Cut strip. Pure: no IO. The engine has more stages than the strip has segments, so some

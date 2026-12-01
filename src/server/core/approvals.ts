@@ -34,7 +34,7 @@ export function noteProblem(note: unknown): string | null {
 export const captionsNeedTick = (captions: unknown): boolean => isObj(captions) && captions.approximate === true && captions.checked_by_owner !== true;
 
 /** Gates whose action exists in Phase 2. The others are refused until their phase ships. */
-export const IMPLEMENTED_GATES = ["outline", "script", "cost", "video", "thumbnail", "evidence", "publish"] as const;
+export const IMPLEMENTED_GATES = ["outline", "script", "look", "cost", "video", "thumbnail", "evidence", "publish"] as const;
 export type ImplementedGate = (typeof IMPLEMENTED_GATES)[number];
 export const isImplementedGate = (g: unknown): g is ImplementedGate => typeof g === "string" && (IMPLEMENTED_GATES as readonly string[]).includes(g);
 
@@ -45,7 +45,7 @@ export interface StoredContent {
 }
 export interface LiveInputs {
   /** Newest version of each content kind, absent when none exists. */
-  content: Partial<Record<"outline" | "script" | "cost_plan" | "video" | "thumbnail" | "evidence" | "metadata" | "captions", StoredContent>>;
+  content: Partial<Record<"outline" | "script" | "look_frames" | "cost_plan" | "video" | "thumbnail" | "evidence" | "metadata" | "captions", StoredContent>>;
   channelId: string | null;
 }
 export type LiveHash = { ok: true; hash: string } | { ok: false; reason: string };
@@ -88,6 +88,9 @@ function liveHashUnsafe(gate: GateId, i: LiveInputs): LiveHash {
       return c.outline ? { ok: true, hash: gateHash("outline", { outline: contentDigest(c.outline) }) } : NOTHING("outline");
     case "script":
       return c.script ? { ok: true, hash: gateHash("script", { script: contentDigest(c.script) }) } : NOTHING("script");
+    case "look":
+      // The test pictures of a 3D film: the body names them and carries the fingerprint of the pictures and their code.
+      return c.look_frames ? { ok: true, hash: gateHash("look", { look_frames: contentDigest(c.look_frames) }) } : NOTHING("test pictures");
     case "video":
       // Captions (when the voice stage made them) are part of what is approved, including the owner's "I checked the captions" tick.
       return c.video ? { ok: true, hash: gateHash("video", { video_file: c.captions ? partHash({ video: contentDigest(c.video), captions: contentDigest(c.captions) }) : contentDigest(c.video) }) } : NOTHING("video");
@@ -139,11 +142,12 @@ function liveHashUnsafe(gate: GateId, i: LiveInputs): LiveHash {
   }
 }
 
-export type GateContentKind = "outline" | "script" | "cost_plan" | "video" | "thumbnail" | "evidence" | "metadata" | "captions";
+export type GateContentKind = "outline" | "script" | "look_frames" | "cost_plan" | "video" | "thumbnail" | "evidence" | "metadata" | "captions";
 /** The content kinds each implemented gate's hash is computed from (and records in the approval row). */
 export const GATE_KINDS: Readonly<Record<ImplementedGate, readonly GateContentKind[]>> = Object.freeze({
   outline: ["outline"],
   script: ["script"],
+  look: ["look_frames"],
   cost: ["cost_plan"],
   video: ["video", "captions"],
   thumbnail: ["thumbnail"],

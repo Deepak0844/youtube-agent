@@ -19,6 +19,7 @@ export interface EngineConfig {
   breaker: { threshold: number; cooldownS: number; stages: readonly string[] };
   uploadsConcurrent: number;
   qa: { short: QaTrack; long: QaTrack; meanDbMin: number; peakDbMax: number; loopDiffMax: number; durationToleranceS: number };
+  film3dRenderTimeoutS: number;
   render: { timeoutS: number; cpus: number; memoryMb: number; pids: number };
   /** The new video engine (ADR 0015). */
   engine: { enabled: boolean; buildTimeoutS: number; longBuildTimeoutS: number; maxTurns: number; limitRetryS: number; model: "sonnet" | "opus" };
@@ -59,6 +60,7 @@ export function buildEngineConfig(stored: ReadonlyMap<string, unknown>): EngineC
       loopDiffMax: get("qa.loop_diff_max"),
       durationToleranceS: get("qa.duration_tolerance_s"),
     },
+    film3dRenderTimeoutS: get("engine.film3d_render_timeout_s"),
     render: { timeoutS: get("render.timeout_s"), cpus: get("render.cpus"), memoryMb: get("render.memory_mb"), pids: get("render.pids") },
     engine: { enabled: get("engine.enabled"), buildTimeoutS: get("engine.build_timeout_s"), longBuildTimeoutS: get("engine.long_build_timeout_s"), maxTurns: get("engine.max_turns"), limitRetryS: get("engine.limit_retry_s"), model: get("engine.model") },
   };
@@ -70,10 +72,14 @@ export function buildEngineConfig(stored: ReadonlyMap<string, unknown>): EngineC
 }
 
 /** Seconds a step may run. With the engine on, a film's render step gets two AI runs and two renders. The script step done by the engine gets the engine's run limit plus 5 minutes to check and save. The code-scene step done by the engine (engine.enabled) gets the longer of the engine's two build limits (a long video draws every chapter in this one step) plus 15 minutes for the final render, never less than the stage limit. */
-export function stageTimeoutS(config: EngineConfig, stageName: string): number {
+export function stageTimeoutS(config: EngineConfig, stageName: string, o: { film3d?: boolean } = {}): number {
+  // A 3D film draws frame by frame for hours (up to two renders at the renderer's 3 h stop, plus the AI's build and fix).
+  if (stageName === "render" && o.film3d && config.engine.enabled) return Math.max(config.timeoutStageS, config.film3dRenderTimeoutS);
   if (stageName === "tsx_author" && config.engine.enabled) return Math.max(config.timeoutStageS, Math.max(config.engine.buildTimeoutS, config.engine.longBuildTimeoutS) + 900);
   // Making a Mango film: the build and fix runs, and a render after each.
   if (stageName === "render" && config.engine.enabled) return Math.max(config.timeoutStageS, 2 * config.engine.buildTimeoutS + 2 * config.render.timeoutS);
+  // A 3D film's test pictures: the voice, then one AI run that draws.
+  if (stageName === "look" && config.engine.enabled) return Math.max(config.timeoutStageS, config.engine.buildTimeoutS + 900);
   if (stageName === "draft" && config.engine.enabled) return Math.max(config.timeoutStageS, config.engine.buildTimeoutS + 300);
   return config.timeoutStageS;
 }

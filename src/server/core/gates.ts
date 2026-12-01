@@ -4,7 +4,7 @@
 // holds the shared checks every implementation must pass, and tests/unit/gates.test.ts fails the build when a row here
 // has no suite registered.
 
-export const GATE_IDS = ["outline", "script", "cost", "chapter", "video", "thumbnail", "evidence", "publish", "comment_reply", "allow_public", "live_title"] as const;
+export const GATE_IDS = ["outline", "script", "look", "cost", "chapter", "video", "thumbnail", "evidence", "publish", "comment_reply", "allow_public", "live_title"] as const;
 export type GateId = (typeof GATE_IDS)[number];
 
 export interface Gate {
@@ -23,6 +23,7 @@ const row = (id: GateId, label: string, hashCovers: string[]): Gate => Object.fr
 export const GATES: readonly Gate[] = Object.freeze([
   row("outline", "Outline", ["outline"]),
   row("script", "Script", ["script"]),
+  row("look", "Test pictures (3D films)", ["look_frames"]),
   row("cost", "Cost", ["cost_plan", "providers_models", "path", "library_scene_versions", "quote"]),
   row("chapter", "Chapter review (long, optional)", ["chapter_render"]),
   row("video", "Video", ["video_file"]),
@@ -38,6 +39,7 @@ export const GATES: readonly Gate[] = Object.freeze([
 export const GATE_ROADMAP_PHASE: Readonly<Record<GateId, number>> = Object.freeze({
   outline: 6,
   script: 2,
+  look: 5,
   cost: 2,
   chapter: 6,
   video: 2,

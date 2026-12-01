@@ -75,6 +75,11 @@ export async function approvedScript(db: pg.Pool, videoId: string): Promise<Appr
   return { ok: true, hash: state.hash, script: row.body as Record<string, unknown>, beats: beats as Array<{ id?: unknown }> };
 }
 
+/** Whether the owner approved the newest test pictures of a 3D film. Pictures made after the approval void it. */
+export async function approvedLook(db: pg.Pool, videoId: string): Promise<boolean> {
+  return (await approvalState(db, videoId, "look")).approved;
+}
+
 export type ApprovedCostPlan = { ok: true; hash: string; body: unknown } | { ok: false; reason: string };
 
 /**

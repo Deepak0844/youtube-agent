@@ -50,8 +50,7 @@
     "helper:install": "bash helper/mac/setup.sh",
     "helper:uninstall": "sh helper/mac/uninstall.sh",
     "helper:blender-selftest": "tsx helper/blender/selftest.ts",
-    "blender:demo": "tsx scripts/blender-demo.ts",
-    "blender:film": "docker compose exec worker npx tsx scripts/blender-film-test.ts"
+    "blender:demo": "tsx scripts/blender-demo.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.88",

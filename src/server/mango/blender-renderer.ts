@@ -4,6 +4,7 @@ import { z } from "zod";
 import { NotProcessedError } from "@/server/core/error-class";
 import { redactLine } from "@/server/core/log-redact";
 import { KnownFailure } from "@/server/core/paid-call";
+import { istTime } from "@/server/engine/limit";
 import type { StageContext } from "@/server/core/stage-handler";
 import type { ContainerRunner } from "@/server/providers/renderer/container-runner";
 import { openRegular } from "@/server/storage/regular-file";
@@ -107,7 +108,14 @@ export function blenderRenderer(deps: { root: string; helper: Helper | null; run
     const total = Math.min(MAX_FRAMES, Math.max(1, Math.round(dur * BLENDER_FPS)));
     let done = 0;
     let judged = false;
-    const tell = () => ctx.progress?.(Math.min(99, Math.floor((100 * done) / total)));
+    // "Ready at" comes from this render's own frame times: a heavy scene and a light one differ many times over.
+    const began = now();
+    let fresh = 0;
+    const tell = () => {
+      const t = now();
+      const left = fresh >= 10 ? ((t - began) / fresh) * (total - done) : null;
+      ctx.progress?.(Math.min(99, Math.floor((100 * done) / total)), left === null ? undefined : `ready around ${istTime(new Date(t + left), new Date(t))} IST`);
+    };
     for (let from = 1; from <= total; from += BATCH_FRAMES) {
       const to = Math.min(from + BATCH_FRAMES - 1, total);
       const started = now();
@@ -119,6 +127,7 @@ export function blenderRenderer(deps: { root: string; helper: Helper | null; run
           tell();
         } else if (line.startsWith("@@ frame ")) {
           drawn++;
+          fresh++;
           done++;
           tell();
         }

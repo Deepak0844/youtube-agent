@@ -7,7 +7,7 @@ import { scriptSchema } from "@/server/core/script-contract";
 import { createStageContext } from "@/server/core/stage-handler";
 import { approvalReaders } from "@/server/db/approval-readers";
 import { approveGate, liveGateHash, sendBack } from "@/server/db/approvals";
-import { createFilm, loadFilm } from "@/server/db/films";
+import { createFilm, loadFilm, raiseFilmLimit } from "@/server/db/films";
 import { createPgPaidCallPorts } from "@/server/db/paid-call-adapter";
 import { advanceVideo } from "@/server/db/pipeline";
 import { claimStage, commitStage, failStage, getStage, insertQueuedStage } from "@/server/db/stages";
@@ -19,7 +19,7 @@ import { resumeLimitedSteps } from "@/worker/engine-resume";
 import { productionHandlers, NO_ENGINE_MESSAGE } from "@/worker/handlers";
 import { withAttempt } from "@/worker/stages/attempt";
 import type { StageDeps } from "@/worker/stages/deps";
-import { filmDraftAttempt, filmRenderAttempt, type FilmStageDeps } from "@/worker/stages/film";
+import { filmDraftAttempt, filmLookAttempt, filmRenderAttempt, type FilmStageDeps } from "@/worker/stages/film";
 import { withTestDb, type TestDb } from "../../support/db";
 
 // The two stages of a Mango film: research and plan, then (once the owner approved it) the film. The pipeline, database,
@@ -47,12 +47,12 @@ beforeEach(async () => {
   root = realpathSync(mkdtempSync(path.join(tmpdir(), "mstages-")));
 });
 
-type Action = { write?: Record<string, string>; then?: "ok" | "limit" | "nosession" | "hang" };
+type Action = { write?: Record<string, string>; then?: "ok" | "limit" | "nosession" | "hang" | "spend" };
 interface Rendered { finalPath: string; failures: string[] }
 
-async function world(plan: Action[]) {
+async function world(plan: Action[], o: { three?: boolean } = {}) {
   const videoId = (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: brief.topic })).id;
-  await createFilm(db.pool, videoId, brief, 400, crypto.randomUUID());
+  await createFilm(db.pool, videoId, o.three ? { ...brief, style: "blender-3d" } : brief, 400, crypto.randomUUID(), { reviewFrames: !!o.three });
   const bin = path.join(root, "bin");
   mkdirSync(bin, { recursive: true });
   const say = (p: Action[]) => writeFileSync(path.join(bin, "plan.json"), JSON.stringify(p));
@@ -65,7 +65,22 @@ async function world(plan: Action[]) {
     for (const [f, body] of [["final.mp4", "video"], ["poster.jpg", "jpg"], ["subtitles.srt", "srt"], ["CREDITS", "credits"]] as const) writeFileSync(path.join(out, f), body);
     return { finalPath: path.join(out, "final.mp4"), failures: [] };
   };
+  /** A stand-in for the Mac's 3D renderer: `why` is what the helper says when it cannot draw. */
+  const mac = { why: null as string | null, drawn: 0 };
+  const three = {
+    ready: async () => mac.why,
+    clean: async () => undefined,
+    run: async (_ctx: unknown, req: { job: { kind: string; times?: number[] } }) => {
+      const dir = path.join(root, "videos", videoId, "mango", "stills");
+      mkdirSync(dir, { recursive: true });
+      mac.drawn++;
+      const files = (req.job.times ?? []).map((t) => (writeFileSync(path.join(dir, `t_${t}.jpg`), `picture ${t} draw ${mac.drawn}`), `stills/t_${t}.jpg`));
+      return { where: "gpu", files, code: 0, lines: [] };
+    },
+    finish: async () => ({ finalPath: "", mixPath: "" }),
+  };
   const deps: FilmStageDeps = {
+    ...(o.three && { renderer: three as unknown as FilmStageDeps["renderer"] }),
     db: db.pool, root, stage: {} as StageDeps,
     engine: { root: engineRoot, command: { cmd: process.execPath, prefix: [FAKE, bin] }, killGraceMs: 200 },
     override: (wiring) => ({
@@ -77,7 +92,7 @@ async function world(plan: Action[]) {
       },
     }),
   };
-  const handlers = { draft: withAttempt({ db: db.pool, root }, filmDraftAttempt(deps)), render: withAttempt({ db: db.pool, root }, filmRenderAttempt(deps)) };
+  const handlers = { look: withAttempt({ db: db.pool, root }, filmLookAttempt(deps)), draft: withAttempt({ db: db.pool, root }, filmDraftAttempt(deps)), render: withAttempt({ db: db.pool, root }, filmRenderAttempt(deps)) };
   const queue = { calls: [] as string[], async enqueue(id: string) { queue.calls.push(id); return `job.${id}`; } };
   let abort = new AbortController();
   /** The worker stops (restart, shutdown or cancel); the next stage runs in a new one. */
@@ -91,7 +106,7 @@ async function world(plan: Action[]) {
     const config = buildEngineConfig(new Map<string, unknown>([["engine.enabled", true]]));
     const ctx = createStageContext({ stage: { id: stageId, name: row.name, inputHash: row.inputHash, videoId }, claim, config, signal: abort.signal, paid: createPgPaidCallPorts(db.pool) }).ctx;
     try {
-      const result = await handlers[row.name as "draft" | "render"](ctx);
+      const result = await handlers[row.name as "draft" | "look" | "render"](ctx);
       await commitStage(db.pool, claim, result);
       return result as { files: string[]; warnings?: string[] };
     } catch (e) {
@@ -100,34 +115,34 @@ async function world(plan: Action[]) {
     }
   }
   /** Moves the video on and runs the stage that appears; `name` is checked. */
-  async function next(name: "draft" | "render") {
+  async function next(name: "draft" | "look" | "render") {
     await advanceVideo(db.pool, queue, videoId, approvalReaders);
     const row = (await db.pool.query<{ id: string; name: string }>("select id, name from stage_runs where video_id = $1 and status = 'queued'", [videoId])).rows[0];
     expect(row?.name).toBe(name);
     return run(row!.id);
   }
   /** Runs a stage handler again on its own row, as a redelivered job would. */
-  const again = async (name: "draft" | "render") => run(await insertQueuedStage(db.pool, { videoId, name, inputHash: `again-${crypto.randomUUID()}` }));
+  const again = async (name: "draft" | "look" | "render") => run(await insertQueuedStage(db.pool, { videoId, name, inputHash: `again-${crypto.randomUUID()}` }));
   const session = async () => {
     const id = crypto.randomUUID();
     await db.pool.query("insert into sessions (id, token_hash, expires_at, absolute_expires_at) values ($1, $2, clock_timestamp() + interval '1 hour', clock_timestamp() + interval '7 days')", [id, `t-${id}`]);
     return { kind: "session" as const, sessionId: id };
   };
-  const approve = async () => {
+  const approve = async (gate: "script" | "look" = "script") => {
     await advanceVideo(db.pool, queue, videoId, approvalReaders);
-    const live = (await liveGateHash(db.pool, videoId, "script"))!;
-    expect((await approveGate(db.pool, { videoId, gate: "script", seenHash: live.hash, actor: await session() })).ok).toBe(true);
+    const live = (await liveGateHash(db.pool, videoId, gate))!;
+    expect((await approveGate(db.pool, { videoId, gate, seenHash: live.hash, actor: await session() })).ok).toBe(true);
   };
-  const back = async (note: string) => {
+  const back = async (note: string, gate: "script" | "look" = "script") => {
     await advanceVideo(db.pool, queue, videoId, approvalReaders);
-    const live = (await liveGateHash(db.pool, videoId, "script"))!;
-    expect((await sendBack(db.pool, { videoId, gate: "script", seenHash: live.hash, note, actor: await session() })).ok).toBe(true);
+    const live = (await liveGateHash(db.pool, videoId, gate))!;
+    expect((await sendBack(db.pool, { videoId, gate, seenHash: live.hash, note, actor: await session() })).ok).toBe(true);
   };
   const runs = (): Array<{ args: string[]; prompt: string; inputs: Record<string, string>; had: string[] }> =>
     existsSync(path.join(bin, "log.jsonl")) ? readFileSync(path.join(bin, "log.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
   const film = async () => (await loadFilm(db.pool, videoId))!;
   const arg = (i: number, flag: string) => runs()[i]!.args[runs()[i]!.args.indexOf(flag) + 1];
-  return { videoId, deps, say, engineRoot, voiced, seen, renders, queue, stopWorker, newWorker, next, again, approve, back, runs, film, arg };
+  return { session, mac, videoId, deps, say, engineRoot, voiced, seen, renders, queue, stopWorker, newWorker, next, again, approve, back, runs, film, arg };
 }
 
 describe("the plan stage", () => {
@@ -275,13 +290,119 @@ describe("the film stage", () => {
   }, 60_000);
 });
 
+describe("a 3D film's test pictures", () => {
+  const LOOK = { write: { "film/film.py": "DUR = 3", "film/FRAMES.json": "[1, 2]" } };
+  const pictures = async (videoId: string) => (await latestContent(db.pool, videoId, "look_frames"))!.body as { files: string[]; filmSha: string; back: string | null };
+  const stored = (videoId: string, f: string) => readFileSync(path.join(root, "videos", videoId, f), "utf8");
+
+  it("are voiced, drawn and saved for the owner, and the render follows their approval", async () => {
+    const w = await world([PLAN, LOOK, BUILD], { three: true });
+    await w.next("draft");
+    await w.approve();
+    await w.next("look");
+    expect(w.voiced).toEqual([LINES]);
+    const shown = await pictures(w.videoId);
+    expect(shown.files).toHaveLength(2);
+    for (const f of shown.files) expect(stored(w.videoId, f)).toMatch(/^picture/);
+    await advanceVideo(db.pool, w.queue, w.videoId, approvalReaders);
+    expect((await db.pool.query("select 1 from stage_runs where video_id = $1 and name = 'render'", [w.videoId])).rowCount).toBe(0);
+    expect(w.mac.drawn).toBe(1);
+    await w.approve("look");
+    const result = await w.next("render");
+    expect(result.files).toContain("final.mp4");
+    expect(w.runs()).toHaveLength(3); // plan, pictures, build
+    expect(w.voiced).toHaveLength(1);
+  }, 60_000);
+
+  it("sent back: the note is given once and new pictures are made", async () => {
+    const w = await world([PLAN, LOOK, LOOK, LOOK], { three: true });
+    await w.next("draft");
+    await w.approve();
+    await w.next("look");
+    const first = await pictures(w.videoId);
+    await w.back("closer on the key", "look");
+    await w.next("look");
+    expect(w.runs()[2]!.inputs["notes.md"]).toBe("closer on the key");
+    const second = await pictures(w.videoId);
+    expect(second.files).not.toEqual(first.files);
+    expect(second.back).not.toBeNull();
+    await w.again("look"); // a redelivered job draws and asks nothing
+    expect(w.runs()).toHaveLength(3);
+    expect((await pictures(w.videoId)).files).toEqual(second.files);
+  }, 60_000);
+
+  it("no AI and no voice when the helper is not ready", async () => {
+    const w = await world([PLAN, LOOK], { three: true });
+    w.mac.why = null;
+    await w.next("draft");
+    await w.approve();
+    w.mac.why = "3D films need the Mac render helper with Blender: the render helper does not answer.";
+    await expect(w.next("look")).rejects.toThrow(/does not answer/);
+    expect(w.runs()).toHaveLength(1);
+    expect(w.voiced).toEqual([]);
+  }, 60_000);
+
+  it("the usage limit pauses the step and it resumes by itself", async () => {
+    const w = await world([PLAN, { then: "limit" }, LOOK], { three: true });
+    await w.next("draft");
+    await w.approve();
+    await expect(w.next("look")).rejects.toBeInstanceOf(EngineLimitError);
+    expect(await resumeLimitedSteps(db.pool, w.queue, approvalReaders, new Date(Date.now() + 48 * 3600_000))).toBe(1);
+    await w.next("look");
+    expect((await pictures(w.videoId)).files).toHaveLength(2);
+    expect(w.voiced).toHaveLength(1);
+  }, 60_000);
+
+  it("a render without an approval of the pictures does nothing", async () => {
+    const w = await world([PLAN, LOOK, BUILD], { three: true });
+    await w.next("draft");
+    await w.approve();
+    await expect(w.again("render")).rejects.toThrow(/test pictures/);
+    await w.next("look");
+    await expect(w.again("render")).rejects.toThrow(/test pictures/);
+    expect(w.runs()).toHaveLength(2);
+  }, 60_000);
+
+  it("stopped at its limit while drawing, it continues after Allow more", async () => {
+    const w = await world([PLAN, { then: "spend" }, LOOK], { three: true });
+    await w.next("draft");
+    await w.approve();
+    await expect(w.next("look")).rejects.toThrow(/over its ₹400 limit/);
+    expect((await raiseFilmLimit(db.pool, w.videoId, 400, 600, await w.session())).ok).toBe(true);
+    await w.again("look");
+    expect((await pictures(w.videoId)).files).toHaveLength(2);
+  }, 60_000);
+
+  it("with the helper off at Approve, the render fails with the reason, keeps the approval, and Run again works", async () => {
+    const w = await world([PLAN, LOOK, BUILD], { three: true });
+    await w.next("draft");
+    await w.approve();
+    await w.next("look");
+    await w.approve("look");
+    w.mac.why = "3D films need the Mac render helper with Blender: the render helper does not answer.";
+    await expect(w.next("render")).rejects.toThrow(/does not answer/);
+    expect((await w.film()).state.gate?.id).toBe("look");
+    expect(w.runs()).toHaveLength(2);
+    w.mac.why = null;
+    expect((await w.again("render")).files).toContain("final.mp4");
+  }, 60_000);
+
+  it("a film that is not 3D has no pictures step", async () => {
+    const w = await world([PLAN]);
+    await w.next("draft");
+    await w.approve();
+    await expect(w.again("look")).rejects.toThrow(/Only a 3D film/);
+    expect(w.runs()).toHaveLength(1);
+  }, 60_000);
+});
+
 describe("the real worker's draft and render steps", () => {
   const ctx = (videoId: string, name: string) => ({ stage: { id: "s", name, inputHash: "h", videoId } }) as never;
   it("go to the film stages for a Mango video only", async () => {
     const h = productionHandlers(db.pool);
     const mango = (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "x" })).id;
     const other = (await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "y" })).id;
-    for (const name of ["draft", "render"] as const) {
+    for (const name of ["draft", "look", "render"] as const) {
       await expect(h[name]!(ctx(other, name))).rejects.toThrow(NO_ENGINE_MESSAGE);
       await expect(h[name]!(ctx(mango, name))).rejects.not.toThrow(NO_ENGINE_MESSAGE);
     }

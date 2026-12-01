@@ -25,6 +25,9 @@ import { throttledFxRate } from "@/server/db/fx-rate";
 import { throttledRetention } from "@/server/db/retention";
 import { runNextCutout } from "@/server/db/cutout-runner";
 import { saveWorkerToolChecks } from "@/server/db/worker-tool-checks";
+import { saveFilm3dCheck } from "@/server/db/worker-film3d";
+import { blenderRenderer } from "@/server/mango/blender-renderer";
+import { helperFromEnv } from "@/server/mango/renderer";
 import { runChild } from "@/server/render/child";
 import { selectRunner, usesRenderService } from "@/server/providers/renderer/container-runner";
 import { runToolChecks } from "@/server/render/tool-check";
@@ -64,6 +67,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const reportTools = () => void runToolChecks(toolOpts).then((c) => saveWorkerToolChecks(pool, c)).catch(() => undefined);
       reportTools();
       setInterval(reportTools, 10 * 60_000).unref();
+      // Whether this computer can draw 3D films now, for the New video form. Only this process can reach the Mac helper.
+      const threeD = blenderRenderer({ root: storageRoot(), helper: helperFromEnv(process.env), runner: selectRunner(process.env, { storageRoot: storageRoot(), docker: { runChild: (spec) => runChild(spec) } }) });
+      const report3d = () => void threeD.ready().then((why) => saveFilm3dCheck(pool, why)).catch(() => undefined);
+      report3d();
+      setInterval(report3d, 30_000).unref();
       const hooks = workerHooksFor(pool, process.env);
       // First metadata draft after render: only the real worker does it (a dry run has no model), and tests that boot the
       // runtime directly never do, so their stage counts stay as they are.

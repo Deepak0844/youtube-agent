@@ -4,7 +4,8 @@ import { engineRunView, engineTotals, usageLine } from "@/server/engine/usage";
 import { loadInrRate } from "@/server/db/system-settings";
 import { costByStep, FILM_STEP_LABELS, FILM_STEP_VERBS, filmEta, moneyLine, stoppedByLimit } from "@/server/core/film-view";
 import { isEnginePause, istTime } from "@/server/engine/limit";
-import { filmStyle } from "@/server/core/film-form";
+import { filmStyle, type FilmStyle } from "@/server/core/film-form";
+import { isBlender } from "@/server/mango/prompts";
 import { loadFilm, type FilmRow } from "@/server/db/films";
 import { redactLine } from "@/server/core/log-redact";
 import { STAGE_NAMES, stagePlan, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
@@ -142,11 +143,11 @@ async function engineSection(db: pg.Pool, videoId: string): Promise<{ engineRuns
 }
 
 /** How long this step took on earlier films, newest first. */
-async function pastFilmMs(db: pg.Pool, videoId: string, stage: string): Promise<number[]> {
+async function pastFilmMs(db: pg.Pool, videoId: string, stage: string, film3d: boolean): Promise<number[]> {
   const r = await db.query<{ ms: number }>(
     `select extract(epoch from (s.updated_at - s.created_at)) * 1000 as ms from stage_runs s join films f on f.video_id = s.video_id
-      where s.name = $2 and s.status = 'succeeded' and s.video_id <> $1 order by s.created_at desc limit 20`,
-    [videoId, stage],
+      where s.name = $2 and s.status = 'succeeded' and s.video_id <> $1 and (coalesce(f.brief->>'style', '') = 'blender-3d') = $3 order by s.created_at desc limit 20`,
+    [videoId, stage, film3d],
   );
   return r.rows.map((x) => Number(x.ms));
 }
@@ -169,12 +170,13 @@ async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<Stage
   let running: FilmPanelData["running"] = null;
   let paused: string | null = null;
   let allowMore = false;
-  for (const step of ["draft", "render"] as const) {
+  const film3d = isBlender(film.brief.style as FilmStyle | undefined);
+  for (const step of ["draft", "look", "render"] as const) {
     const r = facts[step];
     if (!r || !live) continue;
     if (r.status === "running") {
       const note = asObj(results.get(step)).note;
-      running = { label: FILM_STEP_LABELS[step], percent: r.percent, eta: filmEta({ step, startedAt: r.createdAt, now: Date.now(), pastMs: await pastFilmMs(db, film.videoId, step) }), note: typeof note === "string" ? note : null, heard: typeof note === "string" ? `${istTime(new Date(r.updatedAt), new Date())} IST` : null };
+      running = { label: FILM_STEP_LABELS[step], percent: r.percent, eta: filmEta({ step, startedAt: r.createdAt, now: Date.now(), pastMs: await pastFilmMs(db, film.videoId, step, film3d), film3d }), note: typeof note === "string" ? note : null, heard: typeof note === "string" ? `${istTime(new Date(r.updatedAt), new Date())} IST` : null };
     }
     if (r.status === "failed" && isEnginePause(results.get(step))) paused = r.error;
     if (r.status === "failed" && stoppedByLimit(r.error, film.limitInr)) allowMore = true;
@@ -221,9 +223,10 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
   const items = Array.isArray(costBody.items) ? costBody.items : [];
   const costTotal = cost ? Number(asObj(costBody.quote).micro_usd) : NaN;
   const paid = items.length > 0 || newest.has("generate");
+  const film = head.kind === "mango" ? await loadFilm(db, videoId) : null;
   let plan;
   try {
-    plan = stagePlan(head.kind, "short", { requireEvidence: false, paidGeneration: paid });
+    plan = stagePlan(head.kind, "short", { requireEvidence: false, paidGeneration: paid, ...(isBlender(film?.brief.style as FilmStyle | undefined) && { film3d: true }) });
   } catch {
     plan = stagePlan("collage", "short", { requireEvidence: false, paidGeneration: paid });
   }
@@ -239,7 +242,6 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
     const next = await readNextAction(db, videoId, approvalReaders).catch(() => null);
     if (next?.kind === "wait_gate") openGate = next.gate;
   }
-  const film = head.kind === "mango" ? await loadFilm(db, videoId) : null;
   // A film has its own times (filmPanel): the shared estimates mix in other kinds of video.
   const estimates = film ? {} : await stageEstimates(db);
   const cfg = await getEngineConfig(db);
@@ -250,7 +252,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
       if (!Object.hasOwn(FILM_STEP_LABELS, step)) return s;
       const running = s.state === "running" && facts[step]?.status === "running";
       // the film's first approval is of its plan, which uses the script gate
-      const detail = s.detail.replace(/on the script$/, "on the plan");
+      const detail = s.detail.replace(/on the script$/, "on the plan").replace(/on the look$/, "on the test pictures");
       return { ...s, detail, label: FILM_STEP_LABELS[step], ...(running && { detail: `${FILM_STEP_VERBS[step]}${s.percent !== null ? ` about ${s.percent}%` : ""}` }) };
     });
   }

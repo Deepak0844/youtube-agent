@@ -8,7 +8,7 @@ const eta = (elapsedMin: number, past: number[] = [], step: "draft" | "render" =
 
 describe("film steps and times", () => {
   it("names the steps for what they do", () => {
-    expect(FILM_STEP_LABELS).toEqual({ draft: "Research and plan", render: "Make the film", qa: "Check" });
+    expect(FILM_STEP_LABELS).toEqual({ draft: "Research and plan", look: "Test pictures", render: "Make the film", qa: "Check" });
   });
   it("assumes the terminal film's 24 minutes until three films have been timed", () => {
     expect(BASELINE_MS.draft + BASELINE_MS.render).toBe(24 * 60_000);
@@ -100,6 +100,14 @@ describe("film money", () => {
     expect(stoppedByLimit(err, 500)).toBe(false);
     expect(stoppedByLimit("The AI did not write film/FACTS.md.", 400)).toBe(false);
     expect(stoppedByLimit(null, 400)).toBe(false);
+  });
+});
+
+describe("the final render's line", () => {
+  it("carries the renderer's own ready time", () => {
+    const out: Array<[number, string]> = [];
+    createFilmProgress((p, n) => out.push([p, n])).render(40, "ready around 9:20 PM IST");
+    expect(out.at(-1)![1]).toBe("Rendering the final video: 40%, ready around 9:20 PM IST");
   });
 });
 

@@ -74,7 +74,7 @@ function helper(f: Fake = {}): Helper {
 }
 const ctx = () => ({ attemptDir: root, signal: new AbortController().signal, claim: { stageRunId: "r" }, log: () => undefined, progress: (p: number) => progress.push(p) }) as unknown as StageContext;
 const runner = { run: async () => { containerRuns++; throw new Error("the container must not draw"); } } as unknown as ContainerRunner;
-const make = (h: Helper | null) => blenderRenderer({ root, helper: h, runner, now: () => clock });
+const make = (h: Helper | null, now: () => number = () => clock) => blenderRenderer({ root, helper: h, runner, now });
 const req = (job: Record<string, unknown>, size = "1080x1920") => ({ videoId: ID, size, job }) as never;
 const video = { kind: "video", fps: 24, workers: 3 };
 const kinds = () => asked.map((j) => j.kind);
@@ -94,6 +94,15 @@ describe("today's four jobs on a 3D film", () => {
     expect(bad.code).toBe(1);
     expect(bad.lines[0]).toMatch(/^BAD a /);
   });
+  it("says when the film will be ready, in IST, from this render's own frame times", async () => {
+    const notes: string[] = [];
+    let clock = Date.parse("2026-12-01T15:00:00Z"); // 8:30 PM IST
+    const c = { ...(ctx() as object), progress: (_p: number, note?: string) => (note && notes.push(note), undefined) } as unknown as StageContext;
+    await make(helper(), () => (clock += 2000)).run(c, req(video));
+    expect(notes.length).toBeGreaterThan(0);
+    expect(notes[0]).toMatch(/^ready around \d{1,2}:\d{2} [AP]M IST$/);
+  });
+
   it("video checks first, draws in batches of 120, then joins them", async () => {
     const r = await make(helper()).run(ctx(), req(video));
     expect(r.files).toEqual(["video.mp4"]);

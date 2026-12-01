@@ -22,6 +22,7 @@ export const NOTIFY_EVENTS = Object.freeze({
   // Needs you
   outline_review: ev("needs_you", "Outline needs review", "gate.outline"),
   script_review: ev("needs_you", "Script ready for review", "gate.script"),
+  look_review: ev("needs_you", "Test pictures ready for review", "gate.look"),
   cost_approval: ev("needs_you", "Cost approval needed", "gate.cost"),
   chapter_ready: ev("needs_you", "Chapter ready for review", "gate.chapter"),
   video_review: ev("needs_you", "Video ready for review", "gate.video"),

@@ -10,9 +10,11 @@ const before = JSON.parse(readFileSync("tests/fixtures/mango-prompts-web.json", 
 const three = () => [PROMPTS.treatment("blender-3d"), PROMPTS.look("blender-3d"), PROMPTS.build(false, "blender-3d"), PROMPTS.build(true, "blender-3d"), PROMPTS.here("blender-3d"), briefText({ ...brief, style: "blender-3d" } as FilmBrief)];
 
 describe("the 3D style", () => {
-  it("is not on the New video form yet, which refuses it", () => {
-    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard"]);
-    expect(parseFilmRequest({ ...brief, slowerPct: undefined, style: "blender-3d", channelId: null, requestId: crypto.randomUUID() })).toMatchObject({ ok: false });
+  it("is on the New video form, tall only", () => {
+    const asked = { ...brief, slowerPct: undefined, style: "blender-3d", channelId: null, requestId: crypto.randomUUID() };
+    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard", "blender-3d"]);
+    expect(parseFilmRequest(asked)).toMatchObject({ ok: true });
+    expect(parseFilmRequest({ ...asked, size: "1920x1080" })).toEqual({ ok: false, message: "A 3D film is tall only." });
     expect(filmStyle("blender-3d")?.label).toBe("3D (Blender)");
     expect(filmStyle("nope")).toBeUndefined();
     expect([isBlender("blender-3d"), isBlender("whiteboard"), isBlender(undefined)]).toEqual([true, false, false]);

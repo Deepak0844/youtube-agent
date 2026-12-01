@@ -9,12 +9,14 @@ import { cutStages } from "@/ui/domain/queue-strip";
 import { aspectFor } from "@/ui/domain/stages";
 import { Pill } from "@/ui/primitives/pill";
 import { clock } from "@/server/core/long-form";
+import { FilmLook } from "./film-look";
 import { FilmPlan, filmAsk } from "./film-plan";
 import { CancelForm, GateForms, OutlineEditForm, PublishChoiceForm, type GateFields } from "./forms";
 
 const GATE_LABEL: Record<GateItem["gate"], { name: string; ask: string; approve: string }> = {
   outline: { name: "Outline", ask: "Read the chapters. Approving lets the studio write the script from exactly this outline. Nothing is spent on narration yet.", approve: "Approve outline" },
   script: { name: "Script", ask: "Read the script. Approving lets the studio build the video from exactly this text.", approve: "Approve script" },
+  look: { name: "Test pictures", ask: "Look at the pictures. Approving starts the long render, about 45 to 80 minutes on this Mac.", approve: "Approve pictures" },
   cost: { name: "Cost", ask: "Approving lets the studio spend up to the total below on paid images and clips. It will not spend more.", approve: "Approve cost" },
   video: { name: "Video", ask: "Watch the video. Approving says this exact file is the one you reviewed.", approve: "Approve video" },
   evidence: { name: "Evidence", ask: "Check that every claim has a source you trust. Approving signs the evidence off.", approve: "Approve evidence" },
@@ -96,6 +98,8 @@ function Content({ c, lang, videoId, rate, long, fields }: { c: GateContent; lan
   switch (c.kind) {
     case "film_plan":
       return <FilmPlan c={c} lang={lang} />;
+    case "film_look":
+      return <FilmLook c={c} />;
     case "outline":
       return <OutlineContent c={c} lang={lang} fields={fields} />;
     case "script":
@@ -188,7 +192,7 @@ export function GateCard({ item, index, rate }: { item: GateItem; index: number;
     <article aria-label={`${g.name} gate: ${item.topic}`} data-testid="gate-card" data-gate={item.gate} data-video={item.videoId} className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-surface p-pad">
       <header className="flex min-w-0 flex-col gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Pill tone="warning">{g.name} gate</Pill>
+          <Pill tone="warning">{item.gate === "look" ? g.name : `${g.name} gate`}</Pill>
           {item.channelId ? (
             <span className="inline-flex min-w-0 items-center gap-2 text-small text-muted"><ChannelInitial name={item.channelId} index={index} className="size-5" /><span className="[overflow-wrap:anywhere]">{item.channelId}</span></span>
           ) : null}
@@ -196,7 +200,7 @@ export function GateCard({ item, index, rate }: { item: GateItem; index: number;
         </div>
         <h2 lang={item.language} className="m-0 min-w-0 text-title font-semibold leading-tight [overflow-wrap:anywhere]">{item.topic}</h2>
         {/* The strip draws the older step list; a film has its own three steps (shown on its video page). */}
-        {item.content.kind === "film_plan" ? null : <CutStrip format={item.format} aspect={aspectFor(item.format)} stages={cutStages(item.strip, item.format)} thumbnail={false} layout="stack" />}
+        {item.content.kind === "film_plan" || item.content.kind === "film_look" ? null : <CutStrip format={item.format} aspect={aspectFor(item.format)} stages={cutStages(item.strip, item.format)} thumbnail={false} layout="stack" />}
       </header>
       <p data-testid="gate-ask" className="m-0 max-w-[68ch] text-body text-muted">
         {item.content.kind === "publish"
