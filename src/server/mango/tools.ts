@@ -46,6 +46,8 @@ export interface FilmToolDeps {
   voice?(lines: FilmLine[]): Promise<Voiced>;
   /** Pictures this run may see: a sheet is one, each still is one. Every picture is re-read by all later replies. */
   maxPictures?: number;
+  /** A 3D film (film.py in Blender): the tools say so instead of speaking of a web page. */
+  three?: boolean;
   /** The narration the owner approved: nothing else is voiced. */
   approvedLines?: readonly FilmLine[];
 }
@@ -115,7 +117,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
   const events = async (): Promise<{ dur: number; ev: Array<{ t: number; type: string }> }> => {
     await draw({ kind: "events" });
     const j = JSON.parse(await readFile(path.join(d.filmDir, "events.json"), "utf8")) as { dur?: unknown; ev?: unknown };
-    if (typeof j.dur !== "number" || !(j.dur > 0) || j.dur > 600) throw new KnownFailure("window.DUR must be the film's length in seconds (at most 600).");
+    if (typeof j.dur !== "number" || !(j.dur > 0) || j.dur > 600) throw new KnownFailure(`${d.three ? "DUR" : "window.DUR"} must be the film's length in seconds (at most 600).`);
     return { dur: j.dur, ev: Array.isArray(j.ev) ? (j.ev as Array<{ t: number; type: string }>) : [] };
   };
 
@@ -159,7 +161,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
     },
     {
       name: "still",
-      description: "Draw up to 6 frames of film/index.html and look at them. times are seconds.",
+      description: `Draw up to 6 frames of film/${d.three ? "film.py in Blender" : "index.html"} and look at them. times are seconds.`,
       inputSchema: { type: "object", properties: { times: { type: "array", items: { type: "number", minimum: 0, maximum: 600 }, minItems: 1, maxItems: 6 } }, required: ["times"], additionalProperties: false },
       run: guarded(async (a) => {
         const times = a.times;
@@ -201,7 +203,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
     },
     {
       name: "events",
-      description: "Run the page and export its length (window.DUR) and sound events (window.EV).",
+      description: d.three ? "Load film.py and export its length (DUR) and sound events (EV)." : "Run the page and export its length (window.DUR) and sound events (window.EV).",
       inputSchema: noArgs,
       run: guarded(async () => {
         const e = await events();
@@ -210,7 +212,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
     },
     {
       name: "readcheck",
-      description: "Check that every on-screen text (window.TEXTS) stays long enough to read.",
+      description: d.three ? "Check that every item of TEXTS stays long enough to read." : "Check that every on-screen text (window.TEXTS) stays long enough to read.",
       inputSchema: noArgs,
       run: guarded(async () => {
         const r = await draw({ kind: "readcheck" });

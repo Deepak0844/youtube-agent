@@ -15,9 +15,11 @@ export const FILM_LENGTHS = [
 export const FILM_LANGUAGES = [{ id: "en", label: "English" }, { id: "ta", label: "Tamil" }] as const;
 /** The film styles in the kit (engine-kit/mango/styles/<id>). A film saved without one is isometric. */
 export const FILM_STYLES = [{ id: "iso-infographic", label: "Isometric Infographic" }, { id: "whiteboard", label: "Whiteboard" }] as const;
-export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
+/** Made only by the test command so far: not on the New video form, which refuses it. Its files are engine-kit/blender. */
+export const HIDDEN_STYLES = [{ id: "blender-3d", label: "3D (Blender)" }] as const;
+export type FilmStyle = (typeof FILM_STYLES)[number]["id"] | (typeof HIDDEN_STYLES)[number]["id"];
 /** The listed style, or undefined for a value that is not in the list: it names a folder, so nothing else is ever used. */
-export const filmStyle = (id: string = FILM_STYLES[0].id) => FILM_STYLES.find((s) => s.id === id);
+export const filmStyle = (id: string = FILM_STYLES[0].id) => [...FILM_STYLES, ...HIDDEN_STYLES].find((s) => s.id === id);
 
 /** "N% slower": every narration line lasts N% longer. Applied by the app, so it works with any voice. Normal is saved as nothing. */
 export const FILM_PACES = [10, 15, 20] as const;

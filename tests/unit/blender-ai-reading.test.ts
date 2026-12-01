@@ -1,0 +1,58 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { FILM_STYLES, filmStyle, parseFilmRequest } from "@/server/core/film-form";
+import { briefText, isBlender, PROMPTS, type FilmBrief } from "@/server/mango/prompts";
+
+// What the AI reads for a 3D film, and that the web page films read exactly what they read before.
+
+const brief = { topic: "T", size: "1080x1920" as const, seconds: [60, 90] as [number, number], lang: "en" as const, notes: "n", slowerPct: 10 as const };
+const before = JSON.parse(readFileSync("tests/fixtures/mango-prompts-web.json", "utf8")) as Record<string, string>;
+const three = () => [PROMPTS.treatment("blender-3d"), PROMPTS.look("blender-3d"), PROMPTS.build(false, "blender-3d"), PROMPTS.build(true, "blender-3d"), PROMPTS.here("blender-3d"), briefText({ ...brief, style: "blender-3d" } as FilmBrief)];
+
+describe("the 3D style", () => {
+  it("is not on the New video form yet, which refuses it", () => {
+    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard"]);
+    expect(parseFilmRequest({ ...brief, slowerPct: undefined, style: "blender-3d", channelId: null, requestId: crypto.randomUUID() })).toMatchObject({ ok: false });
+    expect(filmStyle("blender-3d")?.label).toBe("3D (Blender)");
+    expect(filmStyle("nope")).toBeUndefined();
+    expect([isBlender("blender-3d"), isBlender("whiteboard"), isBlender(undefined)]).toEqual([true, false, false]);
+  });
+  it("changes no word of what the web page films are asked", () => {
+    const now: Record<string, string> = { fix: PROMPTS.fix(), resume: PROMPTS.resume("task") };
+    for (const style of ["iso-infographic", "whiteboard"] as const) {
+      now[`brief ${style}`] = briefText({ ...brief, style });
+      now[`look ${style}`] = PROMPTS.look(style);
+      now[`build ${style}`] = PROMPTS.build(false, style);
+      now[`build reviewed ${style}`] = PROMPTS.build(true, style);
+      now[`treatment ${style}`] = PROMPTS.treatment(style);
+    }
+    expect(now).toEqual(before);
+  });
+  it("is asked for a film.py, with no word about web pages or fonts", () => {
+    for (const p of three()) expect(p).not.toMatch(/index\.html|window\.|fetch_font\(|three\.module|core\/lib\.js/);
+    const build = PROMPTS.build(false, "blender-3d");
+    for (const need of ["film/film.py", "ref/skills/INDEX.md", "film/TIMING.md", "3 style frames", "film/mix.py", "film/cues.json", "input/durations.json"]) expect(build).toContain(need);
+    expect(PROMPTS.here("blender-3d")).toContain("Blender");
+  });
+  it("copies 13 skills from one pinned commit, with the licence and an index that names each", () => {
+    const dir = "engine-kit/blender/skills";
+    const names = readdirSync(dir).filter((f) => f.endsWith(".md") && f !== "INDEX.md").map((f) => f.slice(0, -3)).sort();
+    expect(names).toEqual(["animation", "asset-qa", "core", "geometry-nodes", "hardsurface-modeling", "lighting-lookdev", "pbr-materials", "rendering", "scene-setup", "stylized-npr", "texturing", "time-of-day", "weather-fx"]);
+    expect(readFileSync(`${dir}/PINNED`, "utf8")).toMatch(/^[0-9a-f]{40}\n/);
+    expect(readFileSync(`${dir}/LICENSE`, "utf8")).toMatch(/MIT/);
+    const index = readFileSync(`${dir}/INDEX.md`, "utf8");
+    for (const n of names) expect(index).toContain(`- ${n}.md:`);
+    expect(index).toContain("Scripts, MCP and live Blender named in these files are not available here.");
+  });
+  it("has a guide with the section numbers the directing guide points at, and the film contract", () => {
+    const guide = readFileSync("engine-kit/blender/guides/TECHNIQUE.md", "utf8");
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) expect(guide).toMatch(new RegExp(`^## ${n}\\. `, "m"));
+    for (const need of ["DUR", "EV", "TEXTS", "def build(kit)", "def update(t, kit)", "kit.caption", "kit.label", "No Blender text", "seeded"]) expect(guide).toContain(need);
+    for (const f of ["style/STYLE.md", "style/DEMO.md", "style/poster.jpg"]) expect(existsSync(`engine-kit/blender/${f}`), f).toBe(true);
+  });
+  it("names no example topic outside the demo: example words have leaked into films before", () => {
+    for (const text of [readFileSync("engine-kit/blender/guides/TECHNIQUE.md", "utf8"), readFileSync("engine-kit/blender/style/STYLE.md", "utf8"), readFileSync("engine-kit/blender/style/DEMO.md", "utf8"), ...three()]) {
+      expect(text).not.toMatch(/microwave|magnetron|swimming pool|\bpool\b/i);
+    }
+  });
+});
