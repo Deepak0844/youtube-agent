@@ -58,7 +58,7 @@ export async function savePublishChoice(db: pg.Pool, videoId: string, c: Publish
     if (lead) return no("Pick a time at least 60 minutes from now.");
   }
   const prev = await latestContent(db, videoId, "metadata");
-  if (!prev || !isObj(prev.body) || typeof prev.body.title !== "string") return no("Save the upload details first (Titles tab).");
+  if (!prev || !isObj(prev.body) || typeof prev.body.title !== "string") return no("Save the upload details first (YouTube tab).");
   const at = publishAt === null ? null : new Date(publishAt).toISOString();
   const same = prev.body.visibility === c.visibility && (prev.body.publish_at ?? null) === at && v.rows[0].channel_id === c.channelId;
   if (!same) {

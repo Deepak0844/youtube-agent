@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assembleDescription, descriptionChecks, keyTerms, seoMessages, titleChecks, validateSeo, type SeoContext } from "@/server/core/seo";
+import { assembleDescription, descriptionChecks, instagramFull, keyTerms, seoMessages, titleChecks, validateSeo, type SeoContext } from "@/server/core/seo";
 
 const ctx: SeoContext = {
   lang: "en",
@@ -17,6 +17,11 @@ const good = () => ({
   hashtags: ["#algorithms", "coding"],
   tags: ["binary search", "sorted lists", "algorithms", "coding", "computer science", "search algorithm", "halving", "guesses"],
   pinned_comment: "Which number would you guess first?",
+  instagram: {
+    title: "Binary search finds a number in four guesses",
+    caption: "Binary search halves a sorted list each time, so sixteen numbers need only four guesses.",
+    hashtags: ["#binarysearch", "algorithms", "#learncoding"],
+  },
 });
 
 describe("titleChecks", () => {
@@ -104,6 +109,61 @@ describe("validateSeo", () => {
   it("long form gets no automatic #Shorts", () => {
     const r = validateSeo(good(), { ...ctx, format: "long" });
     expect(r.ok && r.body.description.includes("#Shorts")).toBe(false);
+  });
+});
+
+describe("validateSeo: instagram", () => {
+  const bad = (patch: object) => {
+    const a = good();
+    Object.assign(a.instagram, patch);
+    const r = validateSeo(a, ctx);
+    return r.ok ? "" : r.problems.join("\n");
+  };
+  it("stores cleaned text and joins the full caption", () => {
+    const a = good();
+    a.instagram.hashtags = ["## binary search", "algorithms", "#learncoding"];
+    const r = validateSeo(a, ctx);
+    if (!r.ok) throw new Error(r.problems.join());
+    expect(r.body.instagram!.hashtags).toEqual(["#binarysearch", "#algorithms", "#learncoding"]);
+    expect(instagramFull(r.body.instagram!)).toBe(`${a.instagram.title}\n\n${a.instagram.caption}\n\n#binarysearch #algorithms #learncoding`);
+  });
+  it("checks the title", () => {
+    expect(bad({ title: `Binary search ${"x".repeat(112)}` })).toContain("instagram title");
+    expect(bad({ title: "A fast way to find numbers" })).toContain("instagram title");
+    expect(bad({ title: "BINARY SEARCH IS FAST" })).toContain("instagram title");
+    expect(bad({ title: "Binary search\nin two lines" })).toContain("instagram title");
+  });
+  it("wants 3 to 5 different topic hashtags", () => {
+    expect(bad({ hashtags: ["#a1", "#b1"] })).toContain("instagram hashtags");
+    expect(bad({ hashtags: ["#a1", "#b1", "#c1", "#d1", "#e1", "#f1"] })).toContain("instagram hashtags");
+    expect(bad({ hashtags: ["#Coding", "#coding", "#math"] })).toContain("instagram hashtags");
+    for (const g of ["#reels", "#explore", "#Viral", "#fyp", "#Shorts"]) expect(bad({ hashtags: [g, "#coding", "#math"] })).toContain("instagram hashtags");
+    expect(bad({ hashtags: ["#co-ding!", "#math", "#lists"] })).toContain("instagram hashtags");
+  });
+  it("rejects links, claims, hashtags in the text and over 2,200 characters", () => {
+    expect(bad({ caption: "See https://example.com" })).toContain("instagram caption");
+    expect(bad({ caption: "See www.example.com" })).toContain("instagram caption");
+    expect(bad({ caption: "This is guaranteed to work." })).toContain("instagram caption");
+    expect(bad({ caption: "Binary search #extra" })).toContain("instagram caption");
+    expect(bad({ caption: "x".repeat(2200) })).toContain("2200");
+  });
+  it("keeps Tamil vowel marks in hashtags", () => {
+    const a = good();
+    a.instagram.hashtags = ["#\u0b85\u0bb1\u0bbf\u0bb5\u0bbf\u0baf\u0bb2\u0bcd", "#\u0b95\u0ba3\u0bbf\u0ba4\u0bae\u0bcd", "#binarysearch"];
+    const r = validateSeo(a, { ...ctx, lang: "ta" });
+    expect(r.ok && r.body.instagram!.hashtags[0]).toBe("#\u0b85\u0bb1\u0bbf\u0bb5\u0bbf\u0baf\u0bb2\u0bcd");
+  });
+  it("is required for a Short and ignored for a long video", () => {
+    const a: Record<string, unknown> = good();
+    delete a.instagram;
+    expect(validateSeo(a, ctx).ok).toBe(false);
+    const r = validateSeo(a, { ...ctx, format: "long" });
+    expect(r.ok && r.body.instagram === undefined).toBe(true);
+    expect(validateSeo({ ...good(), instagram: "junk" }, { ...ctx, format: "long" }).ok).toBe(true);
+  });
+  it("asks for it only for a Short", () => {
+    expect(seoMessages(ctx, "t")[0]!.content).toContain('"instagram"');
+    expect(seoMessages({ ...ctx, format: "long" }, "t")[0]!.content).not.toContain("nstagram");
   });
 });
 

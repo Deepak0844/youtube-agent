@@ -9,7 +9,8 @@ export const TABS = [
   { id: "script", label: "Script" },
   { id: "beats", label: "Beats" },
   { id: "evidence", label: "Evidence" },
-  { id: "titles", label: "Titles" },
+  { id: "titles", label: "YouTube" },
+  { id: "instagram", label: "Instagram" },
   { id: "cost", label: "Cost" },
   { id: "qa", label: "QA" },
   { id: "sound", label: "Sound" },
@@ -18,10 +19,15 @@ export const TABS = [
 ] as const;
 export type TabId = (typeof TABS)[number]["id"];
 
-/** Anything unknown falls back to Script (never an error). */
-export function parseTab(raw: unknown): TabId {
+/** The tabs a video shows: Instagram is for vertical Shorts only. */
+export function tabsFor(format: "short" | "long") {
+  return TABS.filter((t) => format === "short" || t.id !== "instagram");
+}
+
+/** Anything unknown, or a tab this video does not show, falls back to Script (never an error). */
+export function parseTab(raw: unknown, format: "short" | "long" = "short"): TabId {
   const v = Array.isArray(raw) ? raw[0] : raw;
-  return TABS.find((t) => t.id === v)?.id ?? "script";
+  return tabsFor(format).find((t) => t.id === v)?.id ?? "script";
 }
 
 export const STAGE_LABELS: Record<StageName, string> = {

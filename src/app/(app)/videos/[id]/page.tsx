@@ -9,7 +9,7 @@ import { describeDetail } from "@/server/core/audit-view";
 import { microToUsd } from "@/server/core/llm-catalog";
 import { ttsRerunProblem, type StageName } from "@/server/core/pipeline-plan";
 import { scriptSchema } from "@/server/core/script-contract";
-import { estimateLabel, parseTab, forceRerunOffered, longDrawNote, voiceChanged, rerunCostNote, rerunOffered, SEVERITY_WORDS, STAGE_LABELS, STATE_WORDS, stepBar, TABS, type StageView, type StepBarState, type TabId, type UiState } from "@/server/core/video-page-view";
+import { estimateLabel, parseTab, forceRerunOffered, longDrawNote, voiceChanged, rerunCostNote, rerunOffered, SEVERITY_WORDS, STAGE_LABELS, STATE_WORDS, stepBar, TABS, tabsFor, type StageView, type StepBarState, type TabId, type UiState } from "@/server/core/video-page-view";
 import { FORMAT_WORDS, KIND_WORDS, LANGUAGE_WORDS, STATUS_WORDS } from "@/server/core/videos-view";
 import { getPool } from "@/server/db/pool";
 import { jobCheckers } from "../../queue/job-checkers";
@@ -29,6 +29,7 @@ import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { Check, X } from "lucide-react";
 import { ForceRerunForm, RerunForm } from "./controls";
 import { FilmPanel } from "./film-panel";
+import { InstagramTabPanel } from "./instagram-tab";
 import { SoundTabPanel } from "./sound-tab";
 import { EvidenceTabPanel } from "./evidence-tab";
 import { TitlesTabPanel } from "./titles-tab";
@@ -58,7 +59,7 @@ async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]
   const db = getPool();
   const p = await loadVideoPage(db, id.data);
   if (!p) return <Missing />;
-  const tab = parseTab(rawTab);
+  const tab = parseTab(rawTab, p.head.format);
   const live = p.head.status === "active" || p.head.status === "waiting";
   // The gate or parked-decision card is the /queue card for this one video: same buttons, same checks.
   const q = live && (p.openGate || p.stages.some((s) => s.state === "needs_you")) ? await loadQueue(db, new Set(Object.keys(jobCheckers())), { videoId: id.data }) : null;
@@ -112,7 +113,7 @@ async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]
       <StageStrip p={p} live={live} />
 
       <nav aria-label="Video sections" className="flex min-w-0 gap-4 overflow-x-auto border-b border-border">
-        {TABS.map((t) => (
+        {tabsFor(p.head.format).map((t) => (
           <Link key={t.id} href={`/videos/${p.head.id}?tab=${t.id}`} scroll={false} aria-current={tab === t.id ? "page" : undefined} className="-mb-px inline-flex min-h-11 items-center border-b-2 border-transparent text-body text-muted aria-[current=page]:border-text aria-[current=page]:text-text sm:min-h-9">
             {t.label}
           </Link>
@@ -280,6 +281,8 @@ function Panel({ tab, p }: { tab: TabId; p: VideoPage }) {
       return <EvidenceTabPanel p={p} />;
     case "titles":
       return <TitlesTabPanel p={p} />;
+    case "instagram":
+      return <InstagramTabPanel p={p} />;
     case "cost": {
       const items = Array.isArray(asObj(p.costPlan).items) ? (asObj(p.costPlan).items as Array<Record<string, unknown>>) : [];
       return (

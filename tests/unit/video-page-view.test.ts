@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { longDrawNote, scriptSuggestion, estimateLabel, forceRerunOffered, voiceChanged, fmtDuration, headline, median, parseFindings, parseTab, rerunCostNote, rerunOffered, stageViews, TABS, type RunFact } from "@/server/core/video-page-view";
+import { longDrawNote, scriptSuggestion, estimateLabel, forceRerunOffered, voiceChanged, fmtDuration, headline, median, parseFindings, parseTab, rerunCostNote, rerunOffered, stageViews, TABS, tabsFor, type RunFact } from "@/server/core/video-page-view";
 
 const run = (o: Partial<RunFact>): RunFact => ({ status: "succeeded", createdAt: 0, updatedAt: 0, retryNumber: 0, error: null, percent: null, ...o });
 const plan = ["draft", "build", "tts", "render"] as const;
@@ -11,7 +11,12 @@ describe("parseTab", () => {
     expect(parseTab("nope")).toBe("script");
     expect(parseTab(["cost", "log"])).toBe("cost");
     expect(parseTab("qa")).toBe("qa");
-    expect(TABS.map((t) => t.id)).toEqual(["script", "beats", "evidence", "titles", "cost", "qa", "sound", "audit", "log"]);
+    expect(TABS.map((t) => t.id)).toEqual(["script", "beats", "evidence", "titles", "instagram", "cost", "qa", "sound", "audit", "log"]);
+    expect(TABS.find((t) => t.id === "titles")!.label).toBe("YouTube");
+    expect(tabsFor("long").map((t) => t.id)).not.toContain("instagram");
+    expect(tabsFor("short").map((t) => t.id)).toContain("instagram");
+    expect(parseTab("instagram", "short")).toBe("instagram");
+    expect(parseTab("instagram", "long")).toBe("script");
   });
 });
 
