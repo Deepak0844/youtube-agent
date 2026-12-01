@@ -32,7 +32,7 @@ export function healthProbe(kitDir: string): () => Promise<Health> {
         await browser.close();
       }
     } catch {
-      missing.push("headless Chrome (run helper/mac/setup.sh again)");
+      missing.push(`headless Chrome (run ${process.platform === "win32" ? "helper/windows/setup.ps1" : "helper/mac/setup.sh"} again)`);
     }
     const health = { gpu: gpuOf(renderer), renderer, missing };
     if (missing.length === 0) kept = health;
