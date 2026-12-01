@@ -8,6 +8,7 @@ import type { StageContext } from "@/server/core/stage-handler";
 import type { ContainerRunner } from "@/server/providers/renderer/container-runner";
 import { NAME_PREFIX, renderConfig } from "@/server/render/render-job";
 import { copyRegular, MAX_VIDEO_BYTES } from "@/server/storage/regular-file";
+import type { BlenderRequest } from "./blender-jobs";
 import { filmDirOf } from "./film-folder";
 import type { MangoJob, MangoRequest } from "./jobs";
 import { mixAndJoin } from "./sound";
@@ -19,11 +20,13 @@ export interface HelperHealth {
   gpu: "gpu" | "cpu";
   renderer: string;
   missing: string[];
+  /** 3D films; absent from a helper installed before there were any. */
+  blender?: { ok: boolean; version: string; reason: string };
 }
 export type HelperEvent = { t: "progress"; pct: number } | { t: "line"; s: string };
 export interface Helper {
   health(): Promise<HelperHealth>;
-  run(req: MangoRequest, on: (e: HelperEvent) => void, signal: AbortSignal): Promise<{ code: number | null; timedOut: boolean; error?: string }>;
+  run(req: MangoRequest | BlenderRequest, on: (e: HelperEvent) => void, signal: AbortSignal): Promise<{ code: number | null; timedOut: boolean; error?: string }>;
 }
 
 /** The helper of this computer, or null when it is not set up (both settings are needed). */
