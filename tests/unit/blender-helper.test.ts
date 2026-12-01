@@ -1,0 +1,188 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { runBlenderJob, LIMITS, type BlenderDeps } from "../../helper/blender/jobs";
+import { blenderRequestSchema, type BlenderJob } from "@/server/mango/blender-jobs";
+
+// SECURITY CONTROL: what the helper lets into a Blender box and out of it, and when it stops a job. A stand-in program
+// plays Blender; the sandbox itself is proven on the Mac by its self-test.
+
+const ID = "01890f3e-1111-7222-8333-123456789abc";
+const FAKE = path.resolve("tests/fixtures/fake-blender.mjs");
+const META = { dur: 3, ev: [{ t: 0.5, type: "ding", v: 1 }], texts: [{ id: "a", text: "Heat", style: "caption", t0: 0, t1: 3 }] };
+
+let root: string;
+let film: string;
+let log: string;
+let lines: string[];
+let drawn: unknown[];
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(path.join(tmpdir(), "bh-")));
+  film = path.join(root, "videos", ID, "mango");
+  mkdirSync(path.join(film, "voice"), { recursive: true });
+  mkdirSync(path.join(root, "kit"));
+  writeFileSync(path.join(root, "kit", "run.py"), "KIT RUN");
+  writeFileSync(path.join(root, "kit", "kit.py"), "KIT");
+  writeFileSync(path.join(film, "film.py"), "DUR = 3");
+  writeFileSync(path.join(film, "mix.py"), "mix");
+  writeFileSync(path.join(film, "voice", "dur.json"), "{}");
+  log = path.join(root, "runs.jsonl");
+  plan({});
+  lines = [];
+  drawn = [];
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+function plan(p: Record<string, unknown>) {
+  writeFileSync(path.join(root, "plan.json"), JSON.stringify({ log, meta: META, ...p }));
+}
+const deps = (over: Partial<BlenderDeps> = {}): BlenderDeps => ({
+  command: (box, _script, args) => ({ cmd: process.execPath, args: [FAKE, box, ...args], env: { PATH: process.env.PATH!, HOME: box, TMPDIR: box, FAKE_PLAN: path.join(root, "plan.json") } }),
+  kitDir: path.join(root, "kit"),
+  limits: { ...LIMITS, pollMs: 50, framesMs: 20_000 },
+  captions: async (texts, out) => { drawn.push(texts); mkdirSync(out, { recursive: true }); writeFileSync(path.join(out, "index.json"), "{}"); },
+  freeBytes: async () => 500 * 1024 ** 3,
+  ...over,
+});
+const job = (j: BlenderJob, o: { signal?: AbortSignal; deps?: BlenderDeps } = {}) => runBlenderJob(o.deps ?? deps(), film, j, { signal: o.signal ?? new AbortController().signal, onLine: (l) => lines.push(l) });
+const runs = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { box: string; mode: string; rest: string[]; pid: number; kit: string }) : []);
+const keys = () => (existsSync(path.join(film, "frames3d")) ? readdirSync(path.join(film, "frames3d")) : []);
+const frames = () => (keys()[0] ? readdirSync(path.join(film, "frames3d", keys()[0]!)).sort() : []);
+const boxes = () => readdirSync(path.join(root, "videos", ID)).filter((f) => f.startsWith("blender-box-"));
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+describe("blender job shapes", () => {
+  const ok = (j: unknown, size = "1080x1920") => blenderRequestSchema.safeParse({ videoId: ID, size, job: j }).success;
+  it("accepts the six jobs and nothing else", () => {
+    for (const j of [{ kind: "b_meta" }, { kind: "b_stills", times: [0, 1.5] }, { kind: "b_same", times: [1] }, { kind: "b_frames", from: 1, to: 120, total: 300 }, { kind: "b_encode", total: 300 }, { kind: "b_clean" }]) expect(ok(j), j.kind).toBe(true);
+    for (const j of [
+      { kind: "b_shell" }, { kind: "b_meta", extra: 1 }, { kind: "b_stills", times: [] }, { kind: "b_stills", times: [121] }, { kind: "b_same", times: [1, 2, 3, 4, 5] },
+      { kind: "b_frames", from: 1, to: 121, total: 300 }, { kind: "b_frames", from: 5, to: 4, total: 300 }, { kind: "b_frames", from: 1, to: 100, total: 99 }, { kind: "b_frames", from: 0, to: 1, total: 3 },
+      { kind: "b_encode", total: 2881 }, { kind: "video", fps: 24, workers: 1 },
+    ]) expect(ok(j), JSON.stringify(j)).toBe(false);
+    expect(ok({ kind: "b_meta" }, "1920x1080")).toBe(false);
+  });
+});
+
+describe("the box", () => {
+  it("holds the film's plain files with our kit on top, and is removed afterwards", async () => {
+    writeFileSync(path.join(film, "run.py"), "THE FILM'S OWN run.py");
+    expect(await job({ kind: "b_meta" })).toMatchObject({ code: 0, timedOut: false });
+    expect(runs()[0]!.kit).toBe("KIT RUN"); // the film cannot replace the kit's runner
+    expect(boxes()).toEqual([]);
+  });
+  it("is removed after a failed job too", async () => {
+    plan({ exit: 3 });
+    expect(await job({ kind: "b_stills", times: [1] })).toMatchObject({ code: 3 });
+    expect(boxes()).toEqual([]);
+  });
+  it("refuses a film folder that holds a link", async () => {
+    symlinkSync("/etc/hosts", path.join(film, "data.json"));
+    expect((await job({ kind: "b_meta" })).error).toMatch(/link/);
+    expect(runs()).toEqual([]);
+  });
+  it("copies out only the named, plain, size-limited pictures", async () => {
+    plan({ evil: true });
+    await job({ kind: "b_frames", from: 1, to: 4, total: 4 });
+    expect(frames()).toEqual(["f_0001.png"]); // 2 is a link, 3 is too big, 4 is no picture, 9999 was not asked
+  });
+});
+
+describe("meta", () => {
+  it("writes the sound events and the texts, and draws the captions", async () => {
+    await job({ kind: "b_meta" });
+    expect(JSON.parse(readFileSync(path.join(film, "events.json"), "utf8"))).toEqual({ dur: 3, ev: META.ev });
+    expect(JSON.parse(readFileSync(path.join(film, "texts3d.json"), "utf8"))).toEqual(META.texts);
+    expect(drawn).toEqual([META.texts]);
+  });
+  it("refuses what is not the film's shape, and says why", async () => {
+    for (const meta of [{ ...META, dur: 121 }, { ...META, texts: [{ ...META.texts[0], id: "../x" }] }, { ...META, texts: [META.texts[0], META.texts[0]] }, { ...META, texts: [{ ...META.texts[0], t1: 9 }] }, { ...META, extra: 1 }]) {
+      lines = [];
+      plan({ meta });
+      expect((await job({ kind: "b_meta" })).code).toBe(1);
+      expect(lines.join("\n")).toMatch(/film\.py/);
+    }
+    expect(drawn).toEqual([]);
+  });
+});
+
+describe("pictures", () => {
+  it("makes stills as jpg under the asked names", async () => {
+    await job({ kind: "b_stills", times: [0, 1.5] });
+    expect(readdirSync(path.join(film, "stills")).sort()).toEqual(["t_0.jpg", "t_1.5.jpg"]);
+  });
+  it("compares each frame drawn in order and in reverse", async () => {
+    await job({ kind: "b_same", times: [1, 2] });
+    expect(runs().map((r) => r.rest)).toEqual([["1", "2"], ["2", "1"]]);
+    expect(lines.filter((l) => l.startsWith("SAME"))).toHaveLength(2);
+    expect(lines.filter((l) => l.startsWith("BAD"))).toEqual([]);
+  });
+});
+
+describe("frames", () => {
+  it("keeps finished frames when the job is stopped, and draws only the rest next time", async () => {
+    plan({ hangAt: 3 });
+    const ac = new AbortController();
+    const running = job({ kind: "b_frames", from: 1, to: 4, total: 4 }, { signal: ac.signal });
+    while (!lines.includes("hanging")) await new Promise((r) => setTimeout(r, 20));
+    ac.abort();
+    await running;
+    expect(frames()).toEqual(["f_0001.png", "f_0002.png"]);
+    expect(alive(runs()[0]!.pid)).toBe(false);
+    plan({});
+    lines = [];
+    await job({ kind: "b_frames", from: 1, to: 4, total: 4 });
+    expect(lines.filter((l) => l.startsWith("@@"))).toEqual(["@@ frame 3 0.1s", "@@ frame 4 0.1s"]);
+    expect(frames()).toHaveLength(4);
+    // Everything is there: nothing is started.
+    const before = runs().length;
+    await job({ kind: "b_frames", from: 1, to: 4, total: 4 });
+    expect(runs()).toHaveLength(before);
+  });
+  it("draws everything again when the picture files change, not when only sound or captions-file change", async () => {
+    await job({ kind: "b_frames", from: 1, to: 2, total: 2 });
+    const first = keys()[0];
+    writeFileSync(path.join(film, "mix.py"), "new sound");
+    writeFileSync(path.join(film, "cues.json"), "[]");
+    await job({ kind: "b_frames", from: 1, to: 2, total: 2 });
+    expect(keys()).toEqual([first]);
+    writeFileSync(path.join(film, "film.py"), "DUR = 4");
+    await job({ kind: "b_frames", from: 1, to: 2, total: 2 });
+    expect(keys()).toHaveLength(1);
+    expect(keys()[0]).not.toBe(first);
+  });
+  it("starts nothing without enough free disk, and says how much is needed", async () => {
+    const r = await job({ kind: "b_frames", from: 1, to: 120, total: 2160 }, { deps: deps({ freeBytes: async () => 6 * 1024 ** 3 }) });
+    expect(r.error).toMatch(/disk.*GB/);
+    expect(runs()).toEqual([]);
+  });
+  it("makes the video only when every frame is there, and cleans on request", async () => {
+    await job({ kind: "b_frames", from: 1, to: 2, total: 3 });
+    expect((await job({ kind: "b_encode", total: 3 })).error).toMatch(/missing/);
+    await job({ kind: "b_frames", from: 3, to: 3, total: 3 });
+    expect(await job({ kind: "b_encode", total: 3 })).toMatchObject({ code: 0 });
+    expect(existsSync(path.join(film, "video.mp4"))).toBe(true);
+    await job({ kind: "b_clean" });
+    expect(existsSync(path.join(film, "frames3d"))).toBe(false);
+  });
+});
+
+describe("limits", () => {
+  const stopped = async (limits: Partial<BlenderDeps["limits"]>, p: Record<string, unknown>) => {
+    plan(p);
+    const r = await job({ kind: "b_frames", from: 1, to: 2, total: 2 }, { deps: deps({ limits: { ...LIMITS, pollMs: 50, ...limits } }) });
+    expect(boxes()).toEqual([]);
+    for (const x of runs()) expect(alive(x.pid)).toBe(false);
+    return r;
+  };
+  it("stops a job over its time limit", async () => {
+    expect(await stopped({ framesMs: 400 }, { hang: true })).toMatchObject({ timedOut: true });
+  });
+  it("stops a job over its memory limit", async () => {
+    expect((await stopped({ memoryBytes: 1024 }, { hang: true })).error).toMatch(/memory/);
+  });
+  it("stops a job whose box grows too big", async () => {
+    expect((await stopped({ boxBytes: 2 * 1024 * 1024 }, { fill: 4 * 1024 * 1024 })).error).toMatch(/disk space/);
+  });
+});

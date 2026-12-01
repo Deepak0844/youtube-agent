@@ -1,10 +1,14 @@
 import { lstat, readdir, realpath } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
+import { z } from "zod";
+import { blenderRequestSchema, type BlenderJob, type BlenderRequest } from "../../src/server/mango/blender-jobs";
+import type { JobEnd } from "../blender/jobs";
+import type { BlenderStatus } from "../blender/status";
 import { authorized, readBody } from "../../infra/render-runner/checks";
 import { mangoRequestSchema, progressOf, toolRun, type MangoRequest } from "../../src/server/mango/jobs";
 
-// SECURITY CONTROL: the render helper, the one part that runs on the computer itself. It takes a film id and one of four
+// SECURITY CONTROL: the render helper, the one part that runs on the computer itself. It takes a film id and one of a few
 // fixed jobs (never a path or a command), needs the token on every request, runs one job at a time, and refuses a film
 // folder that holds a symlink (the tools write into it). The drawing page is locked by the kit (page lock patch).
 
@@ -21,7 +25,16 @@ export interface HelperDeps {
   run(args: string[], o: { signal: AbortSignal; timeoutMs: number; onLine(line: string): void }): Promise<{ code: number | null; timedOut: boolean }>;
   health(): Promise<Health>;
   heartbeatMs?: number;
+  /** 3D films (macOS only). Absent: this helper draws none. */
+  blender?: {
+    status(): BlenderStatus;
+    run(filmDir: string, job: BlenderJob, o: { signal: AbortSignal; onLine(line: string): void }): Promise<JobEnd>;
+  };
 }
+
+const NO_BLENDER: BlenderStatus = { ok: false, version: "", reason: "this helper draws no 3D films" };
+const requestSchema = z.union([mangoRequestSchema, blenderRequestSchema]);
+const isBlender = (r: MangoRequest | BlenderRequest): r is BlenderRequest => r.job.kind.startsWith("b_");
 
 const NOT_ALLOWED = "film folder not allowed";
 /** A drawing page can print without end; the app logs every line it gets. */
@@ -51,9 +64,9 @@ export function createHelper(deps: HelperDeps): http.Server {
   };
 
   async function job(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    let request: MangoRequest;
+    let request: MangoRequest | BlenderRequest;
     try {
-      request = mangoRequestSchema.parse(JSON.parse((await readBody(req)).toString("utf8")));
+      request = requestSchema.parse(JSON.parse((await readBody(req)).toString("utf8")));
       await filmFolder(deps.root, request.videoId);
     } catch {
       return send(res, 400, { error: "invalid job" });
@@ -70,18 +83,24 @@ export function createHelper(deps: HelperDeps): http.Server {
       let end: { code: number | null; timedOut: boolean; error?: string };
       try {
         const dir = await filmFolder(deps.root, request.videoId); // again: the folder may have changed while the job waited
-        const { args, timeoutMs } = toolRun(deps.kitDir, dir, dir, request);
         const seen = new Map<string, [number, number]>();
         let lines = 0;
-        end = await deps.run(args, {
-          signal: ac.signal, timeoutMs,
-          onLine: (line) => {
-            const pct = request.job.kind === "video" ? progressOf(line, seen) : null;
-            if (pct !== null) write({ t: "progress", pct });
-            else if (++lines <= MAX_LINES) write({ t: "line", s: line.slice(0, 2000) });
-            else if (lines === MAX_LINES + 1) write({ t: "line", s: "(more lines are not shown)" });
-          },
-        });
+        const onLine = (line: string) => {
+          const pct = request.job.kind === "video" ? progressOf(line, seen) : null;
+          if (pct !== null) write({ t: "progress", pct });
+          else if (++lines <= MAX_LINES) write({ t: "line", s: line.slice(0, 2000) });
+          else if (lines === MAX_LINES + 1) write({ t: "line", s: "(more lines are not shown)" });
+        };
+        if (isBlender(request)) {
+          // Never anywhere else: without a passed self-test a 3D job is refused, not run some other way.
+          const status = deps.blender?.status() ?? NO_BLENDER;
+          end = deps.blender && status.ok
+            ? await deps.blender.run(dir, request.job, { signal: ac.signal, onLine })
+            : { code: null, timedOut: false, error: `3D is not available: ${status.reason}.` };
+        } else {
+          const { args, timeoutMs } = toolRun(deps.kitDir, dir, dir, request);
+          end = await deps.run(args, { signal: ac.signal, timeoutMs, onLine });
+        }
       } catch {
         end = { code: null, timedOut: false, error: "The render helper could not run the job." };
       }
@@ -98,7 +117,7 @@ export function createHelper(deps: HelperDeps): http.Server {
     void (async () => {
       try {
         if (!authorized(req.headers.authorization, deps.token)) return send(res, 401, { error: "unauthorized" }); // before anything is read
-        if (req.method === "GET" && req.url === "/v1/health") return send(res, 200, await deps.health());
+        if (req.method === "GET" && req.url === "/v1/health") return send(res, 200, { ...(await deps.health()), blender: deps.blender?.status() ?? NO_BLENDER });
         if (req.method === "POST" && req.url === "/v1/jobs") return await job(req, res);
         return send(res, 404, { error: "not found" });
       } catch {

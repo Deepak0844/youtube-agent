@@ -16,11 +16,12 @@ let server: Server;
 let base: string;
 let calls: Array<{ args: string[]; signal: AbortSignal; timeoutMs: number }>;
 const film = () => path.join(root, "videos", ID, "mango");
-async function start(run?: HelperDeps["run"]) {
+async function start(run?: HelperDeps["run"], blender?: HelperDeps["blender"]) {
   server = createHelper({
     token: TOKEN, root, kitDir: "/kit",
     run: async (args, o) => { calls.push({ args, signal: o.signal, timeoutMs: o.timeoutMs }); return run ? run(args, o) : { code: 0, timedOut: false }; },
     health: async () => ({ gpu: "gpu", renderer: "Apple M3", missing: [] }),
+    ...(blender && { blender }),
     heartbeatMs: 20,
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -120,6 +121,40 @@ describe("render helper", () => {
   });
   it("answers health", async () => {
     await start();
-    expect(await (await fetch(`${base}/v1/health`, { headers: auth })).json()).toEqual({ gpu: "gpu", renderer: "Apple M3", missing: [] });
+    expect(await (await fetch(`${base}/v1/health`, { headers: auth })).json()).toEqual({ gpu: "gpu", renderer: "Apple M3", missing: [], blender: { ok: false, version: "", reason: "this helper draws no 3D films" } });
+  });
+});
+
+describe("3D jobs", () => {
+  const three = (job: Record<string, unknown> = { kind: "b_meta" }) => body({ job });
+  const fake = (ok: boolean, seen: unknown[] = []): HelperDeps["blender"] => ({
+    status: () => ({ ok, version: "5.3.0", reason: ok ? "" : "the sandbox self-test failed" }),
+    run: async (dir, job, o) => { seen.push([dir, job]); o.onLine("hello"); return { code: 0, timedOut: false }; },
+  });
+  it("runs a 3D job on the film's folder, never through the page tools", async () => {
+    const seen: unknown[] = [];
+    await start(undefined, fake(true, seen));
+    expect(await events(await post(three()))).toEqual([{ t: "line", s: "hello" }, { t: "end", code: 0, timedOut: false }]);
+    expect(seen).toEqual([[film(), { kind: "b_meta" }]]);
+    expect(calls).toEqual([]);
+  });
+  it("starts nothing when 3D is not available, and says why", async () => {
+    const seen: unknown[] = [];
+    await start(undefined, fake(false, seen));
+    expect((await events(await post(three())))[0]).toMatchObject({ t: "end", error: "3D is not available: the sandbox self-test failed." });
+    expect(seen).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+  it("starts nothing on a helper without 3D, and reports 3D in its health", async () => {
+    await start();
+    expect((await events(await post(three())))[0]).toMatchObject({ t: "end", error: expect.stringMatching(/not available/) });
+    const health = await (await fetch(`${base}/v1/health`, { headers: auth })).json();
+    expect(health.blender).toMatchObject({ ok: false });
+    expect(calls).toEqual([]);
+  });
+  it("refuses a 3D job of another shape or size", async () => {
+    await start(undefined, fake(true));
+    expect((await post(three({ kind: "b_shell" }))).status).toBe(400);
+    expect((await post(body({ size: "1920x1080", job: { kind: "b_meta" } }))).status).toBe(400);
   });
 });

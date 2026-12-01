@@ -1,0 +1,98 @@
+import { createHash } from "node:crypto";
+import { lstat, mkdir, readdir, readFile, rm } from "node:fs/promises";
+import path from "node:path";
+import { copyRegular, openRegular } from "../../src/server/storage/regular-file";
+
+// SECURITY CONTROL: what goes into a Blender box and what comes out. In: plain files of the film, by name, with the kit's
+// two files on top. Out: only what is asked for by name, as a plain file within a size limit.
+
+const MAX_INPUT = 20 * 1024 * 1024;
+const FILM_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(py|json|txt)$/;
+const VOICE_FILES = ["dur.json", "words.json"];
+const CARD_FILE = /^([a-z0-9_-]{1,40}\.png|index\.json)$/;
+const KIT_FILES = ["run.py", "kit.py"];
+/** The film's own files that never change a picture, or that the app makes from the film. */
+const NOT_STAGED = new Set(["mix.py", "events.json", "texts3d.json", ".synced.json"]);
+const NOT_IN_KEY = new Set(["cues.json", "lines.json", "FRAMES.json"]);
+export const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** Every file under `dir` is a plain file or a folder. A link anywhere refuses the job. */
+async function noLinks(dir: string, left = { files: 20_000 }): Promise<void> {
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    if (e.isSymbolicLink() || --left.files < 0) throw new Error("The film folder holds a link or too many files.");
+    if (e.isDirectory()) await noLinks(path.join(dir, e.name), left);
+  }
+}
+
+async function copyInto(from: string, to: string): Promise<void> {
+  await mkdir(path.dirname(to), { recursive: true });
+  await rm(to, { recursive: true, force: true });
+  await copyRegular(from, to, MAX_INPUT);
+}
+
+const isDir = async (d: string) => (await lstat(d).catch(() => null))?.isDirectory() === true;
+
+export async function stageBox(box: string, filmDir: string, kitDir: string): Promise<void> {
+  await noLinks(filmDir);
+  for (const d of [".home", ".tmp", "out"]) await mkdir(path.join(box, d), { recursive: true });
+  for (const e of await readdir(filmDir, { withFileTypes: true })) {
+    if (e.isFile() && FILM_FILE.test(e.name) && !NOT_STAGED.has(e.name)) await copyInto(path.join(filmDir, e.name), path.join(box, e.name));
+  }
+  for (const f of VOICE_FILES) {
+    const from = path.join(filmDir, "voice", f);
+    if ((await lstat(from).catch(() => null))?.isFile()) await copyInto(from, path.join(box, "voice", f));
+  }
+  const cards = path.join(filmDir, "captions3d");
+  if (await isDir(cards)) for (const f of await readdir(cards)) if (CARD_FILE.test(f)) await copyInto(path.join(cards, f), path.join(box, "captions3d", f));
+  // Last: a film file of the same name never replaces the kit's.
+  for (const f of KIT_FILES) await copyInto(path.join(kitDir, f), path.join(box, f));
+}
+
+/** Names the version of everything that decides how a frame looks. Frames drawn under another key are not reused. */
+export async function pictureKey(box: string): Promise<string> {
+  const files: string[] = [];
+  const walk = async (rel: string): Promise<void> => {
+    for (const e of await readdir(path.join(box, rel), { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (!rel && (e.name === "out" || e.name === ".home" || e.name === ".tmp" || NOT_IN_KEY.has(e.name))) continue;
+      if (e.isDirectory()) await walk(r);
+      else if (e.isFile()) files.push(r);
+    }
+  };
+  await walk("");
+  const hash = createHash("sha256");
+  for (const f of files.sort()) {
+    const body = await readFile(path.join(box, f));
+    hash.update(`${f}\0${body.length}\0`).update(body);
+  }
+  return hash.digest("hex").slice(0, 16);
+}
+
+/** Copies one picture out of the box. False when it is missing, a link, too big or not a PNG. */
+export async function takePng(from: string, to: string, maxBytes: number): Promise<boolean> {
+  try {
+    const fh = await openRegular(from);
+    try {
+      const head = Buffer.alloc(PNG.length);
+      await fh.read(head, 0, PNG.length, 0);
+      if (!head.equals(PNG)) return false;
+    } finally {
+      await fh.close();
+    }
+    await rm(to, { recursive: true, force: true });
+    await copyRegular(from, to, maxBytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The size of everything in the box, links not followed. */
+export async function sizeOf(dir: string): Promise<number> {
+  let total = 0;
+  for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const p = path.join(dir, e.name);
+    total += e.isDirectory() ? await sizeOf(p) : ((await lstat(p).catch(() => null))?.size ?? 0);
+  }
+  return total;
+}
