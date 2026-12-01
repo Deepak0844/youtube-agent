@@ -22,7 +22,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const [style, setStyle] = useState<string>(FILM_STYLES[0].id);
   const three = style === "blender-3d";
   const formRef = useRef<HTMLFormElement>(null);
-  const [shape, setShape] = useState<"explain" | "ladder">("explain");
+  const [shape, setShape] = useState<"explain" | "ladder" | "story">("explain");
   const [hooks, setHooks] = useState<HookChoice[]>([]);
   const [hookText, setHookText] = useState("");
   const [hookEn, setHookEn] = useState("");
@@ -78,7 +78,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
       <div className="flex flex-col gap-2">
         <Label htmlFor="film-length">Length</Label>
         <select id="film-length" name="length" defaultValue={FILM_LENGTHS[0].id} className={selectClass}>
-          {FILM_LENGTHS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+          {FILM_LENGTHS.filter((l) => shape === "story" || l.id !== "15-30").map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
         </select>
       </div>
       <div className="flex flex-col gap-2">
@@ -103,11 +103,17 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="film-shape">Script shape</Label>
-        <select id="film-shape" name="shape" value={shape} onChange={(e) => setShape(e.target.value as "explain" | "ladder")} className={selectClass}>
+        <select id="film-shape" name="shape" value={shape} onChange={(e) => setShape(e.target.value as "explain" | "ladder" | "story")} className={selectClass}>
           <option value="explain">Explainer (as before)</option>
           <option value="ladder">Ladder: if you, but, so</option>
+          <option value="story">Kids story (a fable with a moral)</option>
         </select>
       </div>
+      {shape === "story" ? (
+        <p data-testid="film-story-note" className="m-0 max-w-prose text-small text-muted md:col-span-2 xl:col-span-3">
+          A short story with one character and a moral. The app leaves the made-for-kids setting at &quot;not for kids&quot;. YouTube asks you to answer it honestly for children&apos;s content (it turns off comments and personalised ads), so check it before you publish.
+        </p>
+      ) : null}
       {shape === "ladder" ? (
         <>
           <div className="flex flex-col gap-2">

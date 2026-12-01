@@ -15,6 +15,9 @@ const CTA = [/\bsubscribe\b/i, /\bcomment below\b/i, /\bfollow (me |us )?for (mo
 /** Case, quotes, punctuation and spacing do not count as a different opening line. */
 const fold = (s: string): string => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 
+/** The first narration line that asks the viewer to subscribe, comment or follow, or undefined. */
+export const callToAction = (lines: readonly FilmLine[]): string | undefined => lines.find((l) => CTA.some((re) => re.test(l.text)))?.text;
+
 export function parseTurns(raw: string): { ok: true; value: Turns } | { ok: false; problem: string } {
   let json: unknown;
   try { json = JSON.parse(raw); } catch { return { ok: false, problem: "film/TURNS.json is not valid JSON." }; }
@@ -28,7 +31,7 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; ho
   if (i.turns.turns.length < MIN_TURNS) out.push(`The ladder has ${i.turns.turns.length} turns: it needs at least ${MIN_TURNS} turns, each a problem and its fix.`);
   const first = i.lines[0]?.text;
   if (i.hook && (first === undefined || !fold(first).startsWith(fold(i.hook.text)))) out.push(`The first narration line must be the chosen hook: "${i.hook.text}".`);
-  const cta = i.lines.find((l) => CTA.some((re) => re.test(l.text)));
-  if (cta) out.push(`The narration has a call to action ("${cta.text}"): end on the payoff.`);
+  const cta = callToAction(i.lines);
+  if (cta) out.push(`The narration has a call to action ("${cta}"): end on the payoff.`);
   return out;
 }

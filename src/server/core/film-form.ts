@@ -11,6 +11,8 @@ export const FILM_SIZES = [
 export const FILM_LENGTHS = [
   { id: "30-60", label: "30 to 60 seconds", seconds: [30, 60] },
   { id: "60-90", label: "60 to 90 seconds", seconds: [60, 90] },
+  /** Kids stories only. */
+  { id: "15-30", label: "15 to 30 seconds (kids story)", seconds: [15, 30] },
 ] as const;
 export const FILM_LANGUAGES = [{ id: "en", label: "English" }, { id: "ta", label: "Tamil" }] as const;
 /** The film styles in the kit (engine-kit/mango/styles/<id>; 3D's files are engine-kit/blender). A film saved without one is isometric. */
@@ -29,7 +31,7 @@ export const NOTES_MAX = 4000;
 export const filmRequestSchema = z.object({
   topic: z.string().trim().min(1, "Enter a topic.").max(TOPIC_MAX, `Keep the topic to ${TOPIC_MAX} characters or fewer.`),
   size: z.enum(["1080x1920", "1920x1080"], "Pick a shape: tall or wide."),
-  seconds: z.union([z.tuple([z.literal(30), z.literal(60)]), z.tuple([z.literal(60), z.literal(90)])], "Pick a length."),
+  seconds: z.union([z.tuple([z.literal(15), z.literal(30)]), z.tuple([z.literal(30), z.literal(60)]), z.tuple([z.literal(60), z.literal(90)])], "Pick a length."),
   lang: z.enum(["en", "ta"], "Pick English or Tamil."),
   notes: z.string().trim().max(NOTES_MAX, `Keep the notes to ${NOTES_MAX} characters or fewer.`).optional(),
   channelId: z.string().max(200).nullable(),
@@ -37,11 +39,12 @@ export const filmRequestSchema = z.object({
   requestId: z.uuid("Reload the page and try again."),
   style: z.enum(["iso-infographic", "whiteboard", "blender-3d"], "Pick a style from the list.").optional(),
   slowerPct: z.literal(FILM_PACES, "Pick a voice pace from the list.").optional(),
-  shape: z.enum(["explain", "ladder"], "Pick a script shape from the list.").optional(),
+  shape: z.enum(["explain", "ladder", "story"], "Pick a script shape from the list.").optional(),
   niche: z.enum(["objects", "tech", "science-history", "money"], "Pick a topic area from the list.").optional(),
   hook: z.object({ text: z.string().trim().min(1, "The hook cannot be empty.").max(200, "Keep the hook to 200 characters or fewer."), textEn: z.string().trim().min(1).max(200, "Keep the English hook to 200 characters or fewer.").optional(), formula: z.string().trim().min(1, "Pick a hook from the list.").max(60) }).optional(),
 }).refine((f) => f.style !== "blender-3d" || f.size === "1080x1920", "A 3D film is tall only.")
-  .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.");
+  .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.")
+  .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.");
 export type FilmRequest = FilmBrief & { channelId: string | null; requestId: string };
 
 export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest } | { ok: false; message: string } {

@@ -230,13 +230,13 @@ describe("runFilm: ladder shape", () => {
     w.deps.ai = async (r) => (++n === 2 ? ({ ok: false, usd: 0, limit: true, resumeAt: "later", message: "limit" } as never) : orig(r));
     const s = newFilmState(ladder);
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "paused" });
-    expect(s.ladderFix?.[0]).toContain("at least 4 turns");
+    expect(s.shapeFix?.[0]).toContain("at least 4 turns");
     w.files["film/TURNS.json"] = turns(5);
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
     // the stopped repair call is not recorded by the fake; what ran after the pause is the repair, resumed, and no second research
     expect(w.runs.map((r) => r.prompt.includes("found problems"))).toEqual([false, true]);
     expect(w.runs[1]!.prompt).toContain("You were stopped part way");
-    expect(s.ladderFix).toBeUndefined();
+    expect(s.shapeFix).toBeUndefined();
   });
 
   it("an explainer never reads TURNS.json", async () => {
@@ -245,3 +245,28 @@ describe("runFilm: ladder shape", () => {
     expect(w.runs[0]!.prompt).not.toContain("LADDER");
   });
 });
+
+describe("runFilm: story shape", () => {
+  const story: FilmBrief = { ...brief, seconds: [15, 30], shape: "story" };
+  const lines = JSON.stringify(["The ant was thirsty by the river.", "She leaned too far and fell in.", "A dove saw her and dropped a leaf.", "The ant climbed on and floated to shore.", "Later a hunter crept up on the dove.", "The ant bit his foot and the dove flew away.", "One kind act can come back to you."].map((text, i) => ({ id: `n${i + 1}`, text })));
+  const good = JSON.stringify({ character: "A small ant", problem: "She falls in the river", moral: "Kindness comes back." });
+
+  it("reads STORY.json after the treatment and stops at the gate with it listed", async () => {
+    const w = world();
+    w.files["film/lines.json"] = lines;
+    w.files["film/STORY.json"] = good;
+    expect(await runFilm(w.deps, newFilmState(story))).toEqual({ status: "waiting", gate: "treatment", files: ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json", "film/STORY.json"] });
+    expect(w.runs[0]!.prompt).toContain("children's STORY");
+    expect(steps(w.runs)).toEqual(["treatment"]);
+  });
+
+  it("repairs once when the story fails, then stops if it still fails", async () => {
+    const w = world();
+    w.files["film/lines.json"] = lines;
+    w.files["film/STORY.json"] = JSON.stringify({ character: "A small ant", problem: "She falls", moral: "Kind" });
+    expect(await runFilm(w.deps, newFilmState(story))).toMatchObject({ status: "failed", message: expect.stringContaining("moral must be a short sentence") });
+    expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
+    expect(w.runs[1]!.prompt).toContain("film/lines.json and film/STORY.json");
+  });
+});
+

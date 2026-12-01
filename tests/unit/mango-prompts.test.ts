@@ -136,6 +136,22 @@ describe("ladder shape prompts", () => {
     expect(money).toContain("sourced from an official body");
   });
   it("the repair prompt lists the problems", () => {
-    expect(PROMPTS.ladderFix(["a", "b"])).toContain("- a\n- b");
+    expect(PROMPTS.shapeFix(["a", "b"], "film/STORY.json")).toContain("- a\n- b");
+    expect(PROMPTS.shapeFix(["a"], "film/STORY.json")).toContain("film/lines.json and film/STORY.json");
   });
 });
+
+describe("story shape prompt", () => {
+  it("gives the story rules instead of the explainer rule, for every style, and asks for STORY.json", () => {
+    for (const style of [undefined, "blender-3d", "whiteboard"] as const) {
+      const p = PROMPTS.treatment(style, { shape: "story" });
+      for (const need of ["children's STORY", "public-domain fable", "8 to 14 spoken words", "film/STORY.json", "moral", "No call to action"]) expect(p).toContain(need);
+      expect(p).not.toContain("Do not turn it into a problem story");
+      expect(p).not.toContain("LADDER");
+    }
+  });
+  it("names the shape in the brief", () => {
+    expect(briefText({ topic: "T", size: "1080x1920", seconds: [15, 30], lang: "en", shape: "story" })).toContain("Script shape: story");
+  });
+});
+

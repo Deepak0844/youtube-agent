@@ -21,6 +21,17 @@ describe("film form: ladder shape", () => {
   });
 });
 
+describe("film form: kids story shape", () => {
+  it("accepts the story shape and the 15 to 30 second length for it", () => {
+    expect(parseFilmRequest({ ...asked, shape: "story", seconds: [15, 30] })).toMatchObject({ ok: true, value: { shape: "story", seconds: [15, 30] } });
+  });
+  it("refuses 15 to 30 seconds for any other shape, and a hook or niche on a story", () => {
+    expect(parseFilmRequest({ ...asked, seconds: [15, 30] })).toEqual({ ok: false, message: "A 15 to 30 second film must be a kids story." });
+    expect(parseFilmRequest({ ...asked, shape: "ladder", seconds: [15, 30] })).toMatchObject({ ok: false });
+    expect(parseFilmRequest({ ...asked, shape: "story", niche: "objects" })).toMatchObject({ ok: false });
+  });
+});
+
 describe("film form fields for the hook", () => {
   const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries({ topic: "T", size: "1080x1920", length: "60-90", lang: "en", requestId: asked.requestId, ...o })) f.set(k, v); return f; };
   it("reads the hook fields and ignores a whitespace-only hook", () => {

@@ -32,4 +32,11 @@ describe("the draft's input hash and the ladder shape", () => {
     expect(new Set([plain, a, b]).size).toBe(3);
     expect(await draftHash(base)).toBe(plain);
   });
+
+  it("a kids story hashes differently from an explainer and from a ladder", async () => {
+    const plain = await draftHash(base);
+    const ladder = await draftHash({ ...base, shape: "ladder" });
+    const story = await draftHash({ ...base, seconds: [15, 30], shape: "story" });
+    expect(new Set([plain, ladder, story]).size).toBe(3);
+  });
 });
