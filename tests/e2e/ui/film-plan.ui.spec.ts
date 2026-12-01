@@ -24,16 +24,20 @@ test("the plan shows lines, facts and skipped lines; hostile text stays text; se
   const card = page.locator(`[data-testid="gate-card"][data-video="${f.videoId}"]`);
   await expect(card).toBeVisible();
   await expect(card.getByTestId("gate-ask")).toContainText("Claude stops at about ₹400");
-  await expect(card.getByText("It runs at twelve centimetres.")).toBeVisible();
-  await expect(card.getByRole("link", { name: "https://a.example/x" })).toHaveAttribute("rel", "noreferrer");
-  await expect(card.getByText("javascript:window.pwned=1")).toBeVisible();
+  const box = page.getByTestId("script-box");
+  await expect(box.getByText("It runs at twelve centimetres.")).toBeVisible();
+  // a skipped fact line is warned about without opening anything
+  await expect(box.getByTestId("film-skipped")).toContainText("- broken line");
+  await page.waitForLoadState("networkidle");
+  await box.getByRole("button", { name: /^Facts/ }).click();
+  await expect(box.getByRole("link", { name: "https://a.example/x" })).toHaveAttribute("rel", "noreferrer");
+  await expect(box.getByText("javascript:window.pwned=1")).toBeVisible();
   // every fact's link and note can be read without scrolling sideways, on a phone too
   for (const text of ["https://a.example/x", "a maker says so"]) {
-    const box = (await card.getByText(text).first().boundingBox())!;
-    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    const at = (await box.getByText(text).first().boundingBox())!;
+    expect(at.x + at.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   }
-  await expect(card.getByTestId("film-skipped")).toContainText("- broken line");
-  expect(await card.locator('a[href^="javascript"], img, script, b').count()).toBe(0);
+  expect(await box.locator('a[href^="javascript"], img, script, b').count()).toBe(0);
   expect(await page.evaluate(() => (window as unknown as { pwned?: number }).pwned)).toBeUndefined();
   await expect(card.getByRole("button", { name: `Approve plan: ${f.topic}` })).toBeEnabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -72,7 +76,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByTestId("film-plan")).toBeVisible();
       await expect(page.getByTestId("gate-card")).not.toContainText("Held at the");
       await expect(page.getByTestId("video-style")).toHaveText("Style: Isometric Infographic");
-      await expect(page.getByText("Waiting for your OK on the plan")).toBeVisible();
+      await expect(page.getByTestId("step-bar")).toContainText("waiting for you");
       await look(page, `plan-${scheme}`);
 
       const claim = await filmBeingMade(db(), f.videoId, 52);
@@ -101,6 +105,23 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
+test("a film's page fits one laptop screen, with its approval and its lists", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1440) < 1024, "laptop only");
+  const lines = Array.from({ length: 40 }, (_, i) => `- Fact number ${i} | typical | https://b.example/${i} | sources differ`).join("\n");
+  const f = await filmAtPlanGate(db(), { topic: `Film fits ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, facts: lines });
+  for (const [width, height] of [[1440, 860], [1280, 720]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const tab of ["main", "history"]) {
+      await page.goto(`/videos/${f.videoId}?tab=${tab}`);
+      await expect(page.getByTestId("tab-panel")).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      const over = await page.evaluate(() => [document.documentElement, document.getElementById("main")!].map((el) => [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth]));
+      expect(over, `${tab} at ${width}x${height}`).toEqual([[0, 0], [0, 0]]);
+      if (process.env.FILM_SHOTS) await page.screenshot({ path: `${process.env.FILM_SHOTS}/fits-${tab}-${width}.png` });
+    }
+  }
+});
+
 // A picture that is really there, so the card is looked at with something in it.
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
@@ -117,11 +138,31 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto(`/videos/${f.videoId}`);
       const card = page.locator(`[data-testid="gate-card"][data-video="${f.videoId}"]`);
       await expect(card.getByTestId("gate-ask")).toContainText("Approving starts the long render, about 45 to 80 minutes");
-      await expect(card.getByRole("link", { name: /Open test picture/ })).toHaveCount(3);
-      await expect.poll(() => card.getByRole("img", { name: "Test picture 1" }).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+      const pics = page.getByTestId("media-box");
+      await expect(pics.getByRole("link", { name: /Open test picture/ })).toHaveCount(3);
+      await expect.poll(() => pics.getByRole("img", { name: "Test picture 1" }).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
       await expect(card.getByRole("button", { name: `Approve pictures: ${f.topic}` })).toBeEnabled();
-      await expect(page.getByText("Waiting for your OK on the test pictures")).toBeVisible();
+      await expect(page.getByTestId("step-bar")).toContainText("waiting for you");
       await look(page, `look-${scheme}`);
+
+      // a live refresh must not close the pop-up or lose a half-typed note
+      await card.getByText("Ask for changes").click();
+      const note = card.getByRole("textbox", { name: "Send back with a note" });
+      await note.fill("show the notches closer");
+      await db().query("update videos set created_at = '2020-01-02T06:00:00Z' where id = $1", [f.videoId]);
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await expect(page.getByText(/Started Jan 2, 2020/)).toBeVisible();
+      await expect(note).toBeVisible();
+      await expect(note).toHaveValue("show the notches closer");
+      await page.keyboard.press("Escape");
+      await expect(note).toBeHidden();
+      // the note is still there, and sending it back works from the pop-up
+      await card.getByText("Ask for changes").click();
+      await expect(note).toHaveValue("show the notches closer");
+      await card.getByRole("button", { name: `Send back: ${f.topic}` }).click();
+      // new test pictures are made at once: the gate goes and the strip says the step is waiting to start
+      await expect(page.getByTestId("stage-running")).toBeVisible();
+      await expect(card).toHaveCount(0);
     });
 
     test("New video offers 3D only when the worker says this computer can draw it", async ({ page }) => {

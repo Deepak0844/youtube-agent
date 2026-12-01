@@ -51,3 +51,34 @@ body {
 .ui-page { animation: ui-page 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 /* Loading placeholders wait a moment before showing, so a quick page change never flashes a skeleton. */
 .ui-wait { animation: ui-fade 200ms ease-out 150ms both; }
+
+/* The video page. Columns sit side by side from 1024 px; with 700 px of height the page also fits one screen and a box
+   that holds more than fits scrolls inside itself. */
+.vpage-cols { display: grid; min-width: 0; gap: 0.75rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1024px) {
+  .vpage-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vpage-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) { .vpage-cols-4 { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } }
+@media (max-width: 1023px) {
+  [data-side="script"] > .vpage-visual, [data-side="visual"] > .vpage-script { display: none; }
+}
+@media (min-width: 1024px) and (min-height: 700px) {
+  div:has(> main .vpage) { height: calc(100dvh - 1rem); }
+  main:has(.vpage) { display: flex; flex-direction: column; min-height: 0; overflow: auto; padding-top: 0.75rem; padding-bottom: 0.75rem; }
+  main > div:has(> .vpage), .vpage { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .vpage-content { flex: 1; min-height: 14rem; }
+  .vpage-content > .vpage-cols { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); align-items: stretch; }
+  .vpage .pane { min-height: 0; overflow: hidden; }
+  .vpage .pane-body { flex: 1; min-height: 0; overflow: auto; }
+  .vpage .pane-body > * { flex-shrink: 0; }
+  .vpage .pane video { max-height: min(520px, calc(100dvh - 26rem)); }
+  .todo-tall { max-height: 40dvh; overflow: auto; }
+}
+/* On a phone the strip stays at the bottom of the screen and its pop-ups open upwards. */
+@media (max-width: 767px) {
+  .vpage > .strips:not(:has(.todo-tall)) { order: 9; position: sticky; bottom: 4.5rem; z-index: 10; }
+  .vpage .todo { position: relative; }
+  .vpage .todo .pop, .vpage .vhead .pop { position: static; }
+  .vpage .todo .pop-panel { top: auto; bottom: 100%; left: 0; right: 0; width: auto; max-width: none; }
+}

@@ -26,7 +26,7 @@ const GATE_LABEL: Record<GateItem["gate"], { name: string; ask: string; approve:
 const money = (micro: number) => `$${microToUsd(micro)}`;
 const dt = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 /** UTC instant -> the value a datetime-local box wants, in India time. */
-const istInput = (iso: string | null): string => (iso ? new Date(Date.parse(iso) + 5.5 * 3600_000).toISOString().slice(0, 16) : "");
+export const istInput = (iso: string | null): string => (iso ? new Date(Date.parse(iso) + 5.5 * 3600_000).toISOString().slice(0, 16) : "");
 const VIS: Record<string, string> = { private: "Private", unlisted: "Unlisted", public: "Public" };
 const kidsWord = (m: boolean | null) => (m === null ? "with no made-for-kids answer saved yet" : m ? "and marks it MADE FOR KIDS" : "and marks it NOT made for kids");
 
@@ -65,7 +65,7 @@ function Claims({ claims }: { claims: GateClaim[] }) {
   );
 }
 
-function Player({ src, label, long = false }: { src: string | null; label: string; long?: boolean }) {
+export function Player({ src, label, long = false }: { src: string | null; label: string; long?: boolean }) {
   if (!src) return <p className="m-0 text-body text-muted">The video player is not available right now (the media key is locked or the file has no path). Reload, or check Settings, Keys.</p>;
   return <video controls preload="metadata" src={src} aria-label={label} className={long ? "aspect-video max-h-[520px] w-auto max-w-full rounded-card bg-raised" : "aspect-[9/16] max-h-[520px] w-auto max-w-full rounded-card bg-raised"} />;
 }
@@ -94,7 +94,8 @@ function OutlineContent({ c, lang, fields }: { c: Extract<GateContent, { kind: "
   );
 }
 
-function Content({ c, lang, videoId, rate, long, fields }: { c: GateContent; lang: string; videoId: string; rate: number; long: boolean; fields: GateFields }) {
+/** `bare`: leave out the player and the publish choices, for a page that shows them elsewhere. */
+export function GateContentView({ c, lang, videoId, rate, long, fields, bare = false }: { c: GateContent; lang: string; videoId: string; rate: number; long: boolean; fields: GateFields; bare?: boolean }) {
   switch (c.kind) {
     case "film_plan":
       return <FilmPlan c={c} lang={lang} />;
@@ -171,23 +172,66 @@ function Content({ c, lang, videoId, rate, long, fields }: { c: GateContent; lan
           <dl className="m-0 grid gap-x-6 gap-y-1 text-body sm:grid-cols-[max-content_1fr]">
             <dt className="text-muted">Title</dt><dd lang={lang} className="m-0 [overflow-wrap:anywhere]">{c.title}</dd>
             <dt className="text-muted">Channel</dt><dd data-testid="publish-channel" className="m-0 [overflow-wrap:anywhere]">{c.channel}</dd>
-            <dt className="text-muted">Made for kids</dt><dd data-testid="publish-kids" className="m-0">{c.madeForKids === null ? "Not saved yet (YouTube tab)" : c.madeForKids ? "Yes" : "No"}</dd>
+            <dt className="text-muted">Made for kids</dt><dd data-testid="publish-kids" className="m-0">{c.madeForKids === null ? "Not saved yet (upload details)" : c.madeForKids ? "Yes" : "No"}</dd>
             <dt className="text-muted">Visibility</dt><dd data-testid="publish-visibility" className="m-0 capitalize">{c.visibility}</dd>
             <dt className="text-muted">Goes live</dt><dd className="m-0">{c.publishAt ? `${dt.format(new Date(c.publishAt))} IST` : "As soon as the upload finishes"}</dd>
           </dl>
           {c.description ? <p className="m-0 max-w-[68ch] text-body text-muted [overflow-wrap:anywhere]">{c.description}</p> : null}
-          <PublishChoiceForm videoId={videoId} visibility={c.visibility} publishAtIst={istInput(c.publishAt)} channelId={c.channel} channels={c.channels} publicOpen={c.publicOpen} />
-          <Player src={c.videoSrc} label="Video to publish" long={long} />
+          {bare ? null : (
+            <>
+              <PublishChoiceForm videoId={videoId} visibility={c.visibility} publishAtIst={istInput(c.publishAt)} channelId={c.channel} channels={c.channels} publicOpen={c.publicOpen} />
+              <Player src={c.videoSrc} label="Video to publish" long={long} />
+            </>
+          )}
           <p className="m-0 text-small text-faint">Evidence file fingerprint {c.evidenceShaPrefix}</p>
         </div>
       );
   }
 }
 
+// A film's plan is approved at the script gate; it is named for what the owner reads.
+export const gateWords = (item: GateItem) => (item.content.kind === "film_plan" ? { name: "Plan", ask: filmAsk(item.content), approve: "Approve plan" } : GATE_LABEL[item.gate]);
+
+export const gateAsk = (item: GateItem): string =>
+  item.content.kind === "publish"
+    ? `Approving sends exactly this video to ${item.content.channelTitle ?? (item.content.channel || "no channel chosen")} as ${VIS[item.content.visibility] ?? "(not chosen)"}, ${kidsWord(item.content.madeForKids)}. It happens once.`
+    : gateWords(item).ask;
+
+/** What stands beside the buttons: the note already sent back, why it cannot be approved yet, or the review reference. */
+export function GateNotes({ item, where }: { item: GateItem; where: string }) {
+  return (
+    <>
+      {item.sentBackNote !== null ? (
+        <p role="note" className="m-0 max-w-[68ch] rounded-card bg-pill-warning-bg p-4 text-body text-pill-warning-ink">You sent this back: &ldquo;{item.sentBackNote}&rdquo;. It stays on hold until the new version arrives.</p>
+      ) : null}
+      {item.blocked !== undefined ? (
+        <p data-testid="gate-blocked" className="m-0 max-w-[68ch] text-body text-muted">Not ready to approve yet: {item.blocked}. {where}</p>
+      ) : (
+        <p className="m-0 text-small text-faint">
+          Review reference <code data-testid="review-ref" className="font-mono">{item.hash.slice(0, 12)}</code>. If anything changes after you opened this page, the buttons will refuse and show the new version.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The approve and send-back buttons; none while it cannot be approved. `pop` puts send-back in a pop-up. */
+export function GateButtons({ item, pop = false }: { item: GateItem; pop?: boolean }) {
+  if (item.blocked !== undefined) return null;
+  return (
+    <GateForms
+      fields={{ videoId: item.videoId, gate: item.gate, seenHash: item.hash, seenVersions: item.versions }}
+      approveLabel={gateWords(item).approve}
+      canApprove={item.sentBackNote === null}
+      captionsTick={item.content.kind === "video" && item.content.captions === "approximate"}
+      topic={item.topic}
+      pop={pop}
+    />
+  );
+}
+
 export function GateCard({ item, index, rate }: { item: GateItem; index: number; rate: number }) {
-  // A film's plan is approved at the script gate; it is named for what the owner reads.
-  const g = item.content.kind === "film_plan" ? { name: "Plan", ask: filmAsk(item.content), approve: "Approve plan" } : GATE_LABEL[item.gate];
-  const sentBack = item.sentBackNote !== null;
+  const g = gateWords(item);
   return (
     <article aria-label={`${g.name} gate: ${item.topic}`} data-testid="gate-card" data-gate={item.gate} data-video={item.videoId} className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-surface p-pad">
       <header className="flex min-w-0 flex-col gap-3">
@@ -202,33 +246,10 @@ export function GateCard({ item, index, rate }: { item: GateItem; index: number;
         {/* The strip draws the older step list; a film has its own three steps (shown on its video page). */}
         {item.content.kind === "film_plan" || item.content.kind === "film_look" ? null : <CutStrip format={item.format} aspect={aspectFor(item.format)} stages={cutStages(item.strip, item.format)} thumbnail={false} layout="stack" />}
       </header>
-      <p data-testid="gate-ask" className="m-0 max-w-[68ch] text-body text-muted">
-        {item.content.kind === "publish"
-          ? `Approving sends exactly this video to ${item.content.channelTitle ?? (item.content.channel || "no channel chosen")} as ${VIS[item.content.visibility] ?? "(not chosen)"}, ${kidsWord(item.content.madeForKids)}. It happens once.`
-          : g.ask}
-      </p>
-      <Content c={item.content} lang={item.language} videoId={item.videoId} rate={rate} long={item.format === "long"} fields={{ videoId: item.videoId, gate: item.gate, seenHash: item.hash, seenVersions: item.versions }} />
-      {sentBack ? (
-        <p role="note" className="m-0 max-w-[68ch] rounded-card bg-pill-warning-bg p-4 text-body text-pill-warning-ink">You sent this back: &ldquo;{item.sentBackNote}&rdquo;. It stays on hold until the new version arrives.</p>
-      ) : null}
-      {item.blocked !== undefined ? (
-        <p data-testid="gate-blocked" className="m-0 max-w-[68ch] text-body text-muted">
-          Not ready to approve yet: {item.blocked}. Use the form above (and the YouTube tab if details are missing), then reload this page.
-        </p>
-      ) : (
-        <>
-          <p className="m-0 text-small text-faint">
-            Review reference <code data-testid="review-ref" className="font-mono">{item.hash.slice(0, 12)}</code>. If anything changes after you opened this page, the buttons below will refuse and show the new version.
-          </p>
-          <GateForms
-            fields={{ videoId: item.videoId, gate: item.gate, seenHash: item.hash, seenVersions: item.versions }}
-            approveLabel={g.approve}
-            canApprove={!sentBack}
-            captionsTick={item.content.kind === "video" && item.content.captions === "approximate"}
-            topic={item.topic}
-          />
-        </>
-      )}
+      <p data-testid="gate-ask" className="m-0 max-w-[68ch] text-body text-muted">{gateAsk(item)}</p>
+      <GateContentView c={item.content} lang={item.language} videoId={item.videoId} rate={rate} long={item.format === "long"} fields={{ videoId: item.videoId, gate: item.gate, seenHash: item.hash, seenVersions: item.versions }} />
+      <GateNotes item={item} where="Use the form above (and the video's Publish tab if details are missing), then reload this page." />
+      <GateButtons item={item} />
       <CancelForm videoId={item.videoId} topic={item.topic} />
     </article>
   );

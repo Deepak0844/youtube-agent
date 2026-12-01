@@ -7,6 +7,7 @@ import type { VideoPage } from "@/server/db/video-page";
 import { Pill } from "@/ui/primitives/pill";
 import { UploadDetailsForm } from "./details-form";
 import { ApproveThumbnailForm, MakeThumbnailForm } from "./thumbnail-forms";
+import { Box } from "./box";
 import { CopyField, WriteTitlesForm } from "./titles-forms";
 
 const H = ({ children }: { children: React.ReactNode }) => <h3 className="m-0 text-section font-medium">{children}</h3>;
@@ -31,10 +32,11 @@ export async function TitlesTabPanel({ p }: { p: VideoPage }) {
   const b = t.body;
   return (
     <>
+      <Box title="YouTube text" testid="youtube-text">
       <WriteTitlesForm videoId={p.head.id} again={b !== null} disabled={!t.canWrite || t.busy} both={p.head.format === "short"} />
       {!t.canWrite ? <p className="m-0 text-small text-muted">Approve the script first: the titles are written for the approved script.</p> : null}
       {t.busy ? <p className="m-0 text-small text-muted">Writing titles now.</p> : null}
-      {!t.busy && p.runStatus.seo === "failed" ? <p role="alert" className="m-0 text-small text-pill-negative-ink">The last try failed (see the Log tab). Regenerate to try again.</p> : null}
+      {!t.busy && p.runStatus.seo === "failed" ? <p role="alert" className="m-0 text-small text-pill-negative-ink">The last try failed (see History). Regenerate to try again.</p> : null}
       {t.stale ? <p data-testid="titles-stale" className="m-0 text-small text-pill-negative-ink">The script changed after these were written. Regenerate to match it.</p> : null}
       {b === null ? <p data-testid="empty" className="m-0 max-w-[60ch] rounded-card border border-border bg-surface p-pad text-body text-muted">No titles yet.</p> : (
         <>
@@ -65,27 +67,26 @@ export async function TitlesTabPanel({ p }: { p: VideoPage }) {
           <div><CopyField value={b.pinnedComment} label="Copy pinned comment" /></div>
         </>
       )}
+      </Box>
+      {details ? (
+        <Box title="Upload details" testid="upload-details">
+          <UploadDetailsForm key={JSON.stringify(details.saved ?? details.draft)} videoId={p.head.id} details={details.saved ?? details.draft} saved={details.saved !== null} channelTitle={details.channelTitle} chapterLines={chapterLines} />
+          <p className="m-0 text-small text-muted">Nothing is uploaded from here. Publishing is a separate approval.</p>
+        </Box>
+      ) : null}
       {thumb ? (
-        <>
-          <H>Thumbnail</H>
+        <Box title="Thumbnail" testid="thumbnail">
           <p className="m-0 max-w-[68ch] text-small text-muted">A 1280x720 card with the title, on the video&apos;s own look. Pick one of your own pictures to put on it, or leave it empty. It is free and made on this computer. Approving it records your choice; it is not uploaded to YouTube from here.</p>
           {thumb.busy ? <p className="m-0 text-small text-muted">Drawing the thumbnail now.</p> : null}
-          {!thumb.busy && thumb.failed ? <p role="alert" className="m-0 text-small text-pill-negative-ink">The last try failed (see the Log tab). Make it again to try once more.</p> : null}
+          {!thumb.busy && thumb.failed ? <p role="alert" className="m-0 text-small text-pill-negative-ink">The last try failed (see History). Make it again to try once more.</p> : null}
           {thumb.src ? (
             // eslint-disable-next-line @next/next/no-img-element -- a signed media address of our own picture; next/image would need the host allow-listed
             <img data-testid="thumbnail-image" src={thumb.src} alt="The thumbnail card" width={640} height={360} className="h-auto max-w-full rounded-card bg-raised" />
           ) : thumb.hasCard ? <p className="m-0 text-small text-muted">The picture cannot be shown right now (the media key is locked).</p> : null}
           {thumb.hasCard && thumb.seenHash ? (thumb.approved ? <p data-testid="thumbnail-approved" className="m-0 text-body text-pill-positive-ink">You approved this thumbnail.</p> : <ApproveThumbnailForm key={thumb.seenHash} videoId={p.head.id} seenHash={thumb.seenHash} />) : null}
           <MakeThumbnailForm videoId={p.head.id} again={thumb.hasCard} disabled={thumb.busy} pictures={thumb.pictures} />
-        </>
+        </Box>
       ) : null}
-      {details ? (
-        <>
-          <H>Upload details</H>
-          <UploadDetailsForm key={JSON.stringify(details.saved ?? details.draft)} videoId={p.head.id} details={details.saved ?? details.draft} saved={details.saved !== null} channelTitle={details.channelTitle} chapterLines={chapterLines} />
-        </>
-      ) : null}
-      <p className="m-0 text-small text-muted">Nothing is uploaded from here. Publishing is a separate approval.</p>
     </>
   );
 }

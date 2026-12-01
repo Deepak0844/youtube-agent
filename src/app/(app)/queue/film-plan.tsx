@@ -10,12 +10,26 @@ const LABEL = { sourced: "Sourced", calculated: "Calculated", typical: "Typical"
 export const filmAsk = (c: Plan): string =>
   `Approving makes the film from this plan, speaking exactly these lines. It uses your Claude subscription. Claude stops at about ₹${c.limitInr}; the last reply can go over. A paid voice is counted separately. ₹${c.usedInr} used so far.`;
 
-export function FilmPlan({ c, lang }: { c: Plan; lang: string }) {
+export function SkippedFacts({ skipped }: { skipped: string[] }) {
   return (
-    <div data-testid="film-plan" className="flex min-w-0 flex-col gap-5">
-      <section aria-label="Spoken lines" className="flex min-w-0 flex-col gap-2">
-        <h3 className="m-0 text-section font-medium">Spoken lines ({c.lines.length})</h3>
-        <ol className="m-0 flex list-none flex-col gap-2 p-0">
+    <div role="note" data-testid="film-skipped" className="flex min-w-0 flex-col gap-2 rounded-card bg-pill-warning-bg p-4 text-pill-warning-ink">
+      <p className="m-0 text-body">These fact lines could not be read; they will not be on the facts screen.</p>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-small">
+        {skipped.map((line, i) => <li key={i} className="[overflow-wrap:anywhere]">{line}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+/** `part` shows one of the three sections, for a page with its own switch (and its own skipped-lines warning). */
+export function FilmPlan({ c, lang, part }: { c: Pick<Plan, "lines" | "facts" | "skipped" | "treatment">; lang: string; part?: "lines" | "facts" | "plan" }) {
+  const treatment = (className: string) => <pre tabIndex={0} aria-label="Treatment text" data-testid="film-treatment" className={`m-0 whitespace-pre-wrap font-sans text-body [overflow-wrap:anywhere] ${className}`}>{c.treatment}</pre>;
+  if (part === "plan") return treatment("");
+  return (
+    <div data-testid={part === "facts" ? "film-facts" : "film-plan"} className="flex min-w-0 flex-col gap-5">
+      {part === "facts" ? null : <section aria-label="Spoken lines" className="flex min-w-0 flex-col gap-2">
+        {part ? null : <h3 className="m-0 text-section font-medium">Spoken lines ({c.lines.length})</h3>}
+        <ol data-testid="film-lines" className="m-0 flex list-none flex-col gap-2 p-0">
           {c.lines.map((l, i) => (
             <li key={l.id || i} className="flex min-w-0 gap-3 rounded-card bg-raised p-3">
               <span aria-hidden className="text-small text-faint tabular-nums">{i + 1}</span>
@@ -26,11 +40,11 @@ export function FilmPlan({ c, lang }: { c: Plan; lang: string }) {
             </li>
           ))}
         </ol>
-      </section>
+      </section>}
 
-      <section aria-label="Facts" className="flex min-w-0 flex-col gap-2">
-        <h3 className="m-0 text-section font-medium">Facts ({c.facts.length})</h3>
-        <p className="m-0 max-w-[68ch] text-small text-muted">The notes are the film&rsquo;s own words, not quotes from the pages. Before publishing, you check the links on the video&rsquo;s Evidence tab.</p>
+      {part === "lines" ? null : <section aria-label="Facts" className="flex min-w-0 flex-col gap-2">
+        {part ? null : <h3 className="m-0 text-section font-medium">Facts ({c.facts.length})</h3>}
+        <p className="m-0 max-w-[68ch] text-small text-muted">The notes are the film&rsquo;s own words, not quotes from the pages. Before publishing, you check the links on the video&rsquo;s Checks tab.</p>
         {c.facts.length === 0 ? <p className="m-0 text-body text-muted">This plan lists no facts.</p> : (
           // A list, not a table: on a phone every fact's links and note must be readable without sideways scrolling.
           <ul aria-label="The film’s facts and where they come from" className="m-0 flex list-none flex-col p-0">
@@ -50,20 +64,15 @@ export function FilmPlan({ c, lang }: { c: Plan; lang: string }) {
             ))}
           </ul>
         )}
-        {c.skipped.length > 0 ? (
-          <div role="note" data-testid="film-skipped" className="flex min-w-0 flex-col gap-2 rounded-card bg-pill-warning-bg p-4 text-pill-warning-ink">
-            <p className="m-0 text-body">These fact lines could not be read; they will not be on the facts screen.</p>
-            <ul className="m-0 flex list-none flex-col gap-1 p-0 text-small">
-              {c.skipped.map((line, i) => <li key={i} className="[overflow-wrap:anywhere]">{line}</li>)}
-            </ul>
-          </div>
-        ) : null}
-      </section>
+        {!part && c.skipped.length > 0 ? <SkippedFacts skipped={c.skipped} /> : null}
+      </section>}
 
-      <details className="min-w-0 rounded-card border border-border">
-        <summary className="min-h-11 cursor-pointer px-4 py-3 text-body font-medium">Treatment (the director&rsquo;s plan)</summary>
-        <pre tabIndex={0} aria-label="Treatment text" className="m-0 max-h-[60vh] overflow-auto whitespace-pre-wrap border-t border-border p-4 font-sans text-body [overflow-wrap:anywhere]">{c.treatment}</pre>
-      </details>
+      {part ? null : (
+        <details className="min-w-0 rounded-card border border-border">
+          <summary className="min-h-11 cursor-pointer px-4 py-3 text-body font-medium">Treatment (the director&rsquo;s plan)</summary>
+          {treatment("max-h-[60vh] overflow-auto border-t border-border p-4")}
+        </details>
+      )}
     </div>
   );
 }
