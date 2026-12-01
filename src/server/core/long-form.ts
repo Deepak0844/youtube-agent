@@ -5,15 +5,12 @@ import { speakingRate, type Lang } from "@/server/core/lang";
 // A long video stays ONE video: the outline is a content version, the owner approves it at the outline gate, and the script
 // (Draft) is then written against exactly that outline.
 
-export const LONG_MIN_MINUTES = 3;
-export const LONG_DEFAULT_RANGE = { min: 3, max: 8 } as const;
 /** Whatever video.max_long_minutes says, one render pass and one scenes file hold at most this many minutes (the checkpointed render is the next piece). */
 export const LONG_HARD_MAX_MINUTES = 30;
 export const OUTLINE_CHAPTERS = { min: 3, max: 6 } as const;
 export const MIN_CHAPTER_S = 20;
-/** A code-scene video draws one file per chapter and one file may run at most 90 s (TSX_MAX_FRAMES), so no chapter is longer: six chapters give up to 9 minutes. */
+/** A code-scene video draws one file per chapter and one file may run at most 90 s (TSX_MAX_FRAMES), so no chapter is longer. */
 export const TSX_CHAPTER_MAX_S = 90;
-export const TSX_LONG_MAX_MINUTES = (OUTLINE_CHAPTERS.max * TSX_CHAPTER_MAX_S) / 60;
 
 export interface LengthRange {
   min: number;
@@ -24,25 +21,6 @@ export interface LengthRange {
 
 /** A real voice can speak up to this much faster than the language's average rate (a real run's voice did: 2.67 words a second against 2.5). */
 export const VOICE_PACE_MARGIN = 1.1;
-
-/** Why a minutes range is not allowed, or null. `settingMax` is the video.max_long_minutes setting. */
-export function lengthRangeProblem(min: unknown, max: unknown, settingMax: number): string | null {
-  if (!Number.isInteger(min) || !Number.isInteger(max)) return "Enter the length in whole minutes.";
-  const lo = min as number;
-  const hi = max as number;
-  const cap = Math.min(settingMax, LONG_HARD_MAX_MINUTES);
-  if (lo < LONG_MIN_MINUTES) return `A long video is at least ${LONG_MIN_MINUTES} minutes.`;
-  if (lo > hi) return "The shortest length cannot be more than the longest.";
-  if (hi > cap) return `The longest length is ${cap} minutes (Settings > System, "Longest long video"${settingMax > LONG_HARD_MAX_MINUTES ? `; one render holds at most ${LONG_HARD_MAX_MINUTES}` : ""}).`;
-  return null;
-}
-
-/** Why the QA length limits (settings qa.long_min_s / qa.long_max_s) would fail a video of this range after the money is spent, or null. */
-export function lengthVsQaProblem(range: LengthRange, qa: { minS: number; maxS: number }): string | null {
-  if (range.min * 60 < qa.minS) return `The QA check fails long videos under ${qa.minS} seconds ("QA long: shortest"). Pick at least ${Math.ceil(qa.minS / 60)} minutes or lower that setting first.`;
-  if (range.max * 60 > qa.maxS) return `The QA check fails long videos over ${qa.maxS} seconds ("QA long: longest"). Pick at most ${Math.floor(qa.maxS / 60)} minutes or raise that setting first.`;
-  return null;
-}
 
 const text = (max: number) => z.string().trim().min(1).max(max).refine((s) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(s) && s.isWellFormed(), "contains a control character");
 
