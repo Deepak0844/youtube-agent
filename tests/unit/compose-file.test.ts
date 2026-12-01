@@ -96,6 +96,7 @@ describe("docker-compose.yml", () => {
       const e = rr().environment!;
       expect(e.RENDER_IMAGE).toBe("${RENDER_IMAGE:-ytstudio-render:dev}");
       expect(e.HOST_STORAGE_ROOT).toBe("${HOST_STORAGE_ROOT}");
+      expect(e.RENDER_MOUNT_ROOT).toBe("${RENDER_MOUNT_ROOT:-${HOST_STORAGE_ROOT}}"); // Windows writes the form Docker accepts; elsewhere it is the same folder
       expect(e.RENDER_RUNNER_TOKEN).toBe("${RENDER_RUNNER_TOKEN}");
       expect(JSON.stringify(e)).not.toMatch(/DATABASE|VAULT|REDIS|PASSWORD|ANTHROPIC/i);
       expect((rr().volumes ?? []).join(" ")).not.toMatch(/claude-home|pgdata/);
