@@ -1,7 +1,7 @@
 import type { EngineUsage } from "@/server/db/engine-runs";
 import type { EngineSession } from "@/server/engine/args";
 import { KnownFailure } from "@/server/core/paid-call";
-import { briefText, HERE, PROMPTS, type FilmBrief } from "./prompts";
+import { briefText, PROMPTS, type FilmBrief } from "./prompts";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
 
 // The order of a film: research and treatment (owner), voice, sample frames (owner, only if asked for), build, render and
@@ -104,7 +104,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     await deps.save(s);
     const from = deps.now();
     // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
-    const asked = !resume && step !== "treatment" ? `${HERE}\n\n${task}` : task;
+    const asked = !resume && step !== "treatment" ? `${PROMPTS.here(s.brief.style)}\n\n${task}` : task;
     const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: step === "treatment", inputs: inputs(), keepWork: resume });
     s.spentUsd += r.usd;
     const u = r.ok ? r.usage : null;
@@ -148,7 +148,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
 
   try {
     if (!s.done.includes("treatment")) {
-      await ai("treatment", PROMPTS.treatment());
+      await ai("treatment", PROMPTS.treatment(s.brief.style));
       await need("film/FACTS.md");
       await need("film/TREATMENT.md");
       parseLines(await need("film/lines.json"));

@@ -1,4 +1,4 @@
-import { cp, lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type pg from "pg";
@@ -12,7 +12,7 @@ import { loadInrRate } from "@/server/db/system-settings";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { McpTool } from "@/server/engine/mcp/protocol";
 import { runEngine, type EngineDeps } from "@/server/engine/run";
-import { defaultEngineRoot, type Workspace, type WorkspaceSeeds } from "@/server/engine/workspace";
+import { defaultEngineRoot, type Workspace } from "@/server/engine/workspace";
 import { selectRunner } from "@/server/providers/renderer/container-runner";
 import type { Transcriber } from "@/server/providers/stt/voicestudio-stt";
 import { runChild, type ChildRegistry } from "@/server/render/child";
@@ -20,10 +20,13 @@ import { openRegular } from "@/server/storage/regular-file";
 import { loadVideo, videoMoneyScopes, type StageDeps } from "@/worker/stages/deps";
 import { mangoBlocking } from "@/worker/stages/qa";
 import { createTranscriberFor } from "@/worker/stages/stt-for";
+import { blenderRenderer } from "./blender-renderer";
 import { createMeter } from "./budget";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
+import { isBlender } from "./prompts";
 import { helperFromEnv, mangoRenderer } from "./renderer";
+import { seedsFor } from "./seeds";
 import type { AiRequest, FilmDeps, FilmState } from "./steps";
 import { syncFilm } from "./sync";
 import { ffmpegRunner, filmTools, type FilmToolDeps } from "./tools";
@@ -33,9 +36,11 @@ import { parseLines, voiceFilm, type FilmLine } from "./voice";
 // renderers, the work folder and the saved progress. One of these is built for each run of a film stage.
 
 const MODELS = { sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" } as const;
-const KIT = path.resolve("engine-kit/mango");
 /** How often a running film's spend is written down. A crash can lose at most this much of it. */
 const SPEND_EVERY_MS = 2000;
+
+/** What only the 3D renderer has: whether the Mac can draw now, and clearing the drawn frames. */
+type ThreeDExtras = Pick<ReturnType<typeof blenderRenderer>, "ready" | "clean">;
 
 export interface FilmWiringArgs {
   db: pg.Pool;
@@ -50,7 +55,7 @@ export interface FilmWiringArgs {
   childRegistry?: ChildRegistry;
   /** Tests only: a stand-in Claude (`command`), another work folder root, renderer or listener. */
   engine?: Partial<EngineDeps>;
-  renderer?: FilmToolDeps["renderer"] & Parameters<typeof renderAndCheck>[0]["renderer"];
+  renderer?: FilmToolDeps["renderer"] & Parameters<typeof renderAndCheck>[0]["renderer"] & Partial<ThreeDExtras>;
   transcriber?: Transcriber;
 }
 
@@ -63,19 +68,6 @@ export interface FilmWiring extends FilmDeps {
   restoreWork(): Promise<void>;
 }
 
-/** The read-only files a run gets, laid out in a scratch folder. The treatment gets no demo: it is not there at all. */
-async function seedsFor(seed: AiRequest["seed"], scratch: string, styleId: string): Promise<WorkspaceSeeds> {
-  if (seed === "film") {
-    return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: path.join(KIT, "styles", styleId), to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };
-  }
-  const guides = path.join(scratch, "guides");
-  const style = path.join(scratch, "style");
-  for (const d of [guides, style]) await mkdir(d, { recursive: true });
-  await cp(path.join(KIT, "guides", "DIRECTOR.md"), path.join(guides, "DIRECTOR.md"));
-  await cp(path.join(KIT, "styles", styleId, "STYLE.md"), path.join(style, "STYLE.md"));
-  return { refDirs: [{ from: guides, to: "guides" }, { from: style, to: "style" }] };
-}
-
 export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const { db, ctx, root, film } = a;
   const { videoId, state, brief } = film;
@@ -83,7 +75,19 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   // The id names a folder of the kit: only a listed one is ever used, checked before anything is spent.
   const style = filmStyle(brief.style)?.id;
   if (!style) throw new KnownFailure("This film's style is not one the app has.");
-  const save = (s: FilmState) => saveFilmState(db, ctx.claim, videoId, s);
+  const three = isBlender(style);
+  if (three && brief.size !== "1080x1920") throw new KnownFailure("A 3D film is tall (1080x1920).");
+  const save = async (s: FilmState) => {
+    const wasDone = cleared;
+    await saveFilmState(db, ctx.claim, videoId, s);
+    // The frames are kept until the film is done: a fix that changes only the sound draws nothing again.
+    if (!wasDone && extras && s.finalPath && s.done.includes("render")) {
+      cleared = true;
+      await extras.clean(ctx, videoId);
+    }
+  };
+  let cleared = film.state.done.includes("render");
+  let extras: ThreeDExtras | null = null;
   // A run that never saved its end (the worker died) left its spend only in the live figure: it is put on the film's
   // record before anything else runs, so the limit and the report both hold it.
   const lost = film.liveUsd - state.spentUsd;
@@ -102,7 +106,15 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const run = (spec: Parameters<typeof runChild>[0]) => runChild(spec, { registry: a.childRegistry });
   // Only the long "make the film" step has a bar; research and plan cannot be measured, so it shows none.
   const progress = createFilmProgress((percent, note) => (ctx.stage.name === "render" ? ctx.progress?.(percent, note) : undefined));
-  const drawer = a.renderer ?? mangoRenderer({ root, helper: helperFromEnv(process.env), runner: selectRunner(process.env, { storageRoot: root, docker: { runChild: run } }) });
+  const pieces = () => ({ root, helper: helperFromEnv(process.env), runner: selectRunner(process.env, { storageRoot: root, docker: { runChild: run } }) });
+  const drawer = a.renderer ?? (three ? blenderRenderer(pieces()) : mangoRenderer(pieces()));
+  if (three) {
+    const both = drawer as unknown as ThreeDExtras;
+    // Asked before anything: a film that cannot be drawn must not use the AI or the voice first.
+    const why = await both.ready();
+    if (why) throw new KnownFailure(why);
+    extras = both;
+  }
   const renderer = filmRenderer(drawer, progress) as NonNullable<FilmWiringArgs["renderer"]>;
   const ffmpeg = ffmpegRunner(ctx);
   const transcriber = async () => a.transcriber ?? (await createTranscriberFor(db, () => loadKeyring())());
@@ -147,8 +159,20 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     readWork,
     save,
     voice: speak,
-    async frames() {
-      throw new KnownFailure("The app has no sample-frame step.");
+    async frames(times) {
+      if (!three) throw new KnownFailure("The app has no sample-frame step.");
+      await restoreWork();
+      await syncFilm(workDir, filmDir);
+      const drawn = await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "stills", times } });
+      const review = path.join(outDir, "review");
+      await rm(review, { recursive: true, force: true });
+      await mkdir(review, { recursive: true });
+      const files: string[] = [];
+      for (const f of drawn.files) {
+        await copyFile(path.join(filmDir, f), path.join(review, path.basename(f)));
+        files.push(`review/${path.basename(f)}`);
+      }
+      return files;
     },
     async ai(r) {
       ctx.log(`AI: ${r.step}`);
@@ -173,8 +197,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
             ctx.log(m);
             progress.milestone(m);
-          }, ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}) });
-          const offered = r.step === "treatment" ? all.filter((t) => t.name === "milestone") : [...all, fontTool({ filmDir })];
+          }, ...(three && { three }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}) });
+          // A 3D film has no web fonts: its captions are drawn by the app.
+          const offered = r.step === "treatment" ? all.filter((t) => t.name === "milestone") : three ? all : [...all, fontTool({ filmDir })];
           // The bar follows the tools the AI really uses, not only what it chooses to report.
           return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };
