@@ -38,7 +38,7 @@ Start Redis and SearXNG before `dev:all`, and your voice server before the first
 
 ## Run everything in Docker
 
-One command starts the whole studio on any machine with Docker (Compose v2): your Mac, a VPS, or someone else's computer. Node 22 is needed only to run the wrapper; the studio itself runs in containers. Use `npm run compose:up`, not a bare `docker compose up`: the wrapper also writes `.env`, builds the render image and runs the first-run setup.
+One command starts the whole studio on a Mac, Linux or Windows computer with Docker (Compose v2). Windows needs Docker Desktop in Linux-container mode and has its own notes below: it has **not yet been tried on a real Windows PC**. Node 22 is needed only to run the wrapper; the studio itself runs in containers. Use `npm run compose:up`, not a bare `docker compose up`: the wrapper also writes `.env`, builds the render image and runs the first-run setup.
 
 ```
 npm install
@@ -74,6 +74,14 @@ npm run compose:up
 - Web listens on `127.0.0.1` only. To use another port, set `WEB_PORT` and `APP_URL` in `.env`.
 - `.env` holds your database passwords and the vault key (mode 600). Keep it private; database passwords may only use letters, digits and `- _ . ~`.
 - After pulling new code, or editing `remotion/kit`, run `npm run compose:up` again: it rebuilds the images and adds any new setting to `.env` (for example the render service's token), leaving your existing values alone.
+
+**Windows (Docker Desktop, not yet tried on a real PC)**
+- Needs Docker Desktop in Linux-container mode (WSL2 backend), Node 22 and Git. Clone into a normal folder such as `C:\Users\you\yt-studio` (no comma or double quote in the path) and run `npm install` then `npm run compose:up` in PowerShell. Videos and uploads live in `.\data` as on a Mac.
+- The render service starts render containers with the Linux Docker tool, which cannot take `C:\...` paths. On the first run `compose:up` tries four spellings of your data folder on your own computer and writes the one that works to `.env` as `RENDER_MOUNT_ROOT`. If none works it stops and prints what it tried: please report those lines. To detect again (for example after moving the folder), delete the `RENDER_MOUNT_ROOT` line from `.env`.
+- Windows ignores the private-file setting `compose:up` puts on `.env`, which holds your passwords and the vault key. Keep the folder to yourself.
+- `.gitattributes` keeps Linux line endings, so the scripts that run inside containers work after a Windows checkout. Keep it.
+- **Faster film drawing (experimental):** `npm run helper:install:windows` sets up the render helper, a background task that draws films with the graphics chip. Needs Node 22 and ffmpeg 7 or newer on `PATH`. Remove it with `npm run helper:uninstall:windows`. Without it, films are drawn on the processor, more slowly.
+- Running without containers (`npm run dev:all`) is not supported on Windows.
 
 **One trade-off to know:** starting the render containers needs the machine's Docker socket, and a socket is a root-level handle on the machine. Only one small container has it: the `render-runner` service. It accepts a short description of a render job (never docker commands), checks it, and starts the locked-down render container itself; it holds no passwords, keys or logins and sits on a private network that only the worker shares. The worker and the web app have no Docker access at all. Details: `docs/adr/0017-render-service.md`.
 
@@ -151,6 +159,7 @@ Money is never spent twice: a paid call that may have been charged and nobody ca
 | `npm run backup:list` / `backup:restore` | List or restore database backups. |
 | `npm run auth:purge` | Delete old sessions, login attempts and audit rows (run daily). |
 | `npm run helper:install` / `helper:uninstall` | macOS only: add or remove the render helper, a background service that draws films with the graphics chip (run `npm run compose:up` first). |
+| `npm run helper:install:windows` / `helper:uninstall:windows` | Windows only, experimental: the same render helper as a start-at-sign-in task. |
 | `npm run image:render` | Build the sandboxed render container (once, and after render changes). |
 | `npm run check` | Check that the required tools (ffmpeg, Docker, ...) are installed. |
 | `npm run lint` / `npm run typecheck` | ESLint / TypeScript checks. |

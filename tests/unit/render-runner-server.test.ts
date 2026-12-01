@@ -263,7 +263,7 @@ describe("loadRunnerConfig refuses to start without what it needs", () => {
   });
   it("RENDER_MOUNT_ROOT wins over HOST_STORAGE_ROOT and works alone (a Windows drive form is allowed)", () => {
     expect(loadRunnerConfig({ ...good, RENDER_MOUNT_ROOT: "/run/desktop/mnt/host/c/x" })).toMatchObject({ ok: true, config: { hostRoot: "/run/desktop/mnt/host/c/x" } });
-    const { HOST_STORAGE_ROOT: _drop, ...noHost } = good;
+    const noHost = { ...good, HOST_STORAGE_ROOT: undefined };
     expect(loadRunnerConfig({ ...noHost, RENDER_MOUNT_ROOT: "C:/Users/x/data" })).toMatchObject({ ok: true, config: { hostRoot: "C:/Users/x/data" } });
     const none = loadRunnerConfig(noHost);
     expect(none.ok).toBe(false);
