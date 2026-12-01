@@ -20,7 +20,7 @@ function Marks({ checks }: { checks: Check[] }) {
   );
 }
 
-// The Titles tab: three title options, the description, tags and a pinned-comment idea for the approved script. Read only
+// The YouTube tab (id "titles"): three title options, the description, tags and a pinned-comment idea for the approved script. Read only
 // except the Regenerate button and the upload details form. Nothing is uploaded from here.
 export async function TitlesTabPanel({ p }: { p: VideoPage }) {
   const t = await loadSeoTab(getPool(), p.head.id);
@@ -31,7 +31,7 @@ export async function TitlesTabPanel({ p }: { p: VideoPage }) {
   const b = t.body;
   return (
     <>
-      <WriteTitlesForm videoId={p.head.id} again={b !== null} disabled={!t.canWrite || t.busy} />
+      <WriteTitlesForm videoId={p.head.id} again={b !== null} disabled={!t.canWrite || t.busy} both={p.head.format === "short"} />
       {!t.canWrite ? <p className="m-0 text-small text-muted">Approve the script first: the titles are written for the approved script.</p> : null}
       {t.busy ? <p className="m-0 text-small text-muted">Writing titles now.</p> : null}
       {!t.busy && p.runStatus.seo === "failed" ? <p role="alert" className="m-0 text-small text-pill-negative-ink">The last try failed (see the Log tab). Regenerate to try again.</p> : null}

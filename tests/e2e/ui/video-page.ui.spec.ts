@@ -16,7 +16,7 @@ test("a new video: tabs switch by ?tab= and each empty tab says so", async ({ pa
   await expect(page.getByTestId("stage-strip").locator("li")).toHaveCount(7);
   await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "script");
   await expect(page.getByTestId("empty")).toContainText("No script yet");
-  for (const [tab, text] of [["beats", "No beats yet"], ["evidence", "No evidence yet"], ["titles", "No titles yet"], ["cost", "No cost plan yet"], ["qa", "No quality check yet"], ["audit", "Nothing in the audit log"], ["log", "Nothing logged yet"]] as const) {
+  for (const [tab, text] of [["beats", "No beats yet"], ["evidence", "No evidence yet"], ["titles", "No titles yet"], ["instagram", "No Instagram text yet"], ["cost", "No cost plan yet"], ["qa", "No quality check yet"], ["audit", "Nothing in the audit log"], ["log", "Nothing logged yet"]] as const) {
     await page.goto(`/videos/${v.id}?tab=${tab}`);
     await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", tab);
     await expect(page.getByTestId("tab-panel")).toContainText(text);
@@ -24,6 +24,50 @@ test("a new video: tabs switch by ?tab= and each empty tab says so", async ({ pa
   await page.goto(`/videos/${v.id}?tab=bogus`);
   await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "script");
   await noPageScroll(page);
+});
+
+const seoBody = (instagram?: object) => ({
+  version: 1, scriptHash: "x", keyword: "blue sky", options: [{ angle: "clear", text: "Blue sky explained", checks: [] }],
+  description: "Only on YouTube: why the sky is blue.", descriptionChecks: [], tags: ["blue sky"], pinnedComment: "What colour next?",
+  ...(instagram && { instagram }),
+});
+const IG = { title: "Blue sky, explained fast", caption: "Only on Instagram: air scatters blue light the most.", hashtags: ["#bluesky", "#physics", "#light"] };
+
+test("a Short keeps its YouTube and Instagram text in separate tabs", async ({ page }) => {
+  const v = await createVideoRow(db(), { format: "short", kind: "collage", language: "en", topic: `Reel ${Date.now()}` });
+  await addContent(db(), v.id, "titles", { body: seoBody(IG), sha256: sha256Hex(`t${v.id}`) });
+  await addContent(db(), v.id, "video", { filePath: `videos/${v.id}/final.mp4`, sha256: sha256Hex(`v${v.id}`) });
+  await page.goto(`/videos/${v.id}?tab=instagram`);
+  const panel = page.getByTestId("tab-panel");
+  await expect(panel.getByTestId("instagram-title")).toContainText(IG.title);
+  await expect(panel.getByTestId("instagram-caption")).toContainText("#bluesky #physics #light");
+  await expect(panel.getByRole("button", { name: "Copy Instagram title" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Copy Instagram caption" })).toHaveText("Copy all");
+  await expect(panel.getByRole("link", { name: "Download video" })).toHaveAttribute("download", `reel-${v.id}.mp4`);
+  await expect(panel).toContainText("You upload this to Instagram yourself.");
+  await expect(panel).toContainText("This writes both the YouTube and Instagram text.");
+  await expect(panel).not.toContainText("Only on YouTube");
+  await noPageScroll(page);
+  await page.getByRole("navigation", { name: "Video sections" }).getByRole("link", { name: "YouTube" }).click();
+  await expect(panel).toContainText("Only on YouTube");
+  await expect(panel).not.toContainText("Only on Instagram");
+});
+
+test("a Short with old titles and no video says so in the Instagram tab", async ({ page }) => {
+  const v = await createVideoRow(db(), { format: "short", kind: "collage", language: "en", topic: `Old titles ${Date.now()}` });
+  await addContent(db(), v.id, "titles", { body: seoBody(), sha256: sha256Hex(`t${v.id}`) });
+  await page.goto(`/videos/${v.id}?tab=instagram`);
+  await expect(page.getByTestId("tab-panel")).toContainText("No Instagram text yet");
+  await expect(page.getByTestId("tab-panel")).toContainText("No video yet");
+  await page.goto(`/videos/${v.id}?tab=titles`);
+  await expect(page.getByTestId("tab-panel")).toContainText("Only on YouTube");
+});
+
+test("a long video has no Instagram tab", async ({ page }) => {
+  const v = await createVideoRow(db(), { format: "long", kind: "collage", language: "en", topic: `Long ${Date.now()}` });
+  await page.goto(`/videos/${v.id}?tab=instagram`);
+  await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "script");
+  await expect(page.getByRole("navigation", { name: "Video sections" }).getByRole("link", { name: "Instagram" })).toHaveCount(0);
 });
 
 test("a seeded video shows its script, beats and cost", async ({ page }) => {

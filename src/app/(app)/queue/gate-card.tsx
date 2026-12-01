@@ -167,7 +167,7 @@ function Content({ c, lang, videoId, rate, long, fields }: { c: GateContent; lan
           <dl className="m-0 grid gap-x-6 gap-y-1 text-body sm:grid-cols-[max-content_1fr]">
             <dt className="text-muted">Title</dt><dd lang={lang} className="m-0 [overflow-wrap:anywhere]">{c.title}</dd>
             <dt className="text-muted">Channel</dt><dd data-testid="publish-channel" className="m-0 [overflow-wrap:anywhere]">{c.channel}</dd>
-            <dt className="text-muted">Made for kids</dt><dd data-testid="publish-kids" className="m-0">{c.madeForKids === null ? "Not saved yet (Titles tab)" : c.madeForKids ? "Yes" : "No"}</dd>
+            <dt className="text-muted">Made for kids</dt><dd data-testid="publish-kids" className="m-0">{c.madeForKids === null ? "Not saved yet (YouTube tab)" : c.madeForKids ? "Yes" : "No"}</dd>
             <dt className="text-muted">Visibility</dt><dd data-testid="publish-visibility" className="m-0 capitalize">{c.visibility}</dd>
             <dt className="text-muted">Goes live</dt><dd className="m-0">{c.publishAt ? `${dt.format(new Date(c.publishAt))} IST` : "As soon as the upload finishes"}</dd>
           </dl>
@@ -209,7 +209,7 @@ export function GateCard({ item, index, rate }: { item: GateItem; index: number;
       ) : null}
       {item.blocked !== undefined ? (
         <p data-testid="gate-blocked" className="m-0 max-w-[68ch] text-body text-muted">
-          Not ready to approve yet: {item.blocked}. Use the form above (and the Titles tab if details are missing), then reload this page.
+          Not ready to approve yet: {item.blocked}. Use the form above (and the YouTube tab if details are missing), then reload this page.
         </p>
       ) : (
         <>

@@ -74,7 +74,7 @@ export function validateUploadDetails(raw: unknown): { ok: true; value: UploadDe
 /** Publish approval: the full set of details must be saved and valid (older rows with only a title are refused). */
 export function approvalDetailsProblem(body: unknown): string | null {
   const r = validateUploadDetails(body);
-  return r.ok ? null : `save the upload details first (Titles tab): ${r.problems[0]}`;
+  return r.ok ? null : `save the upload details first (YouTube tab): ${r.problems[0]}`;
 }
 
 /** The first problem with the upload-detail fields of a stored metadata body, or null. Bodies without any of them (older rows) pass. */

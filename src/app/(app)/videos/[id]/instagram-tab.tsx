@@ -1,0 +1,42 @@
+import { instagramFull } from "@/server/core/seo";
+import { getPool } from "@/server/db/pool";
+import { loadSeoTab } from "@/server/db/seo";
+import type { VideoPage } from "@/server/db/video-page";
+import { CopyField, WriteTitlesForm } from "./titles-forms";
+
+const H = ({ children }: { children: React.ReactNode }) => <h3 className="m-0 text-section font-medium">{children}</h3>;
+
+// The Instagram tab (Shorts only): the video file and the Reel's title and caption, for the owner to post by hand. The text
+// is written together with the YouTube text (one model call). No YouTube text is shown here.
+export async function InstagramTabPanel({ p }: { p: VideoPage }) {
+  const t = await loadSeoTab(getPool(), p.head.id);
+  const ig = t.body?.instagram;
+  const lang = p.head.language;
+  return (
+    <>
+      <p className="m-0 text-small text-muted">You upload this to Instagram yourself.</p>
+      {p.videoSrc
+        ? <a href={p.videoSrc} download={`reel-${p.head.id}.mp4`} className="inline-flex min-h-11 w-fit items-center text-body underline sm:min-h-9">Download video</a>
+        : <p className="m-0 text-body text-muted">No video yet. It can be downloaded after the video is made.</p>}
+      <WriteTitlesForm videoId={p.head.id} again={t.body !== null} disabled={!t.canWrite || t.busy} both />
+      {!t.canWrite ? <p className="m-0 text-small text-muted">Approve the script first: the text is written for the approved script.</p> : null}
+      {t.busy ? <p className="m-0 text-small text-muted">Writing the text now.</p> : null}
+      {!t.busy && p.runStatus.seo === "failed" ? <p role="alert" className="m-0 text-small text-pill-negative-ink">The last try failed (see the Log tab). Regenerate to try again.</p> : null}
+      {t.stale ? <p className="m-0 text-small text-pill-negative-ink">The script changed after this was written. Regenerate to match it.</p> : null}
+      {!ig ? <p data-testid="empty" className="m-0 max-w-[60ch] rounded-card border border-border bg-surface p-pad text-body text-muted">No Instagram text yet. Write titles or Regenerate to make it.</p> : (
+        <>
+          <H>Title</H>
+          <div data-testid="instagram-title" className="flex min-w-0 flex-col gap-1">
+            <span lang={lang} className="text-body font-medium [overflow-wrap:anywhere]">{ig.title}</span>
+            <span className="text-small text-muted tabular-nums">{[...ig.title].length} characters. It is the first line of the caption.</span>
+            <div><CopyField value={ig.title} label="Copy Instagram title" /></div>
+          </div>
+
+          <H>Caption</H>
+          <p data-testid="instagram-caption" lang={lang} className="m-0 max-w-[68ch] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{instagramFull(ig)}</p>
+          <div><CopyField value={instagramFull(ig)} label="Copy Instagram caption" text="Copy all" /></div>
+        </>
+      )}
+    </>
+  );
+}
