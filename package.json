@@ -50,7 +50,9 @@
     "helper:install": "bash helper/mac/setup.sh",
     "helper:uninstall": "sh helper/mac/uninstall.sh",
     "helper:blender-selftest": "tsx helper/blender/selftest.ts",
-    "blender:demo": "tsx scripts/blender-demo.ts"
+    "blender:demo": "tsx scripts/blender-demo.ts",
+    "helper:install:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File helper/windows/setup.ps1",
+    "helper:uninstall:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File helper/windows/uninstall.ps1"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.88",
