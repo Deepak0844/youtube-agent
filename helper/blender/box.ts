@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath, rm } from "node:fs/promises";
 import path from "node:path";
 import { copyRegular, openRegular } from "../../src/server/storage/regular-file";
 
@@ -68,9 +68,22 @@ export async function pictureKey(box: string): Promise<string> {
   return hash.digest("hex").slice(0, 16);
 }
 
-/** Copies one picture out of the box. False when it is missing, a link, too big or not a PNG. */
-export async function takePng(from: string, to: string, maxBytes: number): Promise<boolean> {
+/**
+ * True when `file` is really where it says it is inside the box, with no link anywhere on the way. A film may make links
+ * in its box; this helper runs outside the sandbox and would follow them. Ask only after Blender's processes are gone.
+ */
+export async function reallyInBox(box: string, file: string): Promise<boolean> {
   try {
+    return (await realpath(file)) === path.join(await realpath(box), path.relative(box, file));
+  } catch {
+    return false;
+  }
+}
+
+/** Copies one picture out of the box. False when it is missing, a link, too big or not a PNG. */
+export async function takePng(box: string, from: string, to: string, maxBytes: number): Promise<boolean> {
+  try {
+    if (!(await reallyInBox(box, from))) return false;
     const fh = await openRegular(from);
     try {
       const head = Buffer.alloc(PNG.length);
