@@ -30,7 +30,14 @@ describe("pinned toolkit", () => {
       expect(Object.keys(manifest), f).toContain(f);
     }
     expect(readFileSync(path.join(KIT, "guides/DIRECTOR.md"), "utf8")).toContain("## 11. Before you deliver");
-    expect(Object.keys(manifest).filter((f) => /demo\/(voices|music|stills|fonts)\//.test(f))).toEqual([]);
+    // The one exception is whiteboard's handwriting font (the film is drawn with it) and its licence text.
+    expect(Object.keys(manifest).filter((f) => /demo\/(voices|music|stills|fonts)\//.test(f)).sort()).toEqual(["styles/whiteboard/demo/fonts/EMSTech.json", "styles/whiteboard/demo/fonts/OFL-ArchitectsDaughter.txt"]);
+  });
+  it("carries the whiteboard style with its drawing engine, handwriting font and credits", () => {
+    for (const f of ["STYLE.md", "DEMO.md", "style.json", "poster.jpg", "demo/index.html", "demo/main.js", "demo/film.js", "demo/mix.py", "demo/engine/wb.js", "demo/fonts/EMSTech.json", "demo/fonts/OFL-ArchitectsDaughter.txt", "demo/CREDITS"]) {
+      expect(Object.keys(manifest), f).toContain(`styles/whiteboard/${f}`);
+    }
+    expect(readFileSync(path.join(KIT, "styles/whiteboard/demo/fonts/EMSTech.json"), "utf8")).toContain("SIL Open Font License");
   });
   it("has no file over 2 MB", () => {
     for (const f of copied()) expect(statSync(path.join(KIT, f)).size, f).toBeLessThan(2 * 1024 * 1024);

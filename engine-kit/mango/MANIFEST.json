@@ -57,5 +57,18 @@
   "styles/iso-infographic/demo/timeline.js": "7b96865c9cf886581353818fe7c96e0a2273117d78fbc4ac9759a9fc1b742e79",
   "styles/iso-infographic/demo/world.js": "d4396537628d37e1fd3209871ff854fb31b1e5b73572e3e36cbac4a3cca5aa6d",
   "styles/iso-infographic/poster.jpg": "13ad16df2b297a11fa2199cbdf0b23d6cfcd38129edd8dbfdf45da674ed77ed1",
-  "styles/iso-infographic/style.json": "d97a992c4294c2d277ae28686fb24069f8b6626b2e08caba8f7f6e3d86ef84d6"
+  "styles/iso-infographic/style.json": "d97a992c4294c2d277ae28686fb24069f8b6626b2e08caba8f7f6e3d86ef84d6",
+  "styles/whiteboard/DEMO.md": "66a1f9bb3b37f88086468ce15426024006159a48fe85db91536ba848de2182d5",
+  "styles/whiteboard/STYLE.md": "19f66326257bcafb8aca18af3e209d1fee31d9e23902ce1708bbb606cbf4b718",
+  "styles/whiteboard/demo/CREDITS": "0f71aaa9a1c02bff395cb285b47ff8623e45375a746d7644f097dff7c5a4f058",
+  "styles/whiteboard/demo/engine/wb.js": "66c01b55e1b07c13bf0f2edaee00a7ae73510e9151c1364400d63a2e97789a85",
+  "styles/whiteboard/demo/film.js": "9b9b97eab4371e2e79519e01f097bff0a21b9be074016824ae3d54963414056b",
+  "styles/whiteboard/demo/fonts/EMSTech.json": "33f85da146a78017a2305776d2a5fd6fc2fd13373f852d24dad4fa4ced5b016d",
+  "styles/whiteboard/demo/fonts/OFL-ArchitectsDaughter.txt": "0e441ae9f18ad0c294cc5b6ae3974c2db1614cab220598578b1b58c4cc334485",
+  "styles/whiteboard/demo/index.html": "f62391ea1ed557200231d6dfdf0d38bbb319b13c900b2523d9ff5e5e49e8a092",
+  "styles/whiteboard/demo/main.js": "c1784ce55beffdf2c8bf94e08ab66bd35fe0087015e8097ebda24374afb0b2eb",
+  "styles/whiteboard/demo/mix.py": "d8b83bb85cd64e76e07d878306267e9c57401459e458b79aa6d755c28d71c85d",
+  "styles/whiteboard/demo/test.js": "4a7888da2f70485356912c8806d457106e90c56aa695965f9b7143019df85a3e",
+  "styles/whiteboard/poster.jpg": "949eedc3dbbfea79de95148608f22616eb91b2be8a8f847dc14fb3100aa26d09",
+  "styles/whiteboard/style.json": "63d63af2f3a88af1f1ada8e0545539617cf4e142ace15f94358709d7efda2c4f"
 }
