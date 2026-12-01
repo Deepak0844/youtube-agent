@@ -65,9 +65,14 @@ test("a Short with old titles and no video says so in the Instagram tab", async 
 
 test("a long video has no Instagram tab", async ({ page }) => {
   const v = await createVideoRow(db(), { format: "long", kind: "collage", language: "en", topic: `Long ${Date.now()}` });
-  await page.goto(`/videos/${v.id}?tab=instagram`);
-  await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "script");
-  await expect(page.getByRole("navigation", { name: "Video sections" }).getByRole("link", { name: "Instagram" })).toHaveCount(0);
+  try {
+    await page.goto(`/videos/${v.id}?tab=instagram`);
+    await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "script");
+    await expect(page.getByRole("navigation", { name: "Video sections" }).getByRole("link", { name: "Instagram" })).toHaveCount(0);
+  } finally {
+    // the database is shared across specs, and library-new expects that no long video exists
+    await db().query("delete from videos where id = $1", [v.id]);
+  }
 });
 
 test("a seeded video shows its script, beats and cost", async ({ page }) => {
