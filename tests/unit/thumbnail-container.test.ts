@@ -25,7 +25,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const ctx = () => ({ stage: { name: "thumbnail", videoId: "v1" }, claim: { stageRunId: "run-1", fence: 1 }, config: buildEngineConfig(new Map()), signal: new AbortController().signal, attemptDir, log: () => undefined }) as unknown as StageContext;
-const mountOf = (args: string[], dst: string) => args[args.findIndex((a, i) => args[i - 1] === "-v" && a.split(":")[1] === dst)]!.split(":")[0]!;
+const mountOf = (args: string[], dst: string) => /source=([^,]+),target=/.exec(args[args.findIndex((a, i) => args[i - 1] === "--mount" && a.includes(`,target=${dst}`))]!)![1]!;
 
 /** A tiny png header: signature plus an IHDR chunk with the given size (enough for the host's check). */
 const pngHead = (w: number, h: number) => {

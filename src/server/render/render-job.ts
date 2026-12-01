@@ -12,7 +12,8 @@ export const WORKER_LABEL = "ytstudio.worker";
 export const WORKER_ID = /^[A-Za-z0-9_.-]{1,64}$/;
 /** What the docker CLI may print back from a render. */
 export const MAX_OUTPUT_BYTES = 256 * 1024;
-const MOUNT_SAFE = /^[^:,\0\r\n]+$/;
+// A --mount source is one comma-separated field: a comma, a double quote or a line break could add options. A colon is harmless (a drive letter).
+const MOUNT_SAFE = /^[^,"\0\r\n]+$/;
 
 export interface RenderArgsInput {
   name: string;
@@ -41,9 +42,9 @@ export function renderArgs(o: RenderArgsInput): string[] {
     "--log-driver", "none",
     "--label", `${JOB_LABEL}=${o.name}`,
     "--label", `${WORKER_LABEL}=${o.workerId && WORKER_ID.test(o.workerId) ? o.workerId : "unknown"}`,
-    "-v", `${(o.hostPath ?? same)(o.inDir)}:/in:ro`,
-    "-v", `${(o.hostPath ?? same)(o.outDir)}:/out:rw`,
-    ...(o.kitDir === undefined ? [] : ["-v", `${o.kitDir}:/opt/render/kit:ro`]),
+    "--mount", `type=bind,source=${(o.hostPath ?? same)(o.inDir)},target=/in,readonly`,
+    "--mount", `type=bind,source=${(o.hostPath ?? same)(o.outDir)},target=/out`,
+    ...(o.kitDir === undefined ? [] : ["--mount", `type=bind,source=${o.kitDir},target=/opt/render/kit,readonly`]),
     "-w", "/tmp",
     "--entrypoint", cmd.entrypoint,
     o.imageRef,

@@ -10,9 +10,9 @@ const at = { host: { cpus: 4, memoryMb: 8192 }, imageRef: "sha256:" + "a".repeat
 describe("the drawing job", () => {
   it("runs the same tool command as the helper, on the read-only film, with every lock", () => {
     const p = renderPlan(job(), at);
-    const tail = p.args.slice(p.args.indexOf("-v"));
+    const tail = p.args.slice(p.args.indexOf("--mount"));
     expect(tail).toEqual([
-      "-v", "/d/in:/in:ro", "-v", "/d/out:/out:rw", "-w", "/tmp", "--entrypoint", "sh", at.imageRef,
+      "--mount", "type=bind,source=/d/in,target=/in,readonly", "--mount", "type=bind,source=/d/out,target=/out", "-w", "/tmp", "--entrypoint", "sh", at.imageRef,
       "-c", 'umask 000; exec node "$@"', "node", "/opt/mango/core/render/video.mjs", "/in", "--size", "1080x1920", "--fps", "24", "--workers", "2", "--out", "/out/video.mp4",
     ]);
     expect(p.args).toEqual(expect.arrayContaining(["--network", "none", "--read-only", "--cap-drop", "ALL", "no-new-privileges", "core=0:0"]));
