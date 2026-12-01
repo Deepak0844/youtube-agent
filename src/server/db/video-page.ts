@@ -9,14 +9,14 @@ import { isBlender } from "@/server/mango/prompts";
 import { loadFilm, type FilmRow } from "@/server/db/films";
 import { redactLine } from "@/server/core/log-redact";
 import { STAGE_NAMES, stagePlan, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
-import { median, parseFindings, scriptSuggestion, stageViews, type QaFinding, type RunFact, type StageGate, type StageView, type VoiceId } from "@/server/core/video-page-view";
+import { logTime, median, parseFindings, scriptSuggestion, stageViews, type QaFinding, type RunFact, type StageGate, type StageView, type VoiceId } from "@/server/core/video-page-view";
 import type { GateId } from "@/server/core/gates";
 import { approvalReaders } from "@/server/db/approval-readers";
 import { approvalState } from "@/server/db/approvals";
 import { getEngineConfig } from "@/server/db/engine-config";
 import { resolveRoute } from "@/server/db/media-registry";
 import { localVoiceUrl, readNextAction } from "@/server/db/pipeline";
-import { mediaSigner } from "@/server/db/queue-data";
+import { mediaSigner, uploadFor } from "@/server/db/queue-data";
 import { latestContent, type ContentKind, type VideoRow } from "@/server/db/videos";
 
 // Everything /videos/[id] shows, read in one place. Read only. Media paths never leave this file: the page gets signed,
@@ -72,6 +72,8 @@ export interface VideoPage {
   runStatus: Partial<Record<StageName, RunStatus>>;
   /** an upload row exists that is not a failed one: the file is spoken for */
   hasUpload: boolean;
+  /** the newest upload's state, for the Publish step */
+  uploadStatus: Awaited<ReturnType<typeof uploadFor>>;
   /** Voice that made the narration (null on old rows) and the voice route now (null when none). */
   voice: { stored: VoiceId | null; current: VoiceId | null; localUrl: string | null };
   /** Median past duration per stage (ms), or null when fewer than 3 past runs exist. */
@@ -214,6 +216,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
   const suggestion = draftRun?.status === "succeeded" ? scriptSuggestion(draftRun.result) : null;
 
   const hasUpload = ((await db.query("select 1 from uploads where video_id = $1 and status <> 'upload_failed' limit 1", [videoId])).rowCount ?? 0) > 0;
+  const uploadStatus = await uploadFor(db, videoId);
   const narr = asObj((await latestContent(db, videoId, "narration"))?.body);
   const stored = typeof narr.voice_provider === "string" && typeof narr.voice_name === "string" ? { provider: narr.voice_provider, voice: narr.voice_name } : null;
   const route = await resolveRoute(db, "voice", { format: head.format, videoKind: head.kind });
@@ -293,7 +296,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
   const evR = await db.query("select at, type, payload from events where video_id = $1 order by id desc limit 100", [videoId]);
   const log: LogRow[] = [];
   for (const e of [...evR.rows].reverse()) {
-    const time = (e.at as Date).toISOString().slice(11, 19);
+    const time = logTime(e.at as Date);
     const p = asObj(e.payload);
     if (e.type === "log" && Array.isArray(p.lines)) for (const l of p.lines) log.push({ time, level: "info", text: `${typeof p.stage === "string" ? p.stage + ": " : ""}${String(l)}` });
     else if (EVENT_TEXT[e.type]) log.push({ time, level: e.type === "stage.failed" || e.type === "video.failed" ? "error" : e.type === "stage.needs_decision" || e.type === "gate.sent_back" ? "warn" : "info", text: `${typeof p.stage === "string" ? p.stage + " " : ""}${EVENT_TEXT[e.type]}` });
@@ -301,7 +304,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
 
   return {
     film: panel,
-    head, kindNote: v.kind_origin === "tsx" ? KIND_NOTE_TSX_FALLBACK : null, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: head.kind === "tsx" ? frameReviewNote((await latestContent(db, videoId, "frame_review"))?.body) : null, stages, runStatus, hasUpload, voice, estimates, openGate, script, scriptSuggestion: suggestion,
+    head, kindNote: v.kind_origin === "tsx" ? KIND_NOTE_TSX_FALLBACK : null, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: head.kind === "tsx" ? frameReviewNote((await latestContent(db, videoId, "frame_review"))?.body) : null, stages, runStatus, hasUpload, uploadStatus, voice, estimates, openGate, script, scriptSuggestion: suggestion,
     beats: beats?.body ?? null,
     evidence: evidence ? { body: evidence.body, fileSrc: sign?.(evidence.filePath) ?? null } : null,
     titles: titles?.body ?? null,

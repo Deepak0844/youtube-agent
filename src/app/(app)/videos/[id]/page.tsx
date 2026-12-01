@@ -1,44 +1,32 @@
 import { focusRing } from "@/ui/lib/cn";
 import Link from "next/link";
-import { SpokenDifferently } from "@/ui/domain/spoken-differently";
-import { buildBeatRows } from "@/server/core/beat-rows";
-import { BeatTable } from "@/ui/domain/beat-table";
 import { Suspense } from "react";
 import { z } from "zod";
 import { requireOwner } from "@/lib/auth/require-owner";
-import { describeDetail } from "@/server/core/audit-view";
-import { microToUsd } from "@/server/core/llm-catalog";
-import { ttsRerunProblem, type StageName } from "@/server/core/pipeline-plan";
-import { scriptSchema } from "@/server/core/script-contract";
-import { estimateLabel, parseTab, forceRerunOffered, longDrawNote, voiceChanged, rerunCostNote, rerunOffered, SEVERITY_WORDS, STAGE_LABELS, STATE_WORDS, stepBar, TABS, tabsFor, type StageView, type StepBarState, type TabId, type UiState } from "@/server/core/video-page-view";
-import { FORMAT_WORDS, KIND_WORDS, LANGUAGE_WORDS, STATUS_WORDS } from "@/server/core/videos-view";
+import { groupsFor, parseGroup, SEVERITY_WORDS, type GroupId } from "@/server/core/video-page-view";
 import { getPool } from "@/server/db/pool";
-import { jobCheckers } from "../../queue/job-checkers";
 import { loadQueue } from "@/server/db/queue-data";
 import { loadInrRate } from "@/server/db/system-settings";
 import { loadVideoPage, type VideoPage } from "@/server/db/video-page";
-import { presetOf } from "../../../../../remotion/kit/presets";
-import { ageLabel, GateCard } from "../../queue/gate-card";
-import { DecisionCard } from "../../queue/decision-card";
-import { CancelForm } from "../../queue/forms";
-import { LiveFeed } from "../../queue/live-feed";
-import { LogTail } from "@/ui/domain/log-tail";
-import { VideoBox } from "@/ui/domain/video-box";
-import { Pill } from "@/ui/primitives/pill";
-import { Spinner } from "@/ui/primitives/spinner";
 import { PageSkeleton } from "@/ui/states/page-skeleton";
-import { Check, X } from "lucide-react";
-import { ForceRerunForm, RerunForm } from "./controls";
-import { FilmPanel } from "./film-panel";
-import { InstagramTabPanel } from "./instagram-tab";
-import { SoundTabPanel } from "./sound-tab";
+import { Pill } from "@/ui/primitives/pill";
+import { jobCheckers } from "../../queue/job-checkers";
+import { Box } from "./box";
 import { EvidenceTabPanel } from "./evidence-tab";
+import { History } from "./history";
+import { InstagramTabPanel } from "./instagram-tab";
+import { MediaBox } from "./media-box";
+import { PageHead, Progress } from "./page-head";
+import { Script } from "./script-views";
+import { SoundTabPanel } from "./sound-tab";
+import { Split } from "./switches";
 import { TitlesTabPanel } from "./titles-tab";
+import { TodoStrip } from "./todo-strip";
 
 export const metadata = { title: "Video" };
 
-// The video page (Doc 4 /videos/[id]): where it is now, what it cost, and the content of each step, one tab at a time
-// (?tab=). Read only except the buttons: Run again, Cancel, the gate card (all owner-only server actions) and the free scene checks.
+// The video page (Doc 4 /videos/[id]): what to do now at the top, then four groups of content (?tab=). Read only except the
+// buttons: Run again, Cancel, the gate and decision buttons (all owner-only server actions) and the free scene checks.
 export default function VideoPage({ params, searchParams }: PageProps<"/videos/[id]">) {
   return (
     <Suspense fallback={<PageSkeleton variant="detail" />}>
@@ -47,81 +35,37 @@ export default function VideoPage({ params, searchParams }: PageProps<"/videos/[
   );
 }
 
-const STATE_TONE: Record<UiState, "neutral" | "positive" | "negative" | "warning"> = { pending: "neutral", running: "neutral", done: "positive", failed: "negative", needs_you: "warning" };
-const usd = (micro: number) => `$${microToUsd(micro)}`;
-const dt = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
-const asObj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
-
 async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]">["params"]; searchParams: PageProps<"/videos/[id]">["searchParams"] }) {
   await requireOwner();
   const id = z.uuid().safeParse((await params).id);
   if (!id.success) return <Missing />;
-  const rawTab = (await searchParams).tab;
+  const asked = (await searchParams).tab;
   const db = getPool();
   const p = await loadVideoPage(db, id.data);
   if (!p) return <Missing />;
-  const tab = parseTab(rawTab, p.head.format);
   const live = p.head.status === "active" || p.head.status === "waiting";
   // The gate or parked-decision card is the /queue card for this one video: same buttons, same checks.
   const q = live && (p.openGate || p.stages.some((s) => s.state === "needs_you")) ? await loadQueue(db, new Set(Object.keys(jobCheckers())), { videoId: id.data }) : null;
   const card = q?.items[0];
-  const status = STATUS_WORDS[p.head.status];
+  const gate = card?.kind === "gate" ? card : undefined;
+  const rate = await loadInrRate(db);
+  const groups = groupsFor({ state: p.videoSrc ? "made" : gate?.content.kind === "film_plan" || !p.script ? "plan" : "making", asked, publish: p.titles !== null || p.openGate === "publish", checks: p.qa !== null || p.evidence !== null || p.openGate === "evidence" });
+  const tab = parseGroup(asked, groups);
 
   return (
-    <div className="flex min-w-0 flex-col gap-layout">
-      <header className="flex min-w-0 flex-col gap-2">
-        <Link href="/videos" className="w-fit text-small text-muted hover:text-text">← Videos</Link>
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <h1 lang={p.head.language} className="m-0 min-w-0 text-page-title font-semibold tracking-tight [overflow-wrap:anywhere]">{p.head.topic}</h1>
-          <Pill tone={status.tone}>{status.label}</Pill>
-        </div>
-      </header>
-      <StepBar p={p} />
-      {p.film ? <FilmPanel videoId={p.head.id} film={p.film} /> : null}
-
-      {p.kindNote ? <p data-testid="kind-note" className="m-0 rounded-card border border-border bg-surface p-pad text-body text-muted">{p.kindNote}</p> : null}
-      {p.engineUsage.length > 0 ? (
-        <ul data-testid="engine-usage" className="m-0 flex list-none flex-col gap-1 rounded-card border border-border bg-surface p-pad text-small text-muted">
-          {p.engineUsage.map((u) => <li key={u.stage}><span className="font-medium text-text">{STAGE_LABELS[u.stage as StageName] ?? u.stage}:</span> {u.line}</li>)}
-        </ul>
-      ) : null}
-      {p.frameReviewNote ? <p data-testid="frame-review-note" className={`m-0 rounded-card border border-border bg-surface p-pad text-body ${p.frameReviewNote.warn ? "text-warning" : "text-muted"}`}>{p.frameReviewNote.text}</p> : null}
-      <LiveFeed everyMs={p.film?.running ? 5000 : undefined} />
-
-      <div className="grid min-w-0 gap-layout lg:grid-cols-[minmax(320px,38%)_minmax(0,1fr)] lg:items-start">
-        <div className="flex min-w-0 flex-col gap-gap">
-          {p.videoSrc ? (
-            <VideoBox aspect={p.head.format === "long" ? "16:9" : "9:16"} label="Final video" className="max-w-none">
-              <video controls preload="metadata" src={p.videoSrc} poster={p.posterSrc ?? undefined} aria-label="Final video" className="size-full object-contain" />
-            </VideoBox>
-          ) : (
-            <div className={`flex items-center justify-center rounded-card border border-dashed border-border text-body text-muted ${p.head.format === "long" ? "aspect-video" : "aspect-[9/16] max-h-[420px]"}`}>No video yet</div>
-          )}
-        </div>
-        <div className="flex min-w-0 flex-col gap-layout">
-          <dl className="m-0 grid min-w-0 grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
-            <Detail label="Language">{LANGUAGE_WORDS[p.head.language]}</Detail>
-            <Detail label="Type"><span data-testid="video-kind">Type: {KIND_WORDS[p.head.kind]}, {FORMAT_WORDS[p.head.format].toLowerCase()}</span></Detail>
-            <Detail label="Style"><span data-testid="video-style">Style: {p.film ? p.film.style : `${presetOf(p.head.style).label}${p.head.captionStyle ? ", punchy captions" : ""}`}</span></Detail>
-            <Detail label={p.film ? "Paid services" : "Spent"}><span data-testid="total-spend" className="tabular-nums">{usd(p.spend.totalMicroUsd)} spent</span></Detail>
-            <Detail label="Started"><span>{dt.format(new Date(p.head.createdAt))} IST</span></Detail>
-          </dl>
-          {card ? card.kind === "gate" ? <GateCard item={card} index={0} rate={await loadInrRate(db)} /> : <DecisionCard item={card} /> : null}
-          {live && !card ? <CancelForm videoId={p.head.id} topic={p.head.topic} /> : null}
-        </div>
-      </div>
-
-      <StageStrip p={p} live={live} />
-
-      <nav aria-label="Video sections" className="flex min-w-0 gap-4 overflow-x-auto border-b border-border">
-        {tabsFor(p.head.format).map((t) => (
-          <Link key={t.id} href={`/videos/${p.head.id}?tab=${t.id}`} scroll={false} aria-current={tab === t.id ? "page" : undefined} className="-mb-px inline-flex min-h-11 items-center border-b-2 border-transparent text-body text-muted aria-[current=page]:border-text aria-[current=page]:text-text sm:min-h-9">
-            {t.label}
+    <div className="vpage flex min-w-0 flex-col gap-3">
+      <PageHead p={p} cancel={live && card?.kind !== "decision"} />
+      <Progress p={p} />
+      <TodoStrip p={p} card={card} />
+      <nav aria-label="Video sections" className="flex w-full shrink-0 gap-1 rounded-control bg-raised p-1 sm:w-fit">
+        {groups.map((g) => (
+          <Link key={g.id} href={`/videos/${p.head.id}?tab=${g.id}`} scroll={false} aria-current={tab === g.id ? "page" : undefined} className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-control px-2 text-center text-body text-muted aria-[current=page]:bg-surface aria-[current=page]:font-medium aria-[current=page]:text-text sm:min-h-8 sm:flex-none sm:px-4 ${focusRing}`}>
+            {g.label}
           </Link>
         ))}
       </nav>
-      <section aria-label={TABS.find((t) => t.id === tab)!.label} data-testid="tab-panel" data-tab={tab} className="flex min-w-0 flex-col gap-4">
-        <Panel tab={tab} p={p} />
+      <section aria-label={groups.find((g) => g.id === tab)!.label} data-testid="tab-panel" data-tab={tab} className="vpage-content flex min-w-0 flex-col gap-3">
+        <Panel tab={tab} p={p} gate={gate} rate={rate} />
       </section>
     </div>
   );
@@ -138,245 +82,54 @@ function Missing() {
   );
 }
 
-function Detail({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-control border border-border bg-surface p-3">
-      <dt className="text-small text-muted">{label}</dt>
-      <dd className="m-0 min-w-0 text-body [overflow-wrap:anywhere]">{children}</dd>
-    </div>
-  );
-}
-
-const STEP_LOOK: Record<StepBarState, string> = {
-  done: "text-text",
-  waiting: "bg-pill-warning-bg text-pill-warning-ink",
-  running: "text-text",
-  failed: "bg-pill-negative-bg text-pill-negative-ink",
-  todo: "text-faint",
-};
-const STEP_WORD: Record<StepBarState, string> = { done: "done", waiting: "waiting for you", running: "running", failed: "failed", todo: "to do" };
-
-/** One line of steps (spec §4.3): done ✓, waiting for you, running, failed ✕, to do; words and marks, not colour alone. */
-function StepBar({ p }: { p: VideoPage }) {
-  return (
-    // tabIndex: with four or more steps the bar scrolls on a phone, and the keyboard must be able to scroll it.
-    <ol tabIndex={0} aria-label="Progress" data-testid="step-bar" className={`m-0 flex min-w-0 list-none overflow-x-auto rounded-card border border-border bg-surface p-0 ${focusRing}`}>
-      {stepBar(p.stages).map((s, i) => (
-        <li key={i} className={`flex min-w-max flex-1 flex-col gap-0.5 border-r border-border px-3 py-2 last:border-0 ${STEP_LOOK[s.state]}`}>
-          <span className="text-small">{i + 1} · {STEP_WORD[s.state]}</span>
-          <span className="flex items-center gap-1.5 text-body font-medium whitespace-nowrap">
-            {s.state === "done" ? <Check size={14} aria-hidden className="text-positive" /> : s.state === "failed" ? <X size={14} aria-hidden /> : s.state === "running" ? <Spinner /> : null}
-            {s.label}
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function StageStrip({ p, live }: { p: VideoPage; live: boolean }) {
-  const anyActive = Object.values(p.runStatus).some((r) => r === "queued" || r === "running" || r === "needs_decision");
-  return (
-    <section aria-label="Steps" className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-pad">
-      <h2 className="text-section font-semibold">Steps</h2>
-      <ol data-testid="stage-strip" className="m-0 grid list-none gap-4 p-0 sm:grid-cols-[repeat(auto-fill,minmax(240px,1fr))]">
-        {p.stages.map((s: StageView) => {
-          // A film's finished render has nothing to redo, so no free re-run is offered for it.
-          const force = !(p.film && s.stage === "render") && forceRerunOffered(s.stage as StageName, p.runStatus[s.stage as StageName], p.head.status, anyActive, p.hasUpload, p.voice.current?.provider ?? null, p.voice.localUrl, p.head.format);
-          const isTts = s.stage === "tts";
-          const paidVoice = isTts && p.runStatus.tts === "succeeded" && !anyActive && !p.hasUpload ? ttsRerunProblem(p.voice.current?.provider, p.voice.localUrl) : null;
-          const again = rerunOffered(p.runStatus[s.stage as StageName], p.head.status);
-          return (
-            <li key={s.stage} id={`stage-${s.stage}`} data-stage={s.stage} data-state={s.state} className="flex min-w-0 flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-body font-medium">{s.label}</span>
-                <Pill tone={STATE_TONE[s.state]}>{STATE_WORDS[s.state]}</Pill>
-              </div>
-              <p className="m-0 text-small text-muted [overflow-wrap:anywhere]">{s.detail}{s.timeLeft ? ` · ${s.timeLeft}` : ""}</p>
-              {isTts && p.voice.stored ? <p data-testid="narration-voice" className="m-0 text-small text-muted [overflow-wrap:anywhere]">Voice: {p.voice.stored.provider} / {p.voice.stored.voice}</p> : null}
-              {s.state === "running" && s.percent !== null ? <progress value={s.percent} max={100} aria-label={`${s.label} progress`} className="h-1 w-full" /> : null}
-              {live && again ? <RerunForm videoId={p.head.id} stage={s.stage} label={s.label} estimate={p.film ? null : estimateLabel(p.estimates[s.stage as StageName] ?? null)} costNote={p.film && s.stage !== "qa" ? `Uses your Claude subscription, up to this film's ₹${p.film.limitInr} limit. Work already done is kept.` : rerunCostNote(s.stage as StageName, p.costPlanTotalMicroUsd)} /> : null}
-              {live && paidVoice ? <p data-testid="paid-voice" className="m-0 text-small text-muted">{paidVoice}</p> : null}
-              {live && force ? <ForceRerunForm videoId={p.head.id} stage={s.stage} label={STAGE_LABELS[s.stage as StageName]} {...(isTts && { hint: "Narration, picture render, mix and check run again.", changed: voiceChanged(p.voice.stored, p.voice.current) })} {...(s.stage === "tsx_author" && { hint: "Saved chapters are reused (no new drawing); they are re-rendered. Voice, sound and check run again." })} /> : null}
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
-}
-
-const Empty = ({ children }: { children: React.ReactNode }) => <p data-testid="empty" className="m-0 rounded-card border border-dashed border-border p-pad text-body text-muted">{children}</p>;
-const H = ({ children }: { children: React.ReactNode }) => <h2 className="m-0 text-title font-semibold">{children}</h2>;
-
-/** Claude engine usage of this video: one card per run (model, tokens, time, tools, API-equivalent) and a total. Nothing here is billed. */
-function EngineUsageSection({ p }: { p: VideoPage }) {
-  if (p.engineRuns.length === 0 || !p.engineTotals) return null;
-  const t = p.engineTotals;
-  return (
-    <section aria-labelledby="engine-usage-h" data-testid="engine-usage" className="flex min-w-0 flex-col gap-3">
-      <h2 id="engine-usage-h" className="m-0 text-title font-semibold">Claude engine</h2>
-      <p className="m-0 max-w-[68ch] text-body text-muted">
-        Runs on your Claude subscription, so nothing here is billed. The dollar figure is what the same tokens would cost at API prices; the real limit is your Claude usage window.
-      </p>
-      <p data-testid="engine-total" className="m-0 text-body">
-        <span className="font-semibold">Total:</span> {t.runs} run{t.runs === 1 ? "" : "s"}, {t.turns} turns, {t.duration}, {t.tokens}; {t.apiEquivalent} at API prices.{" "}
-        {t.models.length ? `Model${t.models.length === 1 ? "" : "s"}: ${t.models.join(", ")}.` : "Model not reported."}
-      </p>
-      <ul className="m-0 flex list-none flex-col gap-3 p-0">
-        {p.engineRuns.map((r) => (
-          <li key={r.id} data-testid="engine-run" className="flex min-w-0 flex-col gap-1 rounded-card border border-border p-pad text-body">
-            <p className="m-0 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="font-medium">{STAGE_LABELS[r.stage as StageName] ?? r.stage}</span>
-              <Pill tone={r.statusWord === "Succeeded" ? "positive" : r.statusWord === "Failed" ? "negative" : "neutral"}>{r.statusWord}</Pill>
-              <span className="text-muted">{r.when}</span>
-            </p>
-            <dl className="m-0 grid min-w-0 grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-muted [&_dd]:m-0 [&_dd]:text-text [&_dd]:[overflow-wrap:anywhere]">
-              <dt>Model</dt><dd>{r.model}</dd>
-              <dt>Time</dt><dd>{r.duration}, {r.turns}</dd>
-              <dt>Tokens</dt><dd>{r.tokens}</dd>
-              <dt>API price</dt><dd>{r.apiEquivalent}</dd>
-              <dt>Tools used</dt><dd>{r.tools}</dd>
-            </dl>
-            {r.note ? <p className="m-0 text-muted">{r.note}</p> : null}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function Panel({ tab, p }: { tab: TabId; p: VideoPage }) {
-  const lang = p.head.language;
+function Panel({ tab, p, gate, rate }: { tab: GroupId; p: VideoPage; gate: Parameters<typeof Script>[0]["card"]; rate: number }) {
   switch (tab) {
-    case "script": {
-      if (!p.script) return <Empty>No script yet. It appears here once the draft step finishes.</Empty>;
-      const s = scriptSchema.safeParse(p.script.body);
+    case "main": {
+      const visual = p.videoSrc || gate?.gate === "video" || gate?.gate === "publish" ? "Video" : "Pictures";
       return (
-        <>
-          <p className="m-0 flex flex-wrap items-center gap-2"><Pill tone={p.script.approved ? "positive" : "warning"}>{p.script.approved ? "Approved script" : "Draft, not approved yet"}</Pill><span className="text-small text-muted">version {p.script.version}</span></p>
-          {p.scriptSuggestion ? <p data-testid="type-suggestion" className="m-0 text-small text-muted [overflow-wrap:anywhere]">Suggested video type: {p.scriptSuggestion.name}. {p.scriptSuggestion.reason} This is only a suggestion; the type is not changed.</p> : null}
-          {s.success && p.head.format === "long" && p.head.kind === "tsx" && !p.script.approved && longDrawNote(s.data.beats) ? <p data-testid="long-draw-note" className="m-0 max-w-[68ch] text-small text-muted [overflow-wrap:anywhere]">{longDrawNote(s.data.beats)}</p> : null}
-          {p.film ? <FilmScript body={asObj(p.script.body)} lang={lang} /> : s.success ? (
-            <>
-              <H>{s.data.title}</H>
-              <p lang={lang} data-testid="script-text" className="m-0 max-w-[68ch] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{s.data.narration}</p>
-              {s.data.description ? <p className="m-0 max-w-[68ch] text-body text-muted [overflow-wrap:anywhere]">{s.data.description}</p> : null}
-              <SpokenDifferently beats={s.data.beats} />
-              <BeatTable rows={buildBeatRows(s.data.beats)} shownForReal={s.data.shown_for_real} style={p.head.style} />
-            </>
-          ) : (
-            <pre className="m-0 max-w-full overflow-x-auto whitespace-pre-wrap text-small [overflow-wrap:anywhere]">{JSON.stringify(p.script.body, null, 2)}</pre>
-          )}
-        </>
+        <Split visualLabel={visual} start={gate && ["video", "look", "publish"].includes(gate.gate) ? "visual" : "script"}>
+          <Script p={p} card={gate} rate={rate} />
+          <MediaBox p={p} card={gate} rate={rate} title={visual} />
+        </Split>
       );
     }
-    case "beats": {
-      const b = asObj(p.beats).beats;
+    case "publish":
       return (
-        <>
-          {Array.isArray(b) && b.length > 0 ? <BeatList beats={b} /> : <Empty>No beats yet. They are written together with the script.</Empty>}
-        </>
+        <div className="vpage-cols vpage-cols-3">
+          <TitlesTabPanel p={p} />
+          {p.head.format === "short" ? <Box title="Instagram Reel" testid="instagram"><InstagramTabPanel p={p} /></Box> : null}
+        </div>
       );
-    }
-    case "evidence":
-      return <EvidenceTabPanel p={p} />;
-    case "titles":
-      return <TitlesTabPanel p={p} />;
-    case "instagram":
-      return <InstagramTabPanel p={p} />;
-    case "cost": {
-      const items = Array.isArray(asObj(p.costPlan).items) ? (asObj(p.costPlan).items as Array<Record<string, unknown>>) : [];
+    case "checks":
       return (
-        <>
-          <p className="m-0 text-body"><span data-testid="spend-total" className="text-kpi font-semibold tabular-nums">{usd(p.spend.totalMicroUsd)}</span> <span className="text-muted">spent so far{p.spend.heldMicroUsd > 0 ? `, ${usd(p.spend.heldMicroUsd)} held for calls still open` : ""}</span></p>
-          {p.film ? <p data-testid="film-cost-note" className="m-0 max-w-[68ch] text-body text-muted">A film has no cost plan. The figure above is paid services only (such as a paid voice). What Claude used is in the film&apos;s Cost box at the top of this page.</p> : p.costPlanTotalMicroUsd === null ? <Empty>No cost plan yet. The build step writes it.</Empty> : (
-            <div className="flex min-w-0 flex-col gap-1">
-              <H>Cost plan</H>
-              <p className="m-0 text-body text-muted">Most this video can spend on paid generation: <span className="tabular-nums">{usd(p.costPlanTotalMicroUsd)}</span></p>
-              {items.length === 0 ? <p className="m-0 text-body text-muted">No paid items: everything is free.</p> : <ul className="m-0 flex list-none flex-col gap-1 p-0 text-body">{items.map((it, i) => <li key={i} className="flex justify-between gap-4"><span>{String(it.kind)} from {String(it.provider)}</span><span className="tabular-nums text-muted">{usd(Number(it.quoteMicroUsd) || 0)}</span></li>)}</ul>}
-            </div>
-          )}
-          <EngineUsageSection p={p} />
-          <H>Spend by step</H>
-          {p.spend.rows.length === 0 ? <p className="m-0 text-body text-muted">Nothing has been spent on this video.</p> : (
-            <ul className="m-0 flex list-none flex-col gap-1 p-0 text-body">{p.spend.rows.map((r) => <li key={r.stage} className="flex justify-between gap-4"><span>{STAGE_LABELS[r.stage as StageName] ?? r.stage}</span><span className="tabular-nums text-muted">{usd(r.spentMicroUsd)}</span></li>)}</ul>
-          )}
-        </>
+        <div className="vpage-cols vpage-cols-3">
+          <Box title="Quality check" testid="qa-box"><Quality p={p} /></Box>
+          <Box title="Sound" testid="sound-box"><SoundTabPanel p={p} /></Box>
+          <Box title="Evidence" testid="evidence-box"><EvidenceTabPanel p={p} /></Box>
+        </div>
       );
-    }
-    case "qa": {
-      if (!p.qa) return <Empty>No quality check yet. It runs after the video is rendered.</Empty>;
-      return (
-        <>
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {p.qa.findings.map((f) => (
-              <li key={f.id} className="flex min-w-0 flex-wrap items-baseline gap-2 text-body"><Pill tone={SEVERITY_WORDS[f.severity].tone}>{SEVERITY_WORDS[f.severity].label}</Pill><span className="min-w-0 [overflow-wrap:anywhere]">{f.text}</span></li>
-            ))}
-            {p.qa.findings.length === 0 ? <li className="text-body text-muted">The check recorded no findings.</li> : null}
-          </ul>
-          {p.qa.stills.length > 0 ? (
-            <ul className="m-0 flex list-none flex-wrap gap-3 p-0">
-              {p.qa.stills.map((src, i) => <li key={i}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={src} alt={`Review still ${i + 1}`} width={108} height={192} loading="lazy" className="h-48 w-auto rounded-card bg-raised" /></li>)}
-            </ul>
-          ) : <p className="m-0 text-body text-muted">No review stills are available.</p>}
-        </>
-      );
-    }
-    case "sound":
-      return <SoundTabPanel p={p} />;
-    case "audit":
-      return p.audit.length === 0 ? <Empty>Nothing in the audit log for this video yet.</Empty> : (
-        <ul className="m-0 flex list-none flex-col gap-3 p-0">
-          {p.audit.map((a) => {
-            const d = describeDetail(a.detail);
-            return (
-              <li key={a.id} className="flex min-w-0 flex-col gap-1 text-body">
-                <span><code className="font-mono text-small">{a.event}</code> <span className="text-small text-faint">{ageLabel(a.at)} ago</span></span>
-                {d.pairs.length > 0 ? <span className="text-small text-muted [overflow-wrap:anywhere]">{d.pairs.map((x) => `${x.key}: ${x.value}`).join(" · ")}</span> : null}
-              </li>
-            );
-          })}
-        </ul>
-      );
-    case "log":
-      return p.log.length === 0 ? <Empty>Nothing logged yet. Step logs show up here while the video is being made.</Empty> : <LogTail lines={p.log} max={100} />;
+    case "history":
+      return <History p={p} />;
   }
 }
 
-/** A film's approved plan: the lines the voice speaks and the treatment. Both are AI-written, so shown as plain text. */
-function FilmScript({ body, lang }: { body: Record<string, unknown>; lang: string }) {
-  const lines = Array.isArray(body.lines) ? body.lines.map(asObj) : [];
+function Quality({ p }: { p: VideoPage }) {
+  if (!p.qa) return <p data-testid="empty" className="m-0 rounded-card border border-dashed border-border p-pad text-body text-muted">No quality check yet. It runs after the video is rendered.</p>;
   return (
     <>
-      <H>{String(body.title ?? "")}</H>
-      <ol data-testid="film-lines" lang={lang} className="m-0 flex max-w-[68ch] list-none flex-col gap-2 p-0 text-body">
-        {lines.map((l, i) => (
-          <li key={i} className="[overflow-wrap:anywhere]">{String(l.text ?? "")}{typeof l.say === "string" && l.say !== l.text ? <span className="block text-small text-muted">Spoken as: {l.say}</span> : null}</li>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {p.qa.findings.map((f) => (
+          <li key={f.id} className="flex min-w-0 flex-wrap items-baseline gap-2 text-body"><Pill tone={SEVERITY_WORDS[f.severity].tone}>{SEVERITY_WORDS[f.severity].label}</Pill><span className="min-w-0 [overflow-wrap:anywhere]">{f.text}</span></li>
         ))}
-      </ol>
-      <h3 className="m-0 text-section font-medium">Treatment</h3>
-      <p data-testid="film-treatment" className="m-0 max-w-[68ch] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{String(body.treatment ?? "")}</p>
+        {p.qa.findings.length === 0 ? <li className="text-body text-muted">The check recorded no findings.</li> : null}
+      </ul>
+      {p.qa.stills.length > 0 ? (
+        <ul className="m-0 flex list-none flex-wrap gap-3 p-0">
+          {p.qa.stills.map((src, i) => <li key={i}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={src} alt={`Review still ${i + 1}`} width={108} height={192} loading="lazy" className="h-48 w-auto rounded-card bg-raised" /></li>)}
+        </ul>
+      ) : <p className="m-0 text-body text-muted">No review stills are available.</p>}
     </>
-  );
-}
-
-function BeatList({ beats }: { beats: unknown[] }) {
-  return (
-    <ol data-testid="beat-list" className="m-0 flex list-none flex-col gap-2 p-0">
-      {beats.map((raw, i) => {
-        const b = asObj(raw);
-        const timing = ["start", "end", "duration_s", "duration"].filter((k) => typeof b[k] === "number").map((k) => `${k.replace("_s", "")} ${b[k]}s`).join(", ");
-        return (
-          <li key={i} className="flex min-w-0 flex-col gap-0.5 text-body">
-            <span><code className="font-mono text-small">{typeof b.id === "string" ? b.id : `beat-${i + 1}`}</code>{timing ? <span className="text-small text-faint"> · {timing}</span> : null}</span>
-            {typeof b.text === "string" ? <span className="text-muted [overflow-wrap:anywhere]">{b.text}</span> : null}
-            {typeof b.visual === "string" && b.visual ? <span className="text-small text-faint [overflow-wrap:anywhere]">Picture: {b.visual}</span> : null}
-          </li>
-        );
-      })}
-    </ol>
   );
 }

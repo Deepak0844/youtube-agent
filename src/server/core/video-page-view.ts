@@ -5,30 +5,41 @@ import { microToUsd } from "@/server/core/llm-catalog";
 // Pure view-model for the video page (/videos/[id]). No IO: tab parsing, the stage strip's plain words, the time estimate
 // rule, and the QA findings shape. Nothing here invents a number: no estimate unless there are enough past runs.
 
-export const TABS = [
-  { id: "script", label: "Script" },
-  { id: "beats", label: "Beats" },
-  { id: "evidence", label: "Evidence" },
-  { id: "titles", label: "YouTube" },
-  { id: "instagram", label: "Instagram" },
-  { id: "cost", label: "Cost" },
-  { id: "qa", label: "QA" },
-  { id: "sound", label: "Sound" },
-  { id: "audit", label: "Audit" },
-  { id: "log", label: "Log" },
-] as const;
-export type TabId = (typeof TABS)[number]["id"];
-
-/** The tabs a video shows: Instagram is for vertical Shorts only. */
-export function tabsFor(format: "short" | "long") {
-  return TABS.filter((t) => format === "short" || t.id !== "instagram");
-}
-
-/** Anything unknown, or a tab this video does not show, falls back to Script (never an error). */
-export function parseTab(raw: unknown, format: "short" | "long" = "short"): TabId {
+export type GroupId = "main" | "publish" | "checks" | "history";
+/** Old one-tab-per-thing addresses open the group that now holds that content. */
+const GROUP_OF: Record<string, GroupId> = {
+  main: "main", script: "main", beats: "main",
+  publish: "publish", titles: "publish", instagram: "publish",
+  checks: "checks", evidence: "checks", qa: "checks", sound: "checks",
+  history: "history", cost: "history", audit: "history", log: "history",
+};
+const groupOf = (raw: unknown): GroupId => {
   const v = Array.isArray(raw) ? raw[0] : raw;
-  return tabsFor(format).find((t) => t.id === v)?.id ?? "script";
+  return typeof v === "string" && Object.hasOwn(GROUP_OF, v) ? GROUP_OF[v]! : "main";
+};
+const MAIN_LABEL = { plan: "Plan", making: "Script and pictures", made: "Video and script" } as const;
+
+/** The tabs a video shows. Publish and Checks appear once a video exists, or earlier when they have content or an old link asks for them. */
+export function groupsFor(p: { state: keyof typeof MAIN_LABEL; asked?: unknown; publish?: boolean; checks?: boolean }): { id: GroupId; label: string }[] {
+  const asked = groupOf(p.asked);
+  const made = p.state === "made";
+  return [
+    { id: "main" as const, label: MAIN_LABEL[p.state] },
+    ...(made || p.publish || asked === "publish" ? [{ id: "publish" as const, label: "Publish" }] : []),
+    ...(made || p.checks || asked === "checks" ? [{ id: "checks" as const, label: "Checks" }] : []),
+    { id: "history" as const, label: "History" },
+  ];
 }
+
+/** Anything unknown, or a group this video does not show, falls back to the first tab (never an error). */
+export function parseGroup(raw: unknown, groups: readonly { id: GroupId }[]): GroupId {
+  const g = groupOf(raw);
+  return groups.some((x) => x.id === g) ? g : "main";
+}
+
+const LOG_CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "Asia/Kolkata" });
+/** A log line's time of day, in India time. */
+export const logTime = (at: Date): string => LOG_CLOCK.format(at);
 
 export const STAGE_LABELS: Record<StageName, string> = {
   outline: "Outline", draft: "Draft", look: "Test pictures", pictures: "Pictures", build: "Build", generate: "Generate", tts: "Narration", render: "Render", tsx_author: "Code scene", voice: "Voice", sfx: "Sound", qa: "Check", thumbnail: "Thumbnail", seo: "Titles", reply_drafts: "Reply drafts",
@@ -172,6 +183,14 @@ export type StepBarState = "done" | "waiting" | "running" | "failed" | "todo";
 const STEP_BAR: Record<UiState, StepBarState> = { done: "done", needs_you: "waiting", running: "running", failed: "failed", pending: "todo" };
 export function stepBar(stages: ReadonlyArray<{ label: string; state: UiState }>): Array<{ label: string; state: StepBarState }> {
   return stages.map((s) => ({ label: s.label, state: STEP_BAR[s.state] }));
+}
+
+/** The last cell of the step bar. */
+export function publishStep(upload: "publish_approved" | "uploading" | "uploaded" | "upload_failed" | null, openGate: GateId | null): StepBarState {
+  if (upload === "uploaded") return "done";
+  if (upload === "upload_failed") return "failed";
+  if (upload) return "running";
+  return openGate === "evidence" || openGate === "publish" ? "waiting" : "todo";
 }
 
 const KIND_NAMES: Record<string, string> = { tsx: "Custom animation", collage: "Picture collage", mango: "Mango film" };

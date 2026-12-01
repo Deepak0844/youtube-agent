@@ -21,7 +21,7 @@ export async function InstagramTabPanel({ p }: { p: VideoPage }) {
       <WriteTitlesForm videoId={p.head.id} again={t.body !== null} disabled={!t.canWrite || t.busy} both />
       {!t.canWrite ? <p className="m-0 text-small text-muted">Approve the script first: the text is written for the approved script.</p> : null}
       {t.busy ? <p className="m-0 text-small text-muted">Writing the text now.</p> : null}
-      {!t.busy && p.runStatus.seo === "failed" ? <p role="alert" className="m-0 text-small text-pill-negative-ink">The last try failed (see the Log tab). Regenerate to try again.</p> : null}
+      {!t.busy && p.runStatus.seo === "failed" ? <p role="alert" className="m-0 text-small text-pill-negative-ink">The last try failed (see History). Regenerate to try again.</p> : null}
       {t.stale ? <p className="m-0 text-small text-pill-negative-ink">The script changed after this was written. Regenerate to match it.</p> : null}
       {!ig ? <p data-testid="empty" className="m-0 max-w-[60ch] rounded-card border border-border bg-surface p-pad text-body text-muted">No Instagram text yet. Write titles or Regenerate to make it.</p> : (
         <>

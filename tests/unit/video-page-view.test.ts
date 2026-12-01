@@ -1,22 +1,46 @@
 import { describe, expect, it } from "vitest";
-import { longDrawNote, scriptSuggestion, estimateLabel, forceRerunOffered, voiceChanged, fmtDuration, headline, median, parseFindings, parseTab, rerunCostNote, rerunOffered, stageViews, TABS, tabsFor, type RunFact } from "@/server/core/video-page-view";
+import { longDrawNote, scriptSuggestion, estimateLabel, forceRerunOffered, voiceChanged, fmtDuration, headline, median, groupsFor, logTime, publishStep, parseFindings, parseGroup, rerunCostNote, rerunOffered, stageViews, type RunFact } from "@/server/core/video-page-view";
 
 const run = (o: Partial<RunFact>): RunFact => ({ status: "succeeded", createdAt: 0, updatedAt: 0, retryNumber: 0, error: null, percent: null, ...o });
 const plan = ["draft", "build", "tts", "render"] as const;
 const base = { plan: [...plan], gates: { draft: { gate: "script" as const, when: "after" as const } }, openGate: null, estimates: {}, maxTries: 10, now: 100_000 };
 
-describe("parseTab", () => {
-  it("defaults to script and ignores junk", () => {
-    expect(parseTab(undefined)).toBe("script");
-    expect(parseTab("nope")).toBe("script");
-    expect(parseTab(["cost", "log"])).toBe("cost");
-    expect(parseTab("qa")).toBe("qa");
-    expect(TABS.map((t) => t.id)).toEqual(["script", "beats", "evidence", "titles", "instagram", "cost", "qa", "sound", "audit", "log"]);
-    expect(TABS.find((t) => t.id === "titles")!.label).toBe("YouTube");
-    expect(tabsFor("long").map((t) => t.id)).not.toContain("instagram");
-    expect(tabsFor("short").map((t) => t.id)).toContain("instagram");
-    expect(parseTab("instagram", "short")).toBe("instagram");
-    expect(parseTab("instagram", "long")).toBe("script");
+describe("groups (four tabs)", () => {
+  const all = groupsFor({ state: "made" });
+  it("old tab names open their group", () => {
+    expect(all.map((g) => g.id)).toEqual(["main", "publish", "checks", "history"]);
+    for (const [old, group] of [["script", "main"], ["beats", "main"], ["titles", "publish"], ["instagram", "publish"], ["evidence", "checks"], ["qa", "checks"], ["sound", "checks"], ["cost", "history"], ["audit", "history"], ["log", "history"], ["publish", "publish"]] as const) expect(parseGroup(old, all)).toBe(group);
+    expect(parseGroup(["cost", "qa"], all)).toBe("history");
+  });
+  it("unknown opens main", () => {
+    expect(parseGroup(undefined, all)).toBe("main");
+    expect(parseGroup("nope", all)).toBe("main");
+    expect(parseGroup("__proto__", all)).toBe("main");
+  });
+  it("before a video, publish and checks show only when asked for or they have content", () => {
+    expect(groupsFor({ state: "plan" })).toEqual([{ id: "main", label: "Plan" }, { id: "history", label: "History" }]);
+    expect(groupsFor({ state: "making", asked: "qa" }).map((g) => g.id)).toEqual(["main", "checks", "history"]);
+    expect(groupsFor({ state: "making", publish: true }).map((g) => g.id)).toEqual(["main", "publish", "history"]);
+    expect(groupsFor({ state: "making" })[0]!.label).toBe("Script and pictures");
+    expect(all[0]!.label).toBe("Video and script");
+  });
+});
+
+describe("publishStep", () => {
+  it("waits at the evidence or publish gate and is done only after the upload", () => {
+    expect(publishStep(null, null)).toBe("todo");
+    expect(publishStep(null, "video")).toBe("todo");
+    expect(publishStep(null, "evidence")).toBe("waiting");
+    expect(publishStep(null, "publish")).toBe("waiting");
+    expect(publishStep("uploading", null)).toBe("running");
+    expect(publishStep("uploaded", null)).toBe("done");
+    expect(publishStep("upload_failed", null)).toBe("failed");
+  });
+});
+
+describe("logTime", () => {
+  it("log times are IST", () => {
+    expect(logTime(new Date("2026-12-01T20:00:05Z"))).toBe("01:30:05");
   });
 });
 

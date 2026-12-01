@@ -12,7 +12,8 @@ export interface LogLine {
 const TONE = { info: "neutral", warn: "warning", error: "negative" } as const;
 
 /** The last `max` lines of a job log. Level is a word, never a colour alone; long lines wrap. */
-export function LogTail({ lines, max = 50, loading, className }: { lines: LogLine[]; max?: number; loading?: boolean; className?: string }) {
+/** `stacked` puts the text under its time and level, for a narrow column. */
+export function LogTail({ lines, max = 50, loading, className, stacked }: { lines: LogLine[]; max?: number; loading?: boolean; className?: string; stacked?: boolean }) {
   const shown = lines.slice(-max);
   return (
     <div role="log" aria-label="Job log" tabIndex={0} className={cn("min-w-0 max-h-72 overflow-y-auto rounded-card border border-border bg-surface p-pad", focusRing, className)}>
@@ -28,10 +29,10 @@ export function LogTail({ lines, max = 50, loading, className }: { lines: LogLin
       ) : (
         <ol className="m-0 flex list-none flex-col gap-1 p-0 font-mono text-small">
           {shown.map((l, i) => (
-            <li key={i} className="grid min-w-0 grid-cols-[auto_auto_minmax(0,1fr)] items-baseline gap-x-3">
+            <li key={i} className={cn("grid min-w-0 items-baseline gap-x-3", stacked ? "grid-cols-[auto_minmax(0,1fr)] justify-items-start" : "grid-cols-[auto_auto_minmax(0,1fr)]")}>
               <time className="tabular-nums text-faint">{l.time}</time>
               <Pill tone={TONE[l.level]}>{l.level}</Pill>
-              <span className="min-w-0 [overflow-wrap:anywhere]">{l.text}</span>
+              <span className={cn("min-w-0 [overflow-wrap:anywhere]", stacked && "col-span-2")}>{l.text}</span>
             </li>
           ))}
         </ol>

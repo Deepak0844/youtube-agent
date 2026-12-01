@@ -4,6 +4,7 @@ import type { VideoPage } from "@/server/db/video-page";
 import { Pill } from "@/ui/primitives/pill";
 import { EvidenceEditor, type ClaimRow } from "./evidence-form";
 
+const ist = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 // The Evidence tab: the claims behind the script, editable by the owner, with the result of the last check.
@@ -16,7 +17,7 @@ export async function EvidenceTabPanel({ p }: { p: VideoPage }) {
   const v = ev.verification;
   return (
     <>
-      {ev.verifiedNow ? <Pill tone="positive">Verified {v ? v.at.slice(0, 16).replace("T", " ") + " UTC" : ""}</Pill> : <Pill tone="warning">Not verified</Pill>}
+      <div>{ev.verifiedNow ? <Pill tone="positive">Verified {v ? ist.format(new Date(v.at)) + " IST" : ""}</Pill> : <Pill tone="warning">Not verified</Pill>}</div>
       {v && !ev.verifiedNow && v.problems.length > 0 ? (
         <ul data-testid="evidence-problems" className="m-0 list-disc pl-5 text-small text-pill-negative-ink">{v.problems.map((x, i) => <li key={i} className="[overflow-wrap:anywhere]">{x}</li>)}</ul>
       ) : null}
