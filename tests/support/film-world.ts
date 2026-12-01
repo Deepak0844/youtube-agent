@@ -14,6 +14,7 @@ import { createPgPaidCallPorts } from "@/server/db/paid-call-adapter";
 import { advanceVideo, readNextAction } from "@/server/db/pipeline";
 import { setSetting } from "@/server/db/settings";
 import { claimStage, commitStage, failStage, getStage } from "@/server/db/stages";
+import type { FilmStyle } from "@/server/core/film-form";
 import type { MangoRequest } from "@/server/mango/jobs";
 import type { VoiceProvider } from "@/server/providers/voice";
 import { runChild } from "@/server/render/child";
@@ -77,7 +78,7 @@ beforeEach(async () => {
 
 export type Action = { write?: Record<string, string>; then?: "ok" | "limit" | "hang" | "spend" };
 
-export async function world(plan: Action[], size: Size = "1080x1920") {
+export async function world(plan: Action[], size: Size = "1080x1920", style?: FilmStyle) {
   const bin = path.join(root, "bin");
   mkdirSync(bin, { recursive: true });
   writeFileSync(path.join(bin, "plan.json"), JSON.stringify(plan));
@@ -139,7 +140,7 @@ export async function world(plan: Action[], size: Size = "1080x1920") {
   const handlers = { draft: withAttempt(fin, filmDraftAttempt(deps)), render: withAttempt(fin, filmRenderAttempt(deps)), qa: withAttempt(fin, qaAttempt(stage)), seo: withAttempt(fin, seoAttempt(stage)), thumbnail: withAttempt(fin, thumbnailAttempt(stage)) };
   const queue = { async enqueue(id: string) { return `job.${id}`; } };
 
-  const started = await startFilm(db.pool, queue, owner, { topic: "How a microwave heats food", size, seconds: [30, 60], lang: "en", channelId: null, requestId: crypto.randomUUID() }, { voiceProblem: async () => null });
+  const started = await startFilm(db.pool, queue, owner, { topic: "How a microwave heats food", size, seconds: [30, 60], lang: "en", channelId: null, requestId: crypto.randomUUID(), ...(style && { style }) }, { voiceProblem: async () => null });
   if (!started.ok) throw new Error(started.message);
   const videoId = started.videoId;
 

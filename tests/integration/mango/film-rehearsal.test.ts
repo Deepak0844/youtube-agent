@@ -31,6 +31,19 @@ describe("a film, from the form to the video approval", () => {
     expect(f.liveUsd).toBeCloseTo(f.state.spentUsd, 6);
   }, 600_000);
 
+  it("a whiteboard film goes the same way, drawing from the whiteboard's own files", async () => {
+    const w = await world([PLAN, BUILD], "1080x1920", "whiteboard");
+    expect(await w.work()).toBe("draft");
+    await w.decide("script");
+    expect(await w.work()).toBe("render");
+    expect(await w.work()).toBe("qa");
+    await w.decide("video");
+    expect(w.runs()[0]!.inputs["brief.md"]).toContain("Style: Whiteboard");
+    expect(w.runs()[1]!.prompt).toContain("ref/style/demo/engine/wb.js");
+    const ref = path.join(root, "engine", "videos", w.videoId, "engine", "work", "ref", "style");
+    for (const f of ["STYLE.md", "demo/engine/wb.js", "demo/fonts/EMSTech.json", "demo/CREDITS"]) expect(existsSync(path.join(ref, f)), f).toBe(true);
+  }, 600_000);
+
   it("takes a send-back, then a usage limit, and still gets to the video approval", async () => {
     const w = await world([PLAN, PLAN, { then: "limit" }, BUILD]);
     await w.work();
