@@ -49,7 +49,8 @@
     "mango:setup": "npm ci --prefix engine-kit/mango --no-audit --no-fund",
     "helper:install": "bash helper/mac/setup.sh",
     "helper:uninstall": "sh helper/mac/uninstall.sh",
-    "helper:blender-selftest": "tsx helper/blender/selftest.ts"
+    "helper:blender-selftest": "tsx helper/blender/selftest.ts",
+    "blender:demo": "tsx scripts/blender-demo.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.88",
