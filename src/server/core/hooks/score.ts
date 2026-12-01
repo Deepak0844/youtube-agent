@@ -44,16 +44,15 @@ function curiosity(t: string): number {
   const closed = /\b(because|so that|which means)\b/i.test(t) ? -18 : 0;
   return clamp(24 + count(CURIOSITY, t) * 17 + (t.trim().endsWith("?") ? 18 : 0) + closed);
 }
-function brevity(t: string, hi: number): number {
+function brevity(t: string, hi: number, lo: number): number {
   const n = words(t).length;
-  const lo = Math.round(hi * 0.4);
   if (n === 0) return 0;
   if (n >= lo && n <= hi) return 100;
   return n < lo ? Math.max(30, 100 - (lo - n) * 11) : Math.max(10, 100 - (n - hi) * 7);
 }
 
 export function scoreHook(textEn: string, opts: { maxWords?: number } = {}): HookScore {
-  const props: Record<HookProp, number> = { SPECIFICITY: specificity(textEn), ADDRESS: address(textEn), STAKES: stakes(textEn), CURIOSITY: curiosity(textEn), BREVITY: brevity(textEn, opts.maxWords ?? 24) };
+  const props: Record<HookProp, number> = { SPECIFICITY: specificity(textEn), ADDRESS: address(textEn), STAKES: stakes(textEn), CURIOSITY: curiosity(textEn), BREVITY: opts.maxWords ? brevity(textEn, opts.maxWords, Math.round(opts.maxWords * 0.4)) : brevity(textEn, 24, 9) };
   const vals = Object.values(props);
   const score = Math.round(0.6 * (vals.reduce((a, b) => a + b, 0) / vals.length) + 0.4 * Math.min(...vals));
   let best: HookFormula | null = null;

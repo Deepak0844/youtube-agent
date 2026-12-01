@@ -32,6 +32,10 @@ describe("hook scorer", () => {
     const r = rankHooks([{ textEn: "Hey guys welcome back" }, { textEn: WINNERS[1]! }, { textEn: "Hey guys welcome back" }].map((h, i) => ({ ...h, i })));
     expect(r.map((x) => x.i)).toEqual([1, 0, 2]);
   });
+  it("keeps the skill's own 9 to 24 word band when no limit is given", () => {
+    expect(scoreHook("one two three four five six seven eight nine").props.BREVITY).toBe(100);
+    expect(scoreHook("one two three four five six seven eight").props.BREVITY).toBe(89);
+  });
   it("allows fewer words for a slower language", () => {
     expect(hookMaxWords("ta")).toBeLessThan(hookMaxWords("en"));
   });

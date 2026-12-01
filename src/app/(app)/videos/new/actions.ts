@@ -39,7 +39,7 @@ export type SuggestHooksResult = { ok: true; hooks: HookChoice[] } | { ok: false
 
 const HOOKS_CAP_USD = 0.1;
 /** Counts into the call's period, so "write again" is a new paid call and a double click is the same one. */
-const ATTEMPT = /^[0-9]{1,2}$/;
+const ATTEMPT = /^[0-9]$/;
 
 // Owner session and Origin first. One model call on the "Titles and insights" route, capped at $0.10, booked like the weekly review.
 export async function suggestHooksAction(form: FormData): Promise<SuggestHooksResult> {
@@ -58,7 +58,7 @@ export async function suggestHooksAction(form: FormData): Promise<SuggestHooksRe
   try {
     const db = getPool();
     const out = await createInsightsModel(db, () => defaultModelDeps(db, loadKeyring)).run({ kind: "hooks", prompt: p.user, system: p.system, maxUsd: HOOKS_CAP_USD, period: `${request}:${attempt}` });
-    const hooks = chooseHooks(out.text, lang);
+    const hooks = chooseHooks(out.text);
     return hooks.length >= HOOKS_MIN_USABLE ? { ok: true, hooks } : { ok: false, message: "The model gave fewer than two usable hooks. Press Suggest hooks again." };
   } catch (e) {
     return { ok: false, message: e instanceof ModelUnavailable ? `Hooks are not available: ${e.message}.` : "Writing hooks failed. Try again." };

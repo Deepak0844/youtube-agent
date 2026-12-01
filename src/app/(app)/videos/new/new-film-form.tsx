@@ -10,6 +10,7 @@ import type { FilmPrefill } from "@/server/db/ideas";
 import type { HookChoice } from "@/server/core/hook-suggest";
 import { startFilmAction, suggestHooksAction, type NewFilmState } from "./actions";
 
+const MAX_ATTEMPTS = 10;
 const NICHES = [{ id: "objects", label: "How objects work" }, { id: "tech", label: "Tech and software" }, { id: "science-history", label: "Science and history" }, { id: "money", label: "Money and finance" }] as const;
 
 const selectClass = cn("w-full rounded-control border border-control bg-surface px-4 text-body text-text", control, fade, focusRing);
@@ -29,15 +30,19 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const [hookNote, setHookNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [lang, setLang] = useState<string>(prefill?.lang ?? "en");
+  // Hooks are written for one topic and language: a change of either makes them stale.
+  const clearHooks = () => { setHooks([]); setHookText(""); setHookEn(""); setHookFormula(""); setHookNote(null); };
   const suggest = async () => {
     if (!formRef.current) return;
+    if (attempt >= MAX_ATTEMPTS) { setHookNote("That is enough tries for this form. Reload the page to ask again."); return; }
     const data = new FormData(formRef.current);
     data.set("hookAttempt", String(attempt));
     setAsking(true);
     setHookNote(null);
     const r = await suggestHooksAction(data).catch(() => ({ ok: false as const, message: "Writing hooks failed. Try again." }));
     setAsking(false);
-    setAttempt((n) => (n + 1) % 100);
+    setAttempt((n) => n + 1);
     if (r.ok) setHooks(r.hooks);
     else setHookNote(r.message);
   };
@@ -54,7 +59,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
       {Object.entries(from).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <div className="flex flex-col gap-2 md:col-span-2 xl:col-span-3">
         <Label htmlFor="film-topic">Topic</Label>
-        <Input id="film-topic" name="topic" defaultValue={prefill?.topic} required maxLength={TOPIC_MAX} autoComplete="off" placeholder="How a microwave heats food" />
+        <Input id="film-topic" name="topic" defaultValue={prefill?.topic} onChange={clearHooks} required maxLength={TOPIC_MAX} autoComplete="off" placeholder="How a microwave heats food" />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="film-style">Style</Label>
@@ -78,7 +83,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="film-lang">Narration language</Label>
-        <select id="film-lang" name="lang" defaultValue={prefill?.lang ?? "en"} className={selectClass}>
+        <select id="film-lang" name="lang" value={lang} onChange={(e) => { setLang(e.target.value); clearHooks(); }} className={selectClass}>
           {FILM_LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
         </select>
       </div>
@@ -117,6 +122,8 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
               <span className="text-small text-muted">One short model call, a few cents at most. Optional: you can start without a hook.</span>
             </div>
             {hookNote ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{hookNote}</p> : null}
+            <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+              <legend className="sr-only">Suggested hooks</legend>
             {hooks.map((h) => (
               <label key={h.text} className="flex cursor-pointer items-start gap-3 rounded-control border border-control p-3">
                 <input type="radio" name="hookChoice" checked={hookText === h.text} onChange={() => pick(h)} className="mt-1" />
@@ -126,10 +133,11 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
                 </span>
               </label>
             ))}
+            </fieldset>
             {hooks.length > 0 || hookText ? (
               <>
                 <Label htmlFor="film-hook">Opening line (you can edit it)</Label>
-                <Input id="film-hook" name="hookText" value={hookText} onChange={(e) => { setHookText(e.target.value); setHookEn(""); }} maxLength={200} autoComplete="off" />
+                <Input id="film-hook" name="hookText" value={hookText} onChange={(e) => { setHookText(e.target.value); setHookEn(lang === "en" ? e.target.value : ""); }} maxLength={200} autoComplete="off" />
                 <input type="hidden" name="hookTextEn" value={hookEn} />
                 <input type="hidden" name="hookFormula" value={hookFormula || "other"} />
               </>
