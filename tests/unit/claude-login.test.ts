@@ -153,3 +153,18 @@ describe("claude login runner", () => {
     login.cancel();
   });
 });
+
+// SECURITY CONTROL: only a link on Claude's own two sign-in hosts is ever shown to the owner as "the sign-in page".
+describe("the sign-in link", () => {
+  it("is found on claude.com and on claude.ai (what 2.1.332 prints)", () => {
+    for (const url of ["https://claude.com/cai/oauth/authorize?code=true&state=a", "https://claude.ai/oauth/authorize?code=true&state=a"]) {
+      expect(loginUrlFrom(`Opening browser to sign in\u2026\nIf the browser didn't open, visit:\n${url}\nPaste code here if prompted > `), url).toBe(url);
+    }
+  });
+  it("is never taken from a look-alike or another site", () => {
+    for (const url of [
+      "https://claude.ai.evil.example/oauth", "https://claude.com.evil.example/oauth", "https://evilclaude.ai/oauth", "https://claude.aix/oauth", "https://claudexai/oauth",
+      "http://claude.ai/oauth", "https://claude.ai@evil.example/oauth", "https://evil.example/https%3A%2F%2Fclaude.ai/",
+    ]) expect(loginUrlFrom(`visit:\n${url}\n`), url).toBeNull();
+  });
+});
