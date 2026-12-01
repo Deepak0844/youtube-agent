@@ -49,7 +49,7 @@ const job = (j: BlenderJob, o: { signal?: AbortSignal; deps?: BlenderDeps } = {}
 const runs = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { box: string; mode: string; rest: string[]; pid: number; kit: string }) : []);
 const keys = () => (existsSync(path.join(film, "frames3d")) ? readdirSync(path.join(film, "frames3d")) : []);
 const frames = () => (keys()[0] ? readdirSync(path.join(film, "frames3d", keys()[0]!)).sort() : []);
-const boxes = () => readdirSync(path.join(root, "videos", ID)).filter((f) => f.startsWith("blender-box-"));
+const boxes = () => readdirSync(path.join(root, "videos", ID)).filter((f) => f.startsWith("blender-"));
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 describe("blender job shapes", () => {
@@ -86,6 +86,47 @@ describe("the box", () => {
     plan({ evil: true });
     await job({ kind: "b_frames", from: 1, to: 4, total: 4 });
     expect(frames()).toEqual(["f_0001.png"]); // 2 is a link, 3 is too big, 4 is no picture, 9999 was not asked
+  });
+});
+
+describe("a shortcut made inside the box", () => {
+  // The sandbox lets a film make links in its own box. The helper is outside the sandbox: following one would read, or
+  // write, wherever it points.
+  const outside = (files: Record<string, string | Buffer>) => {
+    const dir = path.join(root, "private");
+    for (const [name, body] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      writeFileSync(path.join(dir, name), body);
+    }
+    return dir;
+  };
+  const picture = () => Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWMjWQAAAABJRU5ErkJggg==", "base64");
+  const listing = (dir: string) => (readdirSync(dir, { recursive: true }) as string[]).sort();
+
+  it("never brings a private picture out through a linked folder", async () => {
+    const dir = outside({ "f_0001.png": picture() });
+    plan({ shortcut: { at: "frames", to: dir } });
+    await job({ kind: "b_frames", from: 1, to: 1, total: 1 });
+    expect(frames()).toEqual([]);
+  });
+  it("never brings a private still or description out", async () => {
+    const dir = outside({ "stills/t_1.png": picture(), "meta.json": JSON.stringify(META) });
+    plan({ shortcut: { at: "out", to: dir } });
+    await job({ kind: "b_stills", times: [1] });
+    expect(existsSync(path.join(film, "stills", "t_1.jpg"))).toBe(false);
+    lines = [];
+    expect((await job({ kind: "b_meta" })).code).toBe(1);
+    expect(existsSync(path.join(film, "events.json"))).toBe(false);
+  });
+  it("never writes or removes anything where the link points", async () => {
+    const dir = outside({ "taken.png": "mine", "a.png": "mine", "b.png": "mine", "stills/t_1.png": picture() });
+    const before = listing(dir);
+    plan({ shortcut: { at: "out", to: dir } });
+    await job({ kind: "b_stills", times: [1] });
+    await job({ kind: "b_same", times: [1] });
+    await job({ kind: "b_frames", from: 1, to: 1, total: 1 });
+    expect(listing(dir)).toEqual(before);
+    for (const f of ["taken.png", "a.png", "b.png"]) expect(readFileSync(path.join(dir, f), "utf8")).toBe("mine");
   });
 });
 

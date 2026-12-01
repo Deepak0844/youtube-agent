@@ -5,7 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { BLENDER_FPS, metaSchema, type BlenderJob, type FilmText } from "../../src/server/mango/blender-jobs";
 import { openRegular } from "../../src/server/storage/regular-file";
-import { pictureKey, stageBox, takePng } from "./box";
+import { pictureKey, reallyInBox, stageBox, takePng } from "./box";
 import { runLimited, type Limited } from "./limited";
 
 // SECURITY CONTROL: the six jobs of a 3D film. Each runs Blender, when it needs it, in a box made new for it beside the
@@ -62,6 +62,14 @@ export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: Blende
     await stageBox(box, filmDir, d.kitDir);
     return box;
   };
+  // After Blender has run, nothing is written into its box any more: what is being checked is put in a folder of the
+  // helper's own, which the sandbox never saw.
+  const ownFolder = async () => {
+    const dir = path.join(videoDir, `blender-take-${randomBytes(6).toString("hex")}`);
+    await mkdir(dir, { mode: 0o700 });
+    boxes.push(dir);
+    return dir;
+  };
   const blender = (box: string, args: string[], timeoutMs: number) =>
     runLimited(d.command(box, path.join(box, "run.py"), args), { box, timeoutMs, ...d.limits, signal: o.signal, onLine: o.onLine });
   const fail = (error: string): JobEnd => ({ code: 1, timedOut: false, error });
@@ -74,7 +82,7 @@ export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: Blende
 
   try {
     // Leftovers of a helper that was killed: a box is only ever used by the one job running now.
-    for (const f of await readdir(videoDir)) if (f.startsWith("blender-box-")) await rm(path.join(videoDir, f), { recursive: true, force: true });
+    for (const f of await readdir(videoDir)) if (/^blender-(box|take)-/.test(f)) await rm(path.join(videoDir, f), { recursive: true, force: true });
 
     switch (job.kind) {
       case "b_clean": {
@@ -87,7 +95,9 @@ export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: Blende
         if (r.code !== 0 || r.timedOut || r.over) return stoppedBy(r);
         let raw: unknown;
         try {
-          const fh = await openRegular(path.join(box, "out", "meta.json"));
+          const file = path.join(box, "out", "meta.json");
+          if (!(await reallyInBox(box, file))) throw new Error("not in the box");
+          const fh = await openRegular(file);
           try {
             raw = (await fh.stat()).size > MAX_META ? undefined : JSON.parse(await fh.readFile("utf8"));
           } finally {
@@ -114,12 +124,14 @@ export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: Blende
         return ok;
       }
       case "b_stills": {
-        const { r, files } = await stills(await newBox(), job.times);
+        const box = await newBox();
+        const { r, files } = await stills(box, job.times);
+        const own = await ownFolder();
         const dir = path.join(filmDir, "stills");
         await mkdir(dir, { recursive: true });
         for (const [i, from] of files.entries()) {
-          const png = path.join(boxes[0]!, "out", "taken.png");
-          if (!(await takePng(from, png, MAX_PICTURE))) continue;
+          const png = path.join(own, "taken.png");
+          if (!(await takePng(box, from, png, MAX_PICTURE))) continue;
           const to = path.join(dir, `t_${job.times[i]}.jpg`);
           await rm(to, { recursive: true, force: true });
           // A picture that cannot be read is left out: the asker is told that frame was not made.
@@ -129,15 +141,18 @@ export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: Blende
       }
       case "b_same": {
         // The same times, drawn in order and in reverse, each run in a box of its own.
-        const first = await stills(await newBox(), job.times);
+        const one = await newBox();
+        const first = await stills(one, job.times);
         if (first.r.code !== 0) return stoppedBy(first.r);
-        const second = await stills(await newBox(), [...job.times].reverse());
+        const two = await newBox();
+        const second = await stills(two, [...job.times].reverse());
         if (second.r.code !== 0) return stoppedBy(second.r);
+        const own = await ownFolder();
         for (const t of job.times) {
           const name = `t_${t}.png`;
-          const a = path.join(boxes[0]!, "out", "a.png");
-          const b = path.join(boxes[1]!, "out", "b.png");
-          if (!(await takePng(path.join(boxes[0]!, "out", "stills", name), a, MAX_PICTURE)) || !(await takePng(path.join(boxes[1]!, "out", "stills", name), b, MAX_PICTURE))) return fail(`No frame was made for t=${t}s.`);
+          const a = path.join(own, "a.png");
+          const b = path.join(own, "b.png");
+          if (!(await takePng(one, path.join(one, "out", "stills", name), a, MAX_PICTURE)) || !(await takePng(two, path.join(two, "out", "stills", name), b, MAX_PICTURE))) return fail(`No frame was made for t=${t}s.`);
           const { stderr } = await exec("ffmpeg", ["-nostdin", "-hide_banner", "-f", "png_pipe", "-i", a, "-f", "png_pipe", "-i", b, "-lavfi", "psnr", "-f", "null", "-"], { timeout: MINUTE });
           const db = /average:(inf|[\d.]+)/.exec(stderr)?.[1];
           if (db === undefined) return fail("The two frames could not be compared.");
@@ -169,7 +184,7 @@ export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: Blende
           for (const n of asked) {
             if (skip.includes(n)) continue;
             const tmp = path.join(dir, `.${frameName(n)}.tmp`);
-            if (await takePng(path.join(box, "out", "frames", frameName(n)), tmp, MAX_PICTURE)) await rename(tmp, path.join(dir, frameName(n)));
+            if (await takePng(box, path.join(box, "out", "frames", frameName(n)), tmp, MAX_PICTURE)) await rename(tmp, path.join(dir, frameName(n)));
           }
         }
         return stoppedBy(r);

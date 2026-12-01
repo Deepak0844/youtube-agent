@@ -29,6 +29,12 @@ if (plan.evil) {
   png("frames/f_0003.png", Buffer.concat([PNG, Buffer.alloc(13 * 1024 * 1024)]));
   png("frames/f_0004.png", Buffer.from("not a picture"));
 }
+// A film that swaps a folder of the box for a shortcut to a folder outside it.
+if (plan.shortcut) {
+  const at = plan.shortcut.at === "out" ? out : path.join(out, plan.shortcut.at);
+  rmSync(at, { recursive: true, force: true });
+  symlinkSync(plan.shortcut.to, at);
+}
 if (plan.fill) { writeFileSync(path.join(box, "big.bin"), Buffer.alloc(plan.fill)); setInterval(() => {}, 1000); await new Promise(() => {}); }
 if (plan.hang) { setInterval(() => {}, 1000); await new Promise(() => {}); }
 if (plan.exit) process.exit(plan.exit);
