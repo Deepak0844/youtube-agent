@@ -26,6 +26,6 @@ export async function startFilmAction(_prev: NewFilmState, form: FormData): Prom
   const idea = form.get("idea");
   // The film exists either way: a failed mark only leaves the idea (or series part) waiting.
   if (typeof idea === "string" && /^[0-9a-f-]{36}$/.test(idea)) await markIdeaFilmed(getPool(), idea, r.videoId, owner.sessionId).catch(() => undefined);
-  await markPartFilmed(getPool(), form.get("series"), form.get("part"), r.videoId, owner.sessionId).catch(() => undefined);
+  await markPartFilmed(getPool(), form.get("series"), form.get("part"), { title: form.get("partTitle"), oneLine: form.get("partLine") }, r.videoId, owner.sessionId).catch(() => undefined);
   redirect(`/videos/${r.videoId}`);
 }

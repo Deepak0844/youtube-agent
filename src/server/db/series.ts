@@ -138,29 +138,46 @@ export async function dropPart(db: pg.Pool, seriesId: string, partNo: number): P
   return { ok: true };
 }
 
+export interface PartText {
+  title: string;
+  oneLine: string;
+}
+
 const partRef = (seriesId: unknown, partNo: unknown): { id: string; no: number } | null => {
   const no = typeof partNo === "string" && /^[1-9]\d{0,2}$/.test(partNo) ? Number(partNo) : null;
   return no !== null && typeof seriesId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seriesId) ? { id: seriesId, no } : null;
 };
 
 /** What "Start this part" fills the New video form with, or null (not a planned short part, or the series is at its cap). It starts nothing. */
-export async function partForFilm(db: pg.Pool, seriesId: unknown, partNo: unknown): Promise<FilmPrefill | null> {
+export async function partForFilm(db: pg.Pool, seriesId: unknown, partNo: unknown): Promise<(FilmPrefill & { part: PartText }) | null> {
   const ref = partRef(seriesId, partNo);
   const s = ref ? await getSeries(db, ref.id) : null;
   const part = s?.parts.find((p) => p.partNo === ref!.no);
   if (!s || !part || part.status !== "planned" || part.format !== "short" || s.cap.state === "over") return null;
   const notes = [`Part ${part.partNo} of ${s.partsPlanned} of the series "${s.title}".`, s.premise && `Series idea: ${s.premise}`, part.oneLine && `This part: ${part.oneLine}`].filter(Boolean).join("\n");
-  return { topic: part.title, notes, channelId: s.channelId, lang: s.language === "ta" ? "ta" : "en" };
+  return { topic: part.title, notes, channelId: s.channelId, lang: s.language === "ta" ? "ta" : "en", part: { title: part.title, oneLine: part.oneLine } };
 }
 
-/** The form made a film for this part: the part now points at it. Does nothing for a part that is no longer planned. */
-export async function markPartFilmed(db: pg.Pool, seriesId: unknown, partNo: unknown, videoId: string, sessionId: string): Promise<void> {
+/**
+ * The form made a film for a part: that part now points at it. Moving parts swaps their numbers, so the part is found by the
+ * words the form was opened with; the form's number only settles which of two parts with the same words. Does nothing when
+ * no planned part has those words.
+ */
+export async function markPartFilmed(db: pg.Pool, seriesId: unknown, partNo: unknown, text: { title: unknown; oneLine: unknown }, videoId: string, sessionId: string): Promise<void> {
   const ref = partRef(seriesId, partNo);
-  if (!ref) return;
+  if (!ref || typeof text.title !== "string" || typeof text.oneLine !== "string") return;
   const marked = await atomic(db, async (q) => {
-    const r = await q.query("update series_parts set status = 'started', video_id = $3 where series_id = $1 and part_no = $2 and status = 'planned'", [ref.id, ref.no, videoId]);
-    if (r.rowCount) await q.query("update videos set series_id = $2, part_no = $3 where id = $1", [videoId, ref.id, ref.no]);
-    return Boolean(r.rowCount);
+    // The same lock as planning and moving: the number found here cannot change before it is written.
+    await q.query("select 1 from series where id = $1 for update", [ref.id]);
+    const found = await q.query<{ part_no: number }>(
+      "select part_no from series_parts where series_id = $1 and status = 'planned' and title = $2 and one_line = $3 order by (part_no = $4) desc, part_no limit 1",
+      [ref.id, text.title, text.oneLine, ref.no],
+    );
+    const no = found.rows[0]?.part_no;
+    if (no === undefined) return null;
+    await q.query("update series_parts set status = 'started', video_id = $3 where series_id = $1 and part_no = $2", [ref.id, no, videoId]);
+    await q.query("update videos set series_id = $2, part_no = $3 where id = $1", [videoId, ref.id, no]);
+    return no;
   });
-  if (marked) await recordAudit(db, "series.part_started", { seriesId: ref.id, partNo: ref.no, videoId, sessionId });
+  if (marked !== null) await recordAudit(db, "series.part_started", { seriesId: ref.id, partNo: marked, videoId, sessionId });
 }

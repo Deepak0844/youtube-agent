@@ -24,7 +24,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/videos/new">[
   const sp = await searchParams;
   const [blocker, limitInr, channels, idea, part] = await Promise.all([filmBlocker(db), loadFilmStopInr(db), connectedChannelOptions(db), ideaForFilm(db, sp.idea), partForFilm(db, sp.series, sp.part)]);
   // Where the form was filled from: sent back with it, so that idea or series part is marked once its film exists.
-  const from: Record<string, string> = idea ? { idea: idea.id } : part ? { series: String(sp.series), part: String(sp.part) } : {};
+  const from: Record<string, string> = idea ? { idea: idea.id } : part ? { series: String(sp.series), part: String(sp.part), partTitle: part.part.title, partLine: part.part.oneLine } : {};
   return (
     <div className="flex min-w-0 flex-col gap-layout">
       <header className="flex flex-col gap-1">

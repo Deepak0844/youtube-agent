@@ -37,7 +37,6 @@ export const NOTIFY_EVENTS = Object.freeze({
   google_login_expired: ev("problems", "Google login expired, reconnect the channel", "google_login_expired"),
   run_failed: ev("problems", "Research or scheduler run failed", "run_failed"),
   backup_failed: ev("problems", "Backup failed", "backup_failed"),
-  drafting_paused: ev("problems", "Unattended drafting paused", "drafting_paused"),
   // Good news
   uploaded_private: ev("good_news", "Uploaded (private)", "uploaded_private"),
   scheduled_release_done: ev("good_news", "Scheduled release done", "scheduled_release_done"),

@@ -76,6 +76,7 @@ describe("movePart and dropPart", () => {
   });
 });
 
+const text = (i: 0 | 1 | 2) => ({ title: episodes[i]!.title, oneLine: episodes[i]!.oneLine });
 const video = async () => (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "A film" })).id;
 const count = async (table: "videos" | "films" | "audit_log") => (await db.ownerPool.query(`select 1 from ${table}${table === "audit_log" ? " where event = 'series.part_started'" : ""}`)).rows.length;
 
@@ -84,7 +85,7 @@ describe("partForFilm", () => {
     const id = await make();
     await planParts(db.pool, id, episodes);
     // The series is Hindi and films are English or Tamil, so the form starts as English.
-    expect(await partForFilm(db.pool, id, "1")).toEqual({ topic: "Arrays", notes: 'Part 1 of 3 of the series "Data structures".\nSeries idea: Short lessons\nThis part: Memory layout', channelId: null, lang: "en" });
+    expect(await partForFilm(db.pool, id, "1")).toEqual({ topic: "Arrays", notes: 'Part 1 of 3 of the series "Data structures".\nSeries idea: Short lessons\nThis part: Memory layout', channelId: null, lang: "en", part: { title: "Arrays", oneLine: "Memory layout" } });
     expect(await count("videos")).toBe(0);
     expect((await getSeries(db.pool, id))!.parts[0]!.status).toBe("planned");
   });
@@ -101,7 +102,7 @@ describe("partForFilm", () => {
     const id = await make({ capMicroUsd: 1000 });
     await planParts(db.pool, id, episodes);
     const v = await video();
-    await markPartFilmed(db.pool, id, "1", v, actor.sessionId);
+    await markPartFilmed(db.pool, id, "1", text(0), v, actor.sessionId);
     await db.ownerPool.query("insert into stage_runs (id, video_id, name, input_hash) values (gen_random_uuid(), $1, 'draft', 'x')", [v]);
     const sr = (await db.ownerPool.query("select id from stage_runs where video_id = $1", [v])).rows[0].id;
     await db.ownerPool.query("insert into spend_intents (id, stage_run_id, step_index, tool_call_index, call_key, status, actual_micro_usd) values (gen_random_uuid(), $1, 0, 0, 'k-series', 'done', 1500)", [sr]);
@@ -116,8 +117,8 @@ describe("markPartFilmed", () => {
     const id = await make();
     await planParts(db.pool, id, episodes);
     const first = await video();
-    await markPartFilmed(db.pool, id, "2", first, actor.sessionId);
-    await markPartFilmed(db.pool, id, "2", await video(), actor.sessionId);
+    await markPartFilmed(db.pool, id, "2", text(1), first, actor.sessionId);
+    await markPartFilmed(db.pool, id, "2", text(1), await video(), actor.sessionId);
     expect((await getSeries(db.pool, id))!.parts[1]).toMatchObject({ status: "started", videoId: first });
     expect((await db.ownerPool.query("select series_id, part_no from videos where id = $1", [first])).rows[0]).toEqual({ series_id: id, part_no: 2 });
     expect((await db.ownerPool.query("select 1 from videos where series_id = $1", [id])).rows).toHaveLength(1);
@@ -126,10 +127,34 @@ describe("markPartFilmed", () => {
     expect(await movePart(db.pool, id, 2, "down")).toMatchObject({ ok: false });
     expect(await count("films")).toBe(0);
   });
+  // The form was opened for a part, then the plan was reordered before it was sent.
+  it("marks the part the form was opened for, even after it has moved to another number", async () => {
+    const id = await make();
+    await planParts(db.pool, id, episodes);
+    await movePart(db.pool, id, 2, "up");
+    await markPartFilmed(db.pool, id, "2", text(1), await video(), actor.sessionId);
+    expect((await getSeries(db.pool, id))!.parts.map((p) => [p.partNo, p.title, p.status])).toEqual([[1, "Hash maps", "started"], [2, "Arrays", "planned"], [3, "Trees", "planned"]]);
+    expect((await db.ownerPool.query("select detail from audit_log where event = 'series.part_started'")).rows[0].detail).toMatchObject({ partNo: 1 });
+  });
+  it("of two parts with the same words, marks the one at the form's number", async () => {
+    const id = await make();
+    await planParts(db.pool, id, [{ title: "Recap", oneLine: "" }, { title: "Recap", oneLine: "" }]);
+    await markPartFilmed(db.pool, id, "2", { title: "Recap", oneLine: "" }, await video(), actor.sessionId);
+    expect((await getSeries(db.pool, id))!.parts.map((p) => p.status)).toEqual(["planned", "started"]);
+  });
+  it("marks nothing when the form's part is gone", async () => {
+    const id = await make();
+    await planParts(db.pool, id, episodes);
+    await dropPart(db.pool, id, 2);
+    await markPartFilmed(db.pool, id, "2", text(1), await video(), actor.sessionId);
+    await markPartFilmed(db.pool, id, "3", { title: null, oneLine: null }, await video(), actor.sessionId);
+    expect((await getSeries(db.pool, id))!.parts.filter((p) => p.status === "started")).toEqual([]);
+    expect(await count("audit_log")).toBe(0);
+  });
   it("does nothing for a bad series id or part number", async () => {
     const v = await video();
-    await markPartFilmed(db.pool, "nonsense", "1", v, actor.sessionId);
-    await markPartFilmed(db.pool, await make(), "x", v, actor.sessionId);
+    await markPartFilmed(db.pool, "nonsense", "1", text(0), v, actor.sessionId);
+    await markPartFilmed(db.pool, await make(), "x", text(0), v, actor.sessionId);
     expect(await count("audit_log")).toBe(0);
   });
 });

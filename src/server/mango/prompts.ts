@@ -1,4 +1,4 @@
-import { filmStyle, type FilmStyle } from "@/server/core/film-form";
+import { filmStyle, type FilmStyle, type SlowerPct } from "@/server/core/film-form";
 
 // What each AI run of a film is asked. The directing rules come only from the guides, given whole: these prompts say the
 // step's task, what to read, and how this app's tools stand in for the guides' commands.
@@ -11,10 +11,12 @@ export interface FilmBrief {
   notes?: string;
   /** Absent on films made before there was a choice: isometric. */
   style?: FilmStyle;
+  /** How much slower than normal the narration is. Absent: normal. */
+  slowerPct?: SlowerPct;
 }
 
 export const briefText = (b: FilmBrief): string =>
-  [`Style: ${filmStyle(b.style)?.label}`, `Topic: ${b.topic}`, `Shape: ${b.size}, 24 fps`, `Length: ${b.seconds[0]} to ${b.seconds[1]} seconds`, `Language: ${b.lang === "ta" ? "Tamil" : "English"}`, `Voice: narration, voiced by the studio. Captions burned in.`, ...(b.notes ? [`Owner's notes: ${b.notes}`] : [])].join("\n");
+  [`Style: ${filmStyle(b.style)?.label}`, `Topic: ${b.topic}`, `Shape: ${b.size}, 24 fps`, `Length: ${b.seconds[0]} to ${b.seconds[1]} seconds`, `Language: ${b.lang === "ta" ? "Tamil" : "English"}`, `Voice: narration, voiced by the studio. Captions burned in.`, ...(b.slowerPct ? [`The voice is slowed by ${b.slowerPct}%: write about ${Math.round(100 - 10_000 / (100 + b.slowerPct))}% fewer words, so the film stays within its length.`] : []), ...(b.notes ? [`Owner's notes: ${b.notes}`] : [])].join("\n");
 
 export const HERE = `You are making one film, in one session from the research to the finished film. The owner's brief is in input/brief.md.
 This app runs the guides' commands for you. Where a guide tells you to run something, use these tools instead; everything else in the guides applies.

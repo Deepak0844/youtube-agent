@@ -144,3 +144,9 @@ describe("failureEvent", () => {
     expect(failureEvent(null)).toBe("video_failed");
   });
 });
+
+describe("removed events", () => {
+  it("offers no switch for the removed overnight drafting", () => {
+    expect(NOTIFY_EVENT_IDS).not.toContain("drafting_paused");
+  });
+});

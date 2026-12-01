@@ -56,10 +56,13 @@ const FREE_TAKES = 3;
 export async function voiceFilm(
   ctx: StageContext,
   deps: StageDeps,
-  a: { lines: FilmLine[]; lang: VideoLanguage; filmDir: string; choice: VoiceChoice; transcriber: Transcriber; onLine?(index: number): void },
+  a: { lines: FilmLine[]; lang: VideoLanguage; filmDir: string; choice: VoiceChoice; transcriber: Transcriber; slowerPct?: number; onLine?(index: number): void },
 ): Promise<Voiced> {
   if (!deps.mix) throw new KnownFailure("The voice step needs ffmpeg.");
   const mix = deps.mix;
+  // The saved takes stay at normal pace; the film's own copies are slowed, before their lengths are measured for the drawing.
+  const tempo = 100 / (100 + (a.slowerPct ?? 0));
+  const slowed = (s: number) => Math.round((s / tempo) * 1000) / 1000;
   const spoken = a.lines.map((l) => l.say ?? l.text);
   const free = spoken.every((text) => a.choice.provider.quote({ text, lang: a.lang, voice: a.choice.voice, ...(a.choice.model && { model: a.choice.model }) }) === 0);
   const heard: Array<Voiced["words"][string]> = [];
@@ -87,8 +90,8 @@ export async function voiceFilm(
   for (const [n, { line, i }] of good.entries()) {
     const to = path.join(voiceDir, `${line.id}.wav`);
     await rm(to, { force: true });
-    durations[line.id] = Math.round((await trimmedWav(mix, ctx, await safeJoin(deps.root, ...r.rows[n]!.filePath.split("/")), to)) * 1000) / 1000;
-    words[line.id] = (heard[i] ?? []).map((w) => ({ word: w.word.trim(), startS: w.startS, endS: w.endS }));
+    durations[line.id] = Math.round((await trimmedWav(mix, ctx, await safeJoin(deps.root, ...r.rows[n]!.filePath.split("/")), to, tempo)) * 1000) / 1000;
+    words[line.id] = (heard[i] ?? []).map((w) => ({ word: w.word.trim(), startS: slowed(w.startS), endS: slowed(w.endS) }));
   }
   await writeFile(path.join(voiceDir, "dur.json"), JSON.stringify(durations, null, 1));
   await writeFile(path.join(voiceDir, "words.json"), JSON.stringify(words));
