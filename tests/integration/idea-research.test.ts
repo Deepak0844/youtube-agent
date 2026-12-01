@@ -25,7 +25,7 @@ const research = (m: InsightsModel) => runIdeaResearch(db.pool, m, by, { now: NO
 
 const one = async <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => (await db.ownerPool.query(sql, args)).rows[0] as T;
 const count = async (sql: string) => Number((await one<{ n: string }>(sql)).n);
-const ideaJson = (topics: string[]) => JSON.stringify({ ideas: topics.map((topic) => ({ topic, hook: "h", why: "w", sources: ["https://example.com/t"], score: 7 })) });
+const ideaJson = (topics: string[]) => JSON.stringify({ ideas: topics.map((topic) => ({ topic, hook: "h", why: "w", chain: 6, end: "The real thing", sources: ["https://example.com/t"], score: 7 })) });
 const fake = (text: string, costUsd = 0.01): InsightsModel & { prompts: string[] } => {
   const prompts: string[] = [];
   return { prompts, run: async ({ prompt }) => { prompts.push(prompt); return { text, costUsd }; } };
