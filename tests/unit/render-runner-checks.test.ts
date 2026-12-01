@@ -68,7 +68,7 @@ describe("resolveJobDirs", () => {
     for (const h of ["/srv/a,b", "C:\\Users\\x"]) await expect(resolveJobDirs(job("videos/v1/attempt-1/render-in"), root, h)).rejects.toThrow("render folder not allowed");
   });
   it("refuses a NUL, colon, comma or line break in a folder", async () => {
-    for (const p of ["a\0b", "a:/etc", "a,ro", "a\nb"]) await refused(job(p));
+    for (const p of ["a\0b", "a:/etc", "a,ro", "a\nb", 'a"b']) await refused(job(p));
   });
   it("refuses a missing folder and a file", async () => {
     await refused(job("videos/v1/attempt-1/nope"));

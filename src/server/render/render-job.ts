@@ -87,7 +87,7 @@ export function imageFor(kind: RenderKind, env: Record<string, string | undefine
 
 /** A folder inside the storage root, relative to it: no `..`, no `.` segments, no absolute path, no characters that could add mount options. */
 const relativeFolder = z.string().min(1).max(200).refine(
-  (p) => /^[^:,\0\r\n]+$/.test(p) && !p.startsWith("/") && !p.endsWith("/") && path.posix.normalize(p) === p && p !== "." && p.split("/").every((seg) => seg !== ".."),
+  (p) => /^[^:,"\0\r\n]+$/.test(p) && !p.startsWith("/") && !p.endsWith("/") && path.posix.normalize(p) === p && p !== "." && p.split("/").every((seg) => seg !== ".."),
   "not a plain relative folder",
 );
 

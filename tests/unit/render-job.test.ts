@@ -105,3 +105,10 @@ describe("mountRootProblem", () => {
     expect(mountRootProblem(p)).toMatch(/\w+ \w+/);
   });
 });
+
+describe("a job's folders may not hold a double quote", () => {
+  it.each([['videos/a"b/in'], ['videos/v1/a",target=/etc,"']])("refuses %j (it would break the --mount field)", (p) => {
+    expect(renderJobSchema.safeParse(job({ inDir: p })).success).toBe(false);
+    expect(renderJobSchema.safeParse(job({ outDir: p })).success).toBe(false);
+  });
+});
