@@ -19,8 +19,8 @@ export interface FilmRow {
   liveUsd: number;
 }
 
-export async function createFilm(db: Db, videoId: string, brief: FilmBrief, limitInr: number, requestId: string): Promise<void> {
-  await db.query("insert into films (video_id, brief, state, request_id, limit_inr) values ($1, $2::jsonb, $3::jsonb, $4, $5)", [videoId, JSON.stringify(brief), JSON.stringify(newFilmState(brief)), requestId, limitInr]);
+export async function createFilm(db: Db, videoId: string, brief: FilmBrief, limitInr: number, requestId: string, o: { reviewFrames?: boolean } = {}): Promise<void> {
+  await db.query("insert into films (video_id, brief, state, request_id, limit_inr) values ($1, $2::jsonb, $3::jsonb, $4, $5)", [videoId, JSON.stringify(brief), JSON.stringify(newFilmState(brief, o)), requestId, limitInr]);
 }
 
 export async function loadFilm(db: Db, videoId: string): Promise<FilmRow | null> {

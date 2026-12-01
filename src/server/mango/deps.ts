@@ -27,7 +27,7 @@ import { fontTool } from "./fonts";
 import { isBlender } from "./prompts";
 import { helperFromEnv, mangoRenderer } from "./renderer";
 import { seedsFor } from "./seeds";
-import type { AiRequest, FilmDeps, FilmState } from "./steps";
+import type { FilmDeps, FilmState } from "./steps";
 import { syncFilm } from "./sync";
 import { ffmpegRunner, filmTools, type FilmToolDeps } from "./tools";
 import { parseLines, voiceFilm, type FilmLine } from "./voice";
