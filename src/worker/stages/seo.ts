@@ -30,7 +30,7 @@ export function seoAttempt(deps: StageDeps): AttemptHandler {
     };
     const t = await deps.db.query<{ topic: string }>("select topic from videos where id = $1", [video.id]);
     const llm = deps.makeLlm(await videoMoneyScopes(deps.db, video));
-    const ask = async (messages: Message[]) => (await llm.agent(ctx, { stage: "titles", tools: [], messages, maxSteps: 1, maxOutputTokens: 1500 })).text;
+    const ask = async (messages: Message[]) => (await llm.agent(ctx, { stage: "titles", tools: [], messages, maxSteps: 1, maxOutputTokens: video.format === "short" ? 2500 : 1500 })).text;
     const res = await withRetries(ask, seoMessages(sc, t.rows[0]?.topic ?? str(script.script.title)), (text) => {
       const raw = parseJson(text);
       if (raw === undefined) return { ok: false, errors: ["The answer was not valid JSON."] };
