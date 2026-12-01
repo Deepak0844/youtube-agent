@@ -77,10 +77,11 @@ describe.skipIf(!ready)("the render service, for real", () => {
   it("aborting the stage stops the render within seconds and leaves no container", async () => {
     const id = `rr-abort-${process.pid}`;
     const ac = new AbortController();
-    const { ctx, renderer, args, progress } = setup(id, [], ac.signal);
+    const { ctx, renderer, args } = setup(id, [], ac.signal);
     const p = renderer.draw(ctx, args).catch((e: unknown) => e);
     const t0 = Date.now();
-    while (progress.length === 0 && Date.now() - t0 < 120_000) await new Promise((res) => setTimeout(res, 100)); // the container is running
+    // The container is running: wait for the container itself, not for progress lines (the card ends about when progress shows, so the container could already be gone).
+    while ((await leftovers(id)) === "" && Date.now() - t0 < 120_000) await new Promise((res) => setTimeout(res, 100));
     expect(await leftovers(id)).not.toBe("");
     ac.abort();
     await p;
