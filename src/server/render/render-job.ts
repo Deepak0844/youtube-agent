@@ -52,6 +52,19 @@ export function renderArgs(o: RenderArgsInput): string[] {
   ];
 }
 
+/**
+ * The setting that says where the render service finds the data folder, as the Docker daemon spells it: a plain absolute path, or on Windows
+ * a form such as `//c/Users/x`, `/run/desktop/mnt/host/c/Users/x` or `C:/Users/x` (forward slashes only). null = fine, else a plain sentence.
+ */
+export function mountRootProblem(p: string): string | null {
+  if (typeof p !== "string" || !MOUNT_SAFE.test(p)) return "The mount path may not be empty or hold a comma, double quote or line break.";
+  const m = /^(?:[A-Za-z]:\/|\/{1,2})/.exec(p);
+  if (!m) return "The mount path must start with / or a drive letter and a slash (C:/), with forward slashes only.";
+  const parts = p.slice(m[0].length).split("/");
+  if (parts.some((s) => s === "" || s === "." || s === "..")) return "The mount path may not end in a slash or hold empty, . or .. parts.";
+  return null;
+}
+
 export function mountable(p: string): string {
   if (!path.isAbsolute(p) || path.normalize(p) !== p || !MOUNT_SAFE.test(p)) throw new KnownFailure("A render folder has a path that cannot be mounted safely.");
   return p;

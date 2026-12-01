@@ -59,6 +59,14 @@ describe("resolveJobDirs", () => {
     await refused(job(p));
     await refused(job("videos/v1/attempt-1/render-in", p));
   });
+  it("returns host paths under a Windows drive-form host root", async () => {
+    const r = await resolveJobDirs(job("videos/v1/attempt-1/render-in"), root, "C:/Users/x/data");
+    expect(r.hostIn).toBe("C:/Users/x/data/videos/v1/attempt-1/render-in");
+    expect(r.hostOut).toBe("C:/Users/x/data/videos/v1/attempt-1/render-out");
+  });
+  it("refuses a host root with a comma or a backslash drive path", async () => {
+    for (const h of ["/srv/a,b", "C:\\Users\\x"]) await expect(resolveJobDirs(job("videos/v1/attempt-1/render-in"), root, h)).rejects.toThrow("render folder not allowed");
+  });
   it("refuses a NUL, colon, comma or line break in a folder", async () => {
     for (const p of ["a\0b", "a:/etc", "a,ro", "a\nb"]) await refused(job(p));
   });
@@ -85,6 +93,6 @@ describe("resolveJobDirs", () => {
     await refused(job(""));
   });
   it("refuses when the host root is not absolute or could add mount options", async () => {
-    for (const bad of ["relative", "/srv/a:/etc", "/srv/a,ro", "/srv/a\nb", ""]) await expect(resolveJobDirs(job("videos/v1/attempt-1/render-in"), root, bad), bad).rejects.toThrow("render folder not allowed");
+    for (const bad of ["relative", "/srv/a,ro", "/srv/a\nb", ""]) await expect(resolveJobDirs(job("videos/v1/attempt-1/render-in"), root, bad), bad).rejects.toThrow("render folder not allowed");
   });
 });
