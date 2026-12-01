@@ -1,6 +1,7 @@
 import type { EngineUsage } from "@/server/db/engine-runs";
 import type { EngineSession } from "@/server/engine/args";
 import { KnownFailure } from "@/server/core/paid-call";
+import { ladderProblems, parseTurns } from "./ladder";
 import { briefText, PROMPTS, type FilmBrief } from "./prompts";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
 
@@ -150,11 +151,25 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
 
   try {
     if (!s.done.includes("treatment")) {
-      await ai("treatment", PROMPTS.treatment(s.brief.style));
+      await ai("treatment", PROMPTS.treatment(s.brief.style, s.brief));
       await need("film/FACTS.md");
       await need("film/TREATMENT.md");
       parseLines(await need("film/lines.json"));
-      await wait("treatment", ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json"]);
+      const files = ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json"];
+      if (s.brief.shape === "ladder") {
+        const check = async (): Promise<string[]> => {
+          const t = parseTurns(await need("film/TURNS.json"));
+          return t.ok ? ladderProblems({ turns: t.value, lines: parseLines(await need("film/lines.json")), hook: s.brief.hook }) : [t.problem];
+        };
+        let problems = await check();
+        if (problems.length) {
+          await ai("treatment", PROMPTS.ladderFix(problems));
+          problems = await check();
+        }
+        if (problems.length) throw new Stop({ status: "failed", message: problems.join(" ") });
+        files.push("film/TURNS.json");
+      }
+      await wait("treatment", files);
     }
     if (!s.done.includes("voice")) {
       const v = await deps.voice(parseLines(await need("film/lines.json")));
