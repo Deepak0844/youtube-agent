@@ -20,6 +20,14 @@ describe("ladder structure check", () => {
     expect(ladderProblems({ turns: turns(5), lines: lines("Something else."), hook })[0]).toContain("must be the chosen hook");
     expect(ladderProblems({ turns: turns(5), lines: lines(`  ${hook.text.normalize("NFD")} `), hook })).toEqual([]);
   });
+  it("does not fail on case, quotes, punctuation or spacing in the first line", () => {
+    const hook = { text: "If you hang a rope over a branch, you have a crane.", formula: "invention-ladder" };
+    expect(ladderProblems({ turns: turns(5), lines: lines("if you hang a rope over a branch  you have a CRANE"), hook })).toEqual([]);
+    expect(ladderProblems({ turns: turns(5), lines: lines("If you hang a rope over a branch, you have a crane, but the branch snaps."), hook })).toEqual([]);
+  });
+  it("does not call ordinary words a call to action", () => {
+    expect(ladderProblems({ turns: turns(5), lines: lines("A wedge is like and unlike a lever.", "Teeth follow for loops of force.", "Never subscribers-only.") })).toEqual([]);
+  });
   it("passes with no hook given", () => {
     expect(ladderProblems({ turns: turns(4), lines: lines("anything") })).toEqual([]);
   });

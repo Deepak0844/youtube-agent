@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFilmRequest } from "@/server/core/film-form";
+import { parseFilmForm, parseFilmRequest } from "@/server/core/film-form";
 import { briefText, type FilmBrief } from "@/server/mango/prompts";
 
 const asked = { topic: "How a lock works", size: "1080x1920", seconds: [60, 90], lang: "en", channelId: null, requestId: "0198f2a0-0000-7000-8000-000000000001" };
@@ -18,6 +18,17 @@ describe("film form: ladder shape", () => {
     expect(parseFilmRequest({ ...asked, shape: "bogus" })).toMatchObject({ ok: false });
     expect(parseFilmRequest({ ...asked, shape: "ladder", hook: { ...hook, text: "x".repeat(201) } })).toMatchObject({ ok: false });
     expect(parseFilmRequest({ ...asked, hook })).toEqual({ ok: false, message: "A topic area or a hook needs the ladder shape." });
+  });
+});
+
+describe("film form fields for the hook", () => {
+  const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries({ topic: "T", size: "1080x1920", length: "60-90", lang: "en", requestId: asked.requestId, ...o })) f.set(k, v); return f; };
+  it("reads the hook fields and ignores a whitespace-only hook", () => {
+    expect(parseFilmForm(form({ shape: "ladder", niche: "objects", hookText: hook.text, hookFormula: hook.formula, hookTextEn: "English" }))).toMatchObject({ ok: true, value: { hook: { ...hook, textEn: "English" } } });
+    expect(parseFilmForm(form({ hookText: "   ", hookFormula: "x" }))).toMatchObject({ ok: true });
+  });
+  it("says what is wrong when the hook has no formula", () => {
+    expect(parseFilmForm(form({ shape: "ladder", hookText: hook.text, hookFormula: "" }))).toEqual({ ok: false, message: "Pick a hook from the list." });
   });
 });
 

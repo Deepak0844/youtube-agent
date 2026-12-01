@@ -117,6 +117,7 @@ describe("startFilm", () => {
     expect((await loadFilm(db.pool, r.videoId))!.brief).toMatchObject({ shape: "ladder", niche: "objects", hook });
     expect(await startFilm(db.pool, queue(), OWNER, asked, ready)).toEqual(r);
     expect(await startFilm(db.pool, queue(), OWNER, { ...asked, hook: { ...hook, text: "If you wedge a door shut, you have a lock." } }, ready)).toMatchObject({ ok: false, message: expect.stringContaining("already used") });
+    expect(await startFilm(db.pool, queue(), OWNER, { ...asked, hook: { ...hook, formula: "the-question" } }, ready)).toMatchObject({ ok: false, message: expect.stringContaining("already used") });
   });
 
   it("a style that is not in the list starts nothing", async () => {

@@ -10,9 +10,10 @@ export const turnsSchema = z.object({ turns: z.array(z.object({ problem: text, f
 export type Turns = z.infer<typeof turnsSchema>;
 
 export const MIN_TURNS = 4;
-/** English call-to-action phrases only: Tamil lines are covered by the structured turns. */
-const CTA_WORDS = ["subscribe", "comment below", "follow for", "like and", "hit the bell", "smash the like"];
-const norm = (s: string): string => s.normalize("NFC").trim().replace(/\s+/g, " ");
+/** English call-to-action phrases only, checked line by line: Tamil lines are covered by the structured turns. */
+const CTA = [/\bsubscribe\b/i, /\bcomment below\b/i, /\bfollow (me |us )?for (more|part|updates)\b/i, /\blike (and|&) (subscribe|share|follow)\b/i, /\bhit the bell\b/i, /\bsmash the like\b/i];
+/** Case, quotes, punctuation and spacing do not count as a different opening line. */
+const fold = (s: string): string => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 
 export function parseTurns(raw: string): { ok: true; value: Turns } | { ok: false; problem: string } {
   let json: unknown;
@@ -26,9 +27,8 @@ export function ladderProblems(i: { turns: Turns; lines: readonly FilmLine[]; ho
   const out: string[] = [];
   if (i.turns.turns.length < MIN_TURNS) out.push(`The ladder has ${i.turns.turns.length} turns: it needs at least ${MIN_TURNS} turns, each a problem and its fix.`);
   const first = i.lines[0]?.text;
-  if (i.hook && (first === undefined || norm(first) !== norm(i.hook.text))) out.push(`The first narration line must be the chosen hook: "${i.hook.text}".`);
-  const spoken = i.lines.map((l) => l.text.toLowerCase()).join(" ");
-  const cta = CTA_WORDS.find((w) => spoken.includes(w));
-  if (cta) out.push(`The narration has a call to action ("${cta}"): end on the payoff.`);
+  if (i.hook && (first === undefined || !fold(first).startsWith(fold(i.hook.text)))) out.push(`The first narration line must be the chosen hook: "${i.hook.text}".`);
+  const cta = i.lines.find((l) => CTA.some((re) => re.test(l.text)));
+  if (cta) out.push(`The narration has a call to action ("${cta.text}"): end on the payoff.`);
   return out;
 }

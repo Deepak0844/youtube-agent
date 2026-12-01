@@ -44,6 +44,8 @@ export type Gate = "treatment" | "look";
 export interface ReportRow { step: string; minutes: number; turns: number; input: number; output: number; cacheRead: number; cacheWrite: number; usd: number }
 export interface FilmState {
   brief: FilmBrief;
+  /** The ladder problems a repair run is working on. Set only while that run is open, so a stopped repair resumes as a repair. */
+  ladderFix?: string[];
   done: Array<"treatment" | "voice" | "look" | "build" | "render">;
   gate: { id: Gate; files: string[] } | null;
   /** The owner's words for the next run. */
@@ -151,19 +153,27 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
 
   try {
     if (!s.done.includes("treatment")) {
-      await ai("treatment", PROMPTS.treatment(s.brief.style, s.brief));
-      await need("film/FACTS.md");
-      await need("film/TREATMENT.md");
-      parseLines(await need("film/lines.json"));
+      // s.ladderFix is set only while a repair run is open (it was stopped part way): resume that, do not research again.
+      if (!s.ladderFix) {
+        await ai("treatment", PROMPTS.treatment(s.brief.style, s.brief));
+        await need("film/FACTS.md");
+        await need("film/TREATMENT.md");
+        parseLines(await need("film/lines.json"));
+      }
       const files = ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json"];
       if (s.brief.shape === "ladder") {
         const check = async (): Promise<string[]> => {
-          const t = parseTurns(await need("film/TURNS.json"));
+          const raw = await deps.readWork("film/TURNS.json");
+          if (!raw) return ["film/TURNS.json is missing: write it beside lines.json."];
+          const t = parseTurns(raw);
           return t.ok ? ladderProblems({ turns: t.value, lines: parseLines(await need("film/lines.json")), hook: s.brief.hook }) : [t.problem];
         };
-        let problems = await check();
+        let problems = s.ladderFix ?? (await check());
         if (problems.length) {
+          s.ladderFix = problems;
+          await deps.save(s);
           await ai("treatment", PROMPTS.ladderFix(problems));
+          delete s.ladderFix;
           problems = await check();
         }
         if (problems.length) throw new Stop({ status: "failed", message: problems.join(" ") });

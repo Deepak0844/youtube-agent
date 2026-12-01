@@ -209,13 +209,34 @@ describe("runFilm: ladder shape", () => {
     expect(w.runs[1]!.prompt).toContain("at least 4 turns");
   });
 
-  it("fails after one repair that still fails, and when TURNS.json is missing", async () => {
+  it("fails after one repair that still fails", async () => {
     const bad = world();
     bad.files["film/TURNS.json"] = turns(2);
     expect(await runFilm(bad.deps, newFilmState(ladder))).toMatchObject({ status: "failed", message: expect.stringContaining("at least 4 turns") });
     expect(steps(bad.runs)).toEqual(["treatment", "treatment"]);
+  });
+
+  it("asks for a repair when TURNS.json is missing, then fails if it is still missing", async () => {
     const none = world();
-    expect(await runFilm(none.deps, newFilmState(ladder))).toMatchObject({ status: "failed", message: "The AI did not write film/TURNS.json." });
+    expect(await runFilm(none.deps, newFilmState(ladder))).toMatchObject({ status: "failed", message: expect.stringContaining("film/TURNS.json is missing") });
+    expect(steps(none.runs)).toEqual(["treatment", "treatment"]);
+  });
+
+  it("a repair stopped by the usage limit resumes as a repair, not as the research", async () => {
+    const w = world();
+    w.files["film/TURNS.json"] = turns(2);
+    let n = 0;
+    const orig = w.deps.ai;
+    w.deps.ai = async (r) => (++n === 2 ? ({ ok: false, usd: 0, limit: true, resumeAt: "later", message: "limit" } as never) : orig(r));
+    const s = newFilmState(ladder);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "paused" });
+    expect(s.ladderFix?.[0]).toContain("at least 4 turns");
+    w.files["film/TURNS.json"] = turns(5);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    // the stopped repair call is not recorded by the fake; what ran after the pause is the repair, resumed, and no second research
+    expect(w.runs.map((r) => r.prompt.includes("found problems"))).toEqual([false, true]);
+    expect(w.runs[1]!.prompt).toContain("You were stopped part way");
+    expect(s.ladderFix).toBeUndefined();
   });
 
   it("an explainer never reads TURNS.json", async () => {
