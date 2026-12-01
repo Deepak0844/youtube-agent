@@ -34,7 +34,7 @@ export async function readBody(req: AsyncIterable<Buffer | Uint8Array>, maxBytes
 }
 
 const NOT_ALLOWED = "render folder not allowed";
-const MOUNT_SAFE = /^[^:,\0\r\n]+$/; // the same rule as every other mount source (render-job.ts): it ends up in `docker run -v`
+const MOUNT_SAFE = /^[^:,"\0\r\n]+$/; // the same rule as every other mount source (render-job.ts): it ends up in `docker run -v`
 
 /**
  * The two folders of a job, as real directories inside the storage root: no symlink at any step (the real path must be exactly the
