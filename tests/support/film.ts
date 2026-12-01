@@ -12,10 +12,10 @@ import { filmScript } from "../../src/server/mango/content";
 
 export const FILM_LINES = [{ id: "n01", text: "No flame here." }, { id: "n02", text: "It runs at 12 cm.", say: "It runs at twelve centimetres." }];
 
-export async function filmAtPlanGate(db: pg.Pool, o: { topic?: string; facts?: string; treatment?: string; spentUsd?: number } = {}): Promise<{ videoId: string; topic: string }> {
+export async function filmAtPlanGate(db: pg.Pool, o: { topic?: string; facts?: string; treatment?: string; spentUsd?: number; style?: "blender-3d" } = {}): Promise<{ videoId: string; topic: string }> {
   const topic = o.topic ?? "How a microwave heats food";
   const videoId = (await createVideoRow(db, { format: "short", kind: "mango", language: "en", topic })).id;
-  await createFilm(db, videoId, { topic, size: "1080x1920", seconds: [30, 60], lang: "en" }, 400, crypto.randomUUID());
+  await createFilm(db, videoId, { topic, size: "1080x1920", seconds: [30, 60], lang: "en", ...(o.style && { style: o.style }) }, 400, crypto.randomUUID());
   if (o.spentUsd) await db.query("update films set live_usd = $2, state = jsonb_set(state, '{spentUsd}', to_jsonb($2::numeric)) where video_id = $1", [videoId, o.spentUsd]);
   await advanceVideo(db, { enqueue: async (id) => `job.${id}` }, videoId, approvalReaders);
   const run = (await db.query<{ id: string }>("select id from stage_runs where video_id = $1 and name = 'draft'", [videoId])).rows[0]!;
@@ -30,12 +30,30 @@ export async function filmAtPlanGate(db: pg.Pool, o: { topic?: string; facts?: s
   return { videoId, topic };
 }
 
-/** The plan approved and the film step running, as a worker leaves it part way: for the video page tests. */
-export async function filmBeingMade(db: pg.Pool, videoId: string, percent: number): Promise<Claim> {
+/** A 3D film whose test pictures wait for the owner, as the worker leaves it. `pictures` are the stored file names. */
+export async function filmAtLookGate(db: pg.Pool, o: { topic?: string; pictures?: string[] } = {}): Promise<{ videoId: string; topic: string }> {
+  const f = await filmAtPlanGate(db, { ...(o.topic && { topic: o.topic }), style: "blender-3d" });
+  await approvePlan(db, f.videoId);
+  await advanceVideo(db, { enqueue: async (id) => `job.${id}` }, f.videoId, approvalReaders);
+  const run = (await db.query<{ id: string }>("select id from stage_runs where video_id = $1 and name = 'look'", [f.videoId])).rows[0]!;
+  const claim = (await claimStage(db, { id: run.id, inputHash: (await getStage(db, run.id))!.inputHash, workerId: "seed", ttlMs: 60_000 }))!;
+  const files = o.pictures ?? ["look-0123abcd-1.jpg", "look-0123abcd-2.jpg", "look-0123abcd-3.jpg"];
+  await addContent(db, f.videoId, "look_frames", { body: { files, filmSha: "f".repeat(64), back: null }, sha256: "e".repeat(64), producedBy: run.id });
+  await commitStage(db, claim, { ok: true });
+  await advanceVideo(db, { enqueue: async (id) => `job.${id}` }, f.videoId, approvalReaders);
+  return f;
+}
+
+async function approvePlan(db: pg.Pool, videoId: string): Promise<void> {
   const sid = crypto.randomUUID();
   await db.query("insert into sessions (id, token_hash, expires_at, absolute_expires_at) values ($1, $2, clock_timestamp() + interval '1 hour', clock_timestamp() + interval '7 days')", [sid, `film-${sid}`]);
   const live = (await liveGateHash(db, videoId, "script"))!;
   await approveGate(db, { videoId, gate: "script", seenHash: live.hash, actor: { kind: "session", sessionId: sid } });
+}
+
+/** The plan approved and the film step running, as a worker leaves it part way: for the video page tests. */
+export async function filmBeingMade(db: pg.Pool, videoId: string, percent: number): Promise<Claim> {
+  await approvePlan(db, videoId);
   await advanceVideo(db, { enqueue: async (id) => `job.${id}` }, videoId, approvalReaders);
   const run = (await db.query<{ id: string }>("select id from stage_runs where video_id = $1 and name = 'render'", [videoId])).rows[0]!;
   const row = (await getStage(db, run.id))!;

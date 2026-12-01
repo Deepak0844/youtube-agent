@@ -50,6 +50,7 @@ const ALTERNATE: Record<string, unknown> = {
   "engine.enabled": true,
   "engine.build_timeout_s": 600,
   "engine.long_build_timeout_s": 1200,
+  "engine.film3d_render_timeout_s": 7200,
   "engine.max_turns": 20,
   "engine.model": "opus",
   "engine.limit_retry_s": 600,

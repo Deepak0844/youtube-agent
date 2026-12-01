@@ -4,14 +4,16 @@ import type { ReportRow } from "@/server/mango/steps";
 
 // What a Mango film shows while it is made: step names, progress, time left (IST) and money. Pure: no IO.
 
-export const FILM_STEP_LABELS = { draft: "Research and plan", render: "Make the film", qa: "Check" } as const;
-export const FILM_STEP_VERBS = { draft: "Researching and planning", render: "Making the film", qa: "Checking quality" } as const;
+export const FILM_STEP_LABELS = { draft: "Research and plan", look: "Test pictures", render: "Make the film", qa: "Check" } as const;
+export const FILM_STEP_VERBS = { draft: "Researching and planning", look: "Making test pictures", render: "Making the film", qa: "Checking quality" } as const;
 
 /** Until three films have been timed: the terminal's film took 24 minutes; both paid runs spent about 3 of theirs on research and plan. */
-export const BASELINE_MS = { draft: 3 * 60_000, render: 21 * 60_000 } as const;
+export const BASELINE_MS = { draft: 3 * 60_000, look: 12 * 60_000, render: 21 * 60_000 } as const;
 const TIMED_FILMS = 3;
 
-export function filmEta(a: { step: keyof typeof BASELINE_MS; startedAt: number; now: number; pastMs: readonly number[] }): string {
+export function filmEta(a: { step: keyof typeof BASELINE_MS; startedAt: number; now: number; pastMs: readonly number[]; film3d?: boolean }): string {
+  // A 3D render takes as long as its scene is heavy: the line under the bar says when, once frames are being drawn.
+  if (a.film3d && a.step === "render") return "the long render takes about 45 to 80 minutes";
   const sorted = [...a.pastMs].sort((x, y) => x - y);
   const usual = sorted.length >= TIMED_FILMS ? sorted[sorted.length >> 1]! : BASELINE_MS[a.step];
   const left = usual - (a.now - a.startedAt);
@@ -41,8 +43,8 @@ export interface FilmProgress {
   /** The AI started one of the film's tools. */
   tool(name: string): void;
   milestone(name: string): void;
-  /** The final video render's own 0 to 100. */
-  render(percent: number): void;
+  /** The final video render's own 0 to 100, with when it will be ready if the renderer can tell. */
+  render(percent: number, ready?: string): void;
 }
 
 /** Progress that only rises and stays under 100 until the step really ends, with a line saying what is happening now. */
@@ -73,12 +75,12 @@ export function createFilmProgress(write: (percent: number, note: string) => voi
       const mark = Object.hasOwn(MARKS, name) ? MARKS[name]! : 0;
       if (mark > last) at(mark, name === "film done" ? "The AI has finished; the studio now renders and checks the film" : said);
     },
-    render: (percent) => at(share(RENDER, percent / 100), `Rendering the final video: ${Math.round(Math.max(0, Math.min(100, percent)))}%`),
+    render: (percent, ready) => at(share(RENDER, percent / 100), `Rendering the final video: ${Math.round(Math.max(0, Math.min(100, percent)))}%${ready ? `, ${ready}` : ""}`),
   };
 }
 
 interface Reporting {
-  progress?(percent: number): void;
+  progress?(percent: number, note?: string): void;
 }
 /**
  * The renderer reports 0 to 100 for every job, however small. Only the final video render may move the film's bar; the
@@ -90,14 +92,14 @@ export function filmRenderer<C extends Reporting, R extends { job: { kind: strin
 ): { run(ctx: C, req: R): Promise<T>; finish(ctx: C, ...rest: A): Promise<F> } {
   const quiet = (ctx: C): C => ({ ...ctx, progress: undefined });
   return {
-    run: (ctx, req) => inner.run(req.job.kind === "video" ? { ...ctx, progress: (p: number) => progress.render(p) } : quiet(ctx), req),
+    run: (ctx, req) => inner.run(req.job.kind === "video" ? { ...ctx, progress: (p: number, note?: string) => progress.render(p, note) } : quiet(ctx), req),
     finish: (ctx, ...rest) => inner.finish(quiet(ctx), ...rest),
   };
 }
 
 export const moneyLine = (usedInr: number, limitInr: number): string => `₹${usedInr} of ₹${limitInr} (list price; your subscription, nothing is billed)`;
 
-const STEP_NAMES: Readonly<Record<string, string>> = { treatment: "Research and plan", look: "Sample frames", build: "Drawing and sound", "render and check": "Render and checks", fix: "Fix round", "stopped run": "A run that was cut off" };
+const STEP_NAMES: Readonly<Record<string, string>> = { treatment: "Research and plan", look: "Test pictures", build: "Drawing and sound", "render and check": "Render and checks", fix: "Fix round", "stopped run": "A run that was cut off" };
 
 export function costByStep(rows: readonly ReportRow[], rate: number): Array<{ label: string; inr: number; minutes: number }> {
   const by = new Map<string, { usd: number; minutes: number }>();

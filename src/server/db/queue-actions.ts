@@ -33,6 +33,7 @@ export interface Queues {
 
 const refuse = (message: string): ActionResult => ({ ok: false, message });
 const NOT_WAITING = "This is no longer waiting for you.";
+const PICTURES_REPLACED = "These pictures were replaced. Reload.";
 
 function say(reason: string): string {
   if (reason.includes("changed while you were looking")) return STALE_MESSAGE;
@@ -108,13 +109,13 @@ export async function decideGate(db: pg.Pool, q: Queues, actor: GateActor, i: Ga
   const next = await readNextAction(db, i.videoId, approvalReaders);
   if (next?.kind !== "wait_gate" || next.gate !== i.gate) return refuse(NOT_WAITING);
   const live = await liveGateHash(db, i.videoId, i.gate);
-  if (!live || live.hash !== i.seenHash || versionsKey(live.versions) !== i.seenVersions) return refuse(STALE_MESSAGE);
+  if (!live || live.hash !== i.seenHash || versionsKey(live.versions) !== i.seenVersions) return refuse(i.gate === "look" ? PICTURES_REPLACED : STALE_MESSAGE);
 
   if (kind === "send_back") {
     const r = await sendBack(db, { videoId: i.videoId, gate: i.gate, seenHash: i.seenHash, note: i.note ?? "", actor });
     if (!r.ok) return refuse(say(r.reason));
-    if (i.gate === "script" || i.gate === "outline") await advance(db, q.stage, i.videoId);
-    return { ok: true, message: i.gate === "outline" ? "Sent back. A new outline will follow your note." : i.gate === "script" ? "Sent back. A new draft will follow your note." : "Sent back. This video is held until it is rebuilt or cancelled." };
+    if (i.gate === "script" || i.gate === "outline" || i.gate === "look") await advance(db, q.stage, i.videoId);
+    return { ok: true, message: i.gate === "outline" ? "Sent back. A new outline will follow your note." : i.gate === "script" ? "Sent back. A new draft will follow your note." : i.gate === "look" ? "Sent back. New pictures will follow your note." : "Sent back. This video is held until it is rebuilt or cancelled." };
   }
 
   if (i.gate === "publish") {
@@ -142,7 +143,7 @@ export async function decideGate(db: pg.Pool, q: Queues, actor: GateActor, i: Ga
   const r = await approveGate(db, { videoId: i.videoId, gate: i.gate, seenHash, actor });
   if (!r.ok) return refuse(say(r.reason));
   await advance(db, q.stage, i.videoId);
-  return { ok: true, message: "Approved." };
+  return { ok: true, message: i.gate === "look" ? "Approved. The long render starts now." : "Approved." };
 }
 
 /**

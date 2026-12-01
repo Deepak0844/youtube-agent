@@ -44,8 +44,8 @@ describe("caption pictures", () => {
     expect(html).toContain("default-src 'none'");
   });
   it("uses the two sizes and keeps line breaks, Tamil as written", () => {
-    expect(captionHtml("x", "caption")).toContain("60px/1.38");
-    expect(captionHtml("x", "label")).toContain("40px/1.38");
+    expect(captionHtml("x", "caption")).toContain("68px/1.38");
+    expect(captionHtml("x", "label")).toContain("52px/1.38");
     const tamil = "வெப்பம் உள்ளே\nபரவும்";
     expect(captionHtml(tamil, "caption")).toContain(tamil);
     expect(captionHtml(tamil, "caption")).toContain("white-space:pre-line");

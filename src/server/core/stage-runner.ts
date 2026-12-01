@@ -83,6 +83,8 @@ export interface StageRunnerPorts {
   heartbeat(claim: StageClaim, ttlMs: number): Promise<boolean>;
   cancelRequested?(claim: StageClaim): Promise<boolean>;
   getStage(id: string): Promise<StageLike | null>;
+  /** Whether this video is a 3D film, whose render has a longer limit. Absent = no. */
+  film3d?(videoId: string): Promise<boolean>;
   commit(claim: StageClaim, result: unknown): Promise<boolean>;
   // Both fenced on claim (fence + owner + running); false = the stage has moved on.
   markNeedsDecision(claim: StageClaim, reason: string): Promise<boolean>;
@@ -205,7 +207,9 @@ export async function runStageWith(ports: StageRunnerPorts, deps: StageRunnerDep
       if (!stage) throw new Error(`stage ${job.stageRunId} vanished after claim`);
       // A step with a longer limit (the engine's code-scene step) gets it now that its name is known, counted from the start.
       if (deps.handler && stageTimer) {
-        const longer = stageTimeoutS(handlerConfig!, stage.name);
+        const film3d = stage.name === "render" && stage.videoId ? await ports.film3d?.(stage.videoId) : false;
+        checkActive();
+        const longer = stageTimeoutS(handlerConfig!, stage.name, { film3d });
         if (longer > handlerConfig!.timeoutStageS) {
           clearTimeout(stageTimer);
           stageTimer = setTimeout(() => abort("stage_timeout"), Math.max(0, longer * 1000 - (Date.now() - startedAt)));

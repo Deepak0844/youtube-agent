@@ -105,7 +105,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   for (const d of [filmDir, outDir]) await mkdir(d, { recursive: true });
   const run = (spec: Parameters<typeof runChild>[0]) => runChild(spec, { registry: a.childRegistry });
   // Only the long "make the film" step has a bar; research and plan cannot be measured, so it shows none.
-  const progress = createFilmProgress((percent, note) => (ctx.stage.name === "render" ? ctx.progress?.(percent, note) : undefined));
+  const progress = createFilmProgress((percent, note) => (ctx.stage.name === "render" || ctx.stage.name === "look" ? ctx.progress?.(percent, note) : undefined));
   const pieces = () => ({ root, helper: helperFromEnv(process.env), runner: selectRunner(process.env, { storageRoot: root, docker: { runChild: run } }) });
   const drawer = a.renderer ?? (three ? blenderRenderer(pieces()) : mangoRenderer(pieces()));
   if (three) {

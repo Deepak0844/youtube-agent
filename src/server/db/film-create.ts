@@ -3,12 +3,13 @@ import { actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approv
 import { filmStyle, parseFilmRequest, type FilmRequest } from "@/server/core/film-form";
 import { KnownFailure } from "@/server/core/paid-call";
 import { approvalReaders } from "@/server/db/approval-readers";
-import type { FilmBrief } from "@/server/mango/prompts";
+import { isBlender, type FilmBrief } from "@/server/mango/prompts";
 import { recordAudit } from "@/server/db/audit";
 import { getClaudeCodeStatus } from "@/server/db/claude-code";
 import { createFilm } from "@/server/db/films";
 import { loadKeyring } from "@/server/db/master-key";
 import { advanceVideo, type EnqueueOnly } from "@/server/db/pipeline";
+import { film3dProblem } from "@/server/db/worker-film3d";
 import { loadEngineSwitch, loadFilmStopInr } from "@/server/db/system-settings";
 import { createVideoRow, type VideoFormat, type VideoLanguage } from "@/server/db/videos";
 import { createVoiceFor } from "@/worker/stages/voice-for";
@@ -65,7 +66,9 @@ export async function startFilm(db: pg.Pool, queue: EnqueueOnly, actor: GateActo
   const made = await existing(db, requestId, brief);
   if (made) return made;
   const format: VideoFormat = brief.size === "1920x1080" ? "long" : "short";
-  const blocked = (await filmBlocker(db)) ?? (await checks.voiceProblem(brief.lang, format));
+  const three = isBlender(brief.style);
+  // A 3D film is refused before anything is made or spent when this computer cannot draw it.
+  const blocked = (await filmBlocker(db)) ?? (three ? await film3dProblem(db) : null) ?? (await checks.voiceProblem(brief.lang, format));
   if (blocked) return { ok: false, message: blocked };
   if (channelId !== null && !(await db.query("select 1 from youtube_channels where channel_id = $1 and status = 'connected'", [channelId])).rowCount) return { ok: false, message: "That channel is not connected." };
   const limit = await loadFilmStopInr(db);
@@ -76,7 +79,7 @@ export async function startFilm(db: pg.Pool, queue: EnqueueOnly, actor: GateActo
   try {
     await client.query("begin");
     videoId = (await createVideoRow(client, { format, kind: "mango", language: brief.lang, topic: brief.topic, notes: brief.notes ?? null, channelId })).id;
-    await createFilm(client, videoId, brief, limit, requestId);
+    await createFilm(client, videoId, brief, limit, requestId, { reviewFrames: three });
     await recordAudit(client, "video.created", { videoId, language: brief.lang, kind: "mango", format, sessionId: actor.sessionId });
     await client.query("commit");
   } catch (e) {

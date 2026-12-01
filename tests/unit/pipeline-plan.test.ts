@@ -324,3 +324,46 @@ describe("a Mango film's route", () => {
     expect(nextActions(film({ film: undefined, content: { script: "s1" } }))).toEqual([]);
   });
 });
+
+describe("3D films: a test-picture step between the plan and the render", () => {
+  const film = (over: Partial<PipelineView> = {}): PipelineView => base({ kind: "mango", film: true, flags: { requireEvidence: false, paidGeneration: false }, content: { script: "s1", beats: "b1" }, ...over });
+  const three = (over: Partial<PipelineView> = {}): PipelineView => film({ flags: { requireEvidence: false, paidGeneration: false, film3d: true }, ...over });
+
+  it("a web film's route and input hashes are exactly as before", () => {
+    expect(stagePlan("mango", "short", film().flags)).toEqual([
+      { stage: "draft", gateAfter: "script", resource: "net" },
+      { stage: "render", resource: "render" },
+      { stage: "qa", gateAfter: "video", resource: "cpu" },
+    ]);
+    // pinned from the build before the 3D step existed: a change here would remake finished films
+    const web = film({ content: { script: "s1", beats: "b1", look_frames: "ignored" }, lookFeedback: "ignored" });
+    expect(expectedInputHash(web, "draft", null)).toBe(stageInputHash("draft", { params: "p", feedback: "" }, {}));
+    expect(expectedInputHash(web, "render", "prev")).toBe(stageInputHash("render", { prev: "prev", beats: "b1", narration: "none", scenes: "none" }, {}));
+  });
+
+  it("a 3D film's route has look between draft and render", () => {
+    expect(stagePlan("mango", "short", three().flags)).toEqual([
+      { stage: "draft", gateAfter: "script", resource: "net" },
+      { stage: "look", gateAfter: "look", resource: "net" },
+      { stage: "render", resource: "render" },
+      { stage: "qa", gateAfter: "video", resource: "cpu" },
+    ]);
+  });
+
+  it("render is not queued until look is approved", () => {
+    const { trail } = walk(three({ content: {} }), { approve: false });
+    expect(trail).toEqual(["draft", "gate:script"]);
+    const draft = expectedInputHash(three(), "draft", null);
+    const look = expectedInputHash(three(), "look", draft);
+    const v = three({ approved: new Set<GateId>(["script"]), content: { script: "s1", beats: "b1", look_frames: "l1" }, runs: { draft: { status: "succeeded", inputHash: draft }, look: { status: "succeeded", inputHash: look } } });
+    expect(nextActions(v)).toEqual([{ kind: "wait_gate", gate: "look" }]);
+    expect(nextActions({ ...v, approved: new Set<GateId>(["script", "look"]) })).toMatchObject([{ kind: "enqueue", stage: "render" }]);
+  });
+
+  it("new pictures make the render stale, and a send-back makes new pictures", () => {
+    const v = three({ content: { script: "s1", beats: "b1", look_frames: "l1" } });
+    expect(expectedInputHash(v, "render", "p")).not.toBe(expectedInputHash({ ...v, content: { ...v.content, look_frames: "l2" } }, "render", "p"));
+    expect(expectedInputHash(v, "look", "p")).not.toBe(expectedInputHash({ ...v, lookFeedback: "1:closer" }, "look", "p"));
+    expect(expectedInputHash(v, "draft", null)).toBe(expectedInputHash({ ...v, lookFeedback: "1:closer" }, "draft", null));
+  });
+});

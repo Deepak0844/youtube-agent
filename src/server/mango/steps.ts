@@ -51,6 +51,8 @@ export interface FilmState {
   session?: string;
   /** The id of the last send-back whose note was given to the AI, so each one is applied once. */
   appliedSendBack?: string;
+  /** The same for the test pictures of a 3D film. */
+  appliedLookSendBack?: string;
   /** Stop at three sample frames before the build. Off by default. */
   reviewFrames: boolean;
   /** The step whose run was started and has not finished: its session is continued. */

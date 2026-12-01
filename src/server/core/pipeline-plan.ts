@@ -8,9 +8,9 @@ import type { GateId } from "@/server/core/gates";
 
 export type VideoFormat = "short" | "long";
 export type VideoKind = "tsx" | "collage" | "mango";
-export type ContentKindName = "outline" | "script" | "beats" | "evidence" | "cost_plan" | "video" | "metadata" | "titles" | "narration" | "captions" | "scenes" | "tsx" | "thumbnail" | "clips" | "chapter_scene";
+export type ContentKindName = "outline" | "script" | "beats" | "evidence" | "cost_plan" | "video" | "metadata" | "titles" | "narration" | "captions" | "scenes" | "tsx" | "thumbnail" | "clips" | "chapter_scene" | "look_frames";
 
-export const STAGE_NAMES = ["outline", "draft", "pictures", "build", "generate", "tts", "render", "tsx_author", "voice", "sfx", "qa", "thumbnail", "seo", "reply_drafts"] as const; // seo = titles, description, tags: on demand, off the hash chain; reply_drafts = drafts for new comments, on demand
+export const STAGE_NAMES = ["outline", "draft", "look", "pictures", "build", "generate", "tts", "render", "tsx_author", "voice", "sfx", "qa", "thumbnail", "seo", "reply_drafts"] as const; // seo = titles, description, tags: on demand, off the hash chain; reply_drafts = drafts for new comments, on demand
 export type StageName = (typeof STAGE_NAMES)[number];
 
 export interface PlanStep {
@@ -34,6 +34,8 @@ export interface PlanFlags {
    * step (no model, no voice), the owner still approves the script, and the video goes on through Render, Voice, Sound and QA.
    */
   derived?: boolean;
+  /** A 3D film: test pictures are made and approved by the owner before the long render. */
+  film3d?: boolean;
 }
 
 export function stagePlan(kind: VideoKind, format: VideoFormat, flags: PlanFlags): PlanStep[] {
@@ -41,6 +43,7 @@ export function stagePlan(kind: VideoKind, format: VideoFormat, flags: PlanFlags
   if (kind === "mango") {
     return [
       { stage: "draft", gateAfter: "script", resource: "net" },
+      ...(flags.film3d ? [{ stage: "look", gateAfter: "look", resource: "net" } satisfies PlanStep] : []),
       { stage: "render", resource: "render" },
       { stage: "qa", gateAfter: "video", resource: "cpu" },
     ];
@@ -109,6 +112,7 @@ export function postStageGates(plan: readonly PlanStep[], flags: PlanFlags): Gat
 export const STAGE_CONTENT_INPUTS: Readonly<Record<StageName, readonly ContentKindName[]>> = {
   outline: [],
   draft: [],
+  look: ["script"],
   pictures: ["script", "beats"],
   build: ["script"],
   generate: ["cost_plan"],
@@ -164,6 +168,8 @@ export interface PipelineView {
   derivedSource?: string;
   /** long videos only: latest owner send-back note for the outline. Absent or null = never sent back, and then no hash changes. */
   outlineFeedback?: string | null;
+  /** 3D films only: the send-backs of the test pictures. */
+  lookFeedback?: string | null;
   /** sha256 of the latest version of each content kind that exists */
   content: Partial<Record<ContentKindName, string>>;
   /** newest run per stage */
@@ -225,6 +231,8 @@ export function expectedInputHash(view: PipelineView, stage: StageName, prevHash
   } else {
     upstream.prev = prevHash ?? "";
   }
+  if (stage === "look") upstream.feedback = view.lookFeedback ?? "";
+  if (stage === "render" && view.flags.film3d) upstream.look = view.content.look_frames ?? "none"; // new pictures, new film
   for (const k of STAGE_CONTENT_INPUTS[stage]) upstream[k] = view.content[k] ?? "none";
   if (view.kind === "mango" && stage === "qa") upstream.film = view.content.script ?? "none"; // the script carries the film's own hash, so a new film is checked again
   const nonce = view.nonces?.[stage];

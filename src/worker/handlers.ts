@@ -34,7 +34,7 @@ import { replyDraftsAttempt } from "./stages/reply-drafts";
 import { seoAttempt } from "./stages/seo";
 import type { StageDeps } from "./stages/deps";
 import { dryRunDraftHandler } from "./stages/draft";
-import { filmDraftAttempt, filmRenderAttempt } from "./stages/film";
+import { filmDraftAttempt, filmLookAttempt, filmRenderAttempt } from "./stages/film";
 import { generateAttempt } from "./stages/generate";
 import { outlineAttempt } from "./stages/outline";
 import { qaAttempt } from "./stages/qa";
@@ -159,6 +159,7 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
   return {
     outline: refuseDryRunVideos(pool, noEngine),
     draft: refuseDryRunVideos(pool, mangoOnly(withAttempt(fin, filmDraftAttempt(film)))),
+    look: refuseDryRunVideos(pool, mangoOnly(withAttempt(fin, filmLookAttempt(film)))),
     thumbnail: refuseDryRunVideos(pool, withAttempt(fin, thumbnailAttempt(deps))),
     seo: refuseDryRunVideos(pool, seo),
     reply_drafts: refuseDryRunVideos(pool, replyDrafts),

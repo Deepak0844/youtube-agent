@@ -1,0 +1,96 @@
+import { randomBytes } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { sha256Hex } from "@/server/core/content-hash";
+import { approvalReaders } from "@/server/db/approval-readers";
+import { approveGate, isApproved, liveGateHash, sendBack } from "@/server/db/approvals";
+import { createFilm } from "@/server/db/films";
+import { advanceVideo, readNextAction } from "@/server/db/pipeline";
+import { claimStage, commitStage, getStage } from "@/server/db/stages";
+import { addContent, createVideoRow } from "@/server/db/videos";
+import { versionsKey, type GateInput } from "@/server/core/queue-input";
+import { loadQueue } from "@/server/db/queue-data";
+import { decideGate } from "@/server/db/queue-actions";
+import { filmAtLookGate } from "../support/film";
+import { withTestDb, type TestDb } from "../support/db";
+
+let db: TestDb;
+beforeAll(async () => {
+  vi.stubEnv("VAULT_MASTER_KEY", randomBytes(32).toString("base64")); // picture links are signed with a key the vault protects
+  db = await withTestDb();
+}, 120_000);
+afterAll(async () => {
+  await db?.stop();
+});
+
+const queue = { enqueue: async (id: string) => `job.${id}` };
+async function session() {
+  const id = crypto.randomUUID();
+  await db.pool.query("insert into sessions (id, token_hash, expires_at, absolute_expires_at) values ($1, $2, clock_timestamp() + interval '1 hour', clock_timestamp() + interval '7 days')", [id, `l-${id}`]);
+  return { kind: "session" as const, sessionId: id };
+}
+/** Advances, then finishes the queued step with the given content. */
+async function step(videoId: string, name: string, content: Array<[Parameters<typeof addContent>[2], unknown]>) {
+  await advanceVideo(db.pool, queue, videoId, approvalReaders);
+  const run = (await db.pool.query<{ id: string }>("select id from stage_runs where video_id = $1 and name = $2 and status = 'queued'", [videoId, name])).rows[0]!;
+  const claim = (await claimStage(db.pool, { id: run.id, inputHash: (await getStage(db.pool, run.id))!.inputHash, workerId: "t", ttlMs: 60_000 }))!;
+  for (const [kind, body] of content) await addContent(db.pool, videoId, kind, { body, sha256: sha256Hex(JSON.stringify(body)), producedBy: run.id });
+  await commitStage(db.pool, claim, { ok: true });
+}
+async function decide(videoId: string, gate: "script" | "look") {
+  const live = (await liveGateHash(db.pool, videoId, gate))!;
+  return approveGate(db.pool, { videoId, gate, seenHash: live.hash, actor: await session() });
+}
+
+describe("a 3D film's test-picture gate", () => {
+  it("is on the route, waits after the pictures, takes a send-back, and dies when new pictures are made", async () => {
+    const videoId = (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "lock" })).id;
+    await createFilm(db.pool, videoId, { topic: "lock", size: "1080x1920", seconds: [30, 60], lang: "en", style: "blender-3d" }, 400, crypto.randomUUID());
+    await step(videoId, "draft", [["script", { v: 1 }], ["beats", { v: 1 }]]);
+    await decide(videoId, "script");
+    await step(videoId, "look", [["look_frames", { files: ["look-a-1.png"], filmSha: "a", back: null }]]);
+    expect(await readNextAction(db.pool, videoId, approvalReaders)).toEqual({ kind: "wait_gate", gate: "look" });
+
+    const live = (await liveGateHash(db.pool, videoId, "look"))!;
+    expect((await sendBack(db.pool, { videoId, gate: "look", seenHash: live.hash, note: "closer please", actor: await session() })).ok).toBe(true);
+    await step(videoId, "look", [["look_frames", { files: ["look-b-1.png"], filmSha: "b", back: "1" }]]);
+    expect((await approveGate(db.pool, { videoId, gate: "look", seenHash: live.hash, actor: await session() })).ok).toBe(false); // the old pictures
+    expect((await decide(videoId, "look")).ok).toBe(true);
+    await advanceVideo(db.pool, queue, videoId, approvalReaders);
+    expect((await db.pool.query("select name from stage_runs where video_id = $1 and status = 'queued'", [videoId])).rows).toEqual([{ name: "render" }]);
+
+    await addContent(db.pool, videoId, "look_frames", { body: { files: ["look-c-1.png"], filmSha: "c", back: null }, sha256: sha256Hex("c") });
+    expect(await isApproved(db.pool, videoId, "look")).toBe(false);
+  });
+});
+
+describe("the test pictures on the queue", () => {
+  const q = { stage: queue, upload: { enqueueUpload: async (id: string) => `up.${id}` } };
+  const card = async (videoId: string) => {
+    const item = (await loadQueue(db.pool, new Set(), { videoId })).items[0];
+    if (item?.kind !== "gate") throw new Error("not waiting at a gate");
+    return item;
+  };
+  const input = (c: Awaited<ReturnType<typeof card>>, note?: string): GateInput => ({ videoId: c.videoId, gate: c.gate, seenHash: c.hash, seenVersions: c.versions, note });
+
+  it("shows the newest pictures, drops a file name it did not make, and takes a send-back and an approval", async () => {
+    const f = await filmAtLookGate(db.pool, { pictures: ["look-0123abcd-1.jpg", "../../etc/passwd", "look-0123abcd-2.png"] });
+    const first = await card(f.videoId);
+    expect(first.gate).toBe("look");
+    if (first.content.kind !== "film_look") throw new Error(first.content.kind);
+    expect(first.content.pictures).toHaveLength(2);
+    expect(first.content.pictures[0]).toContain(`videos/${f.videoId}/look-0123abcd-1.jpg`);
+
+    expect(await decideGate(db.pool, q, await session(), input(first, "closer on the key"), "send_back")).toEqual({ ok: true, message: "Sent back. New pictures will follow your note." });
+    expect((await db.pool.query("select name from stage_runs where video_id = $1 and status = 'queued'", [f.videoId])).rows).toEqual([{ name: "look" }]);
+  });
+
+  it("refuses to approve pictures that were replaced", async () => {
+    const f = await filmAtLookGate(db.pool);
+    const seen = await card(f.videoId);
+    await addContent(db.pool, f.videoId, "look_frames", { body: { files: ["look-99999999-1.jpg"], filmSha: "9", back: null }, sha256: sha256Hex("9") });
+    expect(await decideGate(db.pool, q, await session(), input(seen), "approve")).toEqual({ ok: false, message: "These pictures were replaced. Reload." });
+    const now = await card(f.videoId);
+    expect(now.versions).not.toBe(versionsKey({}));
+    expect(await decideGate(db.pool, q, await session(), input(now), "approve")).toEqual({ ok: true, message: "Approved. The long render starts now." });
+  });
+});

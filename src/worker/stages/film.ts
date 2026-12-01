@@ -1,23 +1,26 @@
-import { copyFile, lstat, mkdir, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { copyFile, lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type pg from "pg";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
+import type { FilmStyle } from "@/server/core/film-form";
 import { loadFilm, type FilmRow } from "@/server/db/films";
-import { approvedScript } from "@/server/db/stage-content";
+import { approvedLook, approvedScript } from "@/server/db/stage-content";
 import { EngineLimitError } from "@/server/engine/limit";
 import { safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { ChildRegistry } from "@/server/render/child";
 import { filmScript } from "@/server/mango/content";
 import { filmDeps, type FilmWiring, type FilmWiringArgs } from "@/server/mango/deps";
+import { isBlender } from "@/server/mango/prompts";
 import { runFilm, type FilmDeps, type FilmOutcome } from "@/server/mango/steps";
 import { parseLines, type FilmLine } from "@/server/mango/voice";
 import { videoIdOf, type AttemptHandler, type StageOutput } from "./attempt";
 import type { StageDeps } from "./deps";
 
-// The two stages of a Mango film made from the app. `draft` is the research and the plan; it ends where the owner has to
-// approve. `render` runs only on the plan the owner approved: voice, drawing, sound, render and the one fix round. Both
-// run the same film steps (server/mango/steps.ts), whose saved state says what is left, so a repeated job asks for
+// The stages of a Mango film made from the app. `draft` is the research and the plan; it ends where the owner has to
+// approve. A 3D film then has `look`: voice and test pictures, which the owner approves too. `render` runs only on what
+// the owner approved: (voice,) drawing, sound, render and the one fix round. All run the same film steps (server/mango/steps.ts), whose saved state says what is left, so a repeated job asks for
 // nothing that is done.
 
 export interface FilmStageDeps {
@@ -111,6 +114,58 @@ async function putApproved(wiring: FilmWiring, files: ReadonlyArray<readonly [st
 /** The finished film and its papers, from the film's own folder to this attempt's. The media route serves no file without an ending. */
 const OUTPUTS = [["final.mp4", "final.mp4"], ["poster.jpg", "poster.jpg"], ["subtitles.srt", "subtitles.srt"], ["CREDITS", "CREDITS.txt"]] as const;
 
+/** The approved plan, put back over the film's folders, with the steps wired to speak only its lines. */
+async function onApprovedPlan(deps: FilmStageDeps, ctx: StageContext, film: FilmRow, script: Record<string, unknown>): Promise<{ wiring: FilmWiring; steps: FilmDeps }> {
+  const { lines: approvedList, treatment, facts } = script;
+  const lines = parseLines(JSON.stringify(approvedList ?? null));
+  if (typeof treatment !== "string" || typeof facts !== "string") throw new KnownFailure("The approved plan is incomplete. Send it back for a new one.");
+  const wired = await wire(deps, ctx, film, lines);
+  await putApproved(wired.wiring, [["lines.json", JSON.stringify(lines, null, 1)], ["TREATMENT.md", treatment], ["FACTS.md", facts]]);
+  return wired;
+}
+
+/** A 3D film's test pictures: voice, then the drawing code and 1 to 6 frames of it, which the owner approves before the long render. */
+export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
+  return async (ctx) => {
+    const videoId = videoIdOf(ctx);
+    const approved = await approvedScript(deps.db, videoId);
+    if (!approved.ok) throw new KnownFailure(approved.reason);
+    const film = await filmOf(deps, ctx);
+    const { state } = film;
+    if (!isBlender(film.brief.style as FilmStyle | undefined)) throw new KnownFailure("Only a 3D film has test pictures.");
+    if (state.done.includes("look")) throw new KnownFailure("This film's test pictures are already approved and cannot be redone.");
+    const waiting = state.gate?.id === "treatment";
+    if (!waiting && !state.done.includes("treatment")) throw new KnownFailure("The film's plan is not finished.");
+
+    const { wiring, steps } = await onApprovedPlan(deps, ctx, film, approved.script);
+    state.reviewFrames = true;
+    let decision: { approve: true } | { notes: string } | undefined = waiting ? { approve: true } : undefined;
+    if (state.gate?.id === "look") {
+      const back = (await deps.db.query<{ id: string; note: string }>("select id::text as id, note from approvals where video_id = $1 and gate = 'look' and decision = 'sent_back' order by seq desc limit 1", [videoId])).rows[0];
+      if (back && back.id !== state.appliedLookSendBack) {
+        state.appliedLookSendBack = back.id; // saved by the same write that takes the note, so it is taken once
+        decision = { notes: back.note };
+      }
+    }
+    const outcome = await runFilm(steps, state, decision);
+    stopped(outcome, ctx);
+    if (outcome.status !== "waiting" || outcome.gate !== "look") throw new KnownFailure("The film's test pictures are not ready.");
+
+    // Each picture's name carries the fingerprint of what the owner will see, so new pictures never pass for old ones.
+    const pictures = await Promise.all(outcome.files.map((f) => readFile(path.join(wiring.outDir, f))));
+    const code = (await wiring.readWork("film/film.py")) ?? "";
+    const filmSha = pictures.reduce((h, p) => h.update(p), createHash("sha256").update(code)).digest("hex");
+    if (pictures.length === 0) throw new KnownFailure("No test picture could be drawn. Press Run again.");
+    const files: string[] = [];
+    for (const [i, from] of outcome.files.entries()) {
+      const name = `look-${filmSha.slice(0, 8)}-${i + 1}${path.extname(from)}`;
+      await copyFile(path.join(wiring.outDir, from), path.join(ctx.attemptDir, name));
+      files.push(name);
+    }
+    return { files, content: [{ kind: "look_frames", body: { files, filmSha, back: state.appliedLookSendBack ?? null } }], result: { pictures: files.length } };
+  };
+}
+
 export function filmRenderAttempt(deps: FilmStageDeps): AttemptHandler {
   return async (ctx): Promise<StageOutput> => {
     const videoId = videoIdOf(ctx);
@@ -118,14 +173,13 @@ export function filmRenderAttempt(deps: FilmStageDeps): AttemptHandler {
     if (!approved.ok) throw new KnownFailure(approved.reason);
     const film = await filmOf(deps, ctx);
     const { state } = film;
-    const waiting = state.gate?.id === "treatment";
-    if (!waiting && !state.done.includes("treatment")) throw new KnownFailure("The film's plan is not finished.");
-    const { lines: approvedList, treatment, facts } = approved.script;
-    const lines = parseLines(JSON.stringify(approvedList ?? null));
-    if (typeof treatment !== "string" || typeof facts !== "string") throw new KnownFailure("The approved plan is incomplete. Send it back for a new one.");
+    const three = isBlender(film.brief.style as FilmStyle | undefined);
+    // SAFETY: a 3D film is built and rendered only after the owner approved its newest test pictures.
+    if (three && (!(await approvedLook(deps.db, videoId)) || !(state.gate?.id === "look" || state.done.includes("look")))) throw new KnownFailure("The test pictures are not approved, or they changed after you approved them.");
+    const waiting = state.gate?.id === (three ? "look" : "treatment");
+    if (!three && !waiting && !state.done.includes("treatment")) throw new KnownFailure("The film's plan is not finished.");
 
-    const { wiring, steps } = await wire(deps, ctx, film, lines);
-    await putApproved(wiring, [["lines.json", JSON.stringify(lines, null, 1)], ["TREATMENT.md", treatment], ["FACTS.md", facts]]);
+    const { wiring, steps } = await onApprovedPlan(deps, ctx, film, approved.script);
     const outcome = await runFilm(steps, state, waiting ? { approve: true } : undefined);
     stopped(outcome, ctx);
     if (outcome.status !== "done") throw new KnownFailure("The film is waiting for a step this app does not have.");

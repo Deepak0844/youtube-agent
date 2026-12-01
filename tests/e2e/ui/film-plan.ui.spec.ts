@@ -1,6 +1,9 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { saveFilm3dCheck } from "../../../src/server/db/worker-film3d";
 import { failStage, writeProgress } from "../../../src/server/db/stages";
-import { filmAtPlanGate, filmBeingMade } from "../../support/film";
+import { filmAtLookGate, filmAtPlanGate, filmBeingMade } from "../../support/film";
 import { db, endQueuePool } from "../fixtures/queue";
 
 // A film's plan at its approval, at 1440 and 390 wide. The facts are AI-written from web pages, so hostile text must stay
@@ -94,6 +97,45 @@ for (const scheme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: "Allow ₹100 more" }).click();
       await expect(page.getByTestId("film-money")).toContainText("of ₹500");
       await expect(page.getByRole("button", { name: "Allow ₹100 more" })).toHaveCount(0);
+    });
+  });
+}
+
+// A picture that is really there, so the card is looked at with something in it.
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+for (const scheme of ["light", "dark"] as const) {
+  test.describe(`3D films, ${scheme}`, () => {
+    test.use({ colorScheme: scheme });
+
+    test("the test pictures can be seen, opened, sent back with a note or approved", async ({ page }) => {
+      const pictures = [1, 2, 3].map((n) => `look-0123abcd-${n}.png`);
+      const f = await filmAtLookGate(db(), { topic: `Film look ${scheme} ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, pictures });
+      const dir = path.join(process.env.E2E_STORAGE_ROOT!, "videos", f.videoId);
+      mkdirSync(dir, { recursive: true });
+      for (const name of pictures) writeFileSync(path.join(dir, name), PNG);
+      await page.goto(`/videos/${f.videoId}`);
+      const card = page.locator(`[data-testid="gate-card"][data-video="${f.videoId}"]`);
+      await expect(card.getByTestId("gate-ask")).toContainText("Approving starts the long render, about 45 to 80 minutes");
+      await expect(card.getByRole("link", { name: /Open test picture/ })).toHaveCount(3);
+      await expect.poll(() => card.getByRole("img", { name: "Test picture 1" }).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+      await expect(card.getByRole("button", { name: `Approve pictures: ${f.topic}` })).toBeEnabled();
+      await expect(page.getByText("Waiting for your OK on the test pictures")).toBeVisible();
+      await look(page, `look-${scheme}`);
+    });
+
+    test("New video offers 3D only when the worker says this computer can draw it", async ({ page }) => {
+      await saveFilm3dCheck(db(), "3D films need the Mac render helper with Blender: the render helper does not answer.");
+      await page.goto("/videos/new");
+      await expect(page.getByTestId("film-3d-problem")).toContainText("does not answer");
+      await expect(page.getByLabel("Style").locator('option[value="blender-3d"]')).toBeDisabled();
+
+      await saveFilm3dCheck(db(), null);
+      await page.goto("/videos/new");
+      await page.getByLabel("Style").selectOption("blender-3d");
+      await expect(page.getByTestId("film-3d-note")).toContainText("Rendering takes about 45 to 80 minutes");
+      await expect(page.getByLabel("Shape").locator("option")).toHaveText(["Tall, 1080×1920 (a Short)"]);
+      await look(page, `new-3d-${scheme}`);
     });
   });
 }

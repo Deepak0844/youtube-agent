@@ -67,3 +67,28 @@ describe("stage runner heartbeat", () => {
     expect(counts().heartbeatsAfterFinish).toBe(0);
   });
 });
+
+// A 3D film's render takes hours: it gets its own limit, and the heartbeat keeps its lease all that time.
+describe("a 3D film's render limit", () => {
+  const config = { timeoutStageS: 0.05, film3dRenderTimeoutS: 5, engine: { enabled: true, buildTimeoutS: 0 }, render: { timeoutS: 0 } } as unknown as StageRunnerDeps["config"];
+  const run = async (film3d: boolean) => {
+    const { ports, counts } = setup(0);
+    const timedOut: string[] = [];
+    const out = await runStageWith(
+      { ...ports, getStage: async () => ({ id: "s1", name: "render", inputHash: "h", videoId: "v1" }), film3d: async (v) => film3d && v === "v1", timeOut: async (_c, why) => (timedOut.push(why), "failed" as const) },
+      { provider: { call: async () => ({ result: 1, actualMicroUsd: 0 }) }, ttlMs: 30, workerId: "w", config, handler: async () => (await sleep(200), {}) },
+      { stageRunId: "s1", inputHash: "h" },
+    );
+    return { out, timedOut, beats: counts().heartbeatsBefore };
+  };
+
+  it("lets a 3D render run past the stage limit, with the lease kept", async () => {
+    const r = await run(true);
+    expect(r.out.kind).toBe("committed");
+    expect(r.beats).toBeGreaterThan(3);
+  });
+
+  it("keeps a web film's render on the old rule", async () => {
+    expect((await run(false)).timedOut).toEqual(["stage_timeout"]);
+  });
+});

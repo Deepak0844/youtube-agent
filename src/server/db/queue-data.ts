@@ -40,6 +40,14 @@ export type GateContent =
       usedInr: number;
     }
   | {
+      /** A 3D film's test pictures: what the owner approves before the long render. */
+      kind: "film_look";
+      /** Signed links; empty when the media key is locked. */
+      pictures: string[];
+      limitInr: number;
+      usedInr: number;
+    }
+  | {
       kind: "outline";
       /** null when the stored outline could not be read in its usual shape */
       outline: { chapters: Array<{ title: string; line: string; targetS: number; words: number }>; totalS: number; words: number; minMinutes: number; maxMinutes: number } | null;
@@ -165,6 +173,15 @@ export async function uploadFor(db: pg.Pool, videoId: string): Promise<StripInpu
   return r.rows[0]?.status ?? null;
 }
 
+/** Only the names the look step makes: a stored body can never point the page at another file. */
+const LOOK_PICTURE = /^look-[0-9a-f]{8}-[1-9]\.(jpg|png)$/;
+
+/** A film's money, for the cards that spend more of it. */
+async function filmMoney(db: pg.Pool, videoId: string): Promise<{ limitInr: number; usedInr: number } | null> {
+  const film = await loadFilm(db, videoId);
+  return film && { limitInr: film.limitInr, usedInr: Math.round(Math.max(film.liveUsd, film.state.spentUsd) * (await loadInrRate(db))) };
+}
+
 /** The plan card of a film made from the app, or null for every other video. */
 async function filmPlan(db: pg.Pool, videoId: string, body: unknown): Promise<GateContent | null> {
   const film = await loadFilm(db, videoId);
@@ -173,8 +190,7 @@ async function filmPlan(db: pg.Pool, videoId: string, body: unknown): Promise<Ga
   if (typeof b.treatment !== "string" || typeof b.facts !== "string" || !Array.isArray(b.lines)) return null;
   const { rows, skipped } = factRows(b.facts);
   const lines = b.lines.map(asObj).filter((l) => typeof l.text === "string").map((l) => ({ id: str(l.id), text: str(l.text), ...(typeof l.say === "string" && { say: l.say }) }));
-  const usedUsd = Math.max(film.liveUsd, film.state.spentUsd);
-  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, limitInr: film.limitInr, usedInr: Math.round(usedUsd * (await loadInrRate(db))) };
+  return { kind: "film_plan", facts: rows, skipped, treatment: b.treatment, lines, ...(await filmMoney(db, videoId))! };
 }
 
 async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<ReturnType<typeof readSnapshot>>, "no_video">, lang: string, videoId: string, sign: Awaited<ReturnType<typeof mediaSigner>>, style: string | null): Promise<GateContent> {
@@ -193,6 +209,11 @@ async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<Re
     if (!parsed.success) return { kind: "script", title: "Script", description: null, narration: JSON.stringify(c.script?.body ?? null), words: 0, beats: 0, beatRows: [], shownForReal: null, style, claims: [], readable: false, spoken: [] };
     const s = parsed.data;
     return { kind: "script", title: s.title, description: s.description ?? null, narration: s.narration, words: isLang(lang) ? wordCount(s.narration) : s.narration.split(/\s+/).filter(Boolean).length, beats: s.beats.length, beatRows: buildBeatRows(s.beats), shownForReal: s.shown_for_real ?? null, style, claims: claimsOf(s).claims, readable: true, spoken: s.beats.filter((b) => typeof b.spoken_as === "string") };
+  }
+  if (gate === "look") {
+    const files = asObj(c.look_frames?.body).files;
+    const pictures = (Array.isArray(files) ? files : []).flatMap((f) => (typeof f === "string" && LOOK_PICTURE.test(f) ? (src(`videos/${videoId}/${f}`) ?? []) : []));
+    return { kind: "film_look", pictures, ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
   }
   if (gate === "cost") return costGateContent(c.cost_plan?.body);
   if (gate === "video") {

@@ -3,6 +3,8 @@ import { insertEvent } from "./events";
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
 import type { GateId } from "@/server/core/gates";
 import { uuidv7 } from "@/server/core/ids";
+import type { FilmStyle } from "@/server/core/film-form";
+import { isBlender } from "@/server/mango/prompts";
 import {
   STAGE_NAMES,
   ACTIVE_STATUSES,
@@ -47,6 +49,8 @@ export interface PipelineReaders {
   feedback(db: pg.PoolClient, videoId: string): Promise<string | null>;
   /** Mango films: "<number of script send-backs>:<newest note>", so the same note sent twice still makes a new plan. */
   filmFeedback?(db: pg.PoolClient, videoId: string): Promise<string | null>;
+  /** 3D films: "<number of test-picture send-backs>:<newest note>", or null. */
+  lookFeedback?(db: pg.PoolClient, videoId: string): Promise<string | null>;
   /** Long videos: the note on the newest outline send-back, or null. Optional: readers without it mean "never sent back". */
   outlineFeedback?(db: pg.PoolClient, videoId: string): Promise<string | null>;
 }
@@ -130,16 +134,19 @@ async function buildView(c: pg.PoolClient, v: VideoLocked, readers: PipelineRead
   const runs: PipelineView["runs"] = {};
   for (const r of runsQ.rows) if ((STAGE_NAMES as readonly string[]).includes(r.name)) runs[r.name as StageName] = { status: r.status, inputHash: r.input_hash };
   const requireEvidence = (await getSetting(c, "policy.require_evidence")) === true;
-  const film = v.kind === "mango" && (await c.query("select 1 from films where video_id = $1", [v.id])).rowCount === 1;
+  const filmRow = v.kind === "mango" ? (await c.query<{ style: string | null }>("select brief->>'style' as style from films where video_id = $1", [v.id])).rows[0] : undefined;
+  const film = filmRow !== undefined;
+  const film3d = isBlender((filmRow?.style ?? undefined) as FilmStyle | undefined);
   return {
     kind: v.kind,
     film,
     format: v.format,
-    flags: { requireEvidence, paidGeneration: paid, ...(v.derive_from_scene !== null ? { derived: true } : {}) },
+    flags: { requireEvidence, paidGeneration: paid, ...(v.derive_from_scene !== null ? { derived: true } : {}), ...(film3d ? { film3d: true } : {}) },
     // A long video's chosen length range is part of its parameters (a short adds nothing, so every short hash stays what it was).
     paramsHash: sha256Hex(canonicalJson({ format: v.format, kind: v.kind_origin ?? v.kind, language: v.language, topic: v.topic, notes: v.notes, ...(v.format === "long" ? { length: [v.length_min_minutes, v.length_max_minutes] } : {}), ...(v.derive_from_scene !== null ? { derive: [v.derived_from, v.derive_from_scene, v.derive_to_scene] } : {}) })),
     ...(v.derive_from_scene !== null ? { derivedSource: await derivedSourceDigest(c, v.derived_from) } : {}),
     feedback: film && readers.filmFeedback ? await readers.filmFeedback(c, v.id) : await readers.feedback(c, v.id),
+    ...(film3d && readers.lookFeedback ? { lookFeedback: await readers.lookFeedback(c, v.id) } : {}),
     ...(v.format === "long" && readers.outlineFeedback ? { outlineFeedback: await readers.outlineFeedback(c, v.id) } : {}),
     content: shas,
     runs,

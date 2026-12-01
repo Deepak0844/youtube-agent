@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { parseFilmForm, type FilmRequest } from "@/server/core/film-form";
 import { startFilm, type FilmChecks } from "@/server/db/film-create";
 import { loadFilm } from "@/server/db/films";
+import { saveFilm3dCheck } from "@/server/db/worker-film3d";
 import { setSetting } from "@/server/db/settings";
 import { withTestDb, type TestDb } from "../support/db";
 
@@ -35,6 +36,41 @@ const counts = async () => ({
   films: (await db.pool.query("select count(*)::int as n from films")).rows[0].n as number,
 });
 const none = { videos: 0, films: 0 };
+
+describe("a 3D film from the form", () => {
+  const three = (over: Partial<FilmRequest> = {}) => request({ style: "blender-3d", ...over });
+
+  it("is made with the test-picture stop when the worker says the Mac can draw", async () => {
+    await saveFilm3dCheck(db.pool, null);
+    const r = await startFilm(db.pool, queue(), OWNER, three(), ready);
+    if (!r.ok) throw new Error(r.message);
+    const film = (await loadFilm(db.pool, r.videoId))!;
+    expect(film.brief.style).toBe("blender-3d");
+    expect(film.state.reviewFrames).toBe(true);
+  });
+
+  it("is refused before anything is made when the Mac cannot draw, with the reason", async () => {
+    const why = "3D films need the Mac render helper with Blender: the render helper does not answer.";
+    await saveFilm3dCheck(db.pool, why);
+    expect(await startFilm(db.pool, queue(), OWNER, three(), ready)).toEqual({ ok: false, message: why });
+    expect(await counts()).toEqual(none);
+  });
+
+  it("is refused when the worker has not checked lately, or never", async () => {
+    await db.ownerPool.query("delete from worker_film3d");
+    expect(await startFilm(db.pool, queue(), OWNER, three(), ready)).toMatchObject({ ok: false, message: expect.stringContaining("has not checked") });
+    await saveFilm3dCheck(db.pool, null);
+    await db.ownerPool.query("update worker_film3d set at = now() - interval '5 minutes'");
+    expect(await startFilm(db.pool, queue(), OWNER, three(), ready)).toMatchObject({ ok: false });
+    expect(await counts()).toEqual(none);
+  });
+
+  it("is tall only", async () => {
+    await saveFilm3dCheck(db.pool, null);
+    expect(await startFilm(db.pool, queue(), OWNER, three({ size: "1920x1080" }), ready)).toEqual({ ok: false, message: "A 3D film is tall only." });
+    expect(await counts()).toEqual(none);
+  });
+});
 
 describe("startFilm", () => {
   it("makes one video and one film with the current limit, and queues the research step", async () => {
@@ -173,22 +209,12 @@ describe("parseFilmForm", () => {
   });
 });
 
-// SAFETY: a films row is what lets the worker spend on a film, so only the New video form's code may make one the worker
-// will work on. One exception: the owner's 3D test command (film-command.ts). Its films are made as cancelled videos,
-// which the worker never advances (tests/integration/mango/blender-rehearsal.test.ts), and nothing in the app calls it.
+// SAFETY: a films row is what lets the worker spend on a film, so only the New video form's code may make one.
 describe("who can make a film row", () => {
   const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(path.join(d, n)).isDirectory() ? walk(path.join(d, n)) : [path.join(d, n)]));
   const sources = (dir: string, what: RegExp) => walk(dir).filter((f) => /\.(ts|tsx)$/.test(f) && what.test(readFileSync(f, "utf8"))).sort();
-  it("is only the film form's database code, and the 3D test command", () => {
-    expect(sources("src", /\bcreateFilm\b|insert into films\b/i)).toEqual(["src/server/db/film-create.ts", "src/server/db/films.ts", "src/server/mango/film-command.ts"]);
+  it("is only the film form's database code", () => {
+    expect(sources("src", /\bcreateFilm\b|insert into films\b/i)).toEqual(["src/server/db/film-create.ts", "src/server/db/films.ts"]);
     expect(sources("src", /\bstartFilm\b/)).toEqual(["src/app/(app)/videos/new/actions.ts", "src/server/db/film-create.ts"]);
-  });
-  it("the 3D test command is called by its script alone, and makes only videos the worker leaves alone", () => {
-    expect(sources("src", /film-command|\bstartTestFilm\b|\bcontinueTestFilm\b/)).toEqual(["src/server/mango/film-command.ts"]);
-    expect(sources("scripts", /\bstartTestFilm\b/)).toEqual(["scripts/blender-film-test.ts"]);
-    const command = readFileSync("src/server/mango/film-command.ts", "utf8");
-    expect(command.indexOf("set status = 'cancelled'")).toBeGreaterThan(-1);
-    expect(command.indexOf("set status = 'cancelled'")).toBeLessThan(command.indexOf("await createFilm("));
-    expect(command).toContain('video?.status !== "cancelled"');
   });
 });

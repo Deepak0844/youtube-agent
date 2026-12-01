@@ -6,8 +6,8 @@ import { GATE_SUITES, gatesWithoutSuite, suiteProblems, expectApprovalVoidedByCh
 
 // Doc 02 4.4 as data, plus the registry rule: a gate row without a test suite (or an explicit todoPhase) fails the build.
 describe("GATES (Doc 02 4.4)", () => {
-  it("has exactly the twelve documented gates, once each", () => {
-    expect([...GATE_IDS]).toEqual(["outline", "script", "cost", "chapter", "video", "thumbnail", "evidence", "publish", "comment_reply", "allow_public", "live_title"]);
+  it("has exactly the documented gates, once each", () => {
+    expect([...GATE_IDS]).toEqual(["outline", "script", "look", "cost", "chapter", "video", "thumbnail", "evidence", "publish", "comment_reply", "allow_public", "live_title"]);
     expect(new Set(GATES.map((g) => g.id)).size).toBe(GATES.length);
   });
   it("every gate is session-only and hash-bound, with a non-empty description of what the hash covers", () => {
