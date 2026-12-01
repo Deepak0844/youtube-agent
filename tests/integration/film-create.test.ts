@@ -173,13 +173,22 @@ describe("parseFilmForm", () => {
   });
 });
 
-// SAFETY: a films row is what lets the worker spend on a film, so only the New video form's code may make one.
+// SAFETY: a films row is what lets the worker spend on a film, so only the New video form's code may make one the worker
+// will work on. One exception: the owner's 3D test command (film-command.ts). Its films are made as cancelled videos,
+// which the worker never advances (tests/integration/mango/blender-rehearsal.test.ts), and nothing in the app calls it.
 describe("who can make a film row", () => {
-  it("is only the film form's database code", () => {
-    const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(path.join(d, n)).isDirectory() ? walk(path.join(d, n)) : [path.join(d, n)]));
-    const users = walk("src").filter((f) => /\.(ts|tsx)$/.test(f) && /\bcreateFilm\b|insert into films\b/i.test(readFileSync(f, "utf8"))).sort();
-    expect(users).toEqual(["src/server/db/film-create.ts", "src/server/db/films.ts"]);
-    const callers = walk("src").filter((f) => /\.(ts|tsx)$/.test(f) && /\bstartFilm\b/.test(readFileSync(f, "utf8"))).sort();
-    expect(callers).toEqual(["src/app/(app)/videos/new/actions.ts", "src/server/db/film-create.ts"]);
+  const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(path.join(d, n)).isDirectory() ? walk(path.join(d, n)) : [path.join(d, n)]));
+  const sources = (dir: string, what: RegExp) => walk(dir).filter((f) => /\.(ts|tsx)$/.test(f) && what.test(readFileSync(f, "utf8"))).sort();
+  it("is only the film form's database code, and the 3D test command", () => {
+    expect(sources("src", /\bcreateFilm\b|insert into films\b/i)).toEqual(["src/server/db/film-create.ts", "src/server/db/films.ts", "src/server/mango/film-command.ts"]);
+    expect(sources("src", /\bstartFilm\b/)).toEqual(["src/app/(app)/videos/new/actions.ts", "src/server/db/film-create.ts"]);
+  });
+  it("the 3D test command is called by its script alone, and makes only videos the worker leaves alone", () => {
+    expect(sources("src", /film-command|\bstartTestFilm\b|\bcontinueTestFilm\b/)).toEqual(["src/server/mango/film-command.ts"]);
+    expect(sources("scripts", /\bstartTestFilm\b/)).toEqual(["scripts/blender-film-test.ts"]);
+    const command = readFileSync("src/server/mango/film-command.ts", "utf8");
+    expect(command.indexOf("set status = 'cancelled'")).toBeGreaterThan(-1);
+    expect(command.indexOf("set status = 'cancelled'")).toBeLessThan(command.indexOf("await createFilm("));
+    expect(command).toContain('video?.status !== "cancelled"');
   });
 });
