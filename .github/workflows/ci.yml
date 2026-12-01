@@ -87,6 +87,24 @@ jobs:
         timeout-minutes: 15
         run: npm run test:integration -- --run tests/integration/engine-chaos.test.ts --reporter=verbose
 
+  # The Windows bits only: path forms, line endings, the helper's process stop and its install scripts. No containers
+  # (a Windows runner cannot run Linux containers), so this does not prove the studio runs on Windows.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --project unit tests/unit/mount-forms.test.ts tests/unit/repo-line-endings.test.ts tests/unit/helper-kill-tree.test.ts tests/unit/helper-windows-scripts.test.ts
+      - name: Shell scripts are checked out with Linux line endings
+        shell: bash
+        run: |
+          if git ls-files '*.sh' | xargs grep -l $'\r'; then echo "CRLF in a shell script"; exit 1; fi
+
   e2e:
     runs-on: ubuntu-latest
     # next build + next start + the auth suites (workers: 1 on purpose) take a while.
