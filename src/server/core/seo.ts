@@ -54,6 +54,8 @@ export interface SeoBody {
   /** sha256 of the approved script these were written for */
   scriptHash: string;
   keyword: string;
+  /** "autocomplete": the phrase is one people type (or part of one); "model": no data, the model's own guess. Absent on older saved titles. */
+  keywordSource?: "autocomplete" | "model";
   options: SeoOption[];
   description: string;
   descriptionChecks: Check[];
@@ -62,6 +64,19 @@ export interface SeoBody {
   /** Shorts only; absent on titles saved before Instagram text existed */
   instagram?: InstagramText;
 }
+/** The topic area a video's SEO wording is tuned for. */
+export type SeoNiche = "objects" | "tech" | "science-history" | "money" | "kids";
+export const SEO_PACKS: Record<SeoNiche, string> = {
+  objects: 'Topic area: how a physical object works. A title like "How a [thing] really works" suits it; the thing\'s name is the search phrase.',
+  tech: "Topic area: how software or the internet works. Use the technology's common name (for example HTTPS, DNS) as the search phrase; a title says the problem it solves.",
+  "science-history": "Topic area: an invention or discovery. Use its name as the search phrase; say who or when only if the script says it.",
+  money: 'Topic area: how a money system works. Never promise returns or savings; never write "guaranteed"; say how it works.',
+  kids: "Topic area: a children's story. Titles are plain and warm: the character and the lesson. No clickbait, nothing scary.",
+};
+/** A film's brief says its topic area: a story is "kids", a ladder carries its own niche. */
+export const seoNiche = (b: { shape?: string | null; niche?: string | null } | undefined): SeoNiche | undefined =>
+  b?.shape === "story" ? "kids" : b?.niche && b.niche in SEO_PACKS ? (b.niche as SeoNiche) : undefined;
+
 export interface SeoContext {
   lang: Lang;
   format: "short" | "long";
@@ -70,6 +85,9 @@ export interface SeoContext {
   /** http(s) URLs of the sourced claims, in order */
   sources: string[];
   scriptHash: string;
+  /** What people type for this topic (YouTube suggest). Empty or absent: no data, the keyword is the model's own guess. */
+  keywords?: readonly string[];
+  niche?: SeoNiche;
 }
 
 const tokens = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
@@ -152,6 +170,11 @@ function validateInstagram(raw: unknown, keyword: string): { text?: InstagramTex
   return { text, problems };
 }
 
+const fromData = (keyword: string, phrases: readonly string[] | undefined): boolean => {
+  const k = keyword.toLowerCase();
+  return (phrases ?? []).some((p) => p.toLowerCase().includes(k) || k.includes(p.toLowerCase()));
+};
+
 export type SeoResult = { ok: true; body: SeoBody } | { ok: false; problems: string[] };
 
 /** The hard gate. Everything it rejects is told back to the model; what only warns is stored with its check marks. */
@@ -186,6 +209,7 @@ export function validateSeo(raw: unknown, ctx: SeoContext): SeoResult {
       version: 1,
       scriptHash: ctx.scriptHash,
       keyword: m.keyword,
+      keywordSource: fromData(m.keyword, ctx.keywords) ? "autocomplete" : "model",
       options: m.titles.map((t, i) => ({ angle: ANGLES[i]!, text: t.text, checks: titleChecks(t.text, m.keyword, ctx) })),
       description,
       descriptionChecks: descriptionChecks(description, ctx),
@@ -211,8 +235,8 @@ export function seoMessages(ctx: SeoContext, topic: string): Message[] {
     ? `
 - "instagram": text for the same video posted as an Instagram Reel, written for Instagram search with the words a viewer would type. Do not copy the YouTube description. Only say what the script says.
   - "title": the caption's first line, ${IG_TITLE_MAX} characters or fewer, containing the search phrase. No ALL CAPS words or unsupported claims.
-  - "caption": a few short natural lines that use the words people would search for.
-  - "hashtags": ${IG_TAGS_MIN}-${IG_TAGS_MAX} different hashtags specific to this topic. Never ${[...IG_GENERIC].map((g) => `#${g}`).join(", ")}. Letters, numbers and _ only.
+  - "caption": a few short natural lines that use the words people would search for. The first line is a hook that makes a stranger keep reading.
+  - "hashtags": ${IG_TAGS_MIN}-${IG_TAGS_MAX} different hashtags specific to this topic, built from words in the search phrases and the topic area. Never ${[...IG_GENERIC].map((g) => `#${g}`).join(", ")}. Letters, numbers and _ only.
   - No links, and no hashtags inside "title" or "caption". All three together: ${IG_CAPTION_MAX} characters or fewer.`
     : "";
   const igShape = short ? `,"instagram":{"title":"...","caption":"...","hashtags":["#..."]}` : "";
@@ -220,9 +244,9 @@ export function seoMessages(ctx: SeoContext, topic: string): Message[] {
     {
       role: "system",
       content: `You write ${short ? "YouTube and Instagram" : "YouTube"} search metadata for ONE finished faceless ${ctx.format} video. ${RULES}
-Write in ${lang}${indic ? `, adding the English search phrase where it reads naturally (many viewers search in English)` : ""}. Only say what the script says; never promise more.
+${ctx.niche ? `${SEO_PACKS[ctx.niche]}\n` : ""}Write in ${lang}${indic ? `, adding the English search phrase where it reads naturally (many viewers search in English)` : ""}. Only say what the script says; never promise more.
 Rules:
-- "keyword": the main search phrase a viewer would type (2-5 words).
+- "keyword": the main search phrase a viewer would type (2-5 words).${ctx.keywords?.length ? ' Choose it from the "search phrases people type" block (you may shorten one).' : ""}
 - 3 titles in this order, each ${TITLE_MAX} characters or fewer: (1) clear, with the main search phrase first; (2) curiosity; (3) a number or a surprise that is really in the script. No ALL CAPS words, no "best ever", "guaranteed", "you won't believe" or similar claims.
 - "intro": exactly 2 lines (separated by a newline), ${INTRO_MAX} characters or fewer in all: line 1 has the search phrase, line 2 is the plain promise.
 - "summary": 2-3 short lines that use the script's own key words.
@@ -231,6 +255,6 @@ Rules:
 - "pinned_comment": one question that invites a reply.${igRules}
 Reply with ONLY JSON: {"keyword":"...","titles":[{"text":"..."},{"text":"..."},{"text":"..."}],"intro":"line 1\\nline 2","summary":"...","hashtags":["#..."],"tags":["..."],"pinned_comment":"..."${igShape}}`,
     },
-    { role: "user", content: `${fenceUntrusted("topic", topic)}\n\n${fenceUntrusted("narration", ctx.narration)}` },
+    { role: "user", content: [fenceUntrusted("topic", topic), ...(ctx.keywords?.length ? [fenceUntrusted("search phrases people type", ctx.keywords.join("\n"))] : []), fenceUntrusted("narration", ctx.narration)].join("\n\n") },
   ];
 }

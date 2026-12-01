@@ -39,6 +39,8 @@ export interface StageDeps {
   /** Word times for audio whose provider gave none (whisper). Absent or failing = estimated times, never invented exact ones. */
   align?: (a: AlignArgs) => Promise<CaptionsBody>;
   image: ImageProvider;
+  /** What people type for a topic (YouTube suggest). Absent or failing = the SEO step marks its keyword "no data". */
+  keywords?: (topic: string, lang: Lang) => Promise<string[]>;
   /** The routed hosted image provider by registry id (production). Refuses before any money is reserved when it is off, unpriced or has no key. */
   imageFor?: (providerId: string) => Promise<ImageProvider>;
   renderer: Renderer;
