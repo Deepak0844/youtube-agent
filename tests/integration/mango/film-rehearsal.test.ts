@@ -44,6 +44,19 @@ describe("a film, from the form to the video approval", () => {
     for (const f of ["STYLE.md", "demo/engine/wb.js", "demo/fonts/EMSTech.json", "demo/CREDITS"]) expect(existsSync(path.join(ref, f)), f).toBe(true);
   }, 600_000);
 
+  it("a slower voice pace saved on the film reaches the director and makes every voiced line longer", async () => {
+    const w = await world([PLAN, BUILD]);
+    // The stand-in voice makes 2 s lines; at 20% slower each lasts about 2.4 s.
+    await db.pool.query(`update films set brief = brief || '{"slowerPct":20}', state = jsonb_set(state, '{brief,slowerPct}', '20') where video_id = $1`, [w.videoId]);
+    await w.work();
+    await w.decide("script");
+    await w.work();
+    expect(w.runs()[0]!.inputs["brief.md"]).toContain("slowed by 20%");
+    const durations = JSON.parse(w.runs()[1]!.inputs["durations.json"]!) as Record<string, number>;
+    expect(Object.keys(durations)).toHaveLength(2);
+    for (const s of Object.values(durations)) expect(s).toBeCloseTo(2.4, 1);
+  }, 600_000);
+
   it("takes a send-back, then a usage limit, and still gets to the video approval", async () => {
     const w = await world([PLAN, PLAN, { then: "limit" }, BUILD]);
     await w.work();
