@@ -1,0 +1,70 @@
+;; SECURITY CONTROL: the sandbox of every Blender run that draws code an AI wrote (helper/blender/sandbox.ts).
+;; BOX is the one folder of the job. Everything not listed is refused. A change here needs a careful safety review and
+;; `npm run helper:blender-selftest`; passing it covers only what it tries, so look for new ways out as well.
+(version 1)
+(deny default)
+
+;; Apple's base rules: what any program needs to start. It also allows more than we want: see the denials below, which
+;; come after it and so win.
+(import "system.sb")
+
+;; Everything the base rules open beyond starting a program is closed again here; what drawing needs is allowed further
+;; down. Found by trying: core files in /cores (a way to write outside the box), the certificate service (it makes
+;; network requests for whoever asks), the account list, shared memory and a socket to the system log.
+;; A denial without a filter does NOT override a base rule that has one: each of these names what it refuses.
+(deny mach-lookup)
+(deny mach-lookup (global-name-prefix ""))
+(deny mach-lookup (local-name-prefix ""))
+(deny mach-register)
+(deny mach-register (local-name-prefix ""))
+(deny network*)
+(deny network-outbound (literal "/private/var/run/syslog"))
+(deny ipc-posix-shm*)
+(deny ipc-posix-shm* (ipc-posix-name-prefix ""))
+(deny ipc-posix-shm-read* (ipc-posix-name "apple.shm.notification_center") (ipc-posix-name-prefix "apple.cfprefs."))
+(deny file-write* (prefix "/cores"))
+(deny file-write-create (require-all (prefix "/cores/") (vnode-type REGULAR-FILE)))
+(deny file-read* (literal "/private/etc/passwd") (literal "/private/etc/master.passwd")
+  (literal "/private/var/db/DarwinDirectory/local/recordStore.data"))
+
+;; Blender itself is the only program that may be started.
+(allow process-exec (literal "/Applications/Blender.app/Contents/MacOS/Blender"))
+
+;; system.sb allows every system-information read, other programs' startup settings among them: undone, then only the
+;; machine and system version facts Blender needs.
+(deny sysctl-read)
+(allow sysctl-read (sysctl-name-prefix "hw.") (sysctl-name-prefix "machdep.cpu.")
+  (sysctl-name "kern.ostype" "kern.osrelease" "kern.osversion" "kern.osproductversion" "kern.version" "kern.osvariant_status"
+    "kern.maxfilesperproc" "kern.argmax" "kern.hostname" "sysctl.proc_translated" "kern.secure_kernel" "kern.bootargs"
+    "security.mac.lockdown_mode_state"))
+
+;; File details only on the way to the box and to Blender, never of any path someone knows.
+(allow file-read-metadata (path-ancestors (param "BOX")) (path-ancestors "/Applications/Blender.app"))
+
+;; Reading: Blender, the system and its fonts, and the box.
+(allow file-read*
+  (subpath "/Applications/Blender.app")
+  (subpath "/System")
+  (subpath "/usr/lib")
+  (subpath "/usr/share")
+  (subpath "/Library/Fonts")
+  (subpath (param "BOX")))
+;; Writing: the box only. No shared graphics cache: normal Blender reads that one.
+(allow file-write* (subpath (param "BOX")))
+
+;; No service may be looked up but the ones below. system.sb also allows any XPC service: undone by name as well.
+(deny mach-lookup (xpc-service-name-prefix ""))
+
+;; The graphics chip and the service that compiles its programs.
+(allow iokit-open (iokit-user-client-class "AGXDeviceUserClient") (iokit-user-client-class "IOSurfaceRootUserClient"))
+(allow mach-lookup (global-name "com.apple.MTLCompilerService"))
+(allow mach-lookup (xpc-service-name "com.apple.MTLCompilerService"))
+;; The compiler service is given read access to Blender's own folder.
+(allow file-issue-extension (require-all (extension-class "com.apple.app-sandbox.read") (subpath "/Applications/Blender.app")))
+;; Blender registers as a Mac app before it can use the graphics chip, and crashes without this. Opening anything stays
+;; refused (no lsopen rule); the self-test tries three ways.
+(allow mach-lookup (global-name "com.apple.coreservices.launchservicesd"))
+
+;; Other programs: their startup settings can hold passwords and keys (shown readable without these two lines).
+(deny process-info*)
+(allow process-info* (target self))
