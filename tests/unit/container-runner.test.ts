@@ -76,7 +76,7 @@ describe("dockerRunner.run", () => {
 describe("dockerRunner.run: unsafe folders", () => {
   it("refuses a folder whose path could add mount options, before anything runs", async () => {
     const { runner, ctx, specs } = setup();
-    for (const bad of ["/data/a:/etc", "/data/a,ro", "relative/dir"]) await expect(runner.run(ctx, { ...job, inDir: bad }), bad).rejects.toThrow("cannot be mounted safely");
+    for (const bad of ['/data/a"b', "/data/a,ro", "/data/a\nb", "relative/dir"]) await expect(runner.run(ctx, { ...job, inDir: bad }), bad).rejects.toThrow("cannot be mounted safely");
     expect(specs).toHaveLength(0);
   });
 });
