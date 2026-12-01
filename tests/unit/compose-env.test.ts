@@ -23,6 +23,13 @@ describe("renderComposeEnv", () => {
     expect(env.RENDER_RUNNER_TOKEN).not.toBe(env.YTSTUDIO_APP_PASSWORD);
     expect(env.VAULT_MASTER_KEY).toHaveLength(44);
   });
+  it("adds RENDER_MOUNT_ROOT right after HOST_STORAGE_ROOT only when given", () => {
+    const base = { hostStorageRoot: "/srv/studio/data", uid: 1, gid: 1, dockerGid: 0, password: () => "x".repeat(32), masterKey: () => "k" };
+    const lines = renderComposeEnv({ ...base, mountRoot: "/run/desktop/mnt/host/c/Users/x/data" }).trim().split("\n");
+    const at = lines.findIndex((l) => l.startsWith("HOST_STORAGE_ROOT="));
+    expect(lines[at + 1]).toBe("RENDER_MOUNT_ROOT=/run/desktop/mnt/host/c/Users/x/data");
+    expect(make()).not.toContain("RENDER_MOUNT_ROOT");
+  });
   it("refuses a relative storage root", () => {
     expect(() => renderComposeEnv({ hostStorageRoot: "data", uid: 1, gid: 1, dockerGid: 0, password: () => "x".repeat(32), masterKey: () => "k" })).toThrow("absolute");
   });

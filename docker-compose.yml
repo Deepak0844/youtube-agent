@@ -130,6 +130,7 @@ services:
       MANGO_SOUND_IMAGE: ${MANGO_SOUND_IMAGE:-ytstudio-mango-sound:dev}
       MANGO_RENDER_IMAGE: ${MANGO_RENDER_IMAGE:-ytstudio-mango-render:dev}
       HOST_STORAGE_ROOT: ${HOST_STORAGE_ROOT} # the host-side path of /data: the prefix of every render mount
+      RENDER_MOUNT_ROOT: ${RENDER_MOUNT_ROOT:-${HOST_STORAGE_ROOT}} # the same folder as Docker spells it: Windows needs another form, which compose:up finds
       RENDER_RUNNER_TOKEN: ${RENDER_RUNNER_TOKEN}
     volumes:
       - ${HOST_STORAGE_ROOT}:/data:ro # only to check that a job's folders are real folders inside it; never written
