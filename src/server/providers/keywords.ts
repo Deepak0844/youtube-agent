@@ -8,8 +8,16 @@ const TIMEOUT_MS = 8_000;
 const MAX_BYTES = 64 * 1024;
 const defaultFetcher: KeywordFetcher = async (url) => {
   const res = await safeFetch(url, { redirect: "manual" }, { mode: "indirect", maxRedirects: 0, timeoutMs: TIMEOUT_MS });
-  if (!res.ok) throw new Error(`suggest ${res.status}`);
-  return (await res.text()).slice(0, MAX_BYTES);
+  if (!res.ok) { void res.body?.cancel(); throw new Error(`suggest ${res.status}`); }
+  // Read at most MAX_BYTES: a reply that is longer is cut and cancelled, never read whole.
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const c of res.body ?? []) {
+    chunks.push(c as Uint8Array);
+    size += (c as Uint8Array).length;
+    if (size > MAX_BYTES) { void res.body?.cancel(); break; }
+  }
+  return Buffer.concat(chunks).subarray(0, MAX_BYTES).toString("utf8");
 };
 
 /**

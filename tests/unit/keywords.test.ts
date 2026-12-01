@@ -11,6 +11,9 @@ describe("seedQueries", () => {
     expect(seedQueries("ab")).toEqual([]);
     expect(seedQueries("")).toEqual([]);
   });
+  it("keeps a word's joiner characters together (Malayalam, Hindi)", () => {
+    expect(seedQueries("ക്\u200dഷേത്രം എങ്ങനെ")[0]).toContain("\u200d");
+  });
   it("works on Tamil words", () => {
     expect(seedQueries("மைக்ரோவேவ் எப்படி வேலை செய்கிறது").length).toBeGreaterThan(0);
   });
@@ -23,6 +26,7 @@ describe("autocompleteUrl", () => {
     expect(u.searchParams.get("q")).toBe("how a lock&x=1");
     expect(u.searchParams.get("hl")).toBe("ta");
     expect(u.searchParams.get("ds")).toBe("yt");
+    expect(u.searchParams.get("ie")).toBe("utf-8");
   });
 });
 

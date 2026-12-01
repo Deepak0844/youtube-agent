@@ -6,7 +6,7 @@ import type { Lang } from "./lang";
 export const KEYWORDS_KEPT = 12;
 const PER_QUERY_MAX = 10;
 const LEADING = new Set(["how", "why", "what", "when", "who", "does", "do", "is", "are", "a", "an", "the", "to", "of"]);
-const words = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+const words = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{M}\p{N}\u200c\u200d]+/u).filter(Boolean);
 
 /** Up to 4 short prompts for the suggest box, from the topic's core words: "how a microwave heats food" gives "microwave heats food" and "microwave heats", each plain and with a trailing space. */
 export function seedQueries(topic: string): string[] {
@@ -17,7 +17,7 @@ export function seedQueries(topic: string): string[] {
 }
 
 export const autocompleteUrl = (q: string, lang: Lang): string =>
-  `https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=${lang}&q=${encodeURIComponent(q)}`;
+  `https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=${lang}&ie=utf-8&oe=utf-8&q=${encodeURIComponent(q)}`;
 
 /** The suggestions in a reply of the shape ["query", ["phrase", ...]]; anything else gives []. Text is cleaned: it is untrusted. */
 export function parseAutocomplete(body: string): string[] {

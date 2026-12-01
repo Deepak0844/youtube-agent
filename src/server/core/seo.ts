@@ -75,7 +75,7 @@ export const SEO_PACKS: Record<SeoNiche, string> = {
 };
 /** A film's brief says its topic area: a story is "kids", a ladder carries its own niche. */
 export const seoNiche = (b: { shape?: string | null; niche?: string | null } | undefined): SeoNiche | undefined =>
-  b?.shape === "story" ? "kids" : b?.niche && b.niche in SEO_PACKS ? (b.niche as SeoNiche) : undefined;
+  b?.shape === "story" ? "kids" : b?.niche && Object.hasOwn(SEO_PACKS, b.niche) ? (b.niche as SeoNiche) : undefined;
 
 export interface SeoContext {
   lang: Lang;
@@ -170,9 +170,17 @@ function validateInstagram(raw: unknown, keyword: string): { text?: InstagramTex
   return { text, problems };
 }
 
+const wordsOf = (t: string): string[] => t.toLowerCase().split(/[^\p{L}\p{M}\p{N}\u200c\u200d]+/u).filter(Boolean);
+
+/** The keyword's words appear in a row inside one of the phrases people type. Whole words only: "ai" is not found in "explained". */
 const fromData = (keyword: string, phrases: readonly string[] | undefined): boolean => {
-  const k = keyword.toLowerCase();
-  return (phrases ?? []).some((p) => p.toLowerCase().includes(k) || k.includes(p.toLowerCase()));
+  const k = wordsOf(keyword);
+  if (k.length === 0) return false;
+  return (phrases ?? []).some((p) => {
+    const w = wordsOf(p);
+    for (let i = 0; i + k.length <= w.length; i++) if (k.every((x, j) => w[i + j] === x)) return true;
+    return false;
+  });
 };
 
 export type SeoResult = { ok: true; body: SeoBody } | { ok: false; problems: string[] };

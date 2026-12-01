@@ -207,6 +207,13 @@ describe("search data and topic area", () => {
     expect(validateSeo(good(), { ...ctx, keywords: ["linked list"] })).toMatchObject({ ok: true, body: { keywordSource: "model" } });
     expect(validateSeo(good(), ctx)).toMatchObject({ ok: true, body: { keywordSource: "model" } });
     expect(validateSeo(good(), { ...ctx, keywords: [] })).toMatchObject({ ok: true, body: { keywordSource: "model" } });
+    // whole words only: a short keyword is not "found" inside a longer word, and a longer keyword is not found in a shorter phrase
+    expect(validateSeo({ ...good(), keyword: "bin" }, { ...ctx, keywords: ["binary search explained"] })).toMatchObject({ ok: false });
+    expect(validateSeo(good(), { ...ctx, keywords: ["binary"] })).toMatchObject({ ok: true, body: { keywordSource: "model" } });
+  });
+  it("seoNiche ignores inherited object keys", () => {
+    expect(seoNiche({ niche: "toString" })).toBeUndefined();
+    expect(seoNiche({ niche: "constructor" })).toBeUndefined();
   });
   it("seoNiche reads a film brief: a story is kids, a ladder carries its niche, anything else is none", () => {
     expect(seoNiche({ shape: "story" })).toBe("kids");
