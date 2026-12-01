@@ -65,6 +65,15 @@ describe("startFilm", () => {
     expect(await startFilm(db.pool, queue(), OWNER, { ...asked, style: "iso-infographic" }, ready)).toEqual(r);
   });
 
+  it("keeps the chosen voice pace, and the same request id with another pace is refused", async () => {
+    const asked = request({ slowerPct: 15 });
+    const r = await startFilm(db.pool, queue(), OWNER, asked, ready);
+    if (!r.ok) throw new Error(r.message);
+    expect((await loadFilm(db.pool, r.videoId))!.brief.slowerPct).toBe(15);
+    expect(await startFilm(db.pool, queue(), OWNER, asked, ready)).toEqual(r);
+    expect(await startFilm(db.pool, queue(), OWNER, { ...asked, slowerPct: 20 }, ready)).toMatchObject({ ok: false, message: expect.stringContaining("already used") });
+  });
+
   it("a style that is not in the list starts nothing", async () => {
     expect(await startFilm(db.pool, queue(), OWNER, request({ style: "claymation" as never }), ready)).toMatchObject({ ok: false, message: "Pick a style from the list." });
     expect(await counts()).toEqual(none);
