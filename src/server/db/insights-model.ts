@@ -60,7 +60,7 @@ export function insightsStageId(kind: string, period: string): string {
 /** `deps` is called once per run (it reads the owner's current settings and builds the vault reader). */
 export function createInsightsModel(db: pg.Pool, deps: () => Promise<InsightsDeps>): InsightsModel {
   return {
-    async run({ kind, prompt, maxUsd, period: given }) {
+    async run({ kind, prompt, system, maxUsd, period: given }) {
       const d = await deps();
       const now = (d.now ?? (() => new Date()))();
       const period = given ?? (kind === "review" ? isoWeekOf(now) : now.toISOString().slice(0, 10));
@@ -82,7 +82,7 @@ export function createInsightsModel(db: pg.Pool, deps: () => Promise<InsightsDep
       const price = priceCardFor(row, local);
       if (!usable.ok || !price) throw new ModelUnavailable(usable.ok ? "the model has no price, so paid calls are refused" : usable.reason);
 
-      const messages: Message[] = [{ role: "system", content: kind === "research" ? RESEARCH_SYSTEM : SYSTEM }, { role: "user", content: prompt }];
+      const messages: Message[] = [{ role: "system", content: system ?? (kind === "research" ? RESEARCH_SYSTEM : SYSTEM) }, { role: "user", content: prompt }];
       const capMicro = Math.round(maxUsd * 1_000_000);
       const reserveMicroUsd = worstCaseMicroUsd(price, { inputTokens: estimateInputTokens(messages), maxOutputTokens: INSIGHTS_MAX_OUTPUT_TOKENS });
       if (reserveMicroUsd > capMicro) throw new ModelUnavailable(`the call could cost up to ${microToUsd(reserveMicroUsd)} USD, over the ${microToUsd(capMicro)} USD limit, so it was not sent`);

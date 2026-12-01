@@ -3,7 +3,12 @@
 import { redirect } from "next/navigation";
 import { assertActionOrigin } from "@/lib/auth/action-origin";
 import { requireOwner } from "@/lib/auth/require-owner";
-import { parseFilmForm } from "@/server/core/film-form";
+import { parseFilmForm, TOPIC_MAX } from "@/server/core/film-form";
+import { chooseHooks, HOOKS_MIN_USABLE, hookPrompt, type HookChoice } from "@/server/core/hook-suggest";
+import { createInsightsModel } from "@/server/db/insights-model";
+import { ModelUnavailable } from "@/server/db/insights";
+import { loadKeyring } from "@/server/db/master-key";
+import { defaultModelDeps } from "@/server/llm/default-deps";
 import { startFilm } from "@/server/db/film-create";
 import { markIdeaFilmed } from "@/server/db/ideas";
 import { getPool } from "@/server/db/pool";
@@ -28,4 +33,34 @@ export async function startFilmAction(_prev: NewFilmState, form: FormData): Prom
   if (typeof idea === "string" && /^[0-9a-f-]{36}$/.test(idea)) await markIdeaFilmed(getPool(), idea, r.videoId, owner.sessionId).catch(() => undefined);
   await markPartFilmed(getPool(), form.get("series"), form.get("part"), { title: form.get("partTitle"), oneLine: form.get("partLine") }, r.videoId, owner.sessionId).catch(() => undefined);
   redirect(`/videos/${r.videoId}`);
+}
+
+export type SuggestHooksResult = { ok: true; hooks: HookChoice[] } | { ok: false; message: string };
+
+const HOOKS_CAP_USD = 0.1;
+/** Counts into the call's period, so "write again" is a new paid call and a double click is the same one. */
+const ATTEMPT = /^[0-9]{1,2}$/;
+
+// Owner session and Origin first. One model call on the "Titles and insights" route, capped at $0.10, booked like the weekly review.
+export async function suggestHooksAction(form: FormData): Promise<SuggestHooksResult> {
+  await requireOwner();
+  const origin = await assertActionOrigin();
+  if (origin) return { ok: false, message: origin };
+  const g = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string).trim() : "");
+  const lang = g("lang");
+  const request = g("requestId");
+  const attempt = g("hookAttempt") || "0";
+  if (!g("topic") || g("topic").length > TOPIC_MAX) return { ok: false, message: "Enter a topic first." };
+  if (lang !== "en" && lang !== "ta") return { ok: false, message: "Pick English or Tamil." };
+  if (!/^[0-9a-f-]{36}$/.test(request) || !ATTEMPT.test(attempt)) return { ok: false, message: "Reload the page and try again." };
+  const niche = ["objects", "tech", "science-history", "money"].includes(g("niche")) ? g("niche") : undefined;
+  const p = hookPrompt({ topic: g("topic"), lang, ...(niche ? { niche } : {}), ...(g("notes") ? { notes: g("notes").slice(0, 1000) } : {}) });
+  try {
+    const db = getPool();
+    const out = await createInsightsModel(db, () => defaultModelDeps(db, loadKeyring)).run({ kind: "hooks", prompt: p.user, system: p.system, maxUsd: HOOKS_CAP_USD, period: `${request}:${attempt}` });
+    const hooks = chooseHooks(out.text, lang);
+    return hooks.length >= HOOKS_MIN_USABLE ? { ok: true, hooks } : { ok: false, message: "The model gave fewer than two usable hooks. Press Suggest hooks again." };
+  } catch (e) {
+    return { ok: false, message: e instanceof ModelUnavailable ? `Hooks are not available: ${e.message}.` : "Writing hooks failed. Try again." };
+  }
 }

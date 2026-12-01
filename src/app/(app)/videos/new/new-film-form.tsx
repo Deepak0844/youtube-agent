@@ -1,13 +1,16 @@
 "use client";
 
-import { useActionState, startTransition, useState } from "react";
+import { useActionState, startTransition, useRef, useState } from "react";
 import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, NOTES_MAX, TOPIC_MAX } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import type { FilmPrefill } from "@/server/db/ideas";
-import { startFilmAction, type NewFilmState } from "./actions";
+import type { HookChoice } from "@/server/core/hook-suggest";
+import { startFilmAction, suggestHooksAction, type NewFilmState } from "./actions";
+
+const NICHES = [{ id: "objects", label: "How objects work" }, { id: "tech", label: "Tech and software" }, { id: "science-history", label: "Science and history" }, { id: "money", label: "Money and finance" }] as const;
 
 const selectClass = cn("w-full rounded-control border border-control bg-surface px-4 text-body text-text", control, fade, focusRing);
 const areaClass = cn("w-full rounded-control border border-control bg-surface px-4 py-2 text-body text-text", control, fade, focusRing);
@@ -17,6 +20,28 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const [state, run, pending] = useActionState<NewFilmState, FormData>(startFilmAction, {});
   const [style, setStyle] = useState<string>(FILM_STYLES[0].id);
   const three = style === "blender-3d";
+  const formRef = useRef<HTMLFormElement>(null);
+  const [shape, setShape] = useState<"explain" | "ladder">("explain");
+  const [hooks, setHooks] = useState<HookChoice[]>([]);
+  const [hookText, setHookText] = useState("");
+  const [hookEn, setHookEn] = useState("");
+  const [hookFormula, setHookFormula] = useState("");
+  const [hookNote, setHookNote] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const suggest = async () => {
+    if (!formRef.current) return;
+    const data = new FormData(formRef.current);
+    data.set("hookAttempt", String(attempt));
+    setAsking(true);
+    setHookNote(null);
+    const r = await suggestHooksAction(data).catch(() => ({ ok: false as const, message: "Writing hooks failed. Try again." }));
+    setAsking(false);
+    setAttempt((n) => (n + 1) % 100);
+    if (r.ok) setHooks(r.hooks);
+    else setHookNote(r.message);
+  };
+  const pick = (h: HookChoice) => { setHookText(h.text); setHookEn(h.textEn); setHookFormula(h.formula); };
   // Submitted by hand: a form `action` is cleared when it returns, and a refusal must not wipe the topic and notes.
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -24,7 +49,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
     startTransition(() => run(data));
   };
   return (
-    <form onSubmit={submit} className="grid min-w-0 gap-4 rounded-card border border-border bg-surface p-pad md:grid-cols-2 xl:grid-cols-3">
+    <form ref={formRef} onSubmit={submit} className="grid min-w-0 gap-4 rounded-card border border-border bg-surface p-pad md:grid-cols-2 xl:grid-cols-3">
       <input type="hidden" name="requestId" value={requestId} />
       {Object.entries(from).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <div className="flex flex-col gap-2 md:col-span-2 xl:col-span-3">
@@ -71,6 +96,47 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           {channels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>)}
         </select>
       </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="film-shape">Script shape</Label>
+        <select id="film-shape" name="shape" value={shape} onChange={(e) => setShape(e.target.value as "explain" | "ladder")} className={selectClass}>
+          <option value="explain">Explainer (as before)</option>
+          <option value="ladder">Ladder: if you, but, so</option>
+        </select>
+      </div>
+      {shape === "ladder" ? (
+        <>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="film-niche">Topic area</Label>
+            <select id="film-niche" name="niche" defaultValue="objects" className={selectClass}>
+              {NICHES.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+            </select>
+          </div>
+          <div data-testid="film-hooks" className="flex min-w-0 flex-col gap-2 md:col-span-2 xl:col-span-3">
+            <div className="flex flex-wrap items-center gap-4">
+              <Button type="button" variant="secondary" loading={asking} onClick={() => void suggest()}>Suggest hooks</Button>
+              <span className="text-small text-muted">One short model call, a few cents at most. Optional: you can start without a hook.</span>
+            </div>
+            {hookNote ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{hookNote}</p> : null}
+            {hooks.map((h) => (
+              <label key={h.text} className="flex cursor-pointer items-start gap-3 rounded-control border border-control p-3">
+                <input type="radio" name="hookChoice" checked={hookText === h.text} onChange={() => pick(h)} className="mt-1" />
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  <span className="block text-body text-text">{h.text}</span>
+                  <span className="block text-small text-muted">{h.formulaName} · score {h.score}{h.belowFloor ? " · low: look again" : ""}</span>
+                </span>
+              </label>
+            ))}
+            {hooks.length > 0 || hookText ? (
+              <>
+                <Label htmlFor="film-hook">Opening line (you can edit it)</Label>
+                <Input id="film-hook" name="hookText" value={hookText} onChange={(e) => { setHookText(e.target.value); setHookEn(""); }} maxLength={200} autoComplete="off" />
+                <input type="hidden" name="hookTextEn" value={hookEn} />
+                <input type="hidden" name="hookFormula" value={hookFormula || "other"} />
+              </>
+            ) : null}
+          </div>
+        </>
+      ) : null}
       <div className="flex flex-col gap-2 md:col-span-2 xl:col-span-3">
         <Label htmlFor="film-notes">Notes for the director (optional)</Label>
         <textarea id="film-notes" name="notes" defaultValue={prefill?.notes} rows={4} maxLength={NOTES_MAX} className={areaClass} />

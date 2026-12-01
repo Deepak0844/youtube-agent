@@ -99,6 +99,19 @@ describe("insights model", () => {
     expect(m.doGenerateCalls).toHaveLength(1);
   });
 
+  it("a_hooks_call_uses_the_system_text_it_is_given_and_each_attempt_is_its_own_call", async () => {
+    await routed();
+    const m = okModel();
+    const hooks = createInsightsModel(db.pool, depsFor(m));
+    const ask = (period: string) => hooks.run({ kind: "hooks", prompt: "topic", system: "HOOKS SYSTEM TEXT", maxUsd: 0.1, period });
+    await ask("req:0");
+    expect(JSON.stringify(m.doGenerateCalls[0]!.prompt)).toContain("HOOKS SYSTEM TEXT");
+    await ask("req:0");
+    expect(m.doGenerateCalls).toHaveLength(1); // a double click is the same call
+    await ask("req:1");
+    expect(m.doGenerateCalls).toHaveLength(2); // "write again" is a new, counted call
+  });
+
   it("same_job_and_period_twice_calls_the_provider_once_and_pays_once", async () => {
     await routed();
     const m = okModel();
