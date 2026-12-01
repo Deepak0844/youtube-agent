@@ -65,6 +65,13 @@ describe("filmDeps", () => {
     await expect(filmDeps(await w.args())).rejects.toThrow("The new engine is switched off in Settings.");
   });
 
+  it("a film whose saved style is not one the app has starts nothing", async () => {
+    const w = await world();
+    const a = await w.args();
+    (a.film.brief as { style?: string }).style = "../../core";
+    await expect(filmDeps(a)).rejects.toThrow("This film's style is not one the app has.");
+  });
+
   it("stops a run at this film's own limit, and what it used is counted once", async () => {
     const w = await world(50); // ₹50 at ₹95.05 a dollar is about $0.526
     const a = await w.args();

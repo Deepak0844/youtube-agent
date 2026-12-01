@@ -19,6 +19,8 @@ test("New video offers the film form, says the cost, and explains why a film can
   await expect(page.getByTestId("film-cost")).toContainText("₹400");
   await expect(page.getByTestId("film-blocker")).toContainText("switched off");
   await expect(page.getByLabel("Length").locator("option")).toHaveText(["30 to 60 seconds", "60 to 90 seconds"]);
+  await expect(page.getByLabel("Style").locator("option")).toHaveText(["Isometric Infographic", "Whiteboard"]);
+  await page.getByLabel("Style").selectOption("whiteboard");
   await noPageScroll(page);
 
   await page.getByLabel("Topic").fill("How a microwave heats food");
@@ -27,6 +29,7 @@ test("New video offers the film form, says the cost, and explains why a film can
   await expect(page.getByRole("alert").filter({ hasText: "switched off" })).toBeVisible();
   // a refusal keeps what was typed
   await expect(page.getByLabel("Topic")).toHaveValue("How a microwave heats food");
+  await expect(page.getByLabel("Style")).toHaveValue("whiteboard");
   await expect(page.getByLabel("Notes for the director (optional)")).toHaveValue("keep it calm");
   await expect(page).toHaveURL(/\/videos\/new$/);
 });

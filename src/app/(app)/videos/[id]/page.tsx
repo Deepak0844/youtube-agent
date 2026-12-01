@@ -100,7 +100,7 @@ async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]
           <dl className="m-0 grid min-w-0 grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
             <Detail label="Language">{LANGUAGE_WORDS[p.head.language]}</Detail>
             <Detail label="Type"><span data-testid="video-kind">Type: {KIND_WORDS[p.head.kind]}, {FORMAT_WORDS[p.head.format].toLowerCase()}</span></Detail>
-            <Detail label="Style"><span data-testid="video-style">Style: {p.film ? "Isometric Infographic" : `${presetOf(p.head.style).label}${p.head.captionStyle ? ", punchy captions" : ""}`}</span></Detail>
+            <Detail label="Style"><span data-testid="video-style">Style: {p.film ? p.film.style : `${presetOf(p.head.style).label}${p.head.captionStyle ? ", punchy captions" : ""}`}</span></Detail>
             <Detail label={p.film ? "Paid services" : "Spent"}><span data-testid="total-spend" className="tabular-nums">{usd(p.spend.totalMicroUsd)} spent</span></Detail>
             <Detail label="Started"><span>{dt.format(new Date(p.head.createdAt))} IST</span></Detail>
           </dl>

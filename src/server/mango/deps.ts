@@ -2,6 +2,7 @@ import { cp, lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type pg from "pg";
+import { filmStyle } from "@/server/core/film-form";
 import { createFilmProgress, filmRenderer } from "@/server/core/film-view";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
@@ -33,7 +34,6 @@ import { parseLines, voiceFilm, type FilmLine } from "./voice";
 
 const MODELS = { sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" } as const;
 const KIT = path.resolve("engine-kit/mango");
-const STYLE = "iso-infographic";
 /** How often a running film's spend is written down. A crash can lose at most this much of it. */
 const SPEND_EVERY_MS = 2000;
 
@@ -64,15 +64,15 @@ export interface FilmWiring extends FilmDeps {
 }
 
 /** The read-only files a run gets, laid out in a scratch folder. The treatment gets no demo: it is not there at all. */
-async function seedsFor(seed: AiRequest["seed"], scratch: string): Promise<WorkspaceSeeds> {
+async function seedsFor(seed: AiRequest["seed"], scratch: string, styleId: string): Promise<WorkspaceSeeds> {
   if (seed === "film") {
-    return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: path.join(KIT, "styles", STYLE), to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };
+    return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: path.join(KIT, "styles", styleId), to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };
   }
   const guides = path.join(scratch, "guides");
   const style = path.join(scratch, "style");
   for (const d of [guides, style]) await mkdir(d, { recursive: true });
   await cp(path.join(KIT, "guides", "DIRECTOR.md"), path.join(guides, "DIRECTOR.md"));
-  await cp(path.join(KIT, "styles", STYLE, "STYLE.md"), path.join(style, "STYLE.md"));
+  await cp(path.join(KIT, "styles", styleId, "STYLE.md"), path.join(style, "STYLE.md"));
   return { refDirs: [{ from: guides, to: "guides" }, { from: style, to: "style" }] };
 }
 
@@ -80,6 +80,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const { db, ctx, root, film } = a;
   const { videoId, state, brief } = film;
   if (!ctx.config.engine.enabled) throw new KnownFailure("The new engine is switched off in Settings.");
+  // The id names a folder of the kit: only a listed one is ever used, checked before anything is spent.
+  const style = filmStyle(brief.style)?.id;
+  if (!style) throw new KnownFailure("This film's style is not one the app has.");
   const save = (s: FilmState) => saveFilmState(db, ctx.claim, videoId, s);
   // A run that never saved its end (the worker died) left its spend only in the live figure: it is put on the film's
   // record before anything else runs, so the limit and the report both hold it.
@@ -175,7 +178,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           // The bar follows the tools the AI really uses, not only what it chooses to report.
           return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };
-        const engine: EngineDeps = { db, root: engineRoot, config: ctx.config.engine, seeds: await seedsFor(r.seed, scratch), tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine };
+        const engine: EngineDeps = { db, root: engineRoot, config: ctx.config.engine, seeds: await seedsFor(r.seed, scratch, style), tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine };
         const res = await runEngine(engine, {
           videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: ctx.signal, model: MODELS[ctx.config.engine.model], inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
           watch: (m) => {

@@ -1,6 +1,8 @@
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PROMPTS, SOUND_REFERENCE } from "@/server/mango/prompts";
+import { FONT_FAMILIES } from "@/server/mango/fonts";
+import { briefText, PROMPTS, SOUND_REFERENCE } from "@/server/mango/prompts";
 
 // The film works the way the terminal's did (plan 2026-11-30, option A): one director who reads the guide, searches for what
 // the film can show, writes a short treatment and draws the whole film in one go.
@@ -81,5 +83,30 @@ describe("film prompts", () => {
   it("without a frame step the build reads what the look step would have read", () => {
     for (const need of ["ref/guides/TECHNIQUE.md", "ref/style/DEMO.md", "copy_from_ref", "input/durations.json"]) expect(PROMPTS.build(false)).toContain(need);
     expect(PROMPTS.build(false)).not.toContain("approved the frames");
+  });
+});
+
+// Adding a second style must not change one character of what an isometric film is asked.
+describe("film styles", () => {
+  const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+  const brief = { topic: "T", size: "1080x1920" as const, seconds: [60, 90] as [number, number], lang: "en" as const };
+  it("isometric prompts are byte for byte what they were before whiteboard", () => {
+    const pinned = ["4be254b7b928ff3b1eed56e0f5ca2edcb15ce6deb9c3fdd353d7b29cd04a42c4", "07e3e28f6ecd23d3dc15d92b2aedb8d8495c8c03cb24b1df5acfd88208974e5f", "028d0f1ab6d08385c9ff7dca579b42509d72ff64a6f37cfb51c8e63636f27ae9", "6d359993fed532bd9507deb2888935ef5c560116a7fb39965788a4867187456e", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "95d40b3c34e023a0d18d2352e0d52d31cc3138a30ad60801e1d209ddb9ae9f88"];
+    for (const style of [undefined, "iso-infographic"] as const) {
+      expect([PROMPTS.treatment(), PROMPTS.look(style), PROMPTS.build(true, style), PROMPTS.build(false, style), PROMPTS.fix(), briefText({ ...brief, ...(style && { style }) })].map(hash)).toEqual(pinned);
+    }
+  });
+  it("the brief names the film's style", () => {
+    expect(briefText({ ...brief, style: "whiteboard" }).split("\n")[0]).toBe("Style: Whiteboard");
+  });
+  it("a whiteboard drawing run is told how to use the style's engine, handwriting font and captions", () => {
+    for (const p of [PROMPTS.look("whiteboard"), PROMPTS.build(false, "whiteboard")]) {
+      for (const need of ["ref/style/demo/engine/wb.js", "copy_from_ref", "film/engine/wb.js", "ref/style/demo/fonts/EMSTech.json", "film/EMSTech.json", "loadFont('tech', 'EMSTech.json')", "ref/style/demo/CREDITS", "Architects Daughter"]) expect(p).toContain(need);
+      expect(p).not.toContain("ref/style/demo/engine.js");
+    }
+  });
+  it("every file a whiteboard run is pointed to is in the kit, and its caption font can be fetched", () => {
+    for (const f of ["demo/engine/wb.js", "demo/fonts/EMSTech.json", "demo/CREDITS"]) expect(existsSync(`engine-kit/mango/styles/whiteboard/${f}`), f).toBe(true);
+    expect(FONT_FAMILIES).toContain("Architects Daughter");
   });
 });

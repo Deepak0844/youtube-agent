@@ -160,14 +160,14 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       await finish("voice");
     }
     if (s.reviewFrames && !s.done.includes("look")) {
-      await ai("look", PROMPTS.look());
+      await ai("look", PROMPTS.look(s.brief.style));
       let times: unknown;
       try { times = JSON.parse(await need("film/FRAMES.json")); } catch (e) { if (e instanceof Stop) throw e; }
       if (!Array.isArray(times) || times.length < 1 || times.length > 6 || !times.every((t) => typeof t === "number" && t >= 0 && t <= 600)) throw new Stop({ status: "failed", message: "film/FRAMES.json must list 1 to 6 times in seconds." });
       await wait("look", await deps.frames(times as number[]));
     }
     if (!s.done.includes("build")) {
-      await ai("build", PROMPTS.build(s.reviewFrames));
+      await ai("build", PROMPTS.build(s.reviewFrames, s.brief.style));
       await finish("build");
     }
     if (!s.done.includes("render")) {

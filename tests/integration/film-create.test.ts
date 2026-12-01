@@ -50,6 +50,26 @@ describe("startFilm", () => {
     expect((await db.pool.query("select count(*)::int as n from audit_log where event = 'video.created'")).rows[0].n).toBe(1);
   });
 
+  it("keeps the chosen style, and the same request id with another style is refused", async () => {
+    const asked = request({ style: "whiteboard" });
+    const r = await startFilm(db.pool, queue(), OWNER, asked, ready);
+    if (!r.ok) throw new Error(r.message);
+    expect((await loadFilm(db.pool, r.videoId))!.brief.style).toBe("whiteboard");
+    expect(await startFilm(db.pool, queue(), OWNER, asked, ready)).toEqual(r);
+    expect(await startFilm(db.pool, queue(), OWNER, { ...asked, style: "iso-infographic" }, ready)).toMatchObject({ ok: false, message: expect.stringContaining("already used") });
+  });
+
+  it("a film made before styles counts as isometric when its form is sent again", async () => {
+    const asked = request();
+    const r = await startFilm(db.pool, queue(), OWNER, asked, ready);
+    expect(await startFilm(db.pool, queue(), OWNER, { ...asked, style: "iso-infographic" }, ready)).toEqual(r);
+  });
+
+  it("a style that is not in the list starts nothing", async () => {
+    expect(await startFilm(db.pool, queue(), OWNER, request({ style: "claymation" as never }), ready)).toMatchObject({ ok: false, message: "Pick a style from the list." });
+    expect(await counts()).toEqual(none);
+  });
+
   it("a wide film is a long video", async () => {
     const r = await startFilm(db.pool, queue(), OWNER, request({ size: "1920x1080" }), ready);
     expect(r.ok).toBe(true);
