@@ -38,3 +38,5 @@ The main object cut open, with the hidden process running inside it, seen close 
 - A dark glowing room, a mirror-shiny floor, or walls and blocks that mean nothing: it looks machine-made.
 - A part on screen that the narration and labels never explain.
 - Effects (waves, particles) tangled so that no single path can be followed.
+- Inside parts still showing after their cover has closed.
+- A close view that cuts a part off at the edge of the frame.

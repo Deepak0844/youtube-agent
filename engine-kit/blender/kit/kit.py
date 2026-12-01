@@ -343,7 +343,10 @@ class Kit:
             if on and card.lead:
                 line, dot, point, cx, cy, h = card.lead
                 local = self.camera.matrix_world.inverted() @ point
-                end = local * (CARD_DISTANCE / -local.z) if local.z < -1e-3 else Vector((cx, cy, -CARD_DISTANCE))
+                end = local * (CARD_DISTANCE / -local.z) if local.z < -1e-3 else None
+                if end is None or abs(end.x) > self.half_w or abs(end.y) > self.half_h:
+                    line.hide_render = dot.hide_render = True  # the point is out of view: no line to nowhere
+                    continue
                 start = (cx, cy + (h if end.y > cy else -h), -CARD_DISTANCE)
                 self.set_pts(line, [start, tuple(end)])
                 dot.location = end

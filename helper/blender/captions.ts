@@ -21,7 +21,7 @@ export interface Chromium {
   }>;
 }
 
-const SIZE = { caption: 60, label: 40 } as const;
+const SIZE = { caption: 68, label: 52 } as const;
 const MAX_WIDTH = 960;
 const MAX_HEIGHT = 400;
 

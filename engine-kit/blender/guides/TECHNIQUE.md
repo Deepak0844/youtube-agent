@@ -79,6 +79,9 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 - Move the camera with purpose; a still camera for many seconds looks like a slide.
 - Fill the tall frame: the subject large, in the middle band; captions in the top part, never over the subject; no large empty floor or wall below.
 - Never leave seconds where nothing happens. Show a thing when the narration names it, not later.
+- When a cover closes, hide the inside parts, so nothing shows through it.
+- Every part on screen is named by the narration or a label, or explained by what it does. Otherwise remove it.
+- A close view keeps whole parts in frame: nothing the viewer is following is cut off at the edge.
 - Cut open what is hidden. Separate scenes can sit far apart in one Blender scene, with the camera cutting between them.
 - Look for parts that float, sink or pass through each other, and for flickering faces in the same place.
 - Lights come from `kit.stage`. Keep bright colours below white so shapes stay visible, and mid to strong colours so they stand out from a light page.
