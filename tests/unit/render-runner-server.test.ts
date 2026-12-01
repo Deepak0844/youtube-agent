@@ -258,8 +258,17 @@ describe("loadRunnerConfig refuses to start without what it needs", () => {
   });
   it("refuses a short token or one with odd characters, a relative or unsafe host root, and a bad image reference", () => {
     for (const t of ["short", "has space in it 123456", "ünicode-token-1234567", "a/b/c-token-1234567"]) expect(loadRunnerConfig({ ...good, RENDER_RUNNER_TOKEN: t }).ok, t).toBe(false);
-    for (const h of ["relative", "/srv/a:/etc", "/srv/a,ro"]) expect(loadRunnerConfig({ ...good, HOST_STORAGE_ROOT: h }).ok, h).toBe(false);
+    for (const h of ["relative", "C:\\Users\\x", "/srv/a,ro", '/srv/a"b']) expect(loadRunnerConfig({ ...good, HOST_STORAGE_ROOT: h }).ok, h).toBe(false);
     for (const i of ["a b", "--rm", "x;y"]) expect(loadRunnerConfig({ ...good, RENDER_IMAGE: i }).ok, i).toBe(false);
+  });
+  it("RENDER_MOUNT_ROOT wins over HOST_STORAGE_ROOT and works alone (a Windows drive form is allowed)", () => {
+    expect(loadRunnerConfig({ ...good, RENDER_MOUNT_ROOT: "/run/desktop/mnt/host/c/x" })).toMatchObject({ ok: true, config: { hostRoot: "/run/desktop/mnt/host/c/x" } });
+    const { HOST_STORAGE_ROOT: _drop, ...noHost } = good;
+    expect(loadRunnerConfig({ ...noHost, RENDER_MOUNT_ROOT: "C:/Users/x/data" })).toMatchObject({ ok: true, config: { hostRoot: "C:/Users/x/data" } });
+    const none = loadRunnerConfig(noHost);
+    expect(none.ok).toBe(false);
+    if (!none.ok) expect(none.error).toContain("RENDER_MOUNT_ROOT");
+    expect(loadRunnerConfig({ ...good, RENDER_MOUNT_ROOT: "C:\\x" }).ok).toBe(false);
   });
   it("PORT and STORAGE_ROOT can be set", () => {
     expect(loadRunnerConfig({ ...good, PORT: "4200", STORAGE_ROOT: "/mnt/data" })).toMatchObject({ ok: true, config: { port: 4200, root: "/mnt/data" } });

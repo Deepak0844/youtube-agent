@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { lstat, realpath } from "node:fs/promises";
 import path from "node:path";
+import { mountRootProblem } from "../../src/server/render/render-job";
 
 // SECURITY CONTROL: the front door of the render service. Three small checks, each failing closed: who may call, how much we read,
 // and which folders a job may name. No dependencies beyond node: so they can be read in one sitting.
@@ -41,7 +42,7 @@ const MOUNT_SAFE = /^[^:,\0\r\n]+$/; // the same rule as every other mount sourc
  * host paths the Docker daemon will see. Every failure is the same fixed sentence: nothing about the filesystem leaks.
  */
 export async function resolveJobDirs(job: { inDir: string; outDir: string }, root: string, hostRoot: string): Promise<{ inDir: string; outDir: string; hostIn: string; hostOut: string }> {
-  if (!path.isAbsolute(hostRoot) || path.normalize(hostRoot) !== hostRoot || !MOUNT_SAFE.test(hostRoot)) throw new Error(NOT_ALLOWED);
+  if (mountRootProblem(hostRoot) !== null) throw new Error(NOT_ALLOWED);
   const realRoot = await realpath(root).catch(() => { throw new Error(NOT_ALLOWED); });
   const one = async (rel: string): Promise<{ abs: string; host: string }> => {
     if (typeof rel !== "string" || rel === "" || rel === "." || !MOUNT_SAFE.test(rel) || path.isAbsolute(rel) || path.posix.normalize(rel) !== rel || rel.split("/").some((s) => s === ".." || s === "")) throw new Error(NOT_ALLOWED);
@@ -49,7 +50,7 @@ export async function resolveJobDirs(job: { inDir: string; outDir: string }, roo
     const st = await lstat(abs).catch(() => null);
     if (!st || !st.isDirectory() || st.isSymbolicLink()) throw new Error(NOT_ALLOWED);
     if ((await realpath(abs).catch(() => "")) !== abs) throw new Error(NOT_ALLOWED); // a symlink somewhere on the way
-    return { abs, host: path.posix.join(hostRoot, rel) };
+    return { abs, host: `${hostRoot}/${rel}` }; // not path.join: it would fold a leading // into one slash
   };
   const i = await one(job.inDir);
   const o = await one(job.outDir);

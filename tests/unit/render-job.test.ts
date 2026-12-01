@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SETTINGS } from "@/server/core/settings-registry";
-import { MAX_OUTPUT_BYTES, mountable, renderArgs, renderJobSchema, renderPlan, RENDER_KINDS, type RenderJob } from "@/server/render/render-job";
+import { MAX_OUTPUT_BYTES, mountRootProblem, mountable, renderArgs, renderJobSchema, renderPlan, RENDER_KINDS, type RenderJob } from "@/server/render/render-job";
 
 // A job is the only thing the worker hands to whoever starts the container.
 const IMAGE = "sha256:" + "a".repeat(64);
@@ -94,5 +94,14 @@ describe("mountable", () => {
     expect(a).toContain("type=bind,source=/data/videos/v1/attempt-1/render-in,target=/in,readonly");
     expect(a).toContain("type=bind,source=/data/videos/v1/attempt-1/render-out,target=/out");
     expect(a).not.toContain("-v");
+  });
+});
+
+describe("mountRootProblem", () => {
+  it.each([["/srv/data"], ["/run/desktop/mnt/host/c/Users/Jane Doe/data"], ["C:/Users/Jane Doe/OneDrive (Work)/data"], ["//c/Users/x"], ["/host_mnt/c/Users/x"]])("accepts %j", (p) => {
+    expect(mountRootProblem(p)).toBeNull();
+  });
+  it.each([["C:\\Users\\x"], ["relative"], ["/a,b"], ['/a"b'], ["/a\nb"], ["/a/../b"], ["/a/"], ["C:/a/../b"], ["C:"], [""]])("refuses %j with a sentence", (p) => {
+    expect(mountRootProblem(p)).toMatch(/\w+ \w+/);
   });
 });
