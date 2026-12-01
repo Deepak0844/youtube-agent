@@ -46,6 +46,7 @@ class Kit:
         self.half_h = CARD_DISTANCE * (SENSOR / 2) / LENS
         self.half_w = self.half_h * W / H
         self._index = None
+        self._lead = "FFFFFF"  # pointer lines; dark on the light paper (set by stage)
 
     # ---------------- small maths ----------------
     @staticmethod
@@ -155,6 +156,120 @@ class Kit:
         self.camera.location = position
         self.camera.rotation_euler = (Vector(target) - Vector(position)).to_track_quat("-Z", "Y").to_euler()
 
+    # ---------------- background and light ----------------
+    def stage(self, look="paper", floor=0.0, target=(0.0, 0.0, 1.0), size=1.0):
+        """The film's background and its lights, in one of two tested looks.
+
+        "paper": a squared-paper page behind everything, from any camera angle; no floor or walls.
+        "workshop": a wooden bench with its top at z = floor and a pegboard wall behind (+Y) the target.
+        target is the middle of what is shown; size scales the lights and the room for a larger or smaller subject.
+        Call it once for each place in the film where a subject stands."""
+        if look not in ("paper", "workshop"):
+            raise FilmError('kit.stage takes "paper" or "workshop".')
+        at = Vector(target)
+        if look == "paper":
+            self._world(self._squared("F3E9D2", "DCCBA4", 9), "FFF4E0", 0.5)
+            power, tint = 0.38, (1.0, 0.93, 0.82)
+            self._lead = "1B2330"
+        else:
+            self._world(self._plain("33261D"), "FFE2C0", 0.28)
+            self._workshop(at, floor, size)
+            power, tint = 0.62, (1.0, 0.82, 0.62)
+            self._lead = "FFFFFF"
+        for name, offset, energy, spread, colour in (
+            ("key", (-5.5, -7.5, 6.0), 750, 4.0, (1.0, 0.95, 0.88)), ("fill", (6.5, -7.0, 1.0), 260, 5.0, tint), ("rim", (2.5, 3.5, 4.5), 800, 2.5, tint),
+        ):
+            light = bpy.data.lights.new(f"KitLight_{name}", "AREA")
+            light.energy, light.size, light.color = energy * power * size * size, spread * size, colour
+            o = self.link(bpy.data.objects.new(f"KitLight_{name}", light))
+            o.location = at + Vector(offset) * size
+            o.rotation_euler = (at - o.location).to_track_quat("-Z", "Y").to_euler()
+
+    def _world(self, colour_of, ambient, strength):
+        """The camera sees the background colour laid on the screen; objects are lit by a quiet even light instead."""
+        w = bpy.data.worlds.new("KitStage")
+        self.scene.world = w
+        t = w.node_tree
+        t.nodes.clear()
+        out, seen, light, mix, path = (t.nodes.new(n) for n in ("ShaderNodeOutputWorld", "ShaderNodeBackground", "ShaderNodeBackground", "ShaderNodeMixShader", "ShaderNodeLightPath"))
+        light.inputs["Color"].default_value = (*self.lin(ambient), 1)
+        light.inputs["Strength"].default_value = strength
+        colour_of(t, seen.inputs["Color"])
+        t.links.new(path.outputs["Is Camera Ray"], mix.inputs[0])
+        t.links.new(light.outputs[0], mix.inputs[1])
+        t.links.new(seen.outputs[0], mix.inputs[2])
+        t.links.new(mix.outputs[0], out.inputs["Surface"])
+
+    def _plain(self, colour):
+        def make(_tree, socket):
+            socket.default_value = (*self.lin(colour), 1)
+        return make
+
+    def _squared(self, paper, line, cells):
+        def make(t, socket):
+            coords, split = t.nodes.new("ShaderNodeTexCoord"), t.nodes.new("ShaderNodeSeparateXYZ")
+            t.links.new(coords.outputs["Window"], split.inputs[0])
+
+            def op(kind, a, b):
+                n = t.nodes.new("ShaderNodeMath")
+                n.operation = kind
+                for i, v in enumerate((a, b)):
+                    if isinstance(v, (int, float)):
+                        n.inputs[i].default_value = v
+                    else:
+                        t.links.new(v, n.inputs[i])
+                return n.outputs[0]
+
+            across = op("LESS_THAN", op("FRACT", op("MULTIPLY", split.outputs["X"], cells), 0), 0.035)
+            up = op("LESS_THAN", op("FRACT", op("MULTIPLY", split.outputs["Y"], cells * H / W), 0), 0.035)
+            mix = t.nodes.new("ShaderNodeMix")
+            mix.data_type = "RGBA"
+            t.links.new(op("MAXIMUM", across, up), mix.inputs["Factor"])
+            mix.inputs["A"].default_value = (*self.lin(paper), 1)
+            mix.inputs["B"].default_value = (*self.lin(line), 1)
+            t.links.new(mix.outputs["Result"], socket)
+        return make
+
+    def _wood(self, dark, light):
+        m = bpy.data.materials.new("KitWood")
+        t = m.node_tree
+        b = next(n for n in t.nodes if n.type == "BSDF_PRINCIPLED")
+        coords, mapping, noise, ramp = (t.nodes.new(n) for n in ("ShaderNodeTexCoord", "ShaderNodeMapping", "ShaderNodeTexNoise", "ShaderNodeValToRGB"))
+        t.links.new(coords.outputs["Object"], mapping.inputs["Vector"])
+        mapping.inputs["Scale"].default_value = (0.18, 3.2, 3.2)
+        t.links.new(mapping.outputs[0], noise.inputs["Vector"])
+        noise.inputs["Scale"].default_value, noise.inputs["Detail"].default_value = 1.4, 7
+        t.links.new(noise.outputs["Fac"], ramp.inputs[0])
+        stops = ramp.color_ramp.elements
+        stops[0].position, stops[0].color = 0.40, (*self.lin(dark), 1)
+        stops[1].position, stops[1].color = 0.62, (*self.lin(light), 1)
+        t.links.new(ramp.outputs["Color"], b.inputs["Base Color"])
+        b.inputs["Roughness"].default_value = 0.55
+        return m
+
+    def _workshop(self, at, floor, size):
+        s = size
+        x, wall = at.x, at.y + 6.2 * s
+        self.box("KitBench", x - 14 * s, x + 14 * s, at.y - 12 * s, wall, floor - 0.5 * s, floor, self._wood("7A4A24", "B57A42"), bevel=0.08 * s)
+        board = self.mat("KitPegboard", "B9905F", rough=0.85)
+        dark = self.mat("KitPegHole", "3A2A1B", rough=1.0)
+        self.box("KitWall", x - 10 * s, x + 10 * s, wall, wall + 0.3 * s, floor - 0.5 * s, floor + 15 * s, board, bevel=0)
+        first = None
+        for i in range(-20, 21):
+            for k in range(1, 28):
+                spot = (x + i * 0.45 * s, wall - 0.01 * s, floor + k * 0.45 * s)
+                scale = (0.055 * s, 0.012 * s, 0.055 * s)
+                if first is None:
+                    first = self.ball("KitHole", spot, scale, dark, None, 1)
+                else:
+                    o = self.link(bpy.data.objects.new("KitHole", first.data))
+                    o.location, o.scale = spot, scale
+        steel = self.mat("KitToolSteel", "9AA3AB", rough=0.35, metal=0.8)
+        grip = self.mat("KitToolGrip", "A8342A", rough=0.4)
+        for dx, dz in ((-3.4, 5.4), (-2.7, 5.0), (4.0, 4.6)):  # a few tools, high and to the sides
+            self.cyl("KitGrip", (x + dx * s, wall - 0.25 * s, floor + (dz + 0.55) * s), 0.19 * s, 1.0 * s, grip)
+            self.cyl("KitShaft", (x + dx * s, wall - 0.25 * s, floor + (dz - 0.45) * s), 0.065 * s, 1.1 * s, steel)
+
     # ---------------- captions ----------------
     def _picture(self, text_id):
         if self._index is None:
@@ -205,9 +320,9 @@ class Kit:
         """A small label at a fixed place on screen; with `point` (a 3D position), a line goes from it to that point."""
         card, (cx, cy), h = self._card(text_id, x, y)
         if point is not None:
-            white = self.flat(f"KitLead_{text_id}", "FFFFFF")
-            line = self.tube(f"KitLead_{text_id}", [(0, 0, 0), (0, 0, 0)], 0.0022, white)
-            dot = self.ball(f"KitDot_{text_id}", (0, 0, 0), 0.006, white, None, 2)
+            ink = self.flat(f"KitLead_{text_id}", self._lead)
+            line = self.tube(f"KitLead_{text_id}", [(0, 0, 0), (0, 0, 0)], 0.0022, ink)
+            dot = self.ball(f"KitDot_{text_id}", (0, 0, 0), 0.006, ink, None, 2)
             for o in (line, dot):
                 o.parent, o.visible_shadow = self.camera, False
             card.objs += [line, dot]

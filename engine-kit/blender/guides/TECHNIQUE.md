@@ -36,6 +36,7 @@ def update(t, kit):  # sets the whole scene for the moment t (seconds)
 - Shapes: `kit.box(name, x0,x1, y0,y1, z0,z1, material, group=None, bevel=0.03)`, `kit.ball(name, loc, scale, material, group=None, sub=3)`, `kit.cyl(name, loc, r, h, material, group=None, r2=None, seg=48, rot=(0,0,0))`, `kit.tube(name, points, radius, material, group=None)` with `kit.set_pts(tube, points)` (same number of points), `kit.from_bm(name, bm, material, group=None, smooth=False)`, `kit.link(object, group=None)`. `group` is a list the object is added to.
 - Materials: `kit.mat(name, "RRGGBB", rough=0.5, metal=0.0, alpha=1.0, glow=0.0)` and `kit.flat(name, "RRGGBB")` (no light changes it). `kit.lin("RRGGBB")` gives the linear colour for a node socket.
 - Helpers: `kit.clamp(x)`, `kit.ease(x)`, `kit.visible(objects, on)`.
+- **Background and light:** `kit.stage("paper", floor=0.0, target=(x, y, z), size=1.0)` or `kit.stage("workshop", ...)`, in `build`. Use it; make no world, room or main lights of your own. STYLE.md says which look. `target` is the middle of the subject, `size` is 1 for a subject a few units wide. For a second place far away, call it again with that place's target (the same look). You may add a small light where something glows.
 - Camera: the kit owns it. Call `kit.look(position, target)` on every `update`. It is 50 mm on the tall axis: at distance d the picture is 0.72*d high and 0.405*d wide. Add your own lights and a world.
 
 ## 3. One timeline drives everything
@@ -80,7 +81,7 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 - Never leave seconds where nothing happens. Show a thing when the narration names it, not later.
 - Cut open what is hidden. Separate scenes can sit far apart in one Blender scene, with the camera cutting between them.
 - Look for parts that float, sink or pass through each other, and for flickering faces in the same place.
-- Lights: one soft key, a weaker fill, a rim; area lights. Keep bright colours below white so shapes stay visible.
+- Lights come from `kit.stage`. Keep bright colours below white so shapes stay visible, and mid to strong colours so they stand out from a light page.
 - Speed: every frame is drawn once. A light scene takes about 1 to 2 s a frame and a 90 s film has 2160 frames. A film predicted to take over 3 hours is stopped. Reuse mesh data for repeated objects, keep counts and subdivision low where no one looks, avoid fog volumes and very many transparent layers.
 
 ## 10. Characters
