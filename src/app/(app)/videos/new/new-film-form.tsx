@@ -22,10 +22,10 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
     startTransition(() => run(data));
   };
   return (
-    <form onSubmit={submit} className="grid min-w-0 gap-4 rounded-card border border-border bg-surface p-pad md:grid-cols-2 xl:grid-cols-6">
+    <form onSubmit={submit} className="grid min-w-0 gap-4 rounded-card border border-border bg-surface p-pad md:grid-cols-2 xl:grid-cols-3">
       <input type="hidden" name="requestId" value={requestId} />
       {Object.entries(from).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-      <div className="flex flex-col gap-2 md:col-span-2 xl:col-span-6">
+      <div className="flex flex-col gap-2 md:col-span-2 xl:col-span-3">
         <Label htmlFor="film-topic">Topic</Label>
         <Input id="film-topic" name="topic" defaultValue={prefill?.topic} required maxLength={TOPIC_MAX} autoComplete="off" placeholder="How a microwave heats food" />
       </div>
@@ -67,14 +67,14 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           {channels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>)}
         </select>
       </div>
-      <div className="flex flex-col gap-2 md:col-span-2 xl:col-span-6">
+      <div className="flex flex-col gap-2 md:col-span-2 xl:col-span-3">
         <Label htmlFor="film-notes">Notes for the director (optional)</Label>
         <textarea id="film-notes" name="notes" defaultValue={prefill?.notes} rows={4} maxLength={NOTES_MAX} className={areaClass} />
       </div>
-      <p data-testid="film-cost" className="m-0 max-w-prose text-body text-muted md:col-span-2 xl:col-span-6">
+      <p data-testid="film-cost" className="m-0 max-w-prose text-body text-muted md:col-span-2 xl:col-span-3">
         Research starts when you press Start film, and uses your Claude subscription. It then stops for you to approve the plan before anything is drawn. Claude stops at about ₹{limitInr} for this film; its last reply can go over. A paid voice is counted separately.
       </p>
-      <div className="flex flex-wrap items-center gap-4 md:col-span-2 xl:col-span-6">
+      <div className="flex flex-wrap items-center gap-4 md:col-span-2 xl:col-span-3">
         <Button type="submit" loading={pending}>Start film</Button>
         {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{state.error}</p> : null}
       </div>

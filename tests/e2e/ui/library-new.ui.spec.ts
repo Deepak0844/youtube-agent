@@ -23,6 +23,22 @@ test("New video offers the film form, says the cost, and explains why a film can
   await page.getByLabel("Style").selectOption("whiteboard");
   await expect(page.getByLabel("Voice pace").locator("option")).toHaveText(["Normal", "10% slower", "15% slower", "20% slower"]);
   await noPageScroll(page);
+  // No drop-down cuts its chosen words off: each is at least as wide as it would be if it sized itself to its longest option.
+  // 1280 is the narrowest width with the widest-screen layout.
+  const own = page.viewportSize()!;
+  for (const width of own.width > 700 ? [1280, 1440] : [own.width]) {
+    await page.setViewportSize({ width, height: own.height });
+    const cut = await page.locator("form select").evaluateAll((all) => all.flatMap((el) => {
+      const copy = el.cloneNode(true) as HTMLElement;
+      Object.assign(copy.style, { position: "absolute", visibility: "hidden", width: "auto" });
+      el.parentElement!.append(copy);
+      const need = copy.getBoundingClientRect().width;
+      copy.remove();
+      return el.getBoundingClientRect().width + 1 < need ? [el.id] : [];
+    }));
+    expect(cut, `at ${width} wide`).toEqual([]);
+  }
+  await page.setViewportSize(own);
 
   await page.getByLabel("Topic").fill("How a microwave heats food");
   await page.getByLabel("Notes for the director (optional)").fill("keep it calm");
