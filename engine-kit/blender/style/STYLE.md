@@ -9,10 +9,13 @@ Suits physical things with parts and depth: how a device, a structure or a natur
 - Show causes as things that move: something travels, turns, fills, glows or changes colour.
 - Not a photo-real render, not flat motion graphics, not slides with floating icons.
 
-## 2. Materials and light
-- Solid, clean surfaces with a few clearly different materials (matte, painted, metal, glass).
-- A limited palette: one calm background family, one warm accent for the thing the viewer must follow.
-- Soft area light with a rim that separates the subject from the background. Bright colours stay below white.
+## 2. Background, materials and light
+The background is one of two looks, never your own:
+- `kit.stage("paper", ...)`: squared paper, like a good textbook page. **The default.** Nothing stands on a floor, so give no part a support it does not need.
+- `kit.stage("workshop", ...)`: a wooden bench and pegboard. Only when the subject is a tool or a household object one could hold or set on a bench, or the owner's notes ask for it. Things rest on the bench.
+Choose one for the whole film.
+- Solid, clean surfaces with a few clearly different materials (mostly matte or painted; metal where it is metal).
+- Mid to strong colours that stand out from the background, one warm accent for the thing the viewer must follow.
 - Diagram elements (paths, arrows, glows) may use flat colour so they read at once.
 
 ## 3. Frame and camera
@@ -32,4 +35,6 @@ The main object cut open, with the hidden process running inside it, seen close 
 - Parts floating or passing through each other.
 - A static camera, or seconds with nothing new.
 - An empty lower half.
+- A dark glowing room, a mirror-shiny floor, or walls and blocks that mean nothing: it looks machine-made.
+- A part on screen that the narration and labels never explain.
 - Effects (waves, particles) tangled so that no single path can be followed.
