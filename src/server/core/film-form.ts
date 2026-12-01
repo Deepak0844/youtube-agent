@@ -13,6 +13,12 @@ export const FILM_LENGTHS = [
   { id: "60-90", label: "60 to 90 seconds", seconds: [60, 90] },
 ] as const;
 export const FILM_LANGUAGES = [{ id: "en", label: "English" }, { id: "ta", label: "Tamil" }] as const;
+/** The film styles in the kit (engine-kit/mango/styles/<id>). A film saved without one is isometric. */
+export const FILM_STYLES = [{ id: "iso-infographic", label: "Isometric Infographic" }, { id: "whiteboard", label: "Whiteboard" }] as const;
+export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
+/** The listed style, or undefined for a value that is not in the list: it names a folder, so nothing else is ever used. */
+export const filmStyle = (id: string = FILM_STYLES[0].id) => FILM_STYLES.find((s) => s.id === id);
+
 export const TOPIC_MAX = 300;
 export const NOTES_MAX = 4000;
 
@@ -25,6 +31,7 @@ export const filmRequestSchema = z.object({
   channelId: z.string().max(200).nullable(),
   /** Made once each time the form is opened: one id starts at most one film. */
   requestId: z.uuid("Reload the page and try again."),
+  style: z.enum(["iso-infographic", "whiteboard"], "Pick a style from the list.").optional(),
 });
 export type FilmRequest = FilmBrief & { channelId: string | null; requestId: string };
 
@@ -37,5 +44,5 @@ export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest }
 
 export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {
   const g = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : "");
-  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), notes: g("notes") || undefined, channelId: g("channel") || null, requestId: g("requestId") });
+  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, notes: g("notes") || undefined, channelId: g("channel") || null, requestId: g("requestId") });
 }

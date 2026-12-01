@@ -10,7 +10,7 @@ import { safeFetch } from "@/server/net/safe-fetch";
 
 /** Google Fonts families under the SIL Open Font License 1.1. */
 export const FONT_FAMILIES: readonly string[] = [
-  "Albert Sans", "Archivo", "Archivo Black", "Barlow", "Bebas Neue", "Caveat", "Crimson Pro", "DM Sans", "DM Serif Display", "Figtree", "Fraunces", "Fredoka",
+  "Albert Sans", "Architects Daughter", "Archivo", "Archivo Black", "Barlow", "Bebas Neue", "Caveat", "Crimson Pro", "DM Sans", "DM Serif Display", "Figtree", "Fraunces", "Fredoka",
   "IBM Plex Mono", "IBM Plex Sans", "Inter", "JetBrains Mono", "Jost", "Kalam", "Karla", "Lexend", "Libre Baskerville", "Lora", "Manrope", "Merriweather",
   "Montserrat", "Noto Sans", "Noto Sans Devanagari", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Mono", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Serif",
   "Nunito", "Onest", "Open Sans", "Oswald", "Outfit", "Overpass", "Patrick Hand", "Playfair Display", "Plus Jakarta Sans", "Poppins", "Public Sans", "Quicksand",

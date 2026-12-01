@@ -1,6 +1,6 @@
 import type pg from "pg";
 import { actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
-import { parseFilmRequest, type FilmRequest } from "@/server/core/film-form";
+import { filmStyle, parseFilmRequest, type FilmRequest } from "@/server/core/film-form";
 import { KnownFailure } from "@/server/core/paid-call";
 import { approvalReaders } from "@/server/db/approval-readers";
 import type { FilmBrief } from "@/server/mango/prompts";
@@ -53,7 +53,7 @@ type Made = { ok: true; videoId: string } | { ok: false; message: string };
 async function existing(db: pg.Pool, requestId: string, brief: FilmBrief): Promise<Made | null> {
   const row = (await db.query<{ video_id: string; brief: FilmBrief }>("select video_id, brief from films where request_id = $1", [requestId])).rows[0];
   if (!row) return null;
-  const asked = (b: FilmBrief) => JSON.stringify([b.topic, b.size, b.seconds, b.lang, b.notes ?? ""]);
+  const asked = (b: FilmBrief) => JSON.stringify([b.topic, b.size, b.seconds, b.lang, b.notes ?? "", filmStyle(b.style)?.id]);
   return asked(row.brief) === asked(brief) ? { ok: true, videoId: row.video_id } : { ok: false, message: "This form was already used for another film. Reload the page to start a new one." };
 }
 

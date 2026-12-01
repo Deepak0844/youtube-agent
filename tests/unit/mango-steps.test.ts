@@ -76,6 +76,15 @@ describe("runFilm", () => {
     expect(w.runs[2]!.prompt).toContain("approved the frames");
   });
 
+  it("a whiteboard film's drawing run gets the whiteboard instructions", async () => {
+    const w = world();
+    const s = newFilmState({ ...brief, style: "whiteboard" });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    expect(w.runs[0]!.inputs["brief.md"]).toContain("Style: Whiteboard");
+    expect(w.runs[1]!.prompt).toContain("ref/style/demo/engine/wb.js");
+  });
+
   it("an answer without a stop waiting changes nothing, and a stop needs an answer", async () => {
     const w = world();
     const s = newFilmState(brief);

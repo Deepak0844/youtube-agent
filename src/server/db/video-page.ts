@@ -4,6 +4,7 @@ import { engineRunView, engineTotals, usageLine } from "@/server/engine/usage";
 import { loadInrRate } from "@/server/db/system-settings";
 import { costByStep, FILM_STEP_LABELS, FILM_STEP_VERBS, filmEta, moneyLine, stoppedByLimit } from "@/server/core/film-view";
 import { isEnginePause, istTime } from "@/server/engine/limit";
+import { filmStyle } from "@/server/core/film-form";
 import { loadFilm, type FilmRow } from "@/server/db/films";
 import { redactLine } from "@/server/core/log-redact";
 import { STAGE_NAMES, stagePlan, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
@@ -36,6 +37,8 @@ export interface LogRow { time: string; level: "info" | "warn" | "error"; text: 
 export interface AuditItem { id: string; at: string; event: string; detail: Record<string, unknown> }
 export interface SpendRow { stage: string; spentMicroUsd: number; heldMicroUsd: number }
 export interface FilmPanelData {
+  /** The film's style, by name. */
+  style: string;
   limitInr: number;
   usedInr: number;
   money: string;
@@ -176,7 +179,7 @@ async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<Stage
     if (r.status === "failed" && isEnginePause(results.get(step))) paused = r.error;
     if (r.status === "failed" && stoppedByLimit(r.error, film.limitInr)) allowMore = true;
   }
-  return { limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), steps: costByStep(film.state.rows, rate), running, paused, allowMore };
+  return { style: filmStyle(film.brief.style)?.label ?? "Unknown", limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), steps: costByStep(film.state.rows, rate), running, paused, allowMore };
 }
 
 export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<VideoPage | null> {
