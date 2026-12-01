@@ -14,8 +14,13 @@ const WANTED = ["core/render", "core/audio/sfx.py", "core/audio/sampler.py", "co
 // The directing guides and the styles the app offers, given to the AI exactly as a terminal run reads them. The guides are
 // kept under guides/. A style brings its text, its poster and its demo's code (not the demo's voices, music, stills or fonts).
 const GUIDES: Record<string, string> = { "DIRECTOR.md": "guides/DIRECTOR.md", "TECHNIQUE.md": "guides/TECHNIQUE.md" };
-const STYLES = ["iso-infographic"];
-const styleFiles = (slug: string) => ["STYLE.md", "DEMO.md", "style.json", "poster.jpg", "demo/index.html", "demo/mix.py", "demo/*.js"].map((f) => `styles/${slug}/${f}`);
+// A style may add files of its own: whiteboard's demo keeps its engine in a folder, and its films are written in the one
+// font the demo carries (with that font's licence and the demo's credits).
+const STYLES: Record<string, string[]> = {
+  "iso-infographic": [],
+  whiteboard: ["demo/engine/*.js", "demo/fonts/EMSTech.json", "demo/fonts/OFL-ArchitectsDaughter.txt", "demo/CREDITS"],
+};
+const styleFiles = (slug: string) => ["STYLE.md", "DEMO.md", "style.json", "poster.jpg", "demo/index.html", "demo/mix.py", "demo/*.js", ...STYLES[slug]!].map((f) => `styles/${slug}/${f}`);
 const git = (...args: string[]) => execFileSync("git", ["-C", clone, ...args], { maxBuffer: 32 * 1024 * 1024 });
 const full = git("rev-parse", `${commit}^{commit}`).toString().trim();
 const listed = (paths: string[]) => git("ls-tree", "-r", "--name-only", full, "--", ...paths).toString().split("\n").filter(Boolean);
@@ -23,7 +28,7 @@ const inStyle = (slug: string) => {
   const wanted = styleFiles(slug);
   return listed([`styles/${slug}`]).filter((f) => wanted.some((w) => (w.endsWith("*.js") ? f.startsWith(w.slice(0, -4)) && f.endsWith(".js") && !f.slice(w.length - 4).includes("/") : f === w)));
 };
-const sources = [...listed(WANTED), ...listed(Object.keys(GUIDES)), ...STYLES.flatMap(inStyle)];
+const sources = [...listed(WANTED), ...listed(Object.keys(GUIDES)), ...Object.keys(STYLES).flatMap(inStyle)];
 
 // The original name stays in the licence texts and nowhere else.
 const NAME = ["le", "mo"].join("");
