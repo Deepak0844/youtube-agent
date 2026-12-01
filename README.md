@@ -4,7 +4,76 @@ A single-owner studio for faceless YouTube Shorts: topic in, finished video out,
 
 **Status:** there is no video engine right now. The old engines are removed and one new engine is being written. The queue, spend limits, voice, checks and publishing stay. Personal, local use only: there is no server deployment.
 
-## Quick start
+## Install
+
+The studio runs in Docker on **macOS, Linux and Windows**. Pick your system, do the prerequisites once, then the steps. Everything lives on your own computer; nothing is deployed.
+
+| | macOS | Linux | Windows 10/11 |
+|---|---|---|---|
+| Status | used daily | same containers; data folder owned by you | **not yet tried on a real PC** |
+| Docker | OrbStack (recommended) or Docker Desktop | Docker Engine with the Compose v2 plugin | Docker Desktop, WSL2 backend, **Linux containers** |
+| Faster film drawing (optional) | `npm run helper:install` | service file in `helper/linux`, untested | `npm run helper:install:windows`, experimental |
+
+### 1. Prerequisites (once)
+
+**macOS**
+1. Install [OrbStack](https://orbstack.dev) (or Docker Desktop) and start it.
+2. Install Node 22 and Git: `brew install node@22 git`.
+
+**Linux**
+1. Install Docker Engine and the Compose plugin from the [Docker docs](https://docs.docker.com/engine/install/). Check `docker compose version` prints v2.
+2. Let your user run Docker without sudo: `sudo usermod -aG docker $USER`, then log out and in again.
+3. Install Node 22 (for example with [nvm](https://github.com/nvm-sh/nvm): `nvm install 22`) and Git.
+
+**Windows**
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), choose the WSL2 backend, start it, and make sure it is in **Linux containers** mode (right-click the whale icon: it should offer "Switch to Windows containers", which means Linux mode is on).
+2. Install Node 22 (from [nodejs.org](https://nodejs.org); check `node -v` says v22) and [Git for Windows](https://git-scm.com/download/win).
+3. Open **PowerShell**. Use a plain folder such as `C:\Users\you\yt-studio`: no comma or double quote in the path, and not a network drive.
+
+### 2. Get the code and start
+
+```
+git clone https://github.com/Deepak0844/youtube-agent.git
+cd youtube-agent
+npm install
+npm run compose:up
+```
+
+The first run builds the images (several minutes), writes `.env` with fresh passwords, and prints a one-time owner setup link (`docker compose logs init` shows it again). Open it and create the owner account, then follow **First run, step by step** under [Run everything in Docker](#run-everything-in-docker).
+
+**What is different on each system**
+- **macOS:** nothing extra.
+- **Linux:** the data folder `./data` belongs to your user and the app runs as that user. A service on your machine (VoiceStudio, Ollama) is reached as `host.docker.internal:<port>` as on Mac.
+- **Windows:**
+  - Videos and uploads are in `.\data`.
+  - The render service starts render containers with the Linux Docker tool, which cannot take `C:\...` paths. On the first run `compose:up` tries four spellings of your data folder on your own computer and writes the one that works to `.env` as `RENDER_MOUNT_ROOT`. If none works it stops and prints what it tried: please report those lines. To detect again (for example after moving the folder), delete the `RENDER_MOUNT_ROOT` line from `.env`.
+  - Windows ignores the private-file setting `compose:up` puts on `.env`, which holds your passwords and the vault key. Keep the folder to yourself.
+  - `.gitattributes` keeps Linux line endings so the scripts that run inside containers work after a Windows checkout. Keep it.
+
+### 3. Day to day
+
+- Stop: `docker compose down`. Start again: `npm run compose:up` (no new secrets; your login, videos and settings stay).
+- Update: `git pull`, then `npm run compose:up` (rebuilds the images and adds any new setting to `.env`).
+- Another port: set `WEB_PORT` and `APP_URL` in `.env`.
+- **Never** run `docker compose down -v`: it deletes the database and your Claude login.
+
+### 4. Optional: faster film drawing
+
+Films are drawn inside a container on the processor. A small background helper on your computer can use the graphics chip instead. Run `npm run compose:up` first, then: macOS `npm run helper:install` (remove: `npm run helper:uninstall`); Windows `npm run helper:install:windows` (remove: `npm run helper:uninstall:windows`; needs ffmpeg 7 or newer on `PATH`; experimental). Linux: copy `helper/linux/ytstudio-render.service` as described in its first lines (untested).
+
+### Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| "Docker is not running" | Start Docker (OrbStack or Docker Desktop) and run `npm run compose:up` again. |
+| "Docker Desktop is in Windows-container mode" | Switch to Linux containers, run it again. |
+| "Docker could not mount the data folder ... in any known form" (Windows) | Report the lines it printed. Try a shorter folder path on `C:` without spaces or brackets. |
+| Linux: `permission denied` on the Docker socket | Add your user to the `docker` group and log in again (step 1). |
+| The web page does not load | `docker compose ps`: is `web` up? `docker compose logs web worker render-runner`. |
+
+## Native setup (developers, Mac and Linux)
+
+For working on the code, without app containers. If you only want to use the studio, use [Install](#install) above instead; native setup is not supported on Windows.
 
 ### Requirements
 
@@ -38,7 +107,7 @@ Start Redis and SearXNG before `dev:all`, and your voice server before the first
 
 ## Run everything in Docker
 
-One command starts the whole studio on a Mac, Linux or Windows computer with Docker (Compose v2). Windows needs Docker Desktop in Linux-container mode and has its own notes below: it has **not yet been tried on a real Windows PC**. Node 22 is needed only to run the wrapper; the studio itself runs in containers. Use `npm run compose:up`, not a bare `docker compose up`: the wrapper also writes `.env`, builds the render image and runs the first-run setup.
+One command starts the whole studio on a Mac, Linux or Windows computer with Docker (Compose v2). Windows needs Docker Desktop in Linux-container mode: see [Install](#install); it has **not yet been tried on a real Windows PC**. Node 22 is needed only to run the wrapper; the studio itself runs in containers. Use `npm run compose:up`, not a bare `docker compose up`: the wrapper also writes `.env`, builds the render image and runs the first-run setup.
 
 ```
 npm install
@@ -74,14 +143,6 @@ npm run compose:up
 - Web listens on `127.0.0.1` only. To use another port, set `WEB_PORT` and `APP_URL` in `.env`.
 - `.env` holds your database passwords and the vault key (mode 600). Keep it private; database passwords may only use letters, digits and `- _ . ~`.
 - After pulling new code, or editing `remotion/kit`, run `npm run compose:up` again: it rebuilds the images and adds any new setting to `.env` (for example the render service's token), leaving your existing values alone.
-
-**Windows (Docker Desktop, not yet tried on a real PC)**
-- Needs Docker Desktop in Linux-container mode (WSL2 backend), Node 22 and Git. Clone into a normal folder such as `C:\Users\you\yt-studio` (no comma or double quote in the path) and run `npm install` then `npm run compose:up` in PowerShell. Videos and uploads live in `.\data` as on a Mac.
-- The render service starts render containers with the Linux Docker tool, which cannot take `C:\...` paths. On the first run `compose:up` tries four spellings of your data folder on your own computer and writes the one that works to `.env` as `RENDER_MOUNT_ROOT`. If none works it stops and prints what it tried: please report those lines. To detect again (for example after moving the folder), delete the `RENDER_MOUNT_ROOT` line from `.env`.
-- Windows ignores the private-file setting `compose:up` puts on `.env`, which holds your passwords and the vault key. Keep the folder to yourself.
-- `.gitattributes` keeps Linux line endings, so the scripts that run inside containers work after a Windows checkout. Keep it.
-- **Faster film drawing (experimental):** `npm run helper:install:windows` sets up the render helper, a background task that draws films with the graphics chip. Needs Node 22 and ffmpeg 7 or newer on `PATH`. Remove it with `npm run helper:uninstall:windows`. Without it, films are drawn on the processor, more slowly.
-- Running without containers (`npm run dev:all`) is not supported on Windows.
 
 **One trade-off to know:** starting the render containers needs the machine's Docker socket, and a socket is a root-level handle on the machine. Only one small container has it: the `render-runner` service. It accepts a short description of a render job (never docker commands), checks it, and starts the locked-down render container itself; it holds no passwords, keys or logins and sits on a private network that only the worker shares. The worker and the web app have no Docker access at all. Details: `docs/adr/0017-render-service.md`.
 
