@@ -4,7 +4,7 @@ import type { LadderNiche } from "./prompts";
 // rule per topic area. Prompt text only: it goes into PROMPTS.treatment when the brief asks for a ladder.
 
 export const LADDER_RULES = `This film is a LADDER, not a plain explainer. Build the whole narration as one chain:
-- Line 1 sets up the simplest version: "If you [do one trivial everyday thing], you have a [rough version of the thing]." It confirms the topic at once. If input/brief.md gives an Opening hook, line 1 of film/lines.json is exactly that text.
+- Line 1 sets up the simplest version: "If you [do one trivial everyday thing], you have a [rough version of the thing]." It confirms the topic at once. If input/brief.md gives an Opening hook, line 1 of film/lines.json is exactly that text; if that text is not itself the "If you..." setup, the setup comes right after it.
 - Then 5 to 8 turns. Each turn is "But [one concrete problem with the version so far]." then "So [one fix]." The fix must cause or reveal the next problem. One or two short lines per turn.
 - Make it matter to the viewer within 5 seconds: the first "But" is a loss they would feel (their photos, money, time, safety), said in everyday words, not a part failing.
 - Every problem is something that can be drawn happening (it burns, floods, goes dark, snaps, vanishes), and the picture shows it happening.
@@ -16,7 +16,7 @@ export const LADDER_RULES = `This film is a LADDER, not a plain explainer. Build
 - Name each new part the moment it appears ("This is a jib."), and show it on screen at that moment, not later. Each line's picture shows the problem or the fix.
 - The last turn arrives at the real thing and says so. End on that payoff. No intro, no "in this video", no call to action (no subscribe, no comment below).
 - Keep the narration brisk: spoken fast and plain, within the length in the brief.
-Also write film/TURNS.json beside lines.json: {"turns":[{"problem":"...","fix":"..."}],"payoff":"..."}, the same turns in the same order as the narration, 5 to 8 of them, and the payoff the name of the real thing.`;
+Also write film/TURNS.json beside lines.json: {"turns":[{"line":"n02","problem":"...","fix":"..."}],"payoff":"..."}, the same turns in the same order as the narration, 5 to 8 of them, "line" the id in lines.json of the line where that turn's problem is first said (a different line for each turn, never the first line), and the payoff the name of the real thing.`;
 
 export const LADDER_PACKS: Record<LadderNiche, string> = {
   objects: "Topic area: how a physical object works. Start from the simplest thing a person could make by hand (a rope over a branch, stones across a stream). Each problem is a real physical failure of the previous version (it tips, leaks, snaps, overheats). Each fix adds one part. Stop when the real object appears.",

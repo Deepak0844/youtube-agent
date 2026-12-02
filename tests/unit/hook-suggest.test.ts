@@ -21,6 +21,13 @@ describe("hookPrompt", () => {
     for (const need of ["Write 5 different opening lines", "invention-ladder", "\"textEn\"", "ONLY JSON"]) expect(p).toContain(need);
     expect(hookPrompt({ topic: "t", lang: "en" }).user).not.toContain("at least two of the lines use the formula invention-ladder");
   });
+  it("offers a ladder film only claim-free formulas, with the topic area rule and no unresearched numbers", () => {
+    const p = hookPrompt({ topic: "How UPI works", lang: "en", niche: "money" }).user;
+    for (const need of ["- invention-ladder:", "- the-question:", "no \"you should\"", "state no number", "Warning: "]) expect(p).toContain(need);
+    for (const gone of ["- the-statistic:", "- the-mistake:", "- someone-elses-result:", "DIFFERENT formula"]) expect(p).not.toContain(gone);
+    const plain = hookPrompt({ topic: "t", lang: "en" }).user;
+    for (const need of ["- the-statistic:", "Do not invent the number", "state no number", "DIFFERENT formula"]) expect(plain).toContain(need);
+  });
   it("for Tamil asks the line in Tamil and an English version, with a smaller word limit", () => {
     const ta = hookPrompt({ topic: "t", lang: "ta" }).user;
     const en = hookPrompt({ topic: "t", lang: "en" }).user;

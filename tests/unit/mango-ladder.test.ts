@@ -3,9 +3,10 @@ import { ladderBlock } from "@/server/mango/ladder-packs";
 import { describe, expect, it } from "vitest";
 import { ladderProblems, parseTurns, type Turns } from "@/server/mango/ladder";
 
-const turn = (n: number) => ({ problem: `problem ${n}`, fix: `fix ${n}` });
+const turn = (n: number) => ({ line: `n${n + 1}`, problem: `problem ${n}`, fix: `fix ${n}` });
 const turns = (n: number): Turns => ({ turns: Array.from({ length: n }, (_, i) => turn(i + 1)), payoff: "This is a lock." });
-const lines = (...t: string[]) => t.map((text, i) => ({ id: `n${i + 1}`, text }));
+// The given opening lines, padded so every turn of the longest ladder here has a line to point at.
+const lines = (...t: string[]) => [...t, ...Array.from({ length: 8 }, (_, i) => `filler ${i}`)].map((text, i) => ({ id: `n${i + 1}`, text }));
 
 describe("ladder structure check", () => {
   it("passes a valid 5-turn ladder with a named payoff", () => {
@@ -31,6 +32,20 @@ describe("ladder structure check", () => {
   it("does not call ordinary words a call to action", () => {
     expect(ladderProblems({ turns: turns(5), lines: lines("A wedge is like and unlike a lever.", "Teeth follow for loops of force.", "Never subscribers-only.") })).toEqual([]);
   });
+  it("passes a two-sentence hook split over two lines", () => {
+    const hook = { text: "If you hang a rope, you have a crane. But the branch snaps.", formula: "invention-ladder" };
+    expect(ladderProblems({ turns: turns(5), lines: lines("If you hang a rope, you have a crane.", "But the branch snaps."), hook })).toEqual([]);
+  });
+  it.each([
+    ["a line that is not in the narration", (t: Turns) => { t.turns[4]!.line = "n99"; }],
+    ["two turns on one line", (t: Turns) => { t.turns[1]!.line = t.turns[0]!.line; }],
+    ["turns out of narration order", (t: Turns) => { t.turns.reverse(); }],
+    ["a turn on the first line", (t: Turns) => { t.turns[0]!.line = "n1"; }],
+  ])("fails TURNS.json with %s", (_, break_) => {
+    const t = turns(5);
+    break_(t);
+    expect(ladderProblems({ turns: t, lines: lines("a") }).join(" ")).toContain("each turn's \"line\"");
+  });
   it("passes with no hook given", () => {
     expect(ladderProblems({ turns: turns(4), lines: lines("anything") })).toEqual([]);
   });
@@ -41,7 +56,7 @@ describe("parseTurns", () => {
     expect(parseTurns(JSON.stringify(turns(5)))).toMatchObject({ ok: true });
     expect(parseTurns("{nope")).toMatchObject({ ok: false });
     expect(parseTurns(JSON.stringify({ steps: [] }))).toMatchObject({ ok: false });
-    expect(parseTurns(JSON.stringify({ turns: [{ problem: "p", fix: " " }], payoff: "x" }))).toMatchObject({ ok: false });
+    expect(parseTurns(JSON.stringify({ turns: [{ line: "n2", problem: "p", fix: " " }], payoff: "x" }))).toMatchObject({ ok: false });
     expect(parseTurns(JSON.stringify({ turns: [turn(1)], payoff: "" }))).toMatchObject({ ok: false });
   });
 });
