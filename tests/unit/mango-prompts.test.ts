@@ -30,7 +30,7 @@ describe("film prompts", () => {
   it("the drawing run times every shot to the recorded voice before any code, leaving the approved files alone", () => {
     for (const p of [PROMPTS.look(), PROMPTS.build(false)]) {
       for (const need of ["film/TIMING.md", "input/durations.json", "Leave film/TREATMENT.md and the lines as approved"]) expect(p).toContain(need);
-      expect(p.indexOf("film/TIMING.md")).toBeLessThan(p.indexOf("Write the drawing code of the whole film"));
+      expect(p.indexOf("film/TIMING.md")).toBeLessThan(p.indexOf("Write the drawing code"));
     }
   });
   // The terminal's guides check sample frames before the whole film; the app skipped that and shipped cropped scenes.
@@ -76,7 +76,7 @@ describe("film prompts", () => {
     expect(SOUND_REFERENCE).toContain("strum(preset, pitches, dur, vel, spread, up)");
     expect(PROMPTS.build(false)).toContain(SOUND_REFERENCE);
   });
-  it("draws the whole film in one go and fixes in batches", () => {
+  it("draws the whole film and fixes in batches", () => {
     for (const p of [PROMPTS.look(), PROMPTS.build(false)]) expect(p).toContain("whole film");
     for (const p of [PROMPTS.look(), PROMPTS.build(true), PROMPTS.build(false), PROMPTS.fix()]) expect(p).toContain("fix everything you found in one reply");
   });
@@ -90,8 +90,8 @@ describe("film prompts", () => {
 describe("film styles", () => {
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
   const brief = { topic: "T", size: "1080x1920" as const, seconds: [60, 90] as [number, number], lang: "en" as const };
-  it("isometric prompts are byte for byte what they were before whiteboard", () => {
-    const pinned = ["4be254b7b928ff3b1eed56e0f5ca2edcb15ce6deb9c3fdd353d7b29cd04a42c4", "07e3e28f6ecd23d3dc15d92b2aedb8d8495c8c03cb24b1df5acfd88208974e5f", "028d0f1ab6d08385c9ff7dca579b42509d72ff64a6f37cfb51c8e63636f27ae9", "6d359993fed532bd9507deb2888935ef5c560116a7fb39965788a4867187456e", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "95d40b3c34e023a0d18d2352e0d52d31cc3138a30ad60801e1d209ddb9ae9f88"];
+  it("isometric prompts are pinned byte for byte", () => {
+    const pinned = ["4be254b7b928ff3b1eed56e0f5ca2edcb15ce6deb9c3fdd353d7b29cd04a42c4", "f4226bb90c2a40eec1d0fb279205815f7688670323e44e72831d5ff0481ffbf8", "baa2fbc6658155d5791f1cd9ede52238c78e63d51cf678b0cc5cbaa297057515", "3d26ea16c9b4d5cbe7be281b6236325127b4d904e12249f6fcc1352afe60c7e1", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "95d40b3c34e023a0d18d2352e0d52d31cc3138a30ad60801e1d209ddb9ae9f88"];
     for (const style of [undefined, "iso-infographic"] as const) {
       expect([PROMPTS.treatment(), PROMPTS.look(style), PROMPTS.build(true, style), PROMPTS.build(false, style), PROMPTS.fix(), briefText({ ...brief, ...(style && { style }) })].map(hash)).toEqual(pinned);
     }
@@ -160,3 +160,31 @@ describe("story shape prompt", () => {
   });
 });
 
+
+// App film 45907e6a (2026-12-02): one 74.5k-token reply planned the whole film unseen, and the subject came out tiny and
+// pale. The same script drawn in the terminal, with picture rules and small steps, read far better.
+describe("web drawing runs", () => {
+  const drawing = () => [PROMPTS.look(), PROMPTS.build(false)];
+  it("draw in two or three parts with a look after each, not the whole film in one reply", () => {
+    for (const p of drawing()) {
+      for (const need of ["two or three parts", "look with still", "do not work out the whole film in your head", "replaces the earlier rule about few replies"]) expect(p).toContain(need);
+      expect(p).not.toContain("of the whole film in one go");
+    }
+    expect(PROMPTS.here()).not.toContain("use few replies");
+  });
+  it("hold the picture rules, the approved-frames build included", () => {
+    for (const p of [...drawing(), PROMPTS.build(true)]) for (const need of ["at least one third of the frame height", "stands out clearly from the background", "no empty caption box", "one new part at a time"]) expect(p).toContain(need);
+  });
+  it("show a progress strip in a ladder film only", () => {
+    for (const p of [PROMPTS.look("iso-infographic", "ladder"), PROMPTS.build(false, "iso-infographic", "ladder"), PROMPTS.build(true, "iso-infographic", "ladder")]) expect(p).toContain("progress strip");
+    for (const p of [PROMPTS.build(false), PROMPTS.build(false, "iso-infographic", "explain"), PROMPTS.look("whiteboard", "story")]) expect(p).not.toContain("progress strip");
+  });
+  it("leave research and the 3D film as they were", () => {
+    expect(PROMPTS.treatment()).toContain("use few replies");
+    for (const p of [PROMPTS.build(false, "blender-3d", "ladder"), PROMPTS.look("blender-3d")]) {
+      expect(p).not.toContain("two or three parts");
+      expect(p).not.toContain("progress strip");
+    }
+    expect(PROMPTS.here("blender-3d")).toContain("use few replies");
+  });
+});
