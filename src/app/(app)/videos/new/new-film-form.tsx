@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, startTransition, useRef, useState } from "react";
-import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, NOTES_MAX, TOPIC_MAX } from "@/server/core/film-form";
+import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, NOTES_MAX, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -64,8 +64,9 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
       <div className="flex flex-col gap-2">
         <Label htmlFor="film-style">Style</Label>
         <select id="film-style" name="style" value={style} onChange={(e) => setStyle(e.target.value)} aria-describedby={three || threeDProblem ? "film-style-note" : undefined} className={selectClass}>
-          {FILM_STYLES.map((s) => <option key={s.id} value={s.id} disabled={s.id === "blender-3d" && threeDProblem !== null}>{s.label}{s.id === "blender-3d" && threeDProblem !== null ? " (not available now)" : ""}</option>)}
+          {stylesFor(shape).map((s) => <option key={s.id} value={s.id} disabled={s.id === "blender-3d" && threeDProblem !== null}>{s.label}{s.id === "blender-3d" && threeDProblem !== null ? " (not available now)" : shape !== "explain" && s.suits ? " (suits this script type)" : ""}</option>)}
         </select>
+        {shape !== "explain" && !suitsShape(style, shape) ? <p data-testid="film-style-fit" className="m-0 text-small text-muted">This style is not built for this script type. It still works, but may look odd; the ones marked &quot;suits this script type&quot; are safer.</p> : null}
         {threeDProblem !== null ? <p id="film-style-note" data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
         {three && threeDProblem === null ? <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Stops for you at the plan and at test pictures. Rendering takes about 45 to 80 minutes on this Mac.</p> : null}
       </div>

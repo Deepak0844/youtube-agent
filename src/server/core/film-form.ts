@@ -32,6 +32,23 @@ export const FILM_STYLES = [
   { id: "flat-space-explainer", label: "Scale Zoom Explainer" },
 ] as const;
 export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
+/**
+ * Which script types a style is built for: a hint in the form, never a block. Judged from each style's own guide (what it says it
+ * is for) and unproven until a film is made in it. A style not listed suits no script type but the plain explainer.
+ */
+export const STYLE_SUITS: Partial<Record<FilmStyle, readonly ("ladder" | "story")[]>> = {
+  "iso-infographic": ["ladder"], whiteboard: ["ladder"], "blender-3d": ["ladder"], "isometric-picture-book": ["ladder"],
+  sketchnote: ["ladder"], "stick-explainer": ["ladder"], "flat-space-explainer": ["ladder"],
+  "crayon-book": ["story"], "rubber-hose": ["story"], "scifi-toon": ["story"],
+};
+export type ScriptShape = "explain" | "ladder" | "story";
+/** An explainer suits every style. */
+export const suitsShape = (style: string, shape: ScriptShape): boolean => shape === "explain" || (STYLE_SUITS[style as FilmStyle] ?? []).includes(shape);
+/** The styles as the form lists them: for a ladder or a story the ones that suit it come first. */
+export function stylesFor(shape: ScriptShape): Array<(typeof FILM_STYLES)[number] & { suits: boolean }> {
+  const all = FILM_STYLES.map((s) => ({ ...s, suits: suitsShape(s.id, shape) }));
+  return shape === "explain" ? all : [...all.filter((s) => s.suits), ...all.filter((s) => !s.suits)];
+}
 /** The listed style, or undefined for a value that is not in the list: it names a folder, so nothing else is ever used. */
 export const filmStyle = (id: string = FILM_STYLES[0].id) => FILM_STYLES.find((s) => s.id === id);
 

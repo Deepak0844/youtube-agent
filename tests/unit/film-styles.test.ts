@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FILM_STYLES, parseFilmRequest } from "@/server/core/film-form";
+import { FILM_STYLES, parseFilmRequest, STYLE_SUITS, stylesFor, suitsShape } from "@/server/core/film-form";
 import { briefText, PROMPTS } from "@/server/mango/prompts";
 
 const asked = { topic: "How a lock works", size: "1080x1920", seconds: [60, 90], lang: "en", channelId: null, requestId: "0198f2a0-0000-7000-8000-000000000001" };
@@ -26,3 +26,30 @@ describe("film styles in the form", () => {
     }
   });
 });
+
+describe("which styles suit a script type (a hint)", () => {
+  it("only names real styles", () => {
+    const ids = new Set<string>(FILM_STYLES.map((s) => s.id));
+    for (const k of Object.keys(STYLE_SUITS)) expect(ids.has(k), k).toBe(true);
+  });
+  it("an explainer suits every style and keeps the list order", () => {
+    expect(stylesFor("explain").map((s) => s.id)).toEqual(FILM_STYLES.map((s) => s.id));
+    for (const s of FILM_STYLES) expect(suitsShape(s.id, "explain")).toBe(true);
+  });
+  it("a story lists crayon, rubber hose and toon first; a ladder lists the flat and iso styles first; nothing is removed", () => {
+    const story = stylesFor("story");
+    expect(story.slice(0, 3).map((s) => s.id).sort()).toEqual(["crayon-book", "rubber-hose", "scifi-toon"]);
+    expect(story.filter((s) => s.suits)).toHaveLength(3);
+    const ladder = stylesFor("ladder");
+    expect(ladder.filter((s) => s.suits).map((s) => s.id)).toEqual(expect.arrayContaining(["whiteboard", "sketchnote", "stick-explainer", "flat-space-explainer", "iso-infographic"]));
+    expect(ladder[0]!.suits).toBe(true);
+    for (const list of [story, ladder]) expect(list.map((s) => s.id).sort()).toEqual(FILM_STYLES.map((s) => s.id).sort());
+  });
+  it("a style with no character does not suit a story, and an unknown style suits nothing but an explainer", () => {
+    expect(suitsShape("flat-space-explainer", "story")).toBe(false);
+    expect(suitsShape("risograph", "ladder")).toBe(false);
+    expect(suitsShape("bogus", "ladder")).toBe(false);
+    expect(suitsShape("bogus", "explain")).toBe(true);
+  });
+});
+
