@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { loadKeyring } from "@/server/db/master-key";
 import { getPool } from "@/server/db/pool";
+import { saveWatermark } from "@/server/db/watermark";
 import { confirmChannel, defaultGoogleHttp, disconnectChannel, saveChannelSettings, startConnect } from "@/server/db/youtube-channels";
 
 const uuid = (f: FormData): string | null => {
@@ -55,4 +56,20 @@ export async function saveChannelSettingsAction(form: FormData): Promise<void> {
     );
   }
   refresh();
+}
+
+export type WatermarkState = { ok?: boolean; message?: string };
+
+// Owner session only (requireOwner; the data layer also demands the session actor).
+export async function saveWatermarkAction(_: WatermarkState, form: FormData): Promise<WatermarkState> {
+  const { sessionId } = await requireOwner();
+  const id = uuid(form);
+  if (!id) return { ok: false, message: "That channel was not found." };
+  const g = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : "");
+  const file = form.get("png");
+  const png = file instanceof File && file.size > 0 ? Buffer.from(await file.arrayBuffer()) : null;
+  const r = await saveWatermark(getPool(), id, { kind: g("kind"), corner: g("corner") || "top-right", text: g("text"), png }, { kind: "session", sessionId });
+  if (!r.ok) return { ok: false, message: r.reason };
+  refresh();
+  return { ok: true, message: "Watermark saved." };
 }

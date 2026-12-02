@@ -27,6 +27,8 @@ export interface CheckDeps {
   narration: string;
   /** The narration the owner approved. When given, it is what the speech is compared with, and film/lines.json must match it. */
   approvedLines?: readonly FilmLine[];
+  /** Lays the channel's watermark on the finished file. Absent = the channel has none. */
+  stamp?(file: string): Promise<void>;
   /** What the studio's final Check would block in the finished file: the AI's fix round has to hear of it. */
   blocking?(file: string): Promise<string[]>;
   transcriber: Transcriber;
@@ -100,6 +102,8 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
     return { finalPath: "", failures: [e.message] };
   }
 
+  // Outside the catch above on purpose: a mark that cannot be added is no fault of the film, so no fix round is paid for.
+  await d.stamp?.(out);
   if (d.blocking) failures.push(...(await d.blocking(out)));
   let narration = d.narration;
   if (d.approvedLines) {

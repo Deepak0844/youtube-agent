@@ -20,10 +20,10 @@ export type Milestone = (typeof MILESTONES)[number];
 
 /** Runs ffmpeg with fixed arguments and returns what it printed (its log goes to stderr, which runChild captures too). */
 export type Ffmpeg = (args: string[]) => Promise<string>;
-export const ffmpegRunner = (ctx: StageContext, registry?: ChildRegistry): Ffmpeg => async (args) => {
+export const ffmpegRunner = (ctx: StageContext, registry?: ChildRegistry, timeoutMs = 120_000): Ffmpeg => async (args) => {
   const lines: string[] = [];
   const r = await runChild({
-    command: "ffmpeg", args: ["-nostdin", "-hide_banner", ...args], cwd: ctx.attemptDir, envAllow: ["PATH"], timeoutMs: 120_000,
+    command: "ffmpeg", args: ["-nostdin", "-hide_banner", ...args], cwd: ctx.attemptDir, envAllow: ["PATH"], timeoutMs,
     maxOutputBytes: 2 * 1024 * 1024, signal: ctx.signal, stageRunId: ctx.claim.stageRunId, onLine: (l) => { lines.push(l); if (lines.length > 4000) lines.shift(); },
   }, { registry });
   if (r.code !== 0) throw new KnownFailure(`ffmpeg failed: ${lines.slice(-3).join(" | ")}`.slice(0, 400));
