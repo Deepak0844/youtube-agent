@@ -40,6 +40,9 @@ function words(text: string): Word[] {
 
 const close = (a: string, b: string): boolean => a === b || (a.length >= 3 && b.length >= 3 && 1 - lev(a, b) / Math.max(a.length, b.length) >= 0.7);
 const same = (a: Word, b: Word): boolean => a.no === b.no && (a.num || b.num ? a.w === b.w : !opposite(a.w, b.w) && close(a.w, b.w));
+// Speech-to-text often drops or swaps a short joining word at the edge of a line ("But batteries..." heard as "The batteries..." or
+// "Batteries..."). These carry no fact, so one of them alone differing is not a failure. "not", "no" and numbers are never here.
+const FILLER = new Set("but and so then now yet or the a an well oh".split(" "));
 const negations = (list: Word[]): number => list.filter((x) => x.no).length;
 const numbers = (list: Word[]): string => list.filter((x) => x.num).map((x) => x.w).join(" ");
 
@@ -56,6 +59,7 @@ function differs(meant: Word[], heard: Word[]): boolean {
     const a = meant.slice(i, endI), b = heard.slice(j, endJ);
     if (!a.length && !b.length) return;
     if (negations(a) !== negations(b) || numbers(a) !== numbers(b) || a.some((x) => b.some((y) => opposite(x.w, y.w)))) bad = true;
+    else if (a.length <= 1 && b.length <= 1 && [...a, ...b].every((x) => FILLER.has(x.w))) return;
     else if (!close(a.map((x) => x.w).join(""), b.map((x) => x.w).join("")) && (i === 0 || endI === n || a.length > 1 || b.length > 1)) bad = true;
   };
   while (i > 0 || j > 0) {
