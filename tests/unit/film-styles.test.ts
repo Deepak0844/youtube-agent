@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FILM_STYLES, parseFilmRequest, STYLE_SUITS, stylesFor, suitsShape } from "@/server/core/film-form";
+import { FILM_STYLES, matchesLook, parseFilmRequest, STYLE_SUITS, stylePoster, stylesFor, suitsShape } from "@/server/core/film-form";
+import { existsSync } from "node:fs";
 import { briefText, PROMPTS } from "@/server/mango/prompts";
 
 const asked = { topic: "How a lock works", size: "1080x1920", seconds: [60, 90], lang: "en", channelId: null, requestId: "0198f2a0-0000-7000-8000-000000000001" };
@@ -50,6 +51,27 @@ describe("which styles suit a script type (a hint)", () => {
     expect(suitsShape("risograph", "ladder")).toBe(false);
     expect(suitsShape("bogus", "ladder")).toBe(false);
     expect(suitsShape("bogus", "explain")).toBe(true);
+  });
+});
+
+describe("the look search", () => {
+  const find = (q: string) => FILM_STYLES.filter((s) => matchesLook(s, q)).map((s) => s.id);
+  it("an empty search matches every look", () => {
+    expect(find("")).toHaveLength(FILM_STYLES.length);
+    expect(find("   ")).toHaveLength(FILM_STYLES.length);
+  });
+  it("matches words in the name or the description, ignoring case, and every word typed must be found", () => {
+    expect(find("CARTOON")).toEqual(["scifi-toon", "rubber-hose"]);
+    expect(find("picture book")).toEqual(expect.arrayContaining(["crayon-book", "isometric-picture-book"]));
+    expect(find("3d")).toEqual(["blender-3d"]);
+    expect(find("sketch")).toEqual(expect.arrayContaining(["urban-sketch", "sketchnote"]));
+    expect(find("cartoon zzzz")).toEqual([]);
+  });
+  it("every look has a short description and a sample frame that exists", () => {
+    for (const s of FILM_STYLES) {
+      expect(s.note.length, s.id).toBeGreaterThan(5);
+      expect(existsSync(`public${stylePoster(s.id)}`), s.id).toBe(true);
+    }
   });
 });
 

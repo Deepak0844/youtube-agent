@@ -169,13 +169,14 @@ for (const scheme of ["light", "dark"] as const) {
       await saveFilm3dCheck(db(), "3D films need the Mac render helper with Blender: the render helper does not answer.");
       await page.goto("/videos/new");
       await expect(page.getByTestId("film-3d-problem")).toContainText("does not answer");
-      await expect(page.getByLabel("Style").locator('option[value="blender-3d"]')).toBeDisabled();
+      await expect(page.locator('input[name="style"][value="blender-3d"]')).toBeDisabled();
 
       await saveFilm3dCheck(db(), null);
       await page.goto("/videos/new");
-      await page.getByLabel("Style").selectOption("blender-3d");
+      await page.getByRole("radiogroup", { name: "Look" }).getByText("3D (Blender)", { exact: true }).click();
       await expect(page.getByTestId("film-3d-note")).toContainText("Rendering takes about 45 to 80 minutes");
-      await expect(page.getByLabel("Shape").locator("option")).toHaveText(["Tall, 1080×1920 (a Short)"]);
+      await expect(page.locator('input[name="size"]')).toHaveCount(1);
+      await expect(page.locator('input[name="size"]')).toHaveValue("1080x1920");
       await look(page, `new-3d-${scheme}`);
     });
   });

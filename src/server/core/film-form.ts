@@ -17,19 +17,19 @@ export const FILM_LENGTHS = [
 export const FILM_LANGUAGES = [{ id: "en", label: "English" }, { id: "ta", label: "Tamil" }] as const;
 /** The film styles in the kit (engine-kit/mango/styles/<id>; 3D's files are engine-kit/blender). A film saved without one is isometric. */
 export const FILM_STYLES = [
-  { id: "iso-infographic", label: "Isometric Infographic" },
-  { id: "whiteboard", label: "Whiteboard" },
-  { id: "blender-3d", label: "3D (Blender)" },
-  { id: "scifi-toon", label: "Sci-Fi Sitcom Toon" },
-  { id: "isometric-picture-book", label: "Isometric People Scene" },
-  { id: "rubber-hose", label: "1930s Rubber Hose Cartoon" },
-  { id: "crayon-book", label: "Crayon Picture Book" },
-  { id: "risograph", label: "Risograph Print" },
-  { id: "urban-sketch", label: "Urban Sketch (pen and wash)" },
-  { id: "watercolor", label: "Watercolor Brush" },
-  { id: "sketchnote", label: "Sketchnote" },
-  { id: "stick-explainer", label: "Stick-figure Explainer" },
-  { id: "flat-space-explainer", label: "Scale Zoom Explainer" },
+  { id: "iso-infographic", label: "Isometric Infographic", note: "Line diagrams" },
+  { id: "whiteboard", label: "Whiteboard", note: "Drawn live on a board" },
+  { id: "blender-3d", label: "3D (Blender)", note: "Tall only, slower to make" },
+  { id: "scifi-toon", label: "Sci-Fi Sitcom Toon", note: "Cartoon comedy with a cast" },
+  { id: "isometric-picture-book", label: "Isometric People Scene", note: "Isometric picture book of everyday rules and queues" },
+  { id: "rubber-hose", label: "1930s Rubber Hose Cartoon", note: "Cartoon where everything swings" },
+  { id: "crayon-book", label: "Crayon Picture Book", note: "Picture book and bedtime stories" },
+  { id: "risograph", label: "Risograph Print", note: "Two-ink print look" },
+  { id: "urban-sketch", label: "Urban Sketch (pen and wash)", note: "Sketch of cities and travel" },
+  { id: "watercolor", label: "Watercolor Brush", note: "Painted nature and science" },
+  { id: "sketchnote", label: "Sketchnote", note: "Visual notes drawn stroke by stroke" },
+  { id: "stick-explainer", label: "Stick-figure Explainer", note: "Stick people on a system line" },
+  { id: "flat-space-explainer", label: "Scale Zoom Explainer", note: "Flat shapes, changing scale" },
 ] as const;
 export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
 /**
@@ -49,6 +49,14 @@ export function stylesFor(shape: ScriptShape): Array<(typeof FILM_STYLES)[number
   const all = FILM_STYLES.map((s) => ({ ...s, suits: suitsShape(s.id, shape) }));
   return shape === "explain" ? all : [...all.filter((s) => s.suits), ...all.filter((s) => !s.suits)];
 }
+/** A search box match: every word typed is found in the style's name or its short description, ignoring case. An empty search matches all. */
+export const matchesLook = (s: { label: string; note: string }, q: string): boolean => {
+  const hay = `${s.label} ${s.note}`.toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+};
+/** Where a style's small sample frame is served from (public/film-styles/<id>.jpg, a 480 px copy of the style's own poster). */
+export const stylePoster = (id: string): string => `/film-styles/${id}.jpg`;
+
 /** The listed style, or undefined for a value that is not in the list: it names a folder, so nothing else is ever used. */
 export const filmStyle = (id: string = FILM_STYLES[0].id) => FILM_STYLES.find((s) => s.id === id);
 
