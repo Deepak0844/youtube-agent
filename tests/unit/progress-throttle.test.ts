@@ -1,7 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeProgressThrottle } from "@/server/core/stage-handler";
 
 describe("makeProgressThrottle", () => {
+  afterEach(() => vi.useRealTimers());
+  it("still writes the newest value after a burst, so the page never stays on an old line", () => {
+    vi.useFakeTimers();
+    const out: Array<[number, string | undefined]> = [];
+    const p = makeProgressThrottle((n, note) => out.push([n, note]), () => Date.now());
+    p(14, "voice line 10 of 11"); // written
+    vi.advanceTimersByTime(300);
+    p(15, "voice line 11 of 11"); // too soon: held
+    vi.advanceTimersByTime(300);
+    p(15, "The AI is drawing"); // too soon: replaces the held one
+    expect(out).toEqual([[14, "voice line 10 of 11"]]);
+    vi.advanceTimersByTime(2000);
+    expect(out).toEqual([[14, "voice line 10 of 11"], [15, "The AI is drawing"]]);
+  });
   it("writes a new line about what is happening even when the percent stays the same", () => {
     const out: Array<[number, string | undefined]> = [];
     let t = 0;
