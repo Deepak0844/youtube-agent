@@ -191,7 +191,7 @@ def along(path, t):
 class Thing:
     def __init__(self, lib, name, at, turn, scale, colour):
         entry = lib.catalog["objects"][pick("object", name, list(lib.catalog["objects"]))]
-        self.name, self.entry, self.scale = name, entry, scale
+        self.lib, self.name, self.entry, self.scale = lib, name, entry, scale
         self.root = bpy.data.objects.new(f"thing_{name}", None)
         bpy.context.scene.collection.objects.link(self.root)
         if colour and not (len(colour) == 6 and all(c in "0123456789abcdefABCDEF" for c in colour)):
@@ -200,13 +200,38 @@ class Thing:
         for o in self.parts:
             if o.parent is None:
                 o.parent = self.root
-        self.wheels = [(o, o.rotation_euler.copy(), o.dimensions.z / 2) for o in self.parts if o.name.startswith("wheel")]
+        for o in self.parts:
+            if o.name.startswith("reach_rod") and "long" not in o.data:
+                o.data["long"] = -min(v.co.z for v in o.data.vertices)
+        self.wheels = [(o, o.rotation_euler.copy(), o.location.z) for o in self.parts if o.name.startswith("wheel")]
         for o, _, _ in self.wheels:
             o.rotation_mode = "XYZ"
+        self.moving = [(o, o.location.copy()) for o in self.parts if o.name.startswith(("open_", "reach_"))]
         self._at, self._turn = at, turn
         self.set()
 
-    def set(self, at=None, turn=None, rolled=None, show=True):
+    def _able(self, what):
+        key = {"open": "opens", "reach": "reaches"}[what]
+        if not self.entry[key]:
+            can = [n for n, e in self.lib.catalog["objects"].items() if e[key]]
+            raise FilmError(f'"{self.name}" cannot {what}. Objects that can: {", ".join(can)}.')
+
+    def set(self, at=None, turn=None, rolled=None, show=True, open=None, reach=None):
+        """rolled: metres driven, turns the wheels. open: 0 to 1, a house's front or a drill's mast. reach: metres, a drill's rod."""
+        if open is not None:
+            self._able("open")
+        if reach is not None:
+            self._able("reach")
+        if self.moving:
+            swing = self.entry["swing"]
+            angle = math.radians(swing["closed"] + (swing["open"] - swing["closed"]) * max(0.0, min(1.0, open or 0.0)))
+            spin, down = Matrix.Rotation(angle, 4, swing["axis"].upper()), max(0.0, reach or 0.0)
+            hinge = Vector(swing["hinge"])
+            for o, rest in self.moving:
+                low = Vector((0, 0, -down)) if o.name.startswith("reach_bit") else Vector()
+                o.matrix_local = Matrix.Translation(hinge) @ spin @ Matrix.Translation(rest + low - hinge)
+                if o.name.startswith("reach_rod"):  # its top stays at the drill's head and it grows down
+                    o.scale.z = 1 + down / o.data["long"]
         self.root.location = self._at if at is None else at
         self.root.rotation_euler = (0, 0, math.radians(self._turn if turn is None else turn))
         self.root.scale = (self.scale,) * 3
@@ -221,7 +246,7 @@ class Person:
         entry = lib.catalog["people"][pick("person", name, list(lib.catalog["people"]))]
         pick("outfit", outfit, entry["outfits"])
         self.lib, self.moves = lib, lib.moves()
-        self._at, self._turn, self.scale = Vector(at), turn, scale
+        self._at, self._turn, self.scale = Vector(at), turn, scale * entry.get("scale", 1.0)  # a child is smaller
         had = set(bpy.data.actions)
         parts = lib.load(entry["file"])
         for a in [a for a in bpy.data.actions if a not in had]:
@@ -245,6 +270,7 @@ class Person:
             b.rotation_mode = "QUATERNION"
         self.rest = {b.name: b.matrix_local.to_3x3() for b in self.rig.data.bones}
         self.seed = sum(map(ord, name)) % 7 * 0.37
+        self.held = None
         self.set(0.0)
 
     # ---------------- how he moves ----------------
@@ -275,11 +301,16 @@ class Person:
                 w = max(w, min(ease((t - a) / FADE), ease((b - t) / FADE + 0.2)) if a <= t <= b + FADE else 0.0)
         return w
 
-    def set(self, t, at=None, turn=None, path=None, moves=None, mood="happy", look=None, show=True):
+    def set(self, t, at=None, turn=None, path=None, moves=None, mood="happy", look=None, show=True, hold=None):
         """The person at the moment t.
 
         path: [(seconds, (x, y, z)), ...] for the whole film; he walks or runs between the places and faces the way he goes.
-        moves: [(seconds, "wave"), ...] for the whole film. While he is on his way his arms do this and his legs walk."""
+        moves: [(seconds, "wave"), ...] for the whole film. While he is on his way his arms do this and his legs walk.
+        hold: an object from kit.add that is in his hands at this moment. Set the object first, then him."""
+        if hold is not None and "held" not in hold.entry:
+            can = [n for n, e in self.lib.catalog["objects"].items() if "held" in e]
+            raise FilmError(f'"{hold.name}" cannot be held. Objects that can: {", ".join(can)}.')
+        self.held = hold
         moves = sorted(moves or [(0.0, "stand")])
         for _, m in moves:
             pick("move", m, self.lib.catalog["moves"])
@@ -314,6 +345,31 @@ class Person:
         for m, parts in self.faces.items():
             for o in parts:
                 o.hide_render = not (show and m == mood)
+
+    def hand_over(self):
+        """Puts what he holds into his hands. Called by the kit when everybody has been moved."""
+        if self.held is None:
+            return
+        how, size = self.held.entry["held"], self.held.scale
+        at, deep = {}, 0.45 if how in ("tool", "pole") else 0.75  # in the palm, or on the fingers
+        for s in "LR":
+            b = self.rig.pose.bones[f"hand.{s}"]
+            at[s] = self.rig.matrix_world @ b.head.lerp(b.tail, deep)
+        front = self.root.matrix_world.to_3x3().normalized()
+        if how == "pole":  # along both hands: the right one near the top, the blade below the left one
+            up = (at["R"] - at["L"]).normalized()
+            side = front @ Vector((1, 0, 0))
+            side = (side - up * side.dot(up)).normalized()
+            turn, place = Matrix((side, up.cross(side), up)).transposed(), at["R"] - up * self.held.entry["grip"] * size
+        elif how == "tool":  # stands out of the right fist, across the forearm
+            along = (at["R"] - self.rig.matrix_world @ self.rig.pose.bones["hand.R"].head).normalized()
+            up = along.cross(front @ Vector((1, 0, 0))).normalized()
+            turn, place = Matrix((up.cross(along) * -1, along * -1, up)).transposed(), at["R"] - up * self.held.entry["grip"] * size
+        elif how == "hang":  # by its handle, from the right hand
+            turn, place = front, at["R"] - Vector((0, 0, self.held.entry["grip"] * size))
+        else:  # "arms": between both hands
+            turn, place = front, (at["L"] + at["R"]) / 2 - Vector((0, 0, self.held.entry["grip"] * size))
+        self.held.root.matrix_world = Matrix.Translation(place) @ turn.to_4x4() @ Matrix.Scale(size, 4)
 
     def _eye_scale(self, bone, high):
         """Makes the eye `high` times as tall, whichever way the bone's own axes lie."""

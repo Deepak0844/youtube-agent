@@ -56,6 +56,7 @@ class Kit:
         self._shown = []
         self._library = None
         self._places = []
+        self._people = []
         self._lead = "FFFFFF"  # pointer lines; dark on the light paper (set by stage)
 
     # ---------------- small maths ----------------
@@ -170,10 +171,12 @@ class Kit:
 
     def person(self, name, outfit="everyday", at=(0, 0, 0), turn=0.0, scale=1.0):
         """Somebody from the library. turn is in degrees; 0 faces the front (-Y). Move them with .set(t, ...) in update."""
-        return cast.Person(self.library, name, outfit, at, turn, scale)
+        self._people.append(cast.Person(self.library, name, outfit, at, turn, scale))
+        return self._people[-1]
 
     def add(self, name, at=(0, 0, 0), turn=0.0, scale=1.0, colour=None):
-        """An object from the library. Move it with .set(at=..., turn=..., rolled=..., show=...) in update."""
+        """An object from the library. Move it with .set(at=..., turn=..., rolled=..., show=...) in update; some also
+        open (0 to 1) or reach (metres). To put it in somebody's hands: person.set(t, ..., hold=thing)."""
         return cast.Thing(self.library, name, at, turn, scale, colour)
 
     def travel(self, path, t):
@@ -374,6 +377,10 @@ class Kit:
         for w in self._places:
             w.update(t)
         bpy.context.view_layer.update()
+        if any(p.held for p in self._people):
+            for p in self._people:
+                p.hand_over()
+            bpy.context.view_layer.update()
         self._shown = []
         tall = SENSOR / 2 / LENS  # half the picture's height at distance 1
         for card in self.cards.values():

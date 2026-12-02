@@ -238,7 +238,7 @@ def shoes(rig, name, colour, sole, boot=False):
         _wear(o, rig)
 
 
-def top(rig, name, colour, sleeve, hem=0.765, fat=0.0, collar=None, rough=0.8, stand_collar=False):
+def top(rig, name, colour, sleeve, hem=0.765, fat=0.0, collar=None, rough=0.8, stand_collar=False, belly=None):
     """A shirt or coat. `sleeve` is how far down the arm it goes (0 shoulder, 1 wrist)."""
     bm = bmesh.new()
     add_loft(bm, [(0, 0.0, hem), (0, 0.0, 0.84), (0, 0.0, 0.95), (0, -0.002, 1.06), (0, 0.002, 1.15), (0, 0.006, 1.205), (0, 0.010, 1.235)],
@@ -248,6 +248,8 @@ def top(rig, name, colour, sleeve, hem=0.765, fat=0.0, collar=None, rough=0.8, s
         end = SHOULDER + ARM * full * sleeve
         add_loft(bm, [f(a), f(SHOULDER + ARM * 0.02), f(SHOULDER.lerp(end, 0.5)), f(end)], [0.052 + fat, 0.060 + fat, 0.059 + fat, (0.062 if sleeve < 0.7 else 0.050) + fat], 20, (0, 1, 0))
         add_ball(bm, f(SHOULDER + V((-0.010, 0, -0.006))), 0.059 + fat, None, 3)
+    if belly:
+        add_ball(bm, (0, -0.050, 0.915), belly, None, 4)
     o = melt(finish(name, bm, mat(name.split("_", 2)[2], colour, rough)), 0.0105, 4, 2800)
     soft(o, rig, TOP + (["thigh.L", "thigh.R"] if hem < 0.7 else []))  # a long coat bends with the legs
     cloth = tree_of(o)

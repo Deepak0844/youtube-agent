@@ -51,6 +51,17 @@ describe("blender kit", () => {
     expect(kit).not.toMatch(/KitCard|KitLead|KitDot/);
     expect(kit).toContain("def draw_cards(self, path)");
   });
+  it("names the objects that can open or reach when a film asks another one to", () => {
+    const cast = read("kit/cast.py");
+    expect(cast).toContain('cannot {what}. Objects that can: {", ".join(can)}.');
+    expect(cast).toContain('{"open": "opens", "reach": "reaches"}[what]');
+  });
+  it("puts what people hold into their hands after the film's update and before the frame is drawn", () => {
+    const kit = read("kit/kit.py");
+    const after = kit.slice(kit.indexOf("def after_update"));
+    expect(after.indexOf("view_layer.update()")).toBeGreaterThan(0);
+    expect(after.indexOf(".hand_over()")).toBeGreaterThan(after.indexOf("view_layer.update()"));
+  });
   it("gives a frame its name only after the words are on it", () => {
     const run = read("kit/run.py");
     const at = ["bpy.ops.render.render(", "kit.draw_cards(tmp)", "os.replace(tmp, path)"].map((x) => run.indexOf(x));

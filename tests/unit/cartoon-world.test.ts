@@ -8,7 +8,9 @@ const DIR = "engine-kit/cartoon-world";
 const MB = 1024 * 1024;
 
 interface Glb {
-  nodes?: { name?: string }[];
+  nodes?: { name?: string; mesh?: number; translation?: number[]; rotation?: number[]; scale?: number[] }[];
+  meshes?: { primitives: { attributes: { POSITION: number } }[] }[];
+  accessors?: { min?: number[]; max?: number[] }[];
   skins?: { joints: number[] }[];
   animations?: { name?: string }[];
   buffers?: { uri?: string }[];
@@ -16,7 +18,7 @@ interface Glb {
 }
 interface Catalog {
   people: Record<string, { file: string; outfits: string[] }>;
-  objects: Record<string, { file: string; size: [number, number, number]; colours: string[]; wheels: boolean }>;
+  objects: Record<string, { file: string; size: [number, number, number]; colours: string[]; wheels: boolean; group: string; opens: boolean; reaches: boolean; swing?: { axis: string; closed: number; open: number }; held?: string }>;
   moves: string[];
   moods: string[];
 }
@@ -68,7 +70,57 @@ describe("the cartoon world library", () => {
     }
     expect(c.people.hero!.outfits).toEqual(["everyday", "work", "rain"]);
   });
+  it("holds every name of the Indian set", () => {
+    const c = catalog();
+    const of = (group: string) => Object.entries(c.objects).filter(([, o]) => o.group === group).map(([n]) => n).sort();
+    const list = (s: string) => s.split(" ").sort();
+    expect(Object.keys(c.people).sort()).toEqual(list("hero grandmother worker shopkeeper child farmer"));
+    expect(of("vehicles")).toEqual(list("auto car bus lorry drill-lorry motorbike bicycle boat"));
+    expect(of("plants")).toEqual(list("neem bush coconut banana grass-patch crop-row palm-small"));
+    expect(of("buildings")).toEqual(list("house-a house-b house-c house-village shop apartment hut wall light-pole"));
+    expect(of("things")).toEqual(list("bucket pot hand-pump tap pipe pipe-bend water-tank ladder shovel hammer barrel cone sign-board table chair sofa shelf bed stove fridge ceiling-fan lamp window-frame"));
+    expect(Object.values(c.objects).filter((o) => !["vehicles", "plants", "buildings", "things"].includes(o.group))).toEqual([]);
+  });
+  it("gives every house and vehicle at least three colours, and a material they change", () => {
+    for (const [n, o] of Object.entries(catalog().objects)) {
+      if (o.group !== "vehicles" && !/^(house|shop|apartment|hut)/.test(n)) continue;
+      expect(o.colours.length, n).toBeGreaterThanOrEqual(3);
+      expect(readFileSync(`${DIR}/models/${o.file}`).includes('"name":"main_'), n).toBe(true);
+    }
+  });
+  it("has the moving parts it says it has", () => {
+    const objects = Object.entries(catalog().objects);
+    expect(objects.filter(([, o]) => o.opens).map(([n]) => n).sort()).toEqual(["drill-lorry", "house-a", "house-c"]);
+    expect(objects.filter(([, o]) => o.reaches).map(([n]) => n)).toEqual(["drill-lorry"]);
+    for (const [n, o] of objects) {
+      const parts = names(glb(o.file));
+      expect(parts.some((p) => p.startsWith("open_")), n).toBe(o.opens);
+      expect(o.swing !== undefined, n).toBe(o.opens);
+      expect(parts.some((p) => p.startsWith("reach_")), n).toBe(o.reaches);
+      expect(parts.some((p) => p.startsWith("wheel")), n).toBe(o.wheels);
+    }
+  });
+  // The sizes are what the AI places things by.
+  it("gives every object's real size in metres: across, deep, high", () => {
+    for (const [n, o] of Object.entries(catalog().objects)) {
+      const g = glb(o.file);
+      const min = [Infinity, Infinity, Infinity];
+      const max = [-Infinity, -Infinity, -Infinity];
+      for (const node of (g.nodes ?? []).filter((x) => x.mesh !== undefined)) {
+        expect([node.rotation, node.scale], `${n} ${node.name}`).toEqual([undefined, undefined]);
+        for (const p of g.meshes![node.mesh!]!.primitives) {
+          const a = g.accessors![p.attributes.POSITION]!;
+          for (const i of [0, 1, 2]) {
+            min[i] = Math.min(min[i]!, a.min![i]! + (node.translation?.[i] ?? 0));
+            max[i] = Math.max(max[i]!, a.max![i]! + (node.translation?.[i] ?? 0));
+          }
+        }
+      }
+      const size = [max[0]! - min[0]!, max[2]! - min[2]!, max[1]! - min[1]!]; // a GLB has Y up
+      for (const i of [0, 1, 2]) expect(Math.abs(size[i]! - o.size[i]!), `${n} ${size.map((x) => x.toFixed(2)).join(" x ")}`).toBeLessThan(0.02);
+    }
+  });
   it("keeps the scripts that made the models", () => {
-    for (const f of ["common.py", "person.py"]) expect(existsSync(`${DIR}/build/${f}`), f).toBe(true);
+    for (const f of ["common.py", "person.py", "people.py", "vehicles.py", "plants.py", "buildings.py", "things.py"]) expect(existsSync(`${DIR}/build/${f}`), f).toBe(true);
   });
 });

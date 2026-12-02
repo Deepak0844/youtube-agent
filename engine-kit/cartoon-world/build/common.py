@@ -192,6 +192,18 @@ class Build:
         add_loft(bm, points, radii, seg, across, square)
         self._take(m, bm)
 
+    def lathe(self, m, profile, at=(0, 0, 0), seg=32):
+        """A closed outline of (radius, height) turned round an upright line; start and end it at radius 0, or where it began."""
+        bm = bmesh.new()
+        rings = [[bm.verts.new((at[0], at[1], at[2] + z))] if r < 1e-5 else [bm.verts.new((at[0] + r * math.cos(math.tau * k / seg), at[1] + r * math.sin(math.tau * k / seg), at[2] + z)) for k in range(seg)] for r, z in profile]
+        for a, c in zip(rings, rings[1:]):
+            for k in range(seg):
+                q = (k + 1) % seg
+                f = [a[0], c[k], c[q]] if len(a) == 1 else [a[k], c[0], a[q]] if len(c) == 1 else [a[k], c[k], c[q], a[q]]
+                bm.faces.new(f)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-6)
+        self._take(m, bm)
+
     def mesh(self, m, verts, faces):
         bm = bmesh.new()
         vs = [bm.verts.new(v) for v in verts]

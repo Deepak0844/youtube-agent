@@ -50,18 +50,22 @@ async function open(show: string, setting = "") {
 
 /** One still for each second of the show, as one picture. */
 async function sheet(show: string) {
-  const { film, run, dur } = await open(show);
+  // "library-things" is the show "library" for one group of the catalogue.
+  const group = /^library-([a-z]+)$/.exec(show)?.[1];
+  const { film, run, dur } = group ? await open("library", `GROUP = "${group}"\n`) : await open(show);
   const times = Array.from({ length: Math.min(24, Math.floor(dur)) }, (_, i) => i + 0.5);
   await run({ kind: "b_same", times: times.filter((_, i) => i % 7 === 2).slice(0, 4) });
   await run({ kind: "b_stills", times });
-  tile(times.map((t) => path.join(film, "stills", `t_${t}.jpg`)), times.length > 12 ? 8 : 6, show);
+  tile(times.map((t) => path.join(film, "stills", `t_${t}.jpg`)), group && group !== "people" ? 6 : times.length > 12 ? 8 : 6, show, !!group && group !== "people");
 }
 
-function tile(files: string[], across: number, name: string) {
-  const layout = files.map((_, i) => `${(i % across) * 360}_${Math.floor(i / across) * 640}`).join("|");
+/** `middle` keeps only the middle of each tall picture. */
+function tile(files: string[], across: number, name: string, middle = false) {
+  const [w, h] = middle ? [480, 480] : [360, 640];
+  const layout = files.map((_, i) => `${(i % across) * w}_${Math.floor(i / across) * h}`).join("|");
   mkdirSync(path.join(WORLD, "sheets"), { recursive: true });
   const to = path.join(WORLD, "sheets", `${name}.jpg`);
-  execFileSync("ffmpeg", ["-v", "error", "-y", ...files.flatMap((f) => ["-i", f]), "-filter_complex", `${files.map((_, i) => `[${i}]scale=360:640[s${i}]`).join(";")};${files.map((_, i) => `[s${i}]`).join("")}xstack=inputs=${files.length}:layout=${layout}:fill=white`, "-frames:v", "1", "-q:v", "4", to]);
+  execFileSync("ffmpeg", ["-v", "error", "-y", ...files.flatMap((f) => ["-i", f]), "-filter_complex", `${files.map((_, i) => `[${i}]${middle ? "crop=iw:iw," : ""}scale=${w}:${h}[s${i}]`).join(";")};${files.map((_, i) => `[s${i}]`).join("")}xstack=inputs=${files.length}:layout=${layout}:fill=white`, "-frames:v", "1", "-q:v", "4", to]);
   console.log(to);
 }
 

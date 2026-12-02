@@ -28,14 +28,14 @@ def window(b, x, y, z, w=1.1, h=1.15, bars=True):
     b.box(mat("trim_concrete", "FFF4E0", 0.8), x - w / 2 - 0.12, x + w / 2 + 0.12, y - 0.13, y, z - 0.15, z - 0.07, 0.012)
 
 
-def door(b, x, y, colour):
+def door(b, x, y, colour, up=0.0):
     frame, leaf, panel = mat("door_wood", "5A3520", 0.5), mat("door", colour, 0.45), mat("door_panel", "%02X%02X%02X" % tuple(int(int(colour[i:i + 2], 16) * 0.82) for i in (0, 2, 4)), 0.45)
-    b.box(frame, x - 0.6, x + 0.6, y - 0.07, y + 0.05, 0.15, 2.38, 0.015)
-    b.box(leaf, x - 0.49, x + 0.49, y - 0.10, y, 0.16, 2.28, 0.012)
-    for z in (0.32, 1.30):
+    b.box(frame, x - 0.6, x + 0.6, y - 0.07, y + 0.05, up + 0.15, up + 2.38, 0.015)
+    b.box(leaf, x - 0.49, x + 0.49, y - 0.10, y, up + 0.16, up + 2.28, 0.012)
+    for z in (up + 0.32, up + 1.30):
         for s in (-1, 1):
             b.box(panel, x + s * 0.24 - 0.17, x + s * 0.24 + 0.17, y - 0.125, y - 0.06, z, z + 0.82, 0.015)
-    b.ball(mat("brass", "D9A93A", 0.3, 0.9), (x + 0.40, y - 0.15, 1.22), 0.035, 2)
+    b.ball(mat("brass", "D9A93A", 0.3, 0.9), (x + 0.40, y - 0.15, up + 1.22), 0.035, 2)
 
 
 def tank(b, x, y, z):
@@ -67,34 +67,6 @@ def pipe(b, x, y, z0, z1):
     b.rod(m, (x, y, z0), (x, y, z1), 0.05, seg=12)
     for k in range(int((z1 - z0) / 1.5) + 1):
         b.rod(m, (x, y, z0 + k * 1.5), (x, y, z0 + k * 1.5 + 0.09), 0.066, seg=12)
-
-
-def house_a():
-    """Two floors, a balcony with white rails, a water tank on the roof."""
-    b, w = Build(), 5.8
-    h = shell(b, w, 5.0, 2)
-    door(b, -1.25, 0, "2C8C88")
-    trim, rail = mat("trim_concrete", "FFF4E0", 0.8), mat("rail", "FFFFFF", 0.45)
-    b.box(trim, -2.25, -0.25, -0.85, 0, 2.56, 2.66, 0.012)
-    for k in range(2):
-        b.box(mat("step_concrete", "BDB4A4", 0.85), -2.05 + k * 0.12, -0.45 - k * 0.12, -0.75 + k * 0.32, 0, 0, 0.09 + k * 0.08, 0.012)
-    window(b, 1.35, 0, 1.0, 1.3, 1.2)
-    b.box(trim, -2.75, 0.75, -1.05, 0, 3.02, 3.18, 0.015)
-    for i in range(16):
-        b.rod(rail, (-2.68 + i * 3.36 / 15, -0.98, 3.18), (-2.68 + i * 3.36 / 15, -0.98, 4.05), 0.022, seg=8)
-    for x in (-2.68, 0.68):
-        for k in range(1, 4):
-            b.rod(rail, (x, -0.98 + k * 0.245, 3.18), (x, -0.98 + k * 0.245, 4.05), 0.022, seg=8)
-        b.box(mat("rail_wood", "7A4A2B", 0.5), x - 0.045, x + 0.045, -1.03, 0, 4.04, 4.12, 0.012)
-    b.box(mat("rail_wood", "7A4A2B", 0.5), -2.74, 0.74, -1.03, -0.93, 4.04, 4.12, 0.012)
-    window(b, -1.75, 0, 4.0, 1.05, 1.15)
-    b.box(mat("door_wood", "5A3520", 0.5), -0.72, 0.22, -0.05, 0.05, 3.18, 5.28, 0.012)
-    b.box(mat("door", "2C8C88", 0.45), -0.63, 0.13, -0.08, 0, 3.18, 5.2, 0.01)
-    window(b, 1.85, 0, 4.0, 1.2, 1.15)
-    tank(b, 1.7, 1.5, h + 0.02)
-    pipe(b, 2.76, -0.07, 0.3, h)
-    b.done("house")
-    save("house-a")
 
 
 def house_b():
@@ -293,4 +265,9 @@ def light_pole():
     save("light-pole")
 
 
-MAKERS = {"house-a": house_a, "house-b": house_b, "wall": wall, "neem": neem, "bush": bush, "coconut": coconut, "auto": auto, "light-pole": light_pole}
+MAKERS = {"house-b": house_b, "wall": wall, "neem": neem, "bush": bush, "coconut": coconut, "auto": auto, "light-pole": light_pole}
+INFO = {
+    "house-b": {"group": "buildings", "colours": ["55B3AC", "B59AD6", "F0CE57"]},
+    "wall": {"group": "buildings", "colours": ["E8D9BE", "DDEBE6", "E3B7A0"]}, "neem": {"group": "plants"}, "bush": {"group": "plants"}, "coconut": {"group": "plants"},
+    "auto": {"group": "vehicles", "colours": ["1F8A4C", "F2B21F", "2B4C8C"]}, "light-pole": {"group": "buildings"},
+}
