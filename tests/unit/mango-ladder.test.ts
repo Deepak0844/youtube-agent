@@ -11,6 +11,7 @@ describe("ladder structure check", () => {
   });
   it("fails with 3 turns", () => {
     expect(ladderProblems({ turns: turns(3), lines: lines("a") })[0]).toContain("at least 4 turns");
+    expect(ladderProblems({ turns: turns(2), lines: lines("a"), minTurns: 2 })).toEqual([]); // a quick-hook film holds two
   });
   it.each(["Subscribe for more", "Comment below what you think", "Follow for part two", "Like and share"])("fails a call to action: %s", (cta) => {
     expect(ladderProblems({ turns: turns(5), lines: lines("If you wedge a door, you have a lock.", cta) }).join(" ")).toContain("call to action");

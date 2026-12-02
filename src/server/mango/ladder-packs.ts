@@ -18,4 +18,6 @@ export const LADDER_PACKS: Record<LadderNiche, string> = {
   money: "Topic area: how a money system works (UPI, tax, loans). Explain how it works and give no advice: no \"you should\", no guaranteed returns. Every rule, rate or limit needs a source in film/FACTS.md and is stated as of its date. A legal or safety claim must be sourced from an official body.",
 };
 
-export const ladderBlock = (niche?: LadderNiche): string => (niche ? `${LADDER_RULES}\n${LADDER_PACKS[niche]}` : LADDER_RULES);
+const SHORT_LADDER = "This film is only 12 to 18 seconds, which overrides the turn counts above: the hook line, then exactly 2 turns, then a payoff of one short line. Keep the whole narration under about 40 spoken words. film/TURNS.json has those 2 turns.";
+
+export const ladderBlock = (niche?: LadderNiche, short = false): string => [LADDER_RULES, niche ? LADDER_PACKS[niche] : "", short ? SHORT_LADDER : ""].filter(Boolean).join("\n");
