@@ -23,7 +23,10 @@ beforeEach(() => {
   mkdirSync(path.join(film, "voice"), { recursive: true });
   mkdirSync(path.join(root, "kit"));
   writeFileSync(path.join(root, "kit", "run.py"), "KIT RUN");
-  writeFileSync(path.join(root, "kit", "kit.py"), "KIT");
+  for (const f of ["kit.py", "cast.py"]) writeFileSync(path.join(root, "kit", f), "KIT");
+  mkdirSync(path.join(root, "world", "models"), { recursive: true });
+  writeFileSync(path.join(root, "world", "catalog.json"), "{}");
+  writeFileSync(path.join(root, "world", "models", "auto.glb"), "AUTO");
   writeFileSync(path.join(film, "film.py"), "DUR = 3");
   writeFileSync(path.join(film, "mix.py"), "mix");
   writeFileSync(path.join(film, "voice", "dur.json"), "{}");
@@ -40,6 +43,7 @@ function plan(p: Record<string, unknown>) {
 const deps = (over: Partial<BlenderDeps> = {}): BlenderDeps => ({
   command: (box, _script, args) => ({ cmd: process.execPath, args: [FAKE, box, ...args], env: { PATH: process.env.PATH!, HOME: box, TMPDIR: box, FAKE_PLAN: path.join(root, "plan.json") } }),
   kitDir: path.join(root, "kit"),
+  worldDir: path.join(root, "world"),
   limits: { ...LIMITS, pollMs: 50, framesMs: 20_000 },
   captions: async (texts, out) => { drawn.push(texts); mkdirSync(out, { recursive: true }); writeFileSync(path.join(out, "index.json"), "{}"); },
   freeBytes: async () => 500 * 1024 ** 3,
@@ -82,6 +86,34 @@ describe("the box", () => {
     expect(await job({ kind: "b_meta" })).toMatchObject({ code: 0, timedOut: false });
     expect(runs()[0]!.kit).toBe("KIT RUN"); // the film cannot replace the kit's runner
     expect(boxes()).toEqual([]);
+  });
+  // The box as Blender finds it: the job's own command looks at it just before Blender starts.
+  const look = async (read: (box: string) => unknown) => {
+    let seen: unknown;
+    const base = deps();
+    await job({ kind: "b_stills", times: [1] }, { deps: deps({ command: (box, script, args) => { seen = read(box); return base.command(box, script, args); } }) });
+    return seen;
+  };
+  it("holds the model library", async () => {
+    writeFileSync(path.join(root, "world", "models", "notes.txt"), "not a model");
+    expect(await look((box) => [(readdirSync(path.join(box, "world"), { recursive: true }) as string[]).sort(), readFileSync(path.join(box, "world", "models", "auto.glb"), "utf8")]))
+      .toEqual([["catalog.json", "models", path.join("models", "auto.glb")], "AUTO"]);
+  });
+  it("takes the library from the app, never from a film", async () => {
+    mkdirSync(path.join(film, "world", "models"), { recursive: true });
+    writeFileSync(path.join(film, "world", "models", "auto.glb"), "THE FILM'S");
+    writeFileSync(path.join(film, "world", "models", "extra.glb"), "THE FILM'S");
+    writeFileSync(path.join(film, "cast.py"), "THE FILM'S");
+    expect(await look((box) => [readdirSync(path.join(box, "world", "models")), readFileSync(path.join(box, "world", "models", "auto.glb"), "utf8"), readFileSync(path.join(box, "cast.py"), "utf8")])).toEqual([["auto.glb"], "AUTO", "KIT"]);
+  });
+  it("does not mix frames drawn with an older model into a film", async () => {
+    await job({ kind: "b_frames", from: 1, to: 2, total: 4 });
+    const first = keys();
+    writeFileSync(path.join(root, "world", "models", "auto.glb"), "A NEW AUTO");
+    await job({ kind: "b_frames", from: 3, to: 4, total: 4 });
+    expect(keys()).toHaveLength(1);
+    expect(keys()).not.toEqual(first);
+    expect(frames()).toEqual(["f_0003.png", "f_0004.png"]);
   });
   it("is removed after a failed job too", async () => {
     plan({ exit: 3 });

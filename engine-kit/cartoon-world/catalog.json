@@ -1,0 +1,6 @@
+{
+  "people": { "hero": { "file": "person-hero.glb", "outfits": ["everyday", "work", "rain"] } },
+  "objects": {},
+  "moves": ["stand", "walk", "run", "wave", "point", "think", "shock", "happy", "carry", "dig", "hammer", "sit", "climb", "slip"],
+  "moods": ["happy", "worried", "shocked", "angry", "tired"]
+}

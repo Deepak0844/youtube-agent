@@ -10,14 +10,13 @@ import bmesh
 import bpy
 from mathutils import Vector
 
+import cast
+from cast import FilmError
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H, FPS = 1080, 1920, 24
 LENS, SENSOR = 50, 36
 CARD_DISTANCE = 2.0
-
-
-class FilmError(Exception):
-    """A mistake in film.py, in words its author can act on."""
 
 
 class Card:
@@ -46,6 +45,7 @@ class Kit:
         self.half_h = CARD_DISTANCE * (SENSOR / 2) / LENS
         self.half_w = self.half_h * W / H
         self._index = None
+        self._library = None
         self._lead = "FFFFFF"  # pointer lines; dark on the light paper (set by stage)
 
     # ---------------- small maths ----------------
@@ -150,6 +150,21 @@ class Kit:
     def visible(objects, on):
         for o in objects:
             o.hide_render = not on
+
+    # ---------------- people and objects ----------------
+    @property
+    def library(self):
+        if self._library is None:
+            self._library = cast.Library()
+        return self._library
+
+    def person(self, name, outfit="everyday", at=(0, 0, 0), turn=0.0, scale=1.0):
+        """Somebody from the library. turn is in degrees; 0 faces the front (-Y). Move them with .set(t, ...) in update."""
+        return cast.Person(self.library, name, outfit, at, turn, scale)
+
+    def add(self, name, at=(0, 0, 0), turn=0.0, scale=1.0, colour=None):
+        """An object from the library. Move it with .set(at=..., turn=..., rolled=..., show=...) in update."""
+        return cast.Thing(self.library, name, at, turn, scale, colour)
 
     # ---------------- camera ----------------
     def look(self, position, target):

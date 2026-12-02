@@ -25,6 +25,7 @@ async function main() {
   const deps: BlenderDeps = {
     command: (box, script, args) => sandboxCommand({ blender: BLENDER, rules: RULES, box, script, args }),
     kitDir: path.resolve("engine-kit/blender/kit"),
+    worldDir: path.resolve("engine-kit/cartoon-world"),
     limits: LIMITS,
     captions: (texts, out) => drawCaptions(path.resolve("engine-kit/mango"), texts, out),
   };

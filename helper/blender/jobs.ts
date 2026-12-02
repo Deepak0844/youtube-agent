@@ -26,6 +26,8 @@ export interface BlenderDeps {
   /** How Blender is started on a script in a box: the sandbox (sandbox.ts); a stand-in in tests. */
   command(box: string, script: string, args: string[]): { cmd: string; args: string[]; env: Record<string, string> };
   kitDir: string;
+  /** The cartoon world's model library (engine-kit/cartoon-world). */
+  worldDir: string;
   limits: typeof LIMITS;
   /** Draws the captions of these texts as pictures into `outDir`. */
   captions(texts: FilmText[], outDir: string): Promise<void>;
@@ -59,7 +61,7 @@ export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: Blende
     const box = path.join(videoDir, `blender-box-${randomBytes(6).toString("hex")}`);
     await mkdir(box, { mode: 0o700 });
     boxes.push(box);
-    await stageBox(box, filmDir, d.kitDir);
+    await stageBox(box, filmDir, d.kitDir, d.worldDir);
     // The kit draws 1080x1920 unless told otherwise.
     if (o.size === "720x1280") await writeFile(path.join(box, "out", "size.json"), "[720, 1280]");
     return box;

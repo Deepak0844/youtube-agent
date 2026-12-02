@@ -4,13 +4,14 @@ import path from "node:path";
 import { copyRegular, openRegular } from "../../src/server/storage/regular-file";
 
 // SECURITY CONTROL: what goes into a Blender box and what comes out. In: plain files of the film, by name, with the kit's
-// two files on top. Out: only what is asked for by name, as a plain file within a size limit.
+// files and the model library on top. Out: only what is asked for by name, as a plain file within a size limit.
 
 const MAX_INPUT = 20 * 1024 * 1024;
 const FILM_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(py|json|txt)$/;
 const VOICE_FILES = ["dur.json", "words.json"];
 const CARD_FILE = /^([a-z0-9_-]{1,40}\.png|index\.json)$/;
-const KIT_FILES = ["run.py", "kit.py"];
+const KIT_FILES = ["run.py", "kit.py", "cast.py"];
+const MODEL_FILE = /^[a-z0-9-]{1,60}\.glb$/;
 /** The film's own files that never change a picture, or that the app makes from the film. */
 const NOT_STAGED = new Set(["mix.py", "events.json", "texts3d.json", ".synced.json"]);
 const NOT_IN_KEY = new Set(["cues.json", "lines.json", "FRAMES.json"]);
@@ -32,7 +33,7 @@ async function copyInto(from: string, to: string): Promise<void> {
 
 const isDir = async (d: string) => (await lstat(d).catch(() => null))?.isDirectory() === true;
 
-export async function stageBox(box: string, filmDir: string, kitDir: string): Promise<void> {
+export async function stageBox(box: string, filmDir: string, kitDir: string, worldDir: string): Promise<void> {
   await noLinks(filmDir);
   for (const d of [".home", ".tmp", "out"]) await mkdir(path.join(box, d), { recursive: true });
   for (const e of await readdir(filmDir, { withFileTypes: true })) {
@@ -46,6 +47,9 @@ export async function stageBox(box: string, filmDir: string, kitDir: string): Pr
   if (await isDir(cards)) for (const f of await readdir(cards)) if (CARD_FILE.test(f)) await copyInto(path.join(cards, f), path.join(box, "captions3d", f));
   // Last: a film file of the same name never replaces the kit's.
   for (const f of KIT_FILES) await copyInto(path.join(kitDir, f), path.join(box, f));
+  // The whole library, not a list the film gives. Nothing of the film is ever put in world/.
+  await copyInto(path.join(worldDir, "catalog.json"), path.join(box, "world", "catalog.json"));
+  for (const f of await readdir(path.join(worldDir, "models"))) if (MODEL_FILE.test(f)) await copyInto(path.join(worldDir, "models", f), path.join(box, "world", "models", f));
 }
 
 /** Names the version of everything that decides how a frame looks. Frames drawn under another key are not reused. */
