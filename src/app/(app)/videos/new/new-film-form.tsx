@@ -24,11 +24,11 @@ const selectClass = cn("w-full rounded-control border border-control bg-surface 
 const areaClass = cn("w-full rounded-control border border-control bg-surface px-4 py-2 text-body text-text", control, fade, focusRing);
 
 /** One choice of a radio group: the real input is hidden but stays in the form; the box next to it shows the state. */
-function Choice({ name, value, checked, onChange, disabled, className, children }: { name: string; value: string; checked: boolean; onChange: () => void; disabled?: boolean; className?: string; children: React.ReactNode }) {
+function Choice({ name, value, checked, onChange, disabled, hidden, className, children }: { name: string; value: string; checked: boolean; onChange: () => void; disabled?: boolean; /** Out of sight but still in the form, so what is chosen is always sent. */ hidden?: boolean; className?: string; children: React.ReactNode }) {
   return (
-    <label className={cn("relative block min-w-0", disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer")}>
+    <label hidden={hidden} className={cn("relative block min-w-0", disabled ? "cursor-not-allowed" : "cursor-pointer")}>
       <input type="radio" name={name} value={value} checked={checked} onChange={onChange} disabled={disabled} className="peer sr-only" />
-      <span className={cn("flex min-h-11 w-full rounded-control border border-control bg-surface text-body text-text sm:min-h-8", fade, "peer-checked:border-text peer-checked:ring-1 peer-checked:ring-text peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-text", className)}>{children}</span>
+      <span className={cn("flex min-h-11 w-full rounded-control border border-control bg-surface text-body text-text sm:min-h-8", fade, "peer-checked:border-text peer-checked:ring-1 peer-checked:ring-text peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-text peer-disabled:bg-raised", className)}>{children}</span>
     </label>
   );
 }
@@ -90,7 +90,8 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const sizes = FILM_SIZES.filter((s) => !three || s.id === "1080x1920");
   const lengthNow = lengths.some((l) => l.id === length) ? length : FILM_LENGTHS[0].id;
   const sizeNow = sizes.some((s) => s.id === size) ? size : sizes[0]!.id;
-  const looks = stylesFor(shape).filter((s) => matchesLook(s, search));
+  const ordered = stylesFor(shape);
+  const shown = ordered.filter((s) => matchesLook(s, search)).length;
   const current = FILM_STYLES.find((s) => s.id === style)!;
   const shapeNow = SHAPES.find((s) => s.id === shape)!;
 
@@ -173,12 +174,12 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
               <Label htmlFor="film-look-search">Search looks</Label>
               <Input id="film-look-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Try cartoon, sketch, picture book or 3D" autoComplete="off" />
             </div>
-            <span className="pb-2 text-small text-muted" aria-live="polite">{search.trim() ? `${looks.length} of ${FILM_STYLES.length} looks` : `${FILM_STYLES.length} looks`}</span>
+            <span className="pb-2 text-small text-muted" aria-live="polite">{search.trim() ? `${shown} of ${FILM_STYLES.length} looks` : `${FILM_STYLES.length} looks`}</span>
           </div>
-          {looks.length === 0 ? <p data-testid="film-look-empty" className="m-0 rounded-control border border-dashed border-control p-4 text-body text-muted">No look matches that search. Try a shorter word, such as &quot;sketch&quot; or &quot;cartoon&quot;.</p> : null}
-          <div role="radiogroup" aria-label="Look" tabIndex={0} className={cn("grid max-h-[28rem] grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] content-start gap-3 overflow-y-auto rounded-control border border-border bg-raised p-1", focusRing)}>
-            {looks.map((s) => (
-              <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => setStyle(s.id)} disabled={s.id === "blender-3d" && threeDProblem !== null} className="flex-col overflow-hidden">
+          {shown === 0 ? <p data-testid="film-look-empty" className="m-0 rounded-control border border-dashed border-control p-4 text-body text-muted">No look matches that search. Try a shorter word, such as &quot;sketch&quot; or &quot;cartoon&quot;.</p> : null}
+          <div role="radiogroup" aria-label="Look" aria-describedby={threeDProblem !== null || three ? "film-style-note" : undefined} tabIndex={0} className={cn("grid max-h-[28rem] grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] content-start gap-3 overflow-y-auto rounded-control border border-border bg-raised p-1", focusRing)}>
+            {ordered.map((s) => (
+              <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => setStyle(s.id)} disabled={s.id === "blender-3d" && threeDProblem !== null} hidden={!matchesLook(s, search)} className="flex-col overflow-hidden">
                 <img src={stylePoster(s.id)} alt="" loading="lazy" className="block aspect-video w-full bg-raised object-cover" />
                 <span className="flex flex-col gap-1 p-3">
                   <span className="text-small font-semibold">{s.label}{s.id === "blender-3d" && threeDProblem !== null ? " (not available now)" : ""}</span>
@@ -189,8 +190,8 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             ))}
           </div>
           {shape !== "explain" && !suitsShape(style, shape) ? <p data-testid="film-style-fit" className="m-0 text-small text-muted">This look is not built for this script type. It still works, but may look odd; the ones marked &quot;suits this script type&quot; are safer.</p> : null}
-          {threeDProblem !== null ? <p data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
-          {three && threeDProblem === null ? <p data-testid="film-3d-note" className="m-0 text-small text-muted">Stops for you at the plan and at test pictures. Rendering takes about 45 to 80 minutes on this Mac.</p> : null}
+          {threeDProblem !== null ? <p id="film-style-note" data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
+          {three && threeDProblem === null ? <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Stops for you at the plan and at test pictures. Rendering takes about 45 to 80 minutes on this Mac.</p> : null}
         </Section>
       </div>
 
