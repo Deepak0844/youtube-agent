@@ -4,21 +4,23 @@
 # container with the socket.
 FROM node:22-bookworm-slim
 
-RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl gnupg \
+# Cache mounts (apt, npm) keep downloads on the build machine, outside the image: a retry or a version bump fetches only what changed.
+# apt's files go to /aptcache because the base image deletes anything left in its default folder.
+RUN --mount=type=cache,id=apt-bookworm,target=/aptcache,sharing=locked apt-get update \
+ && apt-get install -y -o Dir::Cache::archives=/aptcache --no-install-recommends ffmpeg ca-certificates curl gnupg \
  && rm -rf /var/lib/apt/lists/*
 
 # PGDG's client, because Debian's own pg_dump is 15 and refuses to dump a Postgres 17 server. Own layer, with retries: the key
 # download is the one step here that depends on a third-party host.
-RUN install -d /usr/share/keyrings \
+RUN --mount=type=cache,id=apt-bookworm,target=/aptcache,sharing=locked install -d /usr/share/keyrings \
  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /usr/share/keyrings/pgdg.gpg \
  && echo "deb [signed-by=/usr/share/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
  && apt-get update \
- && apt-get install -y --no-install-recommends postgresql-client-17 \
+ && apt-get install -y -o Dir::Cache::archives=/aptcache --no-install-recommends postgresql-client-17 \
  && apt-get purge -y curl gnupg && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/*
 
-RUN npm i -g @anthropic-ai/claude-code@2.1.332 --no-audit --no-fund && claude --version
+RUN --mount=type=cache,target=/root/.npm npm i -g @anthropic-ai/claude-code@2.1.332 --no-audit --no-fund && claude --version
 
 # The app user. uid/gid are build arguments: on Linux the bind-mounted data folder belongs to the host user, so the wrapper
 # (npm run compose:up) passes that uid/gid; the default suits macOS. The base image's own `node` user is removed so a host
@@ -42,7 +44,7 @@ COPY --chown=app:app package.json package-lock.json ./
 # Dev dependencies stay: tsx runs the worker and the setup scripts.
 # onnxruntime-node would download a CUDA binary from a GitHub release that is gone (404); the CPU build ships in the package.
 ENV npm_config_onnxruntime_node_install_cuda=skip
-RUN npm ci --no-audit --no-fund && chown -R app:app /app
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund && chown -R app:app /app
 COPY --chown=app:app . .
 ENV NEXT_TELEMETRY_DISABLED=1
 USER app

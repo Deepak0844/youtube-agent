@@ -5,8 +5,8 @@ FROM node:22-bookworm-slim
 
 # Remotion's Linux shared libraries (https://www.remotion.dev/docs/miscellaneous/linux-dependencies,
 # Debian list, runtime packages) plus fontconfig. No font tooling that pulls in python.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends \
+RUN --mount=type=cache,id=apt-bookworm,target=/aptcache,sharing=locked apt-get update \
+ && apt-get install -y -o Dir::Cache::archives=/aptcache --no-install-recommends \
       libnss3 libdbus-1-3 libatk1.0-0 libasound2 libxrandr2 libxkbcommon0 \
       libxfixes3 libxcomposite1 libxdamage1 libgbm1 libcups2 libcairo2 \
       libpango-1.0-0 libatk-bridge2.0-0 fontconfig \
@@ -20,7 +20,7 @@ RUN fc-cache -f
 # Remotion + browser live inside the image, not in a per-user cache.
 # These pins must match package.json (tests/unit/render-image-pins.test.ts checks it).
 WORKDIR /opt/render
-RUN npm init -y >/dev/null \
+RUN --mount=type=cache,target=/root/.npm npm init -y >/dev/null \
  && npm i --omit=dev --no-audit --no-fund --save-exact \
       remotion@4.0.542 @remotion/cli@4.0.542 @remotion/bundler@4.0.542 @remotion/renderer@4.0.542 \
       react@19.3.0 react-dom@19.3.0 \
@@ -29,9 +29,8 @@ RUN npm init -y >/dev/null \
  && if [ -z "$shell" ]; then echo "ERROR: no headless shell binary (headless_shell or chrome-headless-shell) found under /opt/render/node_modules/.remotion" >&2; exit 1; fi \
  && ln -s "$shell" /opt/render/chrome-headless-shell \
  && /opt/render/chrome-headless-shell --version \
- && npm cache clean --force \
  && chmod -R a+rX /opt/render \
- && rm -rf /root/.npm /tmp/*
+ && rm -rf /tmp/*
 
 # The kit is part of the image, so a container (or any machine) needs no checkout. Copied after the slow npm/Chrome
 # layer above, so editing the kit rebuilds in seconds. Dev scripts may still mount a working copy over it.
