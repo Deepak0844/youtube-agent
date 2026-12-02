@@ -1,14 +1,15 @@
 "use client";
 
 import { useActionState, startTransition, useRef, useState } from "react";
-import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, matchesLook, NOTES_MAX, stylePoster, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
+import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import type { FilmPrefill } from "@/server/db/ideas";
 import type { HookChoice } from "@/server/core/hook-suggest";
-import { startFilmAction, suggestHooksAction, type NewFilmState } from "./actions";
+import type { StoryIdea } from "@/server/core/story-ideas";
+import { startFilmAction, suggestHooksAction, suggestStoryIdeasAction, type NewFilmState } from "./actions";
 
 const MAX_ATTEMPTS = 10;
 type Shape = "explain" | "ladder" | "story";
@@ -62,6 +63,14 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const [asking, setAsking] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [lang, setLang] = useState<string>(prefill?.lang ?? "en");
+  const [topic, setTopic] = useState(prefill?.topic ?? "");
+  const [notes, setNotes] = useState(prefill?.notes ?? "");
+  const [theme, setTheme] = useState<string>(STORY_THEMES[0].id);
+  const [ideas, setIdeas] = useState<StoryIdea[]>([]);
+  const [ideaTitle, setIdeaTitle] = useState("");
+  const [ideaNote, setIdeaNote] = useState<string | null>(null);
+  const [askingIdeas, setAskingIdeas] = useState(false);
+  const [ideaAttempt, setIdeaAttempt] = useState(0);
   // Hooks are written for one topic and language: a change of either makes them stale.
   const clearHooks = () => { setHooks([]); setHookText(""); setHookEn(""); setHookFormula(""); setHookNote(null); };
   const suggest = async () => {
@@ -76,6 +85,26 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
     setAttempt((n) => n + 1);
     if (r.ok) setHooks(r.hooks);
     else setHookNote(r.message);
+  };
+  // Story ideas are written for one theme and language: a change of either makes them stale.
+  const clearIdeas = () => { setIdeas([]); setIdeaTitle(""); setIdeaNote(null); };
+  const suggestIdeas = async () => {
+    if (!formRef.current) return;
+    if (ideaAttempt >= MAX_ATTEMPTS) { setIdeaNote("That is enough tries for this form. Reload the page to ask again."); return; }
+    const data = new FormData(formRef.current);
+    data.set("storyAttempt", String(ideaAttempt));
+    setAskingIdeas(true);
+    setIdeaNote(null);
+    const r = await suggestStoryIdeasAction(data).catch(() => ({ ok: false as const, message: "Writing story ideas failed. Try again." }));
+    setAskingIdeas(false);
+    setIdeaAttempt((n) => n + 1);
+    if (r.ok) { setIdeas(r.ideas); setIdeaTitle(""); } else setIdeaNote(r.message);
+  };
+  // Picking an idea fills the topic and the notes (the owner can still edit both).
+  const pickIdea = (i: StoryIdea) => {
+    setIdeaTitle(i.title);
+    setTopic(i.title.slice(0, TOPIC_MAX));
+    setNotes((i.source === "fable" ? `Retell this public-domain fable in our own words; do not copy a published translation: ${i.line}` : `An original story: ${i.line}`).slice(0, NOTES_MAX));
   };
   const pick = (h: HookChoice) => { setHookText(h.text); setHookEn(h.textEn); setHookFormula(h.formula); };
   // Submitted by hand: a form `action` is cleared when it returns, and a refusal must not wipe the topic and notes.
@@ -104,11 +133,11 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
         <Section title="What is it about?">
           <div className="flex flex-col gap-2">
             <Label htmlFor="film-topic">Topic</Label>
-            <Input id="film-topic" name="topic" defaultValue={prefill?.topic} onChange={clearHooks} required maxLength={TOPIC_MAX} autoComplete="off" placeholder="How a microwave heats food" />
+            <Input id="film-topic" name="topic" value={topic} onChange={(e) => { setTopic(e.target.value); clearHooks(); }} required maxLength={TOPIC_MAX} autoComplete="off" placeholder="How a microwave heats food" />
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="film-notes">Notes for the director (optional)</Label>
-            <textarea id="film-notes" name="notes" defaultValue={prefill?.notes} rows={3} maxLength={NOTES_MAX} className={areaClass} />
+            <textarea id="film-notes" name="notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} maxLength={NOTES_MAX} className={areaClass} />
           </div>
         </Section>
 
@@ -123,9 +152,39 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             ))}
           </div>
           {shape === "story" ? (
-            <p data-testid="film-story-note" className="m-0 max-w-prose rounded-control bg-raised p-3 text-small text-muted">
-              A short story with one character and a moral. The app leaves the made-for-kids setting at &quot;not for kids&quot;. YouTube asks you to answer it honestly for children&apos;s content (it turns off comments and personalised ads), so check it before you publish.
-            </p>
+            <div className="flex flex-col gap-4 border-t border-rule pt-4">
+              <div className="flex flex-col gap-2">
+                <span id="film-theme-label" className="text-small font-medium">Story theme <span className="font-normal text-muted">(the moral the story is built around)</span></span>
+                <div role="radiogroup" aria-labelledby="film-theme-label" className="flex flex-wrap gap-2">
+                  {STORY_THEMES.map((t) => <Choice key={t.id} name="theme" value={t.id} checked={theme === t.id} onChange={() => { setTheme(t.id); clearIdeas(); }} className="items-center rounded-full px-4">{t.label}</Choice>)}
+                </div>
+              </div>
+              <div data-testid="film-story-ideas" className="flex min-w-0 flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-small font-medium">Story ideas</span>
+                  <Button type="button" variant="secondary" loading={askingIdeas} onClick={() => void suggestIdeas()}>Suggest story ideas</Button>
+                  <span className="text-small text-muted">One short model call, a few cents at most. Optional.</span>
+                </div>
+                {ideaNote ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{ideaNote}</p> : null}
+                {ideas.length > 0 ? (
+                  <div role="radiogroup" aria-label="Story ideas" className="flex min-w-0 flex-col gap-2">
+                    {ideas.map((i) => (
+                      <Choice key={i.title} name="storyIdea" value={i.title} checked={ideaTitle === i.title} onChange={() => pickIdea(i)} className="items-start justify-between gap-3 p-3 text-left">
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                          <span className="block text-body font-medium">{i.title}</span>
+                          <span className="block text-small text-muted">{i.line}</span>
+                        </span>
+                        <span className="shrink-0 rounded-full bg-pill-neutral-bg px-2 text-small font-medium text-pill-neutral-ink">{i.source === "fable" ? "Public-domain fable" : "Original"}</span>
+                      </Choice>
+                    ))}
+                  </div>
+                ) : null}
+                <p className="m-0 text-small text-muted">Picking one fills the topic and the notes. Fables are retold in our own words. Stories get no spoken-hook score: they open with the character and the problem.</p>
+              </div>
+              <p data-testid="film-story-note" className="m-0 max-w-prose rounded-control bg-raised p-3 text-small text-muted">
+                A short story with one character and a moral. The app leaves the made-for-kids setting at &quot;not for kids&quot;. YouTube asks you to answer it honestly for children&apos;s content (it turns off comments and personalised ads), so check it before you publish.
+              </p>
+            </div>
           ) : null}
           {shape === "ladder" ? (
             <div className="flex flex-col gap-4 border-t border-rule pt-4">
@@ -219,7 +278,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           <div className="flex flex-col gap-2">
             <span id="film-lang-label" className="text-small font-medium">Narration language</span>
             <div role="radiogroup" aria-labelledby="film-lang-label" className="flex flex-wrap gap-2">
-              {FILM_LANGUAGES.map((l) => <Choice key={l.id} name="lang" value={l.id} checked={lang === l.id} onChange={() => { setLang(l.id); clearHooks(); }} className="items-center px-3">{l.label}</Choice>)}
+              {FILM_LANGUAGES.map((l) => <Choice key={l.id} name="lang" value={l.id} checked={lang === l.id} onChange={() => { setLang(l.id); clearHooks(); clearIdeas(); }} className="items-center px-3">{l.label}</Choice>)}
             </div>
           </div>
           <div className="flex flex-col gap-2">

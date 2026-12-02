@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STORY_THEMES, type StoryTheme } from "@/server/core/film-form";
 import { wordCount } from "@/server/core/lang";
 import { callToAction } from "./ladder";
 import type { FilmLine } from "./voice";
@@ -22,6 +23,12 @@ export const STORY_RULES = `This film is a children's STORY, not an explainer. D
 - The story ends with its moral, said plainly in one line. Warm and simple, nothing scary. No call to action (no subscribe, no comment below).
 - Write film/FACTS.md only for health or safety claims the story makes, one per line as "- claim | sourced | source link | note" from an official body or a maker; if there are none, write "No facts needed."
 Also write film/STORY.json beside lines.json: {"character":"...","problem":"...","moral":"..."}.`;
+
+/** The story rules, with the moral the owner chose when there is one. */
+export const storyRules = (theme?: StoryTheme): string => {
+  const t = STORY_THEMES.find((x) => x.id === theme);
+  return t ? `${STORY_RULES}\nThe story's moral is about ${t.moral}. Build the plot and the closing moral line around it.` : STORY_RULES;
+};
 
 export function parseStory(raw: string): { ok: true; value: Story } | { ok: false; problem: string } {
   let json: unknown;

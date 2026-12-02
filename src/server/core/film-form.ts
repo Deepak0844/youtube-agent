@@ -64,6 +64,15 @@ export const filmStyle = (id: string = FILM_STYLES[0].id) => FILM_STYLES.find((s
 export const FILM_PACES = [10, 15, 20] as const;
 export type SlowerPct = (typeof FILM_PACES)[number];
 
+/** The moral a kids story is built around. `moral` is what the story prompt is told. */
+export const STORY_THEMES = [
+  { id: "kindness", label: "Kindness", moral: "kindness: a kind act comes back to you" },
+  { id: "honesty", label: "Honesty", moral: "honesty: telling the truth, even when it is hard" },
+  { id: "courage", label: "Courage", moral: "courage: doing the right thing while afraid" },
+  { id: "habits", label: "Healthy habits", moral: "healthy habits: small daily habits keep you well (any health claim in the story must be sourced)" },
+] as const;
+export type StoryTheme = (typeof STORY_THEMES)[number]["id"];
+
 export const TOPIC_MAX = 300;
 export const NOTES_MAX = 4000;
 
@@ -80,9 +89,11 @@ export const filmRequestSchema = z.object({
   slowerPct: z.literal(FILM_PACES, "Pick a voice pace from the list.").optional(),
   shape: z.enum(["explain", "ladder", "story"], "Pick a script shape from the list.").optional(),
   niche: z.enum(["objects", "tech", "science-history", "money"], "Pick a topic area from the list.").optional(),
+  theme: z.enum(STORY_THEMES.map((t) => t.id) as [StoryTheme, ...StoryTheme[]], "Pick a story theme from the list.").optional(),
   hook: z.object({ text: z.string().trim().min(1, "The hook cannot be empty.").max(200, "Keep the hook to 200 characters or fewer."), textEn: z.string().trim().min(1).max(200, "Keep the English hook to 200 characters or fewer.").optional(), formula: z.string().trim().min(1, "Pick a hook from the list.").max(60) }).optional(),
 }).refine((f) => f.style !== "blender-3d" || f.size === "1080x1920", "A 3D film is tall only.")
   .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.")
+  .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.");
 export type FilmRequest = FilmBrief & { channelId: string | null; requestId: string };
 
@@ -95,5 +106,5 @@ export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest }
 
 export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {
   const g = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : "");
-  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
+  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
 }

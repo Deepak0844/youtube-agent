@@ -39,4 +39,13 @@ describe("the draft's input hash and the ladder shape", () => {
     const story = await draftHash({ ...base, seconds: [15, 30], shape: "story" });
     expect(new Set([plain, ladder, story]).size).toBe(3);
   });
+
+  it("a story theme changes the draft's hash and a story with no theme is unchanged", async () => {
+    const story = { ...base, seconds: [15, 30] as [number, number], shape: "story" as const };
+    const none = await draftHash(story);
+    const kind = await draftHash({ ...story, theme: "kindness" });
+    const honest = await draftHash({ ...story, theme: "honesty" });
+    expect(new Set([none, kind, honest]).size).toBe(3);
+    expect(await draftHash(story)).toBe(none);
+  });
 });
