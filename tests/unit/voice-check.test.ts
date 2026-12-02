@@ -10,6 +10,9 @@ const L04 = "Now your street's a pit. So you lay a temporary road across, build 
 const L06 = "Engineer Marc Brunel designed a tunneling shield to protect diggers, reportedly inspired by shipworms.";
 
 describe("wordProblem", () => {
+  it("treats British and American -tre/-ter spellings as the same word", () => {
+    expect(wordProblem(["This is a data centre."], "This is a data center.")).toBeNull();
+  });
   it("rejects the real bad takes and says what it heard", () => {
     const bad = wordProblem([L07_SAY, L07], "He was waiting for the bus. The river burst in. Six men died. His son Aizambard barely survived. The tunnel still opened in 1843.");
     expect(bad).toContain("waiting for the bus");
