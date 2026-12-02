@@ -9,6 +9,8 @@ import { Label } from "@/ui/primitives/label";
 import type { FilmPrefill } from "@/server/db/ideas";
 import type { HookChoice } from "@/server/core/hook-suggest";
 import type { StoryIdea } from "@/server/core/story-ideas";
+import { voiceFits } from "@/server/core/voice-profiles";
+import type { VoiceChoices } from "@/server/db/voice-profiles";
 import { startFilmAction, suggestHooksAction, suggestStoryIdeasAction, type NewFilmState } from "./actions";
 
 const MAX_ATTEMPTS = 10;
@@ -45,7 +47,7 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 );
 
 /** `prefill` fills the form in when it was opened from Ideas or a series (`from` says which); nothing starts until Start film is pressed. */
-export function NewFilmForm({ requestId, limitInr, channels, prefill = null, from = {}, threeDProblem = null }: { /** Why 3D cannot be chosen now, or null. */ threeDProblem?: string | null; requestId: string; limitInr: number; channels: ReadonlyArray<{ channelId: string; title: string }>; prefill?: FilmPrefill | null; from?: Record<string, string> }) {
+export function NewFilmForm({ requestId, limitInr, channels, prefill = null, from = {}, threeDProblem = null, voices }: { /** Why 3D cannot be chosen now, or null. */ threeDProblem?: string | null; /** The voice profiles on offer (empty when narration does not come from VoiceStudio or it did not answer). */ voices: VoiceChoices; requestId: string; limitInr: number; channels: ReadonlyArray<{ channelId: string; title: string }>; prefill?: FilmPrefill | null; from?: Record<string, string> }) {
   const [state, run, pending] = useActionState<NewFilmState, FormData>(startFilmAction, {});
   const [style, setStyle] = useState<string>(FILM_STYLES[0].id);
   const [search, setSearch] = useState("");
@@ -63,6 +65,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const [asking, setAsking] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [lang, setLang] = useState<string>(prefill?.lang ?? "en");
+  const [voice, setVoice] = useState("");
   const [topic, setTopic] = useState(prefill?.topic ?? "");
   const [notes, setNotes] = useState(prefill?.notes ?? "");
   const [theme, setTheme] = useState<string>(STORY_THEMES[0].id);
@@ -123,6 +126,11 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const shown = ordered.filter((s) => matchesLook(s, search)).length;
   const current = FILM_STYLES.find((s) => s.id === style)!;
   const shapeNow = SHAPES.find((s) => s.id === shape)!;
+  // The voice that will read the film: the pick, else the default route's profile. A profile in the other language reads badly.
+  const voiceName = voice || voices.defaultName;
+  const voiceProfile = voices.profiles.find((p) => p.name === voiceName);
+  const voiceMisfit = voiceProfile && !voiceFits(voiceProfile.language, lang === "ta" ? "ta" : "en") ? voiceProfile : null;
+  const showVoice = voices.defaultName !== null;
 
   return (
     <form ref={formRef} onSubmit={submit} className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
@@ -266,6 +274,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             <dt className="text-muted">Look</dt><dd className="m-0 text-right">{current.label}</dd>
             <dt className="text-muted">Length</dt><dd className="m-0 text-right">{lengths.find((l) => l.id === lengthNow)!.label}</dd>
             <dt className="text-muted">Narration</dt><dd className="m-0 text-right">{FILM_LANGUAGES.find((l) => l.id === lang)?.label}</dd>
+            {showVoice ? <><dt className="text-muted">Voice</dt><dd className="m-0 text-right">{voiceName ?? "Default"}</dd></> : null}
             <dt className="text-muted">Shape</dt><dd className="m-0 text-right">{sizes.find((s) => s.id === sizeNow)!.label}</dd>
           </dl>
 
@@ -281,6 +290,17 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
               {FILM_LANGUAGES.map((l) => <Choice key={l.id} name="lang" value={l.id} checked={lang === l.id} onChange={() => { setLang(l.id); clearHooks(); clearIdeas(); }} className="items-center px-3">{l.label}</Choice>)}
             </div>
           </div>
+          {showVoice ? (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="film-voice">Narration voice</Label>
+              <select id="film-voice" name="voice" value={voice} onChange={(e) => setVoice(e.target.value)} disabled={voices.profiles.length === 0} className={selectClass}>
+                <option value="">{voices.defaultName ? `Default voice (${voices.defaultName})` : "Default voice"}</option>
+                {voices.profiles.map((p) => <option key={p.name} value={p.name}>{p.name} · {p.language}</option>)}
+              </select>
+              {voices.note ? <p data-testid="film-voice-note" className="m-0 text-small text-muted">{voices.note}</p> : null}
+              {voiceMisfit ? <p data-testid="film-voice-fit" className="m-0 text-small text-pill-warning-ink">{voiceMisfit.name} is a {voiceMisfit.language} voice. {lang === "ta" ? "Tamil" : "English"} narration may come out wrong; a profile marked Auto is safer.</p> : null}
+            </div>
+          ) : null}
           <div className="flex flex-col gap-2">
             <span id="film-size-label" className="text-small font-medium">Picture shape</span>
             <div role="radiogroup" aria-labelledby="film-size-label" className="flex flex-wrap gap-2">

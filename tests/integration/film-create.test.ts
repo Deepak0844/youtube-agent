@@ -109,6 +109,17 @@ describe("startFilm", () => {
     expect(await startFilm(db.pool, queue(), OWNER, asked, ready)).toEqual(r);
     expect(await startFilm(db.pool, queue(), OWNER, { ...asked, slowerPct: 20 }, ready)).toMatchObject({ ok: false, message: expect.stringContaining("already used") });
   });
+  it("keeps the chosen voice profile, refuses one VoiceStudio does not have, and the same request id with another voice is refused", async () => {
+    const checks: FilmChecks = { voiceProblem: async () => null, voiceChoiceProblem: async (name) => (name === "Pallavi" || name === "Kathija" ? null : "That voice is not in VoiceStudio. Reload the page and pick one from the list.") };
+    const asked = request({ voice: "Pallavi" });
+    const r = await startFilm(db.pool, queue(), OWNER, asked, checks);
+    if (!r.ok) throw new Error(r.message);
+    expect((await loadFilm(db.pool, r.videoId))!.brief.voice).toBe("Pallavi");
+    expect(await startFilm(db.pool, queue(), OWNER, asked, checks)).toEqual(r);
+    expect(await startFilm(db.pool, queue(), OWNER, { ...asked, voice: "Kathija" }, checks)).toMatchObject({ ok: false, message: expect.stringContaining("already used") });
+    expect(await startFilm(db.pool, queue(), OWNER, request({ voice: "Nobody" }), checks)).toEqual({ ok: false, message: "That voice is not in VoiceStudio. Reload the page and pick one from the list." });
+    expect((await db.pool.query("select count(*)::int n from films")).rows[0].n).toBe(1);
+  });
   it("keeps the ladder shape and hook, and the same request id with another hook is refused", async () => {
     const hook = { text: "If you lock a door with a stick, you have a lock.", formula: "invention-ladder" };
     const asked = request({ shape: "ladder", niche: "objects", hook });
