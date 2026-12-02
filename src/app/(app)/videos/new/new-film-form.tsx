@@ -102,7 +102,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
         </select>
       </div>
       <div className="flex flex-col gap-2">
-        <Label htmlFor="film-shape">Script shape</Label>
+        <Label htmlFor="film-shape">Script type</Label>
         <select id="film-shape" name="shape" value={shape} onChange={(e) => setShape(e.target.value as "explain" | "ladder" | "story")} className={selectClass}>
           <option value="explain">Explainer (as before)</option>
           <option value="ladder">Ladder: if you, but, so</option>
