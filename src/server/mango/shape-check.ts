@@ -7,11 +7,11 @@ import type { FilmLine } from "./voice";
 export const SIDECAR = { ladder: "film/TURNS.json", story: "film/STORY.json" } as const;
 
 /** Problems with a shape's sidecar file against the narration; empty = it passes. A missing file is a problem the repair run can fix. */
-export function shapeProblems(shape: keyof typeof SIDECAR, raw: string | null, lines: readonly FilmLine[], hook?: FilmHook): string[] {
+export function shapeProblems(shape: keyof typeof SIDECAR, raw: string | null, lines: readonly FilmLine[], hook?: FilmHook, minTurns?: number): string[] {
   if (!raw) return [`${SIDECAR[shape]} is missing: write it beside lines.json.`];
   if (shape === "ladder") {
     const t = parseTurns(raw);
-    return t.ok ? ladderProblems({ turns: t.value, lines, ...(hook && { hook }) }) : [t.problem];
+    return t.ok ? ladderProblems({ turns: t.value, lines, ...(hook && { hook }), ...(minTurns && { minTurns }) }) : [t.problem];
   }
   const s = parseStory(raw);
   return s.ok ? storyProblems({ story: s.value, lines }) : [s.problem];

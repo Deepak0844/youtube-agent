@@ -12,7 +12,7 @@ export const FILM_SIZES = [
 export const FILM_LENGTHS = [
   { id: "30-60", label: "30 to 60 seconds", seconds: [30, 60] },
   { id: "60-90", label: "60 to 90 seconds", seconds: [60, 90] },
-  /** A quick hook: the explain script only (a ladder needs more turns than 15 seconds hold). */
+  /** A quick hook: explain or a two-turn ladder (kids stories start at 15 seconds). */
   { id: "12-18", label: "12 to 18 seconds (a quick hook)", seconds: [12, 18] },
   /** Kids stories only. */
   { id: "15-30", label: "15 to 30 seconds (kids story)", seconds: [15, 30] },
@@ -100,7 +100,7 @@ export const filmRequestSchema = z.object({
   .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.")
   .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")
-  .refine((f) => f.seconds[0] !== 12 || !f.shape || f.shape === "explain", "A 12 to 18 second film must use the explain script.");
+  .refine((f) => f.seconds[0] !== 12 || f.shape !== "story", "A 12 to 18 second film cannot be a kids story.");
 export type FilmRequest = FilmBrief & { channelId: string | null; requestId: string };
 
 export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest } | { ok: false; message: string } {

@@ -1,4 +1,5 @@
 import type { EngineUsage } from "@/server/db/engine-runs";
+import { minTurnsFor } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
 import { KnownFailure } from "@/server/core/paid-call";
 import { shapeProblems, SIDECAR } from "./shape-check";
@@ -163,7 +164,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const files = ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json"];
       const shape = s.brief.shape === "ladder" || s.brief.shape === "story" ? s.brief.shape : null;
       if (shape) {
-        const check = async (): Promise<string[]> => shapeProblems(shape, await deps.readWork(SIDECAR[shape]), parseLines(await need("film/lines.json")), s.brief.hook);
+        const check = async (): Promise<string[]> => shapeProblems(shape, await deps.readWork(SIDECAR[shape]), parseLines(await need("film/lines.json")), s.brief.hook, minTurnsFor(s.brief.seconds[1]));
         let problems = s.shapeFix ?? (await check());
         if (problems.length) {
           s.shapeFix = problems;
