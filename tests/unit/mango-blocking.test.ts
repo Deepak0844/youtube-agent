@@ -22,4 +22,10 @@ describe("mangoBlocking", () => {
   it("expects a wide film for a long video", async () => {
     expect((await ask(probed, scan, "long")).join(" ")).toMatch(/size is 1080x1920, expected 1920x1080/);
   });
+  it.each([["720x1280", "short", 720, 1280], ["1280x720", "long", 1280, 720]] as const)("expects a %s film at its own size", async (size, format, width, height) => {
+    const small = { ...scan, facts: { ...scan.facts, video: { ...scan.facts.video!, width, height } } };
+    const at = (p: typeof probed) => mangoBlocking("/x/final.mp4", { signal: new AbortController().signal, storageRoot: "/x", attemptDir: "/x/a", size }, qa, format, async () => p, async () => small);
+    expect(await at({ ...probed, width, height })).toEqual([]);
+    expect((await at(probed)).join(" ")).toContain(`expected ${size}`);
+  });
 });

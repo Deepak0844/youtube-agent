@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, startTransition, useRef, useState } from "react";
-import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
+import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, isWide, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -119,7 +119,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
 
   // What is on offer now: a story alone gets the shortest length, 3D is tall only, and the looks are ordered by script type, then searched.
   const lengths = FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" : true));
-  const sizes = FILM_SIZES.filter((s) => !three || s.id === "1080x1920");
+  const sizes = FILM_SIZES.filter((s) => !three || !isWide(s.id));
   const lengthNow = lengths.some((l) => l.id === length) ? length : FILM_LENGTHS[0].id;
   const sizeNow = sizes.some((s) => s.id === size) ? size : sizes[0]!.id;
   const ordered = stylesFor(shape);

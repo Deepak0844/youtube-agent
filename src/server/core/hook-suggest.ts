@@ -1,3 +1,5 @@
+import { LADDER_PACKS } from "@/server/mango/ladder-packs";
+import type { LadderNiche } from "@/server/mango/prompts";
 import { FORMULAS, HOOK_FLOOR, hookMaxWords, rankHooks } from "./hooks/score";
 import { langName, type Lang } from "./lang";
 
@@ -13,15 +15,20 @@ export const HOOKS_SHOWN = 4;
 /** Fewer usable hooks than this and the form says so and offers "write again". */
 export const HOOKS_MIN_USABLE = 2;
 
+/** A ladder film allows only these: the others assert a number, a result or advice that no research has backed yet. */
+const LADDER_FORMULAS = new Set(["invention-ladder", "the-question", "the-direct-address"]);
+
 export interface HookOption { text: string; textEn: string; formula: string }
 export interface HookChoice extends HookOption { formulaName: string; score: number; belowFloor: boolean }
 
-export function hookPrompt(i: { topic: string; lang: Lang; niche?: string; notes?: string }): { system: string; user: string } {
+export function hookPrompt(i: { topic: string; lang: Lang; niche?: LadderNiche; notes?: string }): { system: string; user: string } {
   const max = hookMaxWords(i.lang);
-  const formulas = FORMULAS.map((f) => `- ${f.id}: ${f.name}. ${f.shape}`).join("\n");
+  const formulas = FORMULAS.filter((f) => !i.niche || LADDER_FORMULAS.has(f.id)).map((f) => `- ${f.id}: ${f.name}. ${f.shape} Warning: ${f.fails_when}`).join("\n");
   const user = [
-    `Write ${HOOKS_WANTED} different opening lines (the first spoken sentence) for ONE short video, each built on a DIFFERENT formula from the list. The video is narrated in ${langName(i.lang)}.`,
+    `Write ${HOOKS_WANTED} different opening lines (the first spoken sentence) for ONE short video, ${i.niche ? "each built on a formula from the list." : "each built on a DIFFERENT formula from the list."} The video is narrated in ${langName(i.lang)}.`,
     "The opening line confirms the topic at once, holds one idea, is specific rather than big, never starts with who the speaker is, and never says \"in this video\".",
+    "Nothing has been researched yet: state no number, date, statistic, named person or result unless the topic or the owner's notes give it.",
+    i.niche ? `Topic area rule, which the line must obey. ${LADDER_PACKS[i.niche]}` : "",
     i.niche ? "This is an invention-ladder video: at least two of the lines use the formula invention-ladder (\"If you [trivial thing], you have a [rough version]...\")." : "",
     `Each line is at most ${max} spoken words.`,
     i.lang === "en" ? "\"text\" and \"textEn\" are the same English line." : `"text" is in ${langName(i.lang)}; "textEn" is the same line in English.`,

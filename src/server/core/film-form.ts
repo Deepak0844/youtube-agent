@@ -7,7 +7,17 @@ import type { FilmBrief } from "@/server/mango/prompts";
 export const FILM_SIZES = [
   { id: "1080x1920", label: "Tall, 1080×1920 (a Short)" },
   { id: "1920x1080", label: "Wide, 1920×1080 (a long video)" },
+  { id: "720x1280", label: "Tall, 720×1280 (a Short, 720p)" },
+  { id: "1280x720", label: "Wide, 1280×720 (a long video, 720p)" },
 ] as const;
+export type FilmSize = (typeof FILM_SIZES)[number]["id"];
+export const frameOf = (size: FilmSize): { width: number; height: number } => {
+  const [width, height] = size.split("x").map(Number) as [number, number];
+  return { width, height };
+};
+export const is720 = (size: FilmSize): boolean => Math.min(...Object.values(frameOf(size))) === 720;
+/** A wide film is a long video; a tall one is a Short. */
+export const isWide = (size: FilmSize): boolean => frameOf(size).width > frameOf(size).height;
 /** The lengths on offer. A longer film could pass its own checks and then fail the studio's final Check (180 s). */
 export const FILM_LENGTHS = [
   { id: "30-60", label: "30 to 60 seconds", seconds: [30, 60] },
@@ -81,7 +91,7 @@ export const NOTES_MAX = 4000;
 
 export const filmRequestSchema = z.object({
   topic: z.string().trim().min(1, "Enter a topic.").max(TOPIC_MAX, `Keep the topic to ${TOPIC_MAX} characters or fewer.`),
-  size: z.enum(["1080x1920", "1920x1080"], "Pick a shape: tall or wide."),
+  size: z.enum(FILM_SIZES.map((s) => s.id) as [FilmSize, ...FilmSize[]], "Pick a shape: tall or wide."),
   seconds: z.union([z.tuple([z.literal(12), z.literal(18)]), z.tuple([z.literal(15), z.literal(30)]), z.tuple([z.literal(30), z.literal(60)]), z.tuple([z.literal(60), z.literal(90)])], "Pick a length."),
   lang: z.enum(["en", "ta"], "Pick English or Tamil."),
   notes: z.string().trim().max(NOTES_MAX, `Keep the notes to ${NOTES_MAX} characters or fewer.`).optional(),
@@ -96,7 +106,7 @@ export const filmRequestSchema = z.object({
   voice: z.string().trim().min(1).max(VOICE_NAME_MAX, "That voice name is too long.").optional(),
   theme: z.enum(STORY_THEMES.map((t) => t.id) as [StoryTheme, ...StoryTheme[]], "Pick a story theme from the list.").optional(),
   hook: z.object({ text: z.string().trim().min(1, "The hook cannot be empty.").max(200, "Keep the hook to 200 characters or fewer."), textEn: z.string().trim().min(1).max(200, "Keep the English hook to 200 characters or fewer.").optional(), formula: z.string().trim().min(1, "Pick a hook from the list.").max(60) }).optional(),
-}).refine((f) => f.style !== "blender-3d" || f.size === "1080x1920", "A 3D film is tall only.")
+}).refine((f) => f.style !== "blender-3d" || !isWide(f.size), "A 3D film is tall only.")
   .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.")
   .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")

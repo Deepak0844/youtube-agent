@@ -54,7 +54,7 @@ export async function suggestHooksAction(form: FormData): Promise<SuggestHooksRe
   if (!g("topic") || g("topic").length > TOPIC_MAX) return { ok: false, message: "Enter a topic first." };
   if (lang !== "en" && lang !== "ta") return { ok: false, message: "Pick English or Tamil." };
   if (!/^[0-9a-f-]{36}$/.test(request) || !ATTEMPT.test(attempt)) return { ok: false, message: "Reload the page and try again." };
-  const niche = ["objects", "tech", "science-history", "money"].includes(g("niche")) ? g("niche") : undefined;
+  const niche = (["objects", "tech", "science-history", "money"] as const).find((n) => n === g("niche"));
   const p = hookPrompt({ topic: g("topic"), lang, ...(niche ? { niche } : {}), ...(g("notes") ? { notes: g("notes").slice(0, 1000) } : {}) });
   try {
     const db = getPool();

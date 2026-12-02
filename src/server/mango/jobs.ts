@@ -4,7 +4,7 @@ import { z } from "zod";
 // What can be asked of a film folder: four fixed tools of the kit and nothing else. Shared by the render helper on this
 // computer and the processor container, so both run the same command. Pure: no IO.
 
-export const MANGO_SIZES = ["1080x1920", "1920x1080"] as const;
+export const MANGO_SIZES = ["1080x1920", "1920x1080", "720x1280", "1280x720"] as const;
 export type MangoSize = (typeof MANGO_SIZES)[number];
 
 export const mangoJobSchema = z.discriminatedUnion("kind", [

@@ -187,10 +187,12 @@ describe("runFilm when Claude has no saved session", () => {
 
 describe("runFilm: ladder shape", () => {
   const ladder: FilmBrief = { ...brief, shape: "ladder", niche: "objects" };
-  const turns = (n: number) => JSON.stringify({ turns: Array.from({ length: n }, (_, i) => ({ problem: `p${i}`, fix: `f${i}` })), payoff: "A lock." });
+  const turns = (n: number) => JSON.stringify({ turns: Array.from({ length: n }, (_, i) => ({ line: `n0${i + 2}`, problem: `p${i}`, fix: `f${i}` })), payoff: "A lock." });
+  const narration = JSON.stringify(Array.from({ length: 7 }, (_, i) => ({ id: `n0${i + 1}`, text: `Line ${i + 1}.` })));
+  const world5 = () => world({ files: { "film/lines.json": narration } });
 
   it("reads TURNS.json after the treatment and stops at the gate with it listed", async () => {
-    const w = world();
+    const w = world5();
     w.files["film/TURNS.json"] = turns(5);
     expect(await runFilm(w.deps, newFilmState(ladder))).toEqual({ status: "waiting", gate: "treatment", files: ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json", "film/TURNS.json"] });
     expect(steps(w.runs)).toEqual(["treatment"]);
@@ -198,7 +200,7 @@ describe("runFilm: ladder shape", () => {
   });
 
   it("asks once for a repair when the ladder fails, then goes on when the repair passes", async () => {
-    const w = world();
+    const w = world5();
     w.files["film/TURNS.json"] = turns(2);
     w.deps.ai = ((orig) => async (r: AiRequest) => {
       if (r.prompt.includes("found problems")) w.files["film/TURNS.json"] = turns(5);
@@ -210,20 +212,20 @@ describe("runFilm: ladder shape", () => {
   });
 
   it("fails after one repair that still fails", async () => {
-    const bad = world();
+    const bad = world5();
     bad.files["film/TURNS.json"] = turns(2);
     expect(await runFilm(bad.deps, newFilmState(ladder))).toMatchObject({ status: "failed", message: expect.stringContaining("at least 4 turns") });
     expect(steps(bad.runs)).toEqual(["treatment", "treatment"]);
   });
 
   it("asks for a repair when TURNS.json is missing, then fails if it is still missing", async () => {
-    const none = world();
+    const none = world5();
     expect(await runFilm(none.deps, newFilmState(ladder))).toMatchObject({ status: "failed", message: expect.stringContaining("film/TURNS.json is missing") });
     expect(steps(none.runs)).toEqual(["treatment", "treatment"]);
   });
 
   it("a repair stopped by the usage limit resumes as a repair, not as the research", async () => {
-    const w = world();
+    const w = world5();
     w.files["film/TURNS.json"] = turns(2);
     let n = 0;
     const orig = w.deps.ai;

@@ -2,7 +2,7 @@ import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promi
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type pg from "pg";
-import { filmStyle } from "@/server/core/film-form";
+import { filmStyle, isWide } from "@/server/core/film-form";
 import { createFilmProgress, filmRenderer } from "@/server/core/film-view";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
@@ -76,7 +76,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const style = filmStyle(brief.style)?.id;
   if (!style) throw new KnownFailure("This film's style is not one the app has.");
   const three = isBlender(style);
-  if (three && brief.size !== "1080x1920") throw new KnownFailure("A 3D film is tall (1080x1920).");
+  if (three && isWide(brief.size)) throw new KnownFailure("A 3D film is tall (1080x1920 or 720x1280).");
   const save = async (s: FilmState) => {
     const wasDone = cleared;
     await saveFilmState(db, ctx.claim, videoId, s);
@@ -234,10 +234,10 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     },
     async render() {
       const lines = a.approvedLines ?? parseLines((await readWork("film/lines.json")) ?? "[]");
-      const format = brief.size === "1920x1080" ? "long" : "short";
+      const format = isWide(brief.size) ? "long" : "short";
       return renderAndCheck({
         ...(a.approvedLines && { approvedLines: a.approvedLines }),
-        blocking: (file) => mangoBlocking(file, { signal: ctx.signal, storageRoot: root, attemptDir: ctx.attemptDir }, ctx.config.qa, format), ctx, renderer, videoId, filmDir, workDir, outDir, size: brief.size, seconds: brief.seconds, lang: brief.lang, narration: lines.map((l) => l.say ?? l.text).join(" "), transcriber: await transcriber(), ffmpeg });
+        blocking: (file) => mangoBlocking(file, { signal: ctx.signal, storageRoot: root, attemptDir: ctx.attemptDir, size: brief.size }, ctx.config.qa, format), ctx, renderer, videoId, filmDir, workDir, outDir, size: brief.size, seconds: brief.seconds, lang: brief.lang, narration: lines.map((l) => l.say ?? l.text).join(" "), transcriber: await transcriber(), ffmpeg });
     },
     now: () => Date.now(),
     newId: () => crypto.randomUUID(),

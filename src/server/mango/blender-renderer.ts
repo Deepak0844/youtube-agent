@@ -8,7 +8,7 @@ import { istTime } from "@/server/engine/limit";
 import type { StageContext } from "@/server/core/stage-handler";
 import type { ContainerRunner } from "@/server/providers/renderer/container-runner";
 import { openRegular } from "@/server/storage/regular-file";
-import { BATCH_FRAMES, BLENDER_FPS, MAX_FRAMES, metaSchema, type BlenderJob } from "./blender-jobs";
+import { BATCH_FRAMES, BLENDER_FPS, BLENDER_SIZES, MAX_FRAMES, metaSchema, type BlenderJob, type BlenderSize } from "./blender-jobs";
 import { filmDirOf } from "./film-folder";
 import type { MangoRequest } from "./jobs";
 import { readProblems } from "./read-time";
@@ -59,12 +59,12 @@ export function blenderRenderer(deps: { root: string; helper: Helper | null; run
   }
 
   /** One helper job. Returns what it said; throws in words for the owner or, for a fault in the film, for the AI. */
-  async function send(ctx: StageContext, videoId: string, job: BlenderJob, onLine?: (line: string) => void): Promise<string[]> {
+  async function send(ctx: StageContext, videoId: string, job: BlenderJob, onLine?: (line: string) => void, size: BlenderSize = "1080x1920"): Promise<string[]> {
     const lines: string[] = [];
     const filmSaid: string[] = [];
     let end: Awaited<ReturnType<Helper["run"]>>;
     try {
-      end = await deps.helper!.run({ videoId, size: "1080x1920", job }, (e) => {
+      end = await deps.helper!.run({ videoId, size, job }, (e) => {
         if (e.t !== "line") return;
         const s = redactLine(e.s).slice(0, 400);
         ctx.log(`draw: ${s}`);
@@ -89,20 +89,20 @@ export function blenderRenderer(deps: { root: string; helper: Helper | null; run
   }
 
   /** Asks the film what it is (this also draws its caption pictures anew). */
-  async function describe(ctx: StageContext, videoId: string, filmDir: string): Promise<{ dur: number; bad: string[] }> {
-    await send(ctx, videoId, { kind: "b_meta" });
+  async function describe(ctx: StageContext, videoId: string, filmDir: string, size: BlenderSize): Promise<{ dur: number; bad: string[] }> {
+    await send(ctx, videoId, { kind: "b_meta" }, undefined, size);
     const { dur } = eventsSchema.parse(await readJson(path.join(filmDir, "events.json")));
     const texts = textsSchema.parse(await readJson(path.join(filmDir, "texts3d.json")));
     return { dur, bad: readProblems(texts, dur) };
   }
 
-  async function video(ctx: StageContext, videoId: string, filmDir: string): Promise<void> {
+  async function video(ctx: StageContext, videoId: string, filmDir: string, size: BlenderSize): Promise<void> {
     await rm(path.join(filmDir, "video.mp4"), { recursive: true, force: true });
     // Everything cheap that can fail is checked before the long render.
-    const { dur, bad } = await describe(ctx, videoId, filmDir);
+    const { dur, bad } = await describe(ctx, videoId, filmDir, size);
     if (bad.length) throw new KnownFailure(`reading time: ${bad.slice(0, 10).join("; ")}`.slice(0, 900));
     const times = [0.1, 0.5, 0.9].map((p) => Math.round(dur * p * 100) / 100);
-    const differ = (await send(ctx, videoId, { kind: "b_same", times })).filter((l) => l.startsWith("BAD "));
+    const differ = (await send(ctx, videoId, { kind: "b_same", times }, undefined, size)).filter((l) => l.startsWith("BAD "));
     if (differ.length) throw new KnownFailure(`The same frame came out differently: update(t) must not depend on earlier frames. ${differ.join("; ")}`.slice(0, 900));
 
     const total = Math.min(MAX_FRAMES, Math.max(1, Math.round(dur * BLENDER_FPS)));
@@ -131,14 +131,14 @@ export function blenderRenderer(deps: { root: string; helper: Helper | null; run
           done++;
           tell();
         }
-      });
+      }, size);
       if (!judged && drawn > 0) {
         judged = true;
         const seconds = ((now() - started) / 1000 / drawn) * total;
         if (seconds > MAX_RENDER_S) throw new KnownFailure(`This film would take about ${(seconds / 3600).toFixed(1)} hours to render. Simplify the scene.`);
       }
     }
-    await send(ctx, videoId, { kind: "b_encode", total });
+    await send(ctx, videoId, { kind: "b_encode", total }, undefined, size);
     ctx.progress?.(100);
   }
 
@@ -150,7 +150,8 @@ export function blenderRenderer(deps: { root: string; helper: Helper | null; run
       return { where: "gpu" as const, reason: "Blender on the Mac (helper)" };
     },
     async run(ctx: StageContext, req: MangoRequest): Promise<Drawn> {
-      if (req.size !== "1080x1920") throw new KnownFailure("A 3D film is tall (1080x1920).");
+      const size = BLENDER_SIZES.find((s) => s === req.size);
+      if (!size) throw new KnownFailure("A 3D film is tall (1080x1920 or 720x1280).");
       const { job } = req;
       if (job.kind === "video" && job.fps !== BLENDER_FPS) throw new KnownFailure(`A 3D film runs at ${BLENDER_FPS} frames a second.`);
       const why = await ready();
@@ -159,22 +160,22 @@ export function blenderRenderer(deps: { root: string; helper: Helper | null; run
       const drawn = (files: string[], code = 0, lines: string[] = []): Drawn => ({ where: "gpu", files, code, lines });
       switch (job.kind) {
         case "events":
-          await describe(ctx, req.videoId, filmDir);
+          await describe(ctx, req.videoId, filmDir, size);
           return drawn(["events.json"]);
         case "readcheck": {
-          const { bad } = await describe(ctx, req.videoId, filmDir);
+          const { bad } = await describe(ctx, req.videoId, filmDir, size);
           return drawn([], bad.length ? 1 : 0, bad);
         }
         case "stills": {
           await rm(path.join(filmDir, "stills"), { recursive: true, force: true }); // nothing from an earlier try may pass for this one's
-          await describe(ctx, req.videoId, filmDir);
-          await send(ctx, req.videoId, { kind: "b_stills", times: job.times });
+          await describe(ctx, req.videoId, filmDir, size);
+          await send(ctx, req.videoId, { kind: "b_stills", times: job.times }, undefined, size);
           const files: string[] = [];
           for (const t of job.times) if (await isFile(path.join(filmDir, "stills", `t_${t}.jpg`))) files.push(`stills/t_${t}.jpg`);
           return drawn(files);
         }
         case "video":
-          await video(ctx, req.videoId, filmDir);
+          await video(ctx, req.videoId, filmDir, size);
           return drawn(["video.mp4"]);
       }
     },

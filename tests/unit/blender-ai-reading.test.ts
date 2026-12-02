@@ -19,6 +19,14 @@ describe("the 3D style", () => {
     expect(filmStyle("nope")).toBeUndefined();
     expect([isBlender("blender-3d"), isBlender("whiteboard"), isBlender(undefined)]).toEqual([true, false, false]);
   });
+  it("takes a 720p tall film, built as for 1080p", () => {
+    const small = { ...brief, slowerPct: undefined, style: "blender-3d", size: "720x1280", channelId: null, requestId: crypto.randomUUID() };
+    expect(parseFilmRequest(small)).toMatchObject({ ok: true });
+    expect(parseFilmRequest({ ...small, size: "1280x720" })).toEqual({ ok: false, message: "A 3D film is tall only." });
+    const text = briefText({ ...brief, style: "blender-3d", size: "720x1280" } as FilmBrief);
+    expect(text).toMatch(/exactly as for 1080x1920/);
+    expect(text).not.toMatch(/--size|two thirds/);
+  });
   it("changes no word of what the web page films are asked", () => {
     const now: Record<string, string> = { fix: PROMPTS.fix(), resume: PROMPTS.resume("task") };
     for (const style of ["iso-infographic", "whiteboard"] as const) {

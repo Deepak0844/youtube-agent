@@ -1,4 +1,6 @@
 import { KnownFailure } from "@/server/core/paid-call";
+import { frameOf, is720, type FilmSize } from "@/server/core/film-form";
+import { loadFilm } from "@/server/db/films";
 import { evaluateQa } from "@/server/core/qa";
 import { tsxCaptionsStatus } from "@/server/core/tsx-captions";
 import { qaFindings, FINDING_DEFAULTS, type Finding } from "@/server/core/qa-findings";
@@ -25,6 +27,14 @@ export function mangoQa(qa: StageContext["config"]["qa"], format: "short" | "lon
   return { ...qa, [format]: { ...qa[format], minS: MANGO_MIN_S, maxS: MANGO_MAX_S } };
 }
 
+/** A Mango film is checked at the size its brief asked for (1080p or 720p); without one, at the format's 1080p size. */
+export function mangoSizeFor(qa: StageContext["config"]["qa"], format: "short" | "long", asked: FilmSize | undefined): ReturnType<typeof qaSizeFor> {
+  const base = qaSizeFor(mangoQa(qa, format), format, format === "long" ? "landscape" : undefined);
+  if (!asked || !is720(asked)) return base;
+  const size = frameOf(asked);
+  return { size, qaConfig: { ...base.qaConfig, [format]: { ...base.qaConfig[format], ...size } } };
+}
+
 /** Options for the ffmpeg scan findings: the format's own length limits, not the short-video defaults (a 4 minute long video is fine). */
 export function qaFindingOpts(qaConfig: StageContext["config"]["qa"], format: "short" | "long", size: { width: number; height: number }, kind?: string) {
   const f = qaConfig[format];
@@ -38,7 +48,7 @@ export function qaFindingOpts(qaConfig: StageContext["config"]["qa"], format: "s
  */
 export async function mangoBlocking(
   file: string,
-  o: { signal: AbortSignal; storageRoot: string; attemptDir: string },
+  o: { signal: AbortSignal; storageRoot: string; attemptDir: string; size?: FilmSize },
   qa: StageContext["config"]["qa"],
   format: "short" | "long",
   probe: typeof probeVideo = probeVideo,
@@ -47,7 +57,7 @@ export async function mangoBlocking(
   const where = { storageRoot: o.storageRoot, attemptDir: o.attemptDir };
   try {
     const probed = await probe(file, o.signal, where);
-    const { size, qaConfig } = qaSizeFor(mangoQa(qa, format), format, format === "long" ? "landscape" : undefined);
+    const { size, qaConfig } = mangoSizeFor(qa, format, o.size);
     const bad = evaluateQa(probed, qaConfig, { expectAudio: true, format }).checks.filter((c) => !c.ok && c.level === "fail");
     const known = new Set(bad.map((c) => c.id));
     const found = qaFindings(await scan(file, o.signal, where), qaFindingOpts(qaConfig, format, size, "mango")).filter((f) => f.severity === "block" && !known.has(f.id));
@@ -75,7 +85,7 @@ export function qaAttempt(deps: StageDeps): AttemptHandler {
     // A code-scene video the engine drew in landscape records it in its tsx content; every other video keeps the format's size.
     const drawn = video.kind === "tsx" ? await contentBody<{ orientation?: unknown }>(deps.db, video.id, "tsx").catch(() => null) : null;
     const mango = video.kind === "mango";
-    const { size, qaConfig } = qaSizeFor(mango ? mangoQa(ctx.config.qa, video.format) : ctx.config.qa, video.format, mango ? (video.format === "long" ? "landscape" : undefined) : drawn?.orientation);
+    const { size, qaConfig } = mango ? mangoSizeFor(ctx.config.qa, video.format, (await loadFilm(deps.db, video.id))?.brief.size) : qaSizeFor(ctx.config.qa, video.format, drawn?.orientation);
     const verdict = evaluateQa(probed, qaConfig, { expectAudio: true, format: video.format });
 
     // Findings: the basic rules first (they own size/duration/audio ids), then the ffmpeg scan when wired. Block = qa_failed.

@@ -21,7 +21,10 @@ export const blenderJobSchema = z.discriminatedUnion("kind", [
 ]).refine((j) => j.kind !== "b_frames" || (j.from <= j.to && j.to < j.from + BATCH_FRAMES && j.to <= j.total), "a batch is at most 120 frames, inside the film");
 export type BlenderJob = z.infer<typeof blenderJobSchema>;
 
-export const blenderRequestSchema = z.object({ videoId: z.uuid(), size: z.literal("1080x1920"), job: blenderJobSchema }).strict();
+/** 3D films are tall only. A film is always built as for 1080x1920; 720x1280 only changes the picture drawn. */
+export const BLENDER_SIZES = ["1080x1920", "720x1280"] as const;
+export type BlenderSize = (typeof BLENDER_SIZES)[number];
+export const blenderRequestSchema = z.object({ videoId: z.uuid(), size: z.enum(BLENDER_SIZES), job: blenderJobSchema }).strict();
 export type BlenderRequest = z.infer<typeof blenderRequestSchema>;
 
 /** What a film says about itself (film.py's DUR, EV and TEXTS). It is the AI's output: nothing of it is trusted. */

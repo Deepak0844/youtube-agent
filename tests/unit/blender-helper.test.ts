@@ -62,10 +62,21 @@ describe("blender job shapes", () => {
       { kind: "b_encode", total: 2881 }, { kind: "video", fps: 24, workers: 1 },
     ]) expect(ok(j), JSON.stringify(j)).toBe(false);
     expect(ok({ kind: "b_meta" }, "1920x1080")).toBe(false);
+    expect(ok({ kind: "b_meta" }, "720x1280")).toBe(true);
+    expect(ok({ kind: "b_meta" }, "1280x720")).toBe(false);
   });
 });
 
 describe("the box", () => {
+  it("tells the kit the picture size of a 720p film, and nothing for 1080p", async () => {
+    const seen: (string | null)[] = [];
+    const base = deps();
+    const spy = deps({ command: (box, script, args) => { const f = path.join(box, "out", "size.json"); seen.push(existsSync(f) ? readFileSync(f, "utf8") : null); return base.command(box, script, args); } });
+    const o = { signal: new AbortController().signal, onLine: () => undefined };
+    await runBlenderJob(spy, film, { kind: "b_stills", times: [1] }, { ...o, size: "720x1280" });
+    await runBlenderJob(spy, film, { kind: "b_stills", times: [1] }, o);
+    expect(seen).toEqual(["[720, 1280]", null]);
+  });
   it("holds the film's plain files with our kit on top, and is removed afterwards", async () => {
     writeFileSync(path.join(film, "run.py"), "THE FILM'S OWN run.py");
     expect(await job({ kind: "b_meta" })).toMatchObject({ code: 0, timedOut: false });
