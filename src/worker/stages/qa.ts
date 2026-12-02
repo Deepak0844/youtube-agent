@@ -43,7 +43,7 @@ export function qaFindingOpts(qaConfig: StageContext["config"]["qa"], format: "s
 }
 
 /**
- * What the Check step below would block in a finished Mango film, in plain sentences; warnings are left out. The film's own
+ * What the Check step below would block in a finished Mango film, in plain sentences, plus frozen-picture warnings; other warnings are left out. The film's own
  * render asks this, so the AI can fix such a fault before the film reaches the Check, which has no repair of its own.
  */
 export async function mangoBlocking(
@@ -60,8 +60,8 @@ export async function mangoBlocking(
     const { size, qaConfig } = mangoSizeFor(qa, format, o.size);
     const bad = evaluateQa(probed, qaConfig, { expectAudio: true, format }).checks.filter((c) => !c.ok && c.level === "fail");
     const known = new Set(bad.map((c) => c.id));
-    const found = qaFindings(await scan(file, o.signal, where), qaFindingOpts(qaConfig, format, size, "mango")).filter((f) => f.severity === "block" && !known.has(f.id));
-    return [...bad.map((c) => c.detail), ...found.map((f) => f.text)];
+    const found = qaFindings(await scan(file, o.signal, where), qaFindingOpts(qaConfig, format, size, "mango")).filter((f) => (f.severity === "block" || f.id === "frozen_run") && !known.has(f.id));
+    return [...bad.map((c) => c.detail), ...found.map((f) => (f.id === "frozen_run" ? `${f.text} Give it small motion that fits the narration, unless the treatment plans this hold.` : f.text))];
   } catch (e) {
     if (e instanceof ProbeError) return [e.message];
     throw e;

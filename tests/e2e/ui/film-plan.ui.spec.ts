@@ -175,8 +175,11 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto("/videos/new");
       await page.getByRole("radiogroup", { name: "Look" }).getByText("3D (Blender)", { exact: true }).click();
       await expect(page.getByTestId("film-3d-note")).toContainText("Rendering takes about 45 to 80 minutes");
-      await expect(page.locator('input[name="size"]')).toHaveCount(1);
-      await expect(page.locator('input[name="size"]')).toHaveValue("1080x1920");
+      // tall only: 1080p (chosen) and 720p
+      await expect(page.locator('input[name="size"]')).toHaveCount(2);
+      await expect(page.locator('input[name="size"]').first()).toHaveValue("1080x1920");
+      await expect(page.locator('input[name="size"]').first()).toBeChecked();
+      await expect(page.locator('input[name="size"]').last()).toHaveValue("720x1280");
       await look(page, `new-3d-${scheme}`);
     });
   });
