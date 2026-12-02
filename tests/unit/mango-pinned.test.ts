@@ -39,11 +39,17 @@ describe("pinned toolkit", () => {
     }
     expect(readFileSync(path.join(KIT, "styles/whiteboard/demo/fonts/EMSTech.json"), "utf8")).toContain("SIL Open Font License");
   });
-  it("carries the seven picture styles whole: text, poster and the demo's own drawing code", () => {
+  it("carries the picture styles whole: text, poster and the demo's own drawing code", () => {
     for (const slug of ["scifi-toon", "isometric-picture-book", "rubber-hose", "crayon-book", "risograph", "urban-sketch", "watercolor"]) {
       for (const f of ["STYLE.md", "DEMO.md", "style.json", "poster.jpg", "demo/index.html", "demo/main.js"]) expect(Object.keys(manifest), `${slug}/${f}`).toContain(`styles/${slug}/${f}`);
       expect(Object.keys(manifest).filter((f) => f.startsWith(`styles/${slug}/demo/`) && f.endsWith(".js")).length, slug).toBeGreaterThan(1);
     }
+  });
+  it("carries the three flat explainer styles with their text, poster and demo page", () => {
+    for (const slug of ["sketchnote", "stick-explainer", "flat-space-explainer"]) {
+      for (const f of ["STYLE.md", "DEMO.md", "style.json", "poster.jpg", "demo/index.html"]) expect(Object.keys(manifest), `${slug}/${f}`).toContain(`styles/${slug}/${f}`);
+    }
+    expect(Object.keys(manifest)).toContain("styles/sketchnote/demo/glyphs.json");
   });
   it("has no file over 2 MB", () => {
     for (const f of copied()) expect(statSync(path.join(KIT, f)).size, f).toBeLessThan(2 * 1024 * 1024);

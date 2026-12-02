@@ -27,6 +27,10 @@ const STYLES: Record<string, string[]> = {
   "crayon-book": [],
   "urban-sketch": [],
   watercolor: [],
+  // Flat explainers. Sketchnote draws from the page itself and a glyph table (demo/glyphs.json).
+  sketchnote: ["demo/glyphs.json"],
+  "stick-explainer": [],
+  "flat-space-explainer": [],
 };
 const styleFiles = (slug: string) => ["STYLE.md", "DEMO.md", "style.json", "poster.jpg", "demo/index.html", "demo/mix.py", "demo/*.js", ...STYLES[slug]!].map((f) => `styles/${slug}/${f}`);
 const git = (...args: string[]) => execFileSync("git", ["-C", clone, ...args], { maxBuffer: 32 * 1024 * 1024 });

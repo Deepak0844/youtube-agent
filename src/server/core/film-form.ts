@@ -25,6 +25,9 @@ export const FILM_STYLES = [
   { id: "risograph", label: "Risograph Print" },
   { id: "urban-sketch", label: "Urban Sketch (pen and wash)" },
   { id: "watercolor", label: "Watercolor Brush" },
+  { id: "sketchnote", label: "Sketchnote" },
+  { id: "stick-explainer", label: "Stick-figure Explainer" },
+  { id: "flat-space-explainer", label: "Scale Zoom Explainer" },
 ] as const;
 export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
 /** The listed style, or undefined for a value that is not in the list: it names a folder, so nothing else is ever used. */
