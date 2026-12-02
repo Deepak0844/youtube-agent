@@ -2,13 +2,14 @@ import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promi
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type pg from "pg";
-import { filmStyle, isWide } from "@/server/core/film-form";
+import { filmStyle, frameOf, isWide } from "@/server/core/film-form";
 import { createFilmProgress, filmRenderer } from "@/server/core/film-view";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import { recordLiveSpend, saveFilmState, type FilmRow } from "@/server/db/films";
 import { loadKeyring } from "@/server/db/master-key";
 import { loadInrRate } from "@/server/db/system-settings";
+import { loadWatermarkForVideo } from "@/server/db/watermark";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { McpTool } from "@/server/engine/mcp/protocol";
 import { runEngine, type EngineDeps } from "@/server/engine/run";
@@ -30,6 +31,7 @@ import { seedsFor } from "./seeds";
 import type { FilmDeps, FilmState } from "./steps";
 import { syncFilm } from "./sync";
 import { ffmpegRunner, filmTools, type FilmToolDeps } from "./tools";
+import { stampWatermark } from "./watermark";
 import { parseLines, voiceFilm, type FilmLine } from "./voice";
 
 // Everything the film steps (steps.ts) touch, wired to the real app: the AI runs with their rupee stop, the voice, the
@@ -235,7 +237,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     async render() {
       const lines = a.approvedLines ?? parseLines((await readWork("film/lines.json")) ?? "[]");
       const format = isWide(brief.size) ? "long" : "short";
+      const mark = await loadWatermarkForVideo(db, videoId);
       return renderAndCheck({
+        ...(mark && { stamp: (file: string) => stampWatermark({ file, mark, frame: frameOf(brief.size), tmpDir: ctx.attemptDir, ffmpeg: ffmpegRunner(ctx, undefined, 600_000) }) }),
         ...(a.approvedLines && { approvedLines: a.approvedLines }),
         blocking: (file) => mangoBlocking(file, { signal: ctx.signal, storageRoot: root, attemptDir: ctx.attemptDir, size: brief.size }, ctx.config.qa, format), ctx, renderer, videoId, filmDir, workDir, outDir, size: brief.size, seconds: brief.seconds, lang: brief.lang, narration: lines.map((l) => l.say ?? l.text).join(" "), transcriber: await transcriber(), ffmpeg });
     },

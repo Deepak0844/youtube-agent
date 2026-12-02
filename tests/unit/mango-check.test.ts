@@ -68,6 +68,16 @@ describe("renderAndCheck", () => {
     writeFileSync(dir("work/film/film.js"), "text('Lemo Lab × Claude Opus 5.5')");
     expect((await renderAndCheck(deps())).failures.join()).toMatch(/sign-off in film\.js/);
   }, 60_000);
+  it("stamps before the checks run, and a stamp failure is not a failure to fix", async () => {
+    const seen: string[] = [];
+    const d = deps();
+    d.stamp = async (file) => { seen.push(`stamp ${path.basename(file)}`); };
+    d.blocking = async () => { seen.push("blocking"); return []; };
+    await renderAndCheck(d);
+    expect(seen).toEqual(["stamp final.mp4", "blocking"]);
+    d.stamp = async () => { throw new KnownFailure("The watermark could not be added: x"); };
+    await expect(renderAndCheck(d)).rejects.toThrow(/watermark/);
+  }, 60_000);
   it("a film that cannot be drawn is a failure to fix, not a crash", async () => {
     const r = await renderAndCheck(deps({ drawFails: "The drawing step failed (exit 1). Last lines: [pageerror] boom" }));
     expect(r).toEqual({ finalPath: "", failures: ["The drawing step failed (exit 1). Last lines: [pageerror] boom"] });
