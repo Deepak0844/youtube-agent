@@ -87,12 +87,20 @@ describe("voiceFilm", () => {
     expect(JSON.parse(readFileSync(path.join(film(), "voice", "dur.json"), "utf8"))).toEqual(slow.durations);
   }, 120_000);
 
-  it("retries a free line three times, then names it and keeps the good ones", async () => {
+  it("retries a free line three times, then keeps the last take and warns", async () => {
     const e = ears(LINES, ["It runs at 12 cm."]);
-    await expect(voiceFilm(ctx(), deps(), { lines: LINES, lang: "en", filmDir: film(), choice: choice(), transcriber: e.transcriber, onLine: e.onLine })).rejects.toThrow(/Line n02 .*wrong words.*The other lines are kept/);
+    const r = await voiceFilm(ctx(), deps(), { lines: LINES, lang: "en", filmDir: film(), choice: choice(), transcriber: e.transcriber, onLine: e.onLine });
     expect(said.filter((t) => t.includes("twelve"))).toHaveLength(3);
+    expect(r.warnings.join(" ")).toMatch(/n02.*kept after every take failed.*wrong words/);
     expect(existsSync(path.join(film(), "voice", "n01.wav"))).toBe(true);
-    expect(existsSync(path.join(film(), "voice", "n02.wav"))).toBe(false);
+    expect(existsSync(path.join(film(), "voice", "n02.wav"))).toBe(true);
+    expect(r.durations["n02"]).toBeGreaterThan(0);
+  }, 120_000);
+
+  it("still stops on a line with no words heard", async () => {
+    const e = ears(LINES);
+    const silent = { transcribe: async () => [] };
+    await expect(voiceFilm(ctx(), deps(), { lines: LINES, lang: "en", filmDir: film(), choice: choice(), transcriber: silent, onLine: e.onLine })).rejects.toThrow(/no words were heard.*The other lines are kept|no words were heard/);
   }, 120_000);
 
   it("does not voice an unchanged line again, and drops lines that are gone", async () => {
