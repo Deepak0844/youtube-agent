@@ -4,7 +4,7 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { RETENTION_DAYS } from "@/server/core/research";
 import { getPool } from "@/server/db/pool";
 import { loadResearch, type ResearchView } from "@/server/db/research";
-import { AddChannelForm, ChannelPicker, DecideButtons, FindButtons, TrendsButton } from "./research-forms";
+import { AddChannelForm, ChannelPicker, DecideButtons, FindButtons, FindWinners, TrendsButton } from "./research-forms";
 
 export const metadata = { title: "Research" };
 
@@ -72,6 +72,14 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/research">["s
           <p className="text-body text-muted">Connect and confirm a YouTube channel in Settings, Channels to find competitors. Trend lists below work without one.</p>
         </section>
       )}
+
+      {chosen ? (
+        <section aria-labelledby="win-h" className={`${card} xl:col-span-2`}>
+          <h2 id="win-h" className="text-title font-semibold">Find winners</h2>
+          <p className="m-0 max-w-prose text-body text-muted">Shorts on a topic that got far more views than their channel&apos;s size would predict. They show which topics and hooks reach beyond a channel&apos;s own audience. Study the pattern; do not copy the video.</p>
+          <FindWinners row={chosen.id} />
+        </section>
+      ) : null}
 
       {chosen ? (
         <>

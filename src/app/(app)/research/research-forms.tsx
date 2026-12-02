@@ -3,7 +3,8 @@
 import { useActionState } from "react";
 import { Button } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
-import { addChannelAction, decideAction, findCompetitorsAction, refreshTrendsAction, refreshWatchedAction, type ResearchState } from "./actions";
+import { SUBS_CEILINGS, WINNER_LANGS } from "@/server/core/winners";
+import { addChannelAction, decideAction, findCompetitorsAction, findWinnersAction, refreshTrendsAction, refreshWatchedAction, type ResearchState, type WinnersState } from "./actions";
 
 const field = "h-10 w-full min-w-0 rounded-card border border-line bg-surface px-3 text-body";
 
@@ -86,5 +87,66 @@ export function AddChannelForm({ row }: { row: string }) {
       <Button type="submit" loading={pending}>Add channel</Button>
       <Msg s={state} id="add-msg" />
     </form>
+  );
+}
+
+const LANG_LABELS: Record<string, string> = { en: "English", ta: "Tamil", hi: "Hindi", te: "Telugu", ml: "Malayalam", kn: "Kannada" };
+const num = (v: number) => v.toLocaleString("en-US");
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/** Search a topic for Shorts that beat their channel's size. Read only; nothing found is stored. */
+export function FindWinners({ row }: { row: string }) {
+  const [state, run, pending] = useActionState<WinnersState, FormData>(findWinnersAction, {});
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <form action={run} className="flex flex-wrap items-end gap-4">
+        <input type="hidden" name="row" value={row} />
+        <div className="flex min-w-0 flex-1 basis-56 flex-col gap-2">
+          <Label htmlFor="w-keyword">Topic</Label>
+          <input id="w-keyword" name="keyword" required minLength={3} maxLength={80} defaultValue={state.keyword} autoComplete="off" placeholder="how a lock works" className={field} />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="w-lang">Language</Label>
+          <select id="w-lang" name="lang" defaultValue="en" className={field}>
+            {WINNER_LANGS.map((l) => <option key={l} value={l}>{LANG_LABELS[l]}</option>)}
+          </select>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="w-subs">Channel size</Label>
+          <select id="w-subs" name="subsMax" defaultValue="50000" className={field}>
+            {SUBS_CEILINGS.map((n) => <option key={n} value={n}>Under {num(n)} subscribers</option>)}
+          </select>
+        </div>
+        <Button type="submit" loading={pending}>{pending ? "Searching…" : "Find winners"}</Button>
+      </form>
+      <p className="m-0 text-small text-muted">Shorts from the last 90 days. Uses one of today&apos;s searches. Results are shown here and not saved.</p>
+      {state.message ? <p role={state.ok ? "status" : "alert"} data-testid="winners-msg" className={state.ok ? "text-body text-pill-positive-ink" : "text-body text-pill-negative-ink"}>{state.message}</p> : null}
+      {state.winners && state.winners.length > 0 ? (
+        <div className="min-w-0 overflow-x-auto">
+          <table data-testid="winners-table" className="w-full min-w-[40rem] text-left text-body">
+            <thead>
+              <tr className="border-b border-border text-small text-muted">
+                <th className="py-2 pr-3 font-medium">Short</th><th className="py-2 pr-3 font-medium">Channel</th>
+                <th className="py-2 pr-3 text-right font-medium">Subscribers</th><th className="py-2 pr-3 text-right font-medium">Views</th>
+                <th className="py-2 pr-3 text-right font-medium">Views per subscriber</th><th className="py-2 pr-3 text-right font-medium">Length</th><th className="py-2 text-right font-medium">Age</th>
+              </tr>
+            </thead>
+            <tbody>
+              {state.winners.map((w) => (
+                <tr key={w.videoId} className="border-b border-rule align-top">
+                  <td className="max-w-[22rem] py-2 pr-3 [overflow-wrap:anywhere]"><a href={`https://www.youtube.com/shorts/${w.videoId}`} target="_blank" rel="noopener noreferrer" className="underline">{w.title || w.videoId}</a></td>
+                  <td className="py-2 pr-3 [overflow-wrap:anywhere]">{w.channelTitle}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums">{num(w.subs)}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums">{num(w.views)}</td>
+                  <td className="py-2 pr-3 text-right font-medium tabular-nums">{w.ratio}x</td>
+                  <td className="py-2 pr-3 text-right tabular-nums">{mmss(w.durationS)}</td>
+                  <td className="py-2 text-right tabular-nums">{w.ageDays} d</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </div>
   );
 }

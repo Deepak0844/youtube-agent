@@ -5,6 +5,7 @@ import {
   type ChannelInfo, type Outlier, type TrendItem, type VideoInfo,
 } from "@/server/core/research";
 import { safeReason } from "@/server/core/paid-call";
+import { parseChannelSubs, parseSearchVideoIds, rankWinners, winnerKeyword, winnerSearchParams, type ChannelSubs, type Winner } from "@/server/core/winners";
 import type { Keyring } from "@/server/core/vault-crypto";
 import type { QuotaCall } from "@/server/core/youtube-oauth";
 import { recordAudit } from "./audit";
@@ -85,6 +86,46 @@ async function openApi(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string,
   return { api: { db, http, auth: { headers: { authorization: `Bearer ${tok.accessToken}` } }, now }, owner: { rowId, channelId: c.channel_id, language: c.default_language.split("-")[0] || "en", title: c.title } };
 }
 const failure = (e: unknown): Failure => ({ ok: false, reason: e instanceof Stop ? e.message : `YouTube research failed (${safeReason(e)}).` });
+
+// ---- find winners ----
+export type WinnersResult = { ok: true; winners: Winner[]; searchesToday: number; checked: number } | Failure;
+
+/**
+ * Searches a topic for recent Shorts, reads each video's views and each channel's subscriber count, and ranks the small
+ * channels by views per subscriber. One search.list (counted against the daily cap), at most two small lookups. Read only, and
+ * nothing is stored: the numbers come back to the screen and are gone (YouTube's data-retention rule). The keyword is the only
+ * thing sent, and it is the owner's own text.
+ */
+export async function findWinners(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, input: { keyword: unknown; lang: string; subsMax: number }, by: ResearchBy, opts: { now?: Date } = {}): Promise<WinnersResult> {
+  const now = opts.now ?? new Date();
+  const keyword = winnerKeyword(input.keyword);
+  if (!keyword) return { ok: false, reason: "Type a topic of 3 to 80 characters." };
+  const opened = await openApi(db, ring, http, rowId, now);
+  if ("ok" in opened) return opened;
+  const { api, owner } = opened;
+  let winners: Winner[] = [];
+  let checked = 0;
+  try {
+    if (!(await reserveSearch(db, now))) return { ok: false, reason: "The daily search limit is reached. Try again tomorrow." };
+    const ids = parseSearchVideoIds(await yt(api, "search.list", "search", winnerSearchParams(keyword, input.lang, now)));
+    const videos = ids.length ? await videosByIds(api, ids) : [];
+    checked = videos.length;
+    const channels = videos.length ? await subsByIds(api, [...new Set(videos.map((v) => v.channelId))]) : [];
+    winners = rankWinners(videos, channels, now, { subsMax: input.subsMax });
+  } catch (e) {
+    return failure(e);
+  }
+  const used = await searchesToday(db, now);
+  await recordAudit(db, "research.winners", { ...who(by), ownerChannelId: owner.channelId, keyword, lang: input.lang, subsMax: input.subsMax, checked, found: winners.length, searchesToday: used });
+  return { ok: true, winners, searchesToday: used, checked };
+}
+async function subsByIds(api: Api, ids: string[]): Promise<ChannelSubs[]> {
+  const out: ChannelSubs[] = [];
+  for (let i = 0; i < ids.length; i += BATCH) {
+    out.push(...parseChannelSubs(await yt(api, "channels.list", "channels", { part: "snippet,statistics", id: ids.slice(i, i + BATCH).join(",") })));
+  }
+  return out;
+}
 
 // ---- find competitors ----
 export type DiscoverResult = { ok: true; added: number; searches: number; stopped: boolean } | Failure;

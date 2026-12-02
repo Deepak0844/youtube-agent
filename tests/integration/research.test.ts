@@ -5,7 +5,7 @@ import { makeKeyring } from "@/server/core/vault-crypto";
 import { GOOGLE_SCOPES } from "@/server/core/youtube-oauth";
 import { saveOwnGoogleApp } from "@/server/db/google-app";
 import {
-  addByHandle, decideCandidate, discoverCompetitors, loadResearch, purgeStaleResearch, refreshTrends, refreshWatched, reserveSearch, runCompetitorsJob, searchesToday,
+  addByHandle, decideCandidate, discoverCompetitors, findWinners, loadResearch, purgeStaleResearch, refreshTrends, refreshWatched, reserveSearch, runCompetitorsJob, searchesToday,
 } from "@/server/db/research";
 import { completeConnect, confirmChannel, listAccounts, startConnect, type GoogleHttp } from "@/server/db/youtube-channels";
 import { withTestDb, type TestDb } from "../support/db";
@@ -228,3 +228,65 @@ describe("the daily competitors job", () => {
     expect(await runCompetitorsJob(db.pool, ring, f.http, NOW)).toContain("no connected channel");
   });
 });
+
+describe("find winners", () => {
+  // search -> videos -> channels, with one small-channel hit, one big-channel hit and one hidden count
+  const WIN = { s1: "wn000000001", s2: "wn000000002", s3: "wn000000003" };
+  const SMALL = "UCsmallsmallsmallsmall01";
+  const BIG = "UCbigbigbigbigbigbigbig01";
+  const HIDDEN = "UChiddenhiddenhidden0001";
+  function winnersFake(): Fake {
+    const f = fake();
+    const base = f.http;
+    f.http = async (url, init) => {
+      const u = new URL(url);
+      if (u.pathname.endsWith("/youtube/v3/search")) { f.calls.push(url); return reply({ items: Object.values(WIN).map((videoId) => ({ id: { videoId } })) }); }
+      if (u.pathname.endsWith("/youtube/v3/videos") && (u.searchParams.get("id") ?? "").includes(WIN.s1)) {
+        f.calls.push(url);
+        return reply({ items: [vid(WIN.s1, SMALL, "Small hit", 90_000, 5), vid(WIN.s2, BIG, "Big channel", 5_000_000, 5), vid(WIN.s3, HIDDEN, "Hidden count", 80_000, 5)] });
+      }
+      if (u.pathname.endsWith("/youtube/v3/channels") && (u.searchParams.get("id") ?? "").includes(SMALL)) {
+        f.calls.push(url);
+        return reply({ items: [stat(SMALL, "Small Channel", "x", 300), stat(BIG, "Big Channel", "x", 900_000), { id: HIDDEN, snippet: { title: "Hidden" }, statistics: { hiddenSubscriberCount: true } }] });
+      }
+      return base(url, init);
+    };
+    return f;
+  }
+
+  it("returns the small-channel winner, skips big and hidden channels, counts one search and stores nothing", async () => {
+    const f = winnersFake();
+    const id = await connect(f);
+    const r = await findWinners(db.pool, ring, f.http, id, { keyword: "how a lock works", lang: "en", subsMax: 50_000 }, { kind: "worker" }, { now: NOW });
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.winners.map((w) => [w.videoId, w.ratio])).toEqual([[WIN.s1, 300]]);
+    expect(r.checked).toBe(3);
+    expect(r.searchesToday).toBe(1);
+    const search = f.calls.find((u) => u.includes("/youtube/v3/search"))!;
+    expect(new URL(search).searchParams.get("q")).toBe("how a lock works");
+    for (const t of ["research_candidates", "research_watch", "research_videos"]) expect((await db.ownerPool.query(`select count(*)::int n from ${t}`)).rows[0].n, t).toBe(0);
+    expect((await db.ownerPool.query("select count(*)::int n from audit_log where event = 'research.winners'")).rows[0].n).toBe(1);
+  });
+
+  it("refuses a bad keyword before any call and stops when the daily search limit is reached", async () => {
+    const f = winnersFake();
+    const id = await connect(f);
+    expect(await findWinners(db.pool, ring, f.http, id, { keyword: "ab", lang: "en", subsMax: 50_000 }, { kind: "worker" }, { now: NOW })).toMatchObject({ ok: false });
+    expect(f.calls).toEqual([]);
+    for (let i = 0; i < SEARCH_DAILY_MAX; i++) await reserveSearch(db.pool, NOW);
+    expect(await findWinners(db.pool, ring, f.http, id, { keyword: "how a lock works", lang: "en", subsMax: 50_000 }, { kind: "worker" }, { now: NOW })).toMatchObject({ ok: false, reason: expect.stringContaining("daily search limit") });
+    expect(f.calls.filter((u) => u.includes("/youtube/v3/search"))).toEqual([]);
+  });
+
+  it("says nothing found when the search returns no videos, and fails plainly when YouTube refuses", async () => {
+    const f = winnersFake();
+    const id = await connect(f);
+    const empty = async () => reply({ items: [] });
+    const original = f.http;
+    f.http = async (url, init) => (new URL(url).pathname.endsWith("/youtube/v3/search") ? empty() : original(url, init));
+    expect(await findWinners(db.pool, ring, f.http, id, { keyword: "nothing here", lang: "en", subsMax: 50_000 }, { kind: "worker" }, { now: NOW })).toMatchObject({ ok: true, winners: [], checked: 0 });
+    f.http = async (url, init) => (new URL(url).pathname.endsWith("/youtube/v3/search") ? reply({ error: "no" }, 403) : original(url, init));
+    expect(await findWinners(db.pool, ring, f.http, id, { keyword: "refused topic", lang: "en", subsMax: 50_000 }, { kind: "worker" }, { now: NOW })).toMatchObject({ ok: false, reason: expect.stringContaining("YouTube research failed") });
+  });
+});
+

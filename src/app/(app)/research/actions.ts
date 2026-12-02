@@ -5,7 +5,8 @@ import { assertActionOrigin } from "@/lib/auth/action-origin";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { loadKeyring } from "@/server/db/master-key";
 import { getPool } from "@/server/db/pool";
-import { addByHandle, decideCandidate, discoverCompetitors, refreshTrends, refreshWatched } from "@/server/db/research";
+import { SUBS_CEILINGS, WINNER_LANGS, winnerKeyword, type Winner } from "@/server/core/winners";
+import { addByHandle, decideCandidate, discoverCompetitors, findWinners, refreshTrends, refreshWatched } from "@/server/db/research";
 import { defaultGoogleHttp } from "@/server/db/youtube-channels";
 
 export interface ResearchState {
@@ -96,5 +97,34 @@ export async function addChannelAction(_prev: ResearchState, form: FormData): Pr
     return r.ok ? { ok: true, message: `Now watching ${r.title}.` } : { message: r.reason };
   } catch {
     return { message: BUSY };
+  }
+}
+
+export interface WinnersState {
+  ok?: boolean;
+  message?: string;
+  winners?: Winner[];
+  keyword?: string;
+}
+
+// Owner session, Origin checked. One search plus two small lookups, read only; the results come back to the screen and are not stored.
+export async function findWinnersAction(_prev: WinnersState, form: FormData): Promise<WinnersState> {
+  const owner = await requireOwner();
+  const origin = await assertActionOrigin();
+  if (origin) return { message: origin };
+  const row = pick(form, "row", UUID);
+  if (!row) return { message: "Pick a channel first." };
+  const keyword = winnerKeyword(form.get("keyword"));
+  if (!keyword) return { message: "Type a topic of 3 to 80 characters." };
+  const lang = (WINNER_LANGS as readonly string[]).find((l) => l === form.get("lang"));
+  const subsMax = SUBS_CEILINGS.find((n) => String(n) === form.get("subsMax"));
+  if (!lang || !subsMax) return { message: "Pick a language and a subscriber limit from the lists." };
+  try {
+    const r = await findWinners(getPool(), loadKeyring, defaultGoogleHttp, row, { keyword, lang, subsMax }, { kind: "session", sessionId: owner.sessionId });
+    if (!r.ok) return { message: r.reason, keyword };
+    const note = r.winners.length === 0 ? `Checked ${r.checked} Shorts: none came from a channel under ${subsMax.toLocaleString("en-US")} subscribers. Try another word or a higher limit.` : `Checked ${r.checked} Shorts, ${r.winners.length} from small channels. Searches today: ${r.searchesToday}.`;
+    return { ok: true, message: note, winners: r.winners, keyword };
+  } catch {
+    return { message: BUSY, keyword };
   }
 }
