@@ -45,7 +45,7 @@ export function AddIdeaForm({ channels }: { channels: ReadonlyArray<{ channelId:
       <div className="flex flex-col gap-2">
         <Label htmlFor="idea-channel">Channel (optional)</Label>
         <select id="idea-channel" name="channel" defaultValue="" className={selectClass}>
-          <option value="">No channel</option>
+          <option value="">General (no channel)</option>
           {channels.map((c) => (
             <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>
           ))}
@@ -65,10 +65,10 @@ export function IdeaCard({ idea }: { idea: IdeaRow }) {
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
-        <h3 className="m-0 min-w-0 break-words text-body font-semibold">{idea.topic}</h3>
+        <h4 className="m-0 min-w-0 break-words text-body font-semibold">{idea.topic}</h4>
         <span className="text-small text-muted">Score {idea.score}</span>
       </div>
-      <p className="m-0 text-small text-muted" data-testid="idea-channel">{idea.channelId ? `Channel: ${idea.channelTitle || idea.channelId}` : "No channel"}</p>
+      <p className="m-0 text-small text-muted" data-testid="idea-channel">{idea.channelId ? `Channel: ${idea.channelTitle || idea.channelId}` : "General"}</p>
       <p className="m-0 text-small text-muted">Added {formatIst(new Date(idea.createdAt))}</p>
       {idea.hook ? <p className="m-0 break-words text-body"><span className="font-medium">Hook:</span> {idea.hook}</p> : null}
       {idea.why ? <p className="m-0 break-words text-body text-muted"><span className="font-medium">Why:</span> {idea.why}</p> : null}
