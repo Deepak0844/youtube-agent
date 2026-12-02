@@ -191,7 +191,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       await wait("look", await deps.frames(times as number[]));
     }
     if (!s.done.includes("build")) {
-      await ai("build", PROMPTS.build(s.reviewFrames, s.brief.style));
+      await ai("build", PROMPTS.build(s.reviewFrames, s.brief.style, s.brief.shape));
       await finish("build");
     }
     if (!s.done.includes("render")) {
