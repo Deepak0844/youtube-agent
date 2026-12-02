@@ -1,3 +1,5 @@
+import { PROMPTS } from "@/server/mango/prompts";
+import { ladderBlock } from "@/server/mango/ladder-packs";
 import { describe, expect, it } from "vitest";
 import { ladderProblems, parseTurns, type Turns } from "@/server/mango/ladder";
 
@@ -41,5 +43,19 @@ describe("parseTurns", () => {
     expect(parseTurns(JSON.stringify({ steps: [] }))).toMatchObject({ ok: false });
     expect(parseTurns(JSON.stringify({ turns: [{ problem: "p", fix: " " }], payoff: "x" }))).toMatchObject({ ok: false });
     expect(parseTurns(JSON.stringify({ turns: [turn(1)], payoff: "" }))).toMatchObject({ ok: false });
+  });
+});
+
+describe("ladder prompts", () => {
+  it("asks the writer for a felt loss and a sourced real event, never an invented one", () => {
+    const t = ladderBlock("tech");
+    expect(t).toContain("a loss they would feel");
+    expect(t).toContain("never invent or stretch one");
+    expect(ladderBlock("tech", true)).toContain("Leave out the real-event line");
+  });
+  it("asks for word captions in a ladder film only", () => {
+    expect(PROMPTS.build(false, "iso-infographic", "ladder")).toContain('id starting "word-" and pass: true');
+    expect(PROMPTS.build(false, "iso-infographic", "explain")).not.toContain("word captions");
+    expect(PROMPTS.build(false, "iso-infographic")).not.toContain("word captions");
   });
 });

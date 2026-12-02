@@ -1,6 +1,6 @@
 import { filmStyle, type FilmStyle, type SlowerPct, type StoryTheme } from "@/server/core/film-form";
 import { SHORT_MAX_S } from "./ladder";
-import { ladderBlock } from "./ladder-packs";
+import { ladderBlock, WORD_CAPTIONS } from "./ladder-packs";
 import { storyRules } from "./story";
 
 // What each AI run of a film is asked. The directing rules come only from the guides, given whole: these prompts say the
@@ -141,9 +141,9 @@ If input/notes.md exists, the owner sent the last version back: follow the notes
 ${firstDrawing(style as Exclude<FilmStyle, "blender-3d"> | undefined)}
 Write the drawing code of the whole film in one go (film/index.html and what it needs). Choose 3 style frames, one of them the signature shot, fix what does not match STYLE.md, and write their times to film/FRAMES.json as [t1, t2, t3]. ${BATCH} Then stop.
 If input/notes.md exists, the owner sent the frames back: follow the notes.`,
-  build: (reviewed: boolean, style?: FilmStyle) => isBlender(style) ? build3d(reviewed) : `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot.` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over.
+  build: (reviewed: boolean, style?: FilmStyle, shape?: FilmBrief["shape"]) => isBlender(style) ? build3d(reviewed) : `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot.` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over.
 ${firstDrawing(style as Exclude<FilmStyle, "blender-3d"> | undefined)}
-Write the drawing code of the whole film in one go (film/index.html and what it needs).
+Write the drawing code of the whole film in one go (film/index.html and what it needs).${shape === "ladder" ? `\n${WORD_CAPTIONS}` : ""}
 Then, before the full review, look at 3 style frames with still (one of them the signature shot), compare them with ref/style/STYLE.md and ref/style/poster.jpg, fix any cropped, oversized or empty frame, and continue without stopping.`}
 Then write film/mix.py, film/cues.json and film/CREDITS. Run the review loop of TECHNIQUE.md section 8 and the checks of DIRECTOR.md section 11 with your tools: contact sheets over the whole film, a few 0.2 s strips for the key actions that need them, events, readcheck, sound_check. Do the "not the demo again" comparison with ref/style/poster.jpg. Before you finish, one contact sheet over the whole film. ${BATCH}
 input/durations.json holds the voice's real line lengths.`,
