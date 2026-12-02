@@ -28,7 +28,7 @@ export interface HelperDeps {
   /** 3D films (macOS only). Absent: this helper draws none. */
   blender?: {
     status(): BlenderStatus;
-    run(filmDir: string, job: BlenderJob, o: { signal: AbortSignal; onLine(line: string): void }): Promise<JobEnd>;
+    run(filmDir: string, job: BlenderJob, o: { signal: AbortSignal; onLine(line: string): void; size?: BlenderRequest["size"] }): Promise<JobEnd>;
   };
 }
 
@@ -95,7 +95,7 @@ export function createHelper(deps: HelperDeps): http.Server {
           // Never anywhere else: without a passed self-test a 3D job is refused, not run some other way.
           const status = deps.blender?.status() ?? NO_BLENDER;
           end = deps.blender && status.ok
-            ? await deps.blender.run(dir, request.job, { signal: ac.signal, onLine })
+            ? await deps.blender.run(dir, request.job, { signal: ac.signal, onLine, size: request.size as BlenderRequest["size"] })
             : { code: null, timedOut: false, error: `3D is not available: ${status.reason}.` };
         } else {
           const { args, timeoutMs } = toolRun(deps.kitDir, dir, dir, request);

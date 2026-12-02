@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { lstat, mkdir, readdir, rename, rm, statfs, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { BLENDER_FPS, metaSchema, type BlenderJob, type FilmText } from "../../src/server/mango/blender-jobs";
+import { BLENDER_FPS, metaSchema, type BlenderJob, type BlenderSize, type FilmText } from "../../src/server/mango/blender-jobs";
 import { openRegular } from "../../src/server/storage/regular-file";
 import { pictureKey, reallyInBox, stageBox, takePng } from "./box";
 import { runLimited, type Limited } from "./limited";
@@ -51,7 +51,7 @@ const stoppedBy = (r: Limited): JobEnd => ({
   ...(r.over === "disk" && { error: "Blender used too much disk space and was stopped." }),
 });
 
-export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: BlenderJob, o: { signal: AbortSignal; onLine(line: string): void }): Promise<JobEnd> {
+export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: BlenderJob, o: { signal: AbortSignal; onLine(line: string): void; size?: BlenderSize }): Promise<JobEnd> {
   const videoDir = path.dirname(filmDir);
   const store = path.join(filmDir, "frames3d");
   const boxes: string[] = [];
@@ -60,6 +60,8 @@ export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: Blende
     await mkdir(box, { mode: 0o700 });
     boxes.push(box);
     await stageBox(box, filmDir, d.kitDir);
+    // The kit draws 1080x1920 unless told otherwise.
+    if (o.size === "720x1280") await writeFile(path.join(box, "out", "size.json"), "[720, 1280]");
     return box;
   };
   // After Blender has run, nothing is written into its box any more: what is being checked is put in a folder of the

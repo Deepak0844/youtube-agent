@@ -1,6 +1,6 @@
 import type pg from "pg";
 import { actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
-import { filmStyle, parseFilmRequest, type FilmRequest } from "@/server/core/film-form";
+import { filmStyle, isWide, parseFilmRequest, type FilmRequest } from "@/server/core/film-form";
 import { KnownFailure } from "@/server/core/paid-call";
 import { approvalReaders } from "@/server/db/approval-readers";
 import { isBlender, type FilmBrief } from "@/server/mango/prompts";
@@ -73,7 +73,7 @@ export async function startFilm(db: pg.Pool, queue: EnqueueOnly, actor: GateActo
   const { channelId, requestId, ...brief } = parsed.value;
   const made = await existing(db, requestId, brief);
   if (made) return made;
-  const format: VideoFormat = brief.size === "1920x1080" ? "long" : "short";
+  const format: VideoFormat = isWide(brief.size) ? "long" : "short";
   const three = isBlender(brief.style);
   // A 3D film is refused before anything is made or spent when this computer cannot draw it.
   const blocked = (await filmBlocker(db)) ?? (three ? await film3dProblem(db) : null) ?? (await checks.voiceProblem(brief.lang, format)) ?? (brief.voice ? await checks.voiceChoiceProblem?.(brief.voice) ?? null : null);

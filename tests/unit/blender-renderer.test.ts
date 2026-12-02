@@ -40,6 +40,7 @@ interface Fake {
   end?: (job: BlenderRequest["job"]) => { code: number | null; timedOut: boolean; error?: string } | null;
   already?: number;
 }
+const sizes: string[] = [];
 function helper(f: Fake = {}): Helper {
   return {
     async health() {
@@ -47,6 +48,7 @@ function helper(f: Fake = {}): Helper {
     },
     async run(req, on) {
       const job = (req as BlenderRequest).job;
+      sizes.push((req as BlenderRequest).size);
       asked.push(job);
       const said = (s: string) => on({ t: "line", s });
       const forced = f.end?.(job);
@@ -135,6 +137,11 @@ describe("today's four jobs on a 3D film", () => {
     await expect(make(helper()).run(ctx(), req({ ...video, fps: 30 }))).rejects.toThrow(KnownFailure);
     await expect(make(helper()).run(ctx(), req({ kind: "events" }, "1920x1080"))).rejects.toThrow(/tall/);
     expect(asked).toEqual([]);
+  });
+  it("draws a 720p film at 720p: every job to the helper says so", async () => {
+    sizes.length = 0;
+    await make(helper()).run(ctx(), req(video, "720x1280"));
+    expect(new Set(sizes)).toEqual(new Set(["720x1280"]));
   });
 });
 

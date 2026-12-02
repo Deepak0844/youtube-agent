@@ -1,7 +1,9 @@
+import { briefText } from "@/server/mango/prompts";
+import { isWide } from "@/server/core/film-form";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { parseFilmForm, type FilmRequest } from "@/server/core/film-form";
+import { parseFilmForm, parseFilmRequest, type FilmRequest } from "@/server/core/film-form";
 import { startFilm, type FilmChecks } from "@/server/db/film-create";
 import { loadFilm } from "@/server/db/films";
 import { saveFilm3dCheck } from "@/server/db/worker-film3d";
@@ -205,6 +207,21 @@ describe("startFilm", () => {
   });
 });
 
+describe("720p sizes", () => {
+  const ask = (size: string, style?: string) => parseFilmRequest({ topic: "t", size, seconds: [30, 60], lang: "en", channelId: null, requestId: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91", style });
+  it("takes tall and wide 720p, and tells the director to scale pixel sizes", () => {
+    for (const size of ["720x1280", "1280x720"]) expect(ask(size)).toMatchObject({ ok: true, value: { size } });
+    expect(briefText({ topic: "t", size: "720x1280", seconds: [30, 60], lang: "en" })).toMatch(/two thirds/);
+    expect(briefText({ topic: "t", size: "1080x1920", seconds: [30, 60], lang: "en" })).not.toMatch(/two thirds/);
+    expect(isWide("1280x720")).toBe(true);
+    expect(isWide("720x1280")).toBe(false);
+  });
+  it("keeps 3D films tall", () => {
+    expect(ask("720x1280", "blender-3d")).toMatchObject({ ok: true });
+    expect(ask("1280x720", "blender-3d")).toMatchObject({ ok: false });
+  });
+});
+
 describe("parseFilmForm", () => {
   const form = (over: Record<string, string> = {}) => {
     const f = new FormData();
@@ -223,7 +240,7 @@ describe("parseFilmForm", () => {
   });
   it.each([
     [{ pace: "50" }, /voice pace/i], [{ pace: "fast" }, /voice pace/i],
-    [{ topic: "  " }, /topic/i], [{ topic: "x".repeat(301) }, /300/], [{ size: "720x1280" }, /shape/i], [{ length: "90-180" }, /length/i],
+    [{ topic: "  " }, /topic/i], [{ topic: "x".repeat(301) }, /300/], [{ size: "640x360" }, /shape/i], [{ length: "90-180" }, /length/i],
     [{ lang: "hi" }, /English or Tamil/], [{ notes: "x".repeat(4001) }, /4000/], [{ requestId: "1" }, /reload/i],
   ])("refuses %o", (over, why) => {
     expect(form(over)).toMatchObject({ ok: false, message: expect.stringMatching(why) });

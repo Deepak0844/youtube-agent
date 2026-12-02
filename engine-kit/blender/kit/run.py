@@ -20,6 +20,19 @@ sys.path.insert(0, HERE)
 from kit import FilmError, Kit  # noqa: E402
 
 
+def picture_size():
+    # A 720p film is the same scene drawn smaller: the kit's layout stays in 1080x1920.
+    path = os.path.join(OUT, "size.json")
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as f:
+            if json.load(f) == [720, 1280]:
+                return 720, 1280
+    return 1080, 1920
+
+
+SIZE = picture_size()  # read before the film's own code runs
+
+
 def fail(message):
     print(f"FILM ERROR: {message}", flush=True)
     raise SystemExit(1)
@@ -45,7 +58,8 @@ def settings():
     sc = bpy.context.scene
     r = sc.render
     r.engine = "BLENDER_EEVEE"
-    r.resolution_x, r.resolution_y, r.resolution_percentage = 1080, 1920, 100
+    r.resolution_x, r.resolution_y = SIZE
+    r.resolution_percentage = 100
     r.fps = 24
     r.image_settings.file_format = "PNG"
     r.image_settings.color_mode = "RGB"
