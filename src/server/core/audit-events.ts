@@ -39,6 +39,7 @@ export const AUDIT_EVENTS = {
   "backup.restored": "A backup was restored from the command line (detail: backup folder name, the safety backup made first; never a path or connection detail)",
   "backup.failed": "A backup failed (detail: session id, reason class; never a path or connection detail)",
   "research.discovered": "Competitor suggestions were looked up on YouTube (detail: who asked, owner channel id, suggestions added, searches used today; never a token)",
+  "research.winners": "Shorts that beat their channel's size were looked up on YouTube (detail: who asked, owner channel, keyword, language, subscriber ceiling, videos checked, how many found, searches today). Nothing found is stored.",
   "research.decided": "The owner chose Watch or Not relevant for a suggested channel (detail: owner channel id, competitor id, decision, session id)",
   "research.added": "The owner added a competitor channel to watch (detail: owner channel id, competitor id, session id)",
   "research.refreshed": "Watched channels' public stats were refreshed from YouTube (detail: who asked, owner channel id, channels and videos counted)",
