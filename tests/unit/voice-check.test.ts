@@ -10,6 +10,14 @@ const L04 = "Now your street's a pit. So you lay a temporary road across, build 
 const L06 = "Engineer Marc Brunel designed a tunneling shield to protect diggers, reportedly inspired by shipworms.";
 
 describe("wordProblem", () => {
+  it("lets a dropped or swapped opening joining word pass, but not a dropped fact", () => {
+    const meant = ["But batteries run out in minutes."];
+    expect(wordProblem(meant, "The batteries run out in minutes.")).toBeNull();
+    expect(wordProblem(meant, "Batteries run out in minutes.")).toBeNull();
+    expect(wordProblem(meant, "But batteries do not run out in minutes.")).not.toBeNull();
+    expect(wordProblem(meant, "But batteries run out in hours.")).not.toBeNull();
+    expect(wordProblem(["So the tunnel opened."], "Tunnel opened.")).not.toBeNull(); // two words missing
+  });
   it("treats British and American -tre/-ter spellings as the same word", () => {
     expect(wordProblem(["This is a data centre."], "This is a data center.")).toBeNull();
   });
@@ -17,7 +25,8 @@ describe("wordProblem", () => {
     const bad = wordProblem([L07_SAY, L07], "He was waiting for the bus. The river burst in. Six men died. His son Aizambard barely survived. The tunnel still opened in 1843.");
     expect(bad).toContain("waiting for the bus");
     expect(wordProblem([L11], "Thence kaagai wait paani kondru ndaan. Surprise! London's deep tube clay started near 14 degrees Celsius. It has warmed to between 19 and 26.")).not.toBeNull();
-    expect(wordProblem([L05], "Buildings and a river block your path, so you tunnel sideways where soft ground can collapse.")).not.toBeNull();
+    expect(wordProblem([L05], "Buildings block your path, so you tunnel sideways.")).not.toBeNull();
+    expect(wordProblem([L05], "Buildings and a river block your path, so you tunnel sideways where soft ground can collapse.")).toBeNull(); // only the opening \"But\" is missing
   });
 
   it("passes the real good takes", () => {
