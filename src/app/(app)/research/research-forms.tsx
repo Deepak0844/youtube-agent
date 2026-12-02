@@ -1,12 +1,13 @@
 "use client";
 
 import { useActionState } from "react";
+import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
 import { SUBS_CEILINGS, WINNER_LANGS } from "@/server/core/winners";
-import { addChannelAction, decideAction, findCompetitorsAction, findWinnersAction, refreshTrendsAction, refreshWatchedAction, type ResearchState, type WinnersState } from "./actions";
+import { addChannelAction, decideAction, findCompetitorsAction, findWinnersAction, refreshTrendsAction, refreshWatchedAction, useTrendsAction, type ResearchState, type WinnersState } from "./actions";
 
-const field = "h-10 w-full min-w-0 rounded-card border border-line bg-surface px-3 text-body";
+const field = cn("w-full min-w-0 rounded-control border border-control bg-surface px-3 text-body text-text placeholder:text-faint", control, fade, focusRing);
 
 function Msg({ s, id }: { s: ResearchState; id: string }) {
   if (!s.message) return null;
@@ -43,7 +44,7 @@ export function FindButtons({ row }: { row: string }) {
         </form>
         <form action={mine}>
           <input type="hidden" name="row" value={row} />
-          <Button type="submit" variant="secondary" disabled={mining}>{mining ? "Refreshing…" : "Refresh and mine"}</Button>
+          <Button type="submit" variant="secondary" disabled={mining}>{mining ? "Refreshing…" : "Refresh watched videos"}</Button>
         </form>
       </div>
       <Msg s={found} id="find-msg" />
@@ -58,6 +59,18 @@ export function TrendsButton() {
     <form action={action} className="flex flex-wrap items-center gap-3">
       <Button type="submit" variant="secondary" loading={pending}>{pending ? "Reading…" : "Refresh trends"}</Button>
       <Msg s={state} id="trends-msg" />
+    </form>
+  );
+}
+
+export function TrendsSwitch({ row, on }: { row: string; on: boolean }) {
+  const [state, action, pending] = useActionState<ResearchState, FormData>(useTrendsAction, {});
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-3">
+      <input type="hidden" name="row" value={row} />
+      <input type="hidden" name="on" value={String(!on)} />
+      <Button type="submit" variant="secondary" loading={pending}>{on ? "Stop using general trends" : "Use general trends"}</Button>
+      <Msg s={state} id="use-trends-msg" />
     </form>
   );
 }

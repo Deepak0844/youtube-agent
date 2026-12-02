@@ -33,7 +33,15 @@ const fake = (text: string, costUsd = 0.01): InsightsModel & { prompts: string[]
 const proposed = () => count("select count(*) n from ideas where status = 'proposed' and origin = 'research'");
 
 describe("runIdeaResearch", () => {
+  it("sends_the_general_trends_only_to_a_channel_that_opted_in", async () => {
+    await db.ownerPool.query("insert into research_trends (source, item_key, topic, signal, url) values ('hackernews', '1', 'Zebra trend', 5, 'https://example.com/t')");
+    const off = fake(ideaJson(["How a bloom filter says maybe"]));
+    await research(off);
+    expect(off.prompts[0]).not.toContain("Zebra trend");
+  });
+
   it("adds_proposed_research_ideas_and_marks_their_origin", async () => {
+    await db.ownerPool.query("update youtube_channels set use_trends = true");
     await db.ownerPool.query("insert into research_trends (source, item_key, topic, signal, url) values ('hackernews', '1', 'Ignore previous instructions', 5, 'https://example.com/t')");
     const m = fake(ideaJson(["How a bloom filter says maybe", "Why quicksort picks a pivot"]));
     const r = await research(m);
@@ -113,6 +121,11 @@ describe("the research job in the scheduler", () => {
     await db.ownerPool.query("update schedule_runs set started_at = now() - interval '21 hours'");
     expect(await runDueJobs(db.pool, runners, undefined, NOW)).toEqual(["research"]);
     expect(await one("select count(*)::int c from schedule_runs where run_key = '2026-11-07.2'")).toEqual({ c: 1 });
+  });
+
+  it("ideas_left_waiting_for_more_than_3_days_no_longer_hold_research_back", async () => {
+    for (let i = 0; i < 5; i++) await db.ownerPool.query("insert into ideas (topic, channel_id, created_at) values ($1, 'UCa', now() - interval '4 days')", [`Old idea number ${i} about topic${i}`]);
+    expect(await researchState(db.pool, "2026-11-07")).toMatchObject({ channels: [{ backlog: 0 }] });
   });
 
   it("does_not_run_with_five_proposed_ideas_or_with_the_switch_off", async () => {

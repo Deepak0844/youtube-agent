@@ -45,6 +45,7 @@ export const AUDIT_EVENTS = {
   "research.added": "The owner added a competitor channel to watch (detail: owner channel id, competitor id, session id)",
   "research.refreshed": "Watched channels' public stats were refreshed from YouTube (detail: who asked, owner channel id, channels and videos counted)",
   "research.trends": "Trend lists were refreshed from Hacker News and Wikimedia (detail: who asked, item counts, sources that failed)",
+  "research.trends_switched": "The owner turned the general trend lists on or off for one channel (detail: owner channel id, on, session id)",
   "research.purged": "Research rows not refreshed within 30 days were deleted (detail: counts per table)",
   "review.generated": "A weekly review was written (detail: week, who asked, shorts with data, whether a model added observations, model cost in micro-USD)",
   "optimizer.ran": "The optimizer looked at the numbers and wrote proposals (detail: who asked, proposals made, model cost in micro-USD)",

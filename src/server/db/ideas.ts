@@ -22,17 +22,18 @@ export interface IdeaRow {
   channelId: string | null;
   channelTitle: string;
   language: Lang;
+  createdAt: Date;
 }
 
 type Result = { ok: true } | { ok: false; message: string };
 
 export async function listIdeas(db: pg.Pool): Promise<IdeaRow[]> {
-  const { rows } = await db.query<Omit<IdeaRow, "videoId" | "score" | "channelId" | "channelTitle" | "language"> & { video_id: string | null; score: string; channel_id: string | null; title: string | null; lang: string | null }>(
-    `select i.id, i.topic, i.hook, i.why, i.sources, i.score, i.status, i.video_id, i.channel_id, c.title, c.default_language as lang
+  const { rows } = await db.query<Omit<IdeaRow, "videoId" | "score" | "channelId" | "channelTitle" | "language" | "createdAt"> & { created_at: Date; video_id: string | null; score: string; channel_id: string | null; title: string | null; lang: string | null }>(
+    `select i.id, i.topic, i.hook, i.why, i.sources, i.score, i.status, i.video_id, i.channel_id, i.created_at, c.title, c.default_language as lang
        from ideas i left join youtube_channels c on c.channel_id = i.channel_id
-      where i.status <> 'dismissed' order by (i.status = 'proposed') desc, i.score desc, i.created_at`,
+      where i.status <> 'dismissed' order by (i.status = 'proposed') desc, (i.created_at at time zone 'Asia/Kolkata')::date desc, i.score desc, i.created_at`,
   );
-  return rows.map(({ video_id, score, channel_id, title, lang, ...r }) => ({ ...r, score: Number(score), videoId: video_id, channelId: channel_id, channelTitle: title ?? "", language: channelLang(lang) }));
+  return rows.map(({ video_id, score, channel_id, title, lang, created_at, ...r }) => ({ ...r, createdAt: created_at, score: Number(score), videoId: video_id, channelId: channel_id, channelTitle: title ?? "", language: channelLang(lang) }));
 }
 
 /** Connected channels, for the channel selects. */

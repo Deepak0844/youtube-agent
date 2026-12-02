@@ -8,7 +8,7 @@ import { saveScheduleAction, type ScheduleFormState } from "./actions";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const box = "h-5 w-5 shrink-0 accent-[var(--color-accent,currentColor)]";
-const field = "h-10 w-full min-w-0 rounded-card border border-line bg-surface px-3 text-body";
+const field = "h-10 w-full min-w-0 rounded-card border border-control bg-surface px-3 text-body";
 
 function Check({ name, label, note, defaultChecked }: { name: string; label: string; note: string; defaultChecked: boolean }) {
   return (
@@ -38,7 +38,7 @@ export function ScheduleForm({ s }: { s: SchedulerSettings }) {
     <form action={action} className="flex flex-col gap-layout">
       <section aria-labelledby="auto-h" className="flex flex-col gap-4 rounded-card border border-border bg-surface p-pad">
         <h2 id="auto-h" className="text-title font-semibold">Automatic jobs</h2>
-        <Check name="research" label="Look for new ideas when the backlog runs low" note="Adds proposed ideas only. Uses one small paid text call, and is skipped with no priced model." defaultChecked={s.research} />
+        <Check name="research" label="Look for new ideas when fresh ones run low" note="Adds proposed ideas only. Uses one small paid text call, and is skipped with no priced model." defaultChecked={s.research} />
         <Check name="analytics" label="Pull analytics once a day (after 09:00 IST)" note="Read only. Uses a little YouTube quota." defaultChecked={s.analytics} />
         <Check name="competitors" label="Refresh watched competitors once a day" note="Checks the channels you watch for new videos, for the Research page. Free of paid calls; uses a little YouTube quota." defaultChecked={s.competitors} />
         <Check name="weekly_review" label="Weekly review" note="Writes a short report of last week's numbers on the Analytics page. Uses one small paid text call." defaultChecked={s.weekly_review} />

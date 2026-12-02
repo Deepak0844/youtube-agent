@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
+import { formatIst } from "@/server/core/display-format";
 import type { IdeaRow } from "@/server/db/ideas";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
@@ -68,6 +69,7 @@ export function IdeaCard({ idea }: { idea: IdeaRow }) {
         <span className="text-small text-muted">Score {idea.score}</span>
       </div>
       <p className="m-0 text-small text-muted" data-testid="idea-channel">{idea.channelId ? `Channel: ${idea.channelTitle || idea.channelId}` : "No channel"}</p>
+      <p className="m-0 text-small text-muted">Added {formatIst(new Date(idea.createdAt))}</p>
       {idea.hook ? <p className="m-0 break-words text-body"><span className="font-medium">Hook:</span> {idea.hook}</p> : null}
       {idea.why ? <p className="m-0 break-words text-body text-muted"><span className="font-medium">Why:</span> {idea.why}</p> : null}
       {idea.sources.length > 0 ? (

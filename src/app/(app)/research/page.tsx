@@ -4,7 +4,7 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { RETENTION_DAYS } from "@/server/core/research";
 import { getPool } from "@/server/db/pool";
 import { loadResearch, type ResearchView } from "@/server/db/research";
-import { AddChannelForm, ChannelPicker, DecideButtons, FindButtons, FindWinners, TrendsButton } from "./research-forms";
+import { AddChannelForm, ChannelPicker, DecideButtons, FindButtons, FindWinners, TrendsButton, TrendsSwitch } from "./research-forms";
 
 export const metadata = { title: "Research" };
 
@@ -20,6 +20,21 @@ export default function ResearchPage({ searchParams }: PageProps<"/research">) {
 
 const card = "flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-pad";
 const n = (v: number) => v.toLocaleString("en-US");
+const SHOWN = 8; // suggestions listed before "Show more"
+
+function Suggestion({ channel, s }: { channel: string; s: ResearchView["suggestions"][number] }) {
+  return (
+    <li className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-rule pb-3 last:border-0 last:pb-0" data-testid="suggestion-row">
+      <span className="min-w-0 flex-1 basis-64 text-body">
+        <a href={`https://www.youtube.com/channel/${s.competitorId}`} target="_blank" rel="noopener noreferrer" className="break-words font-medium underline">{s.title || s.competitorId}</a>{" "}
+        <span className="text-muted">score {s.score}</span>
+        <br />
+        <span className="text-small text-muted">{s.reason}</span>
+      </span>
+      <DecideButtons channel={channel} competitor={s.competitorId} title={s.title || s.competitorId} />
+    </li>
+  );
+}
 
 function TrendList({ title, id, items }: { title: string; id: string; items: ResearchView["trends"]["hackernews"] }) {
   return (
@@ -62,19 +77,22 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/research">["s
       </header>
 
       {chosen ? (
-        <section aria-labelledby="ch-h" className={card}>
+        <section aria-labelledby="ch-h" className={`${card} xl:col-span-2`}>
           <h2 id="ch-h" className="text-title font-semibold">Your channel</h2>
-          {v.channels.length > 1 ? <ChannelPicker channels={v.channels} selected={chosen.channelId} /> : <p className="text-body">{chosen.title}</p>}
-          <FindButtons row={chosen.id} />
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            {v.channels.length > 1 ? <ChannelPicker channels={v.channels} selected={chosen.channelId} /> : <p className="text-body">{chosen.title}</p>}
+            <FindButtons key={chosen.id} row={chosen.id} />
+          </div>
         </section>
       ) : (
-        <section className={card}>
-          <p className="text-body text-muted">Connect and confirm a YouTube channel in Settings, Channels to find competitors. Trend lists below work without one.</p>
+        <section className={`${card} xl:col-span-2`}>
+          <p className="text-body text-muted">Connect and confirm a YouTube channel in Settings, Channels to find competitors.</p>
         </section>
       )}
 
       {chosen ? (
-        <section aria-labelledby="win-h" className={`${card} xl:col-span-2`}>
+        // Keyed by channel, so results and messages of one channel are not left on screen for another.
+        <section key={`win-${chosen.id}`} aria-labelledby="win-h" className={`${card} xl:col-span-2`}>
           <h2 id="win-h" className="text-title font-semibold">Find winners</h2>
           <p className="m-0 max-w-prose text-body text-muted">Shorts on a topic that got far more views than their channel&apos;s size would predict. They show which topics and hooks reach beyond a channel&apos;s own audience. Study the pattern; do not copy the video.</p>
           <FindWinners row={chosen.id} />
@@ -83,23 +101,24 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/research">["s
 
       {chosen ? (
         <>
-          <section aria-labelledby="sug-h" className={card}>
+          <section key={`sug-${chosen.id}`} aria-labelledby="sug-h" className={card}>
             <h2 id="sug-h" className="text-title font-semibold">Suggested channels</h2>
             {v.suggestions.length === 0 ? (
               <p className="text-body text-muted">No suggestions yet. Press Find competitors.</p>
             ) : (
-              <ul className="flex flex-col gap-4">
-                {v.suggestions.map((s) => (
-                  <li key={s.competitorId} className="flex min-w-0 flex-wrap items-center justify-between gap-3" data-testid="suggestion-row">
-                    <span className="min-w-0 text-body">
-                      <span className="font-medium">{s.title || s.competitorId}</span> <span className="text-muted">score {s.score}</span>
-                      <br />
-                      <span className="text-small text-muted">{s.reason}</span>
-                    </span>
-                    <DecideButtons channel={chosen.channelId} competitor={s.competitorId} title={s.title || s.competitorId} />
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className="flex flex-col gap-3">
+                  {v.suggestions.slice(0, SHOWN).map((s) => <Suggestion key={s.competitorId} channel={chosen.channelId} s={s} />)}
+                </ul>
+                {v.suggestions.length > SHOWN ? (
+                  <details>
+                    <summary className="cursor-pointer text-body text-muted">Show {v.suggestions.length - SHOWN} more</summary>
+                    <ul className="mt-3 flex flex-col gap-3">
+                      {v.suggestions.slice(SHOWN).map((s) => <Suggestion key={s.competitorId} channel={chosen.channelId} s={s} />)}
+                    </ul>
+                  </details>
+                ) : null}
+              </>
             )}
           </section>
 
@@ -117,14 +136,14 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/research">["s
                 ))}
               </ul>
             )}
-            <AddChannelForm row={chosen.id} />
+            <AddChannelForm key={chosen.id} row={chosen.id} />
           </section>
 
-          <section aria-labelledby="out-h" className={card}>
+          <section aria-labelledby="out-h" className={`${card} xl:col-span-2`}>
             <h2 id="out-h" className="text-title font-semibold">Outliers</h2>
             <p className="text-small text-muted">Videos from watched channels with at least 3 times that channel&apos;s median views, published in the last 14 days.</p>
             {v.outliers.length === 0 ? (
-              <p className="text-body text-muted">No outliers right now.</p>
+              <p className="text-body text-muted">No outliers right now. Watch a few channels, then press Refresh watched videos.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[32rem] text-left text-body">
@@ -155,15 +174,24 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/research">["s
         </>
       ) : null}
 
-      <section aria-labelledby="trend-h" className={card}>
-        <h2 id="trend-h" className="text-title font-semibold">Trends</h2>
-        <p className="text-small text-muted">From Hacker News and the most-read pages on Wikipedia (Wikimedia). Just topics to think about; the text is shown as-is and never acted on.</p>
-        <TrendsButton />
-        <div className="grid min-w-0 gap-6 md:grid-cols-2">
-          <TrendList title="Hacker News" id="hn-h" items={v.trends.hackernews} />
-          <TrendList title="Wikipedia most read" id="wiki-h" items={v.trends.wikimedia} />
-        </div>
-      </section>
+      {chosen ? (
+        <section aria-labelledby="trend-h" className={`${card} xl:col-span-2`}>
+          <h2 id="trend-h" className="text-title font-semibold">General trends</h2>
+          <p className="m-0 max-w-prose text-small text-muted">
+            Hacker News and the most-read pages on Wikipedia. These are not about your channel. {v.useTrends ? "On for this channel: they are also sent to its idea research." : "Off for this channel. Turn it on only if the channel covers tech or current events."}
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <TrendsSwitch key={chosen.id} row={chosen.id} on={v.useTrends} />
+            {v.useTrends ? <TrendsButton /> : null}
+          </div>
+          {v.useTrends ? (
+            <div className="grid min-w-0 gap-6 md:grid-cols-2">
+              <TrendList title="Hacker News" id="hn-h" items={v.trends.hackernews} />
+              <TrendList title="Wikipedia most read" id="wiki-h" items={v.trends.wikimedia} />
+            </div>
+          ) : null}
+        </section>
+      ) : null}
     </div>
   );
 }

@@ -5,6 +5,8 @@ import { isLang, langName, type Lang } from "./lang";
 // Everything that goes into the prompt (topics, competitor titles, trend titles) and everything that comes back is untrusted text.
 
 export const BACKLOG_LOW = 5;
+/** An idea left waiting longer than this is stale: it stays in the list but no longer holds back new research. */
+export const IDEA_FRESH_DAYS = 3;
 export const RESEARCH_GAP_HOURS = 20;
 export const RESEARCH_CAP_USD = 0.3;
 export const MAX_IDEAS_PER_RUN = 8;
@@ -14,7 +16,7 @@ const MAX_TRENDS = 15;
 const MAX_RECENT = 20;
 
 export interface ChannelResearchState {
-  /** Ideas of this channel waiting (status 'proposed'). */
+  /** Ideas of this channel waiting (status 'proposed') and added in the last IDEA_FRESH_DAYS days. */
   backlog: number;
   /** Hours since this channel's last research, by the database clock; null = never. */
   hoursSinceResearch: number | null;
