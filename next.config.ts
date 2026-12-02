@@ -41,6 +41,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   poweredByHeader: false,
   cacheComponents: true,
+  // A 1 MB watermark logo plus the form around it is over the 1 MB default for server actions.
+  experimental: { serverActions: { bodySizeLimit: "2mb" } },
   partialPrefetching: true,
   turbopack: {
     // A stray ~/package-lock.json made Turbopack watch the whole home folder (dev reloaded non-stop on any file change there).

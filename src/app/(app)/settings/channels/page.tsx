@@ -3,6 +3,7 @@ import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { GOOGLE_SCOPES, scopeLabel } from "@/server/core/youtube-oauth";
 import { getPool } from "@/server/db/pool";
+import { listWatermarks } from "@/server/db/watermark";
 import { listAccounts } from "@/server/db/youtube-channels";
 import { Button } from "@/ui/primitives/button";
 import { Pill } from "@/ui/primitives/pill";
@@ -11,6 +12,7 @@ import { LANGUAGE_ORDER, LANGUAGE_WORDS } from "@/server/core/videos-view";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import { RefreshDescription } from "./refresh-description";
+import { WatermarkForm, type SavedMark } from "./watermark-form";
 import { confirmChannelAction, connectChannelAction, disconnectChannelAction, saveChannelSettingsAction } from "./actions";
 
 export const metadata = { title: "Channels" };
@@ -48,6 +50,11 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/chan
         ? (MESSAGES[sp.error] ?? "Something went wrong. Try again.")
         : null;
   const accounts = await listAccounts(getPool());
+  const marks = await listWatermarks(getPool());
+  const savedMark = (id: string): SavedMark => {
+    const m = marks.get(id);
+    return m ? { kind: m.kind, corner: m.corner, text: m.text, dataUrl: `data:image/png;base64,${m.png.toString("base64")}` } : null;
+  };
 
   return (
     <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
@@ -166,6 +173,10 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/chan
                         <Button type="submit">Save channel settings</Button>
                       </div>
                     </form>
+                  </details>
+                  <details className="basis-full">
+                    <summary className="min-h-11 cursor-pointer py-2 text-body font-medium">Watermark</summary>
+                    <WatermarkForm id={c.id} saved={savedMark(c.id)} />
                   </details>
                 </li>
               );
