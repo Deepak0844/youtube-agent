@@ -54,3 +54,14 @@ describe("brief text: ladder shape", () => {
     expect(t).toContain(`Opening hook (use it as the first narration line): ${hook.text}`);
   });
 });
+
+describe("film form: quick hook length", () => {
+  it("accepts 12 to 18 seconds for the explain script, with or without a shape named", () => {
+    expect(parseFilmRequest({ ...asked, seconds: [12, 18] })).toMatchObject({ ok: true, value: { seconds: [12, 18] } });
+    expect(parseFilmRequest({ ...asked, shape: "explain", seconds: [12, 18] })).toMatchObject({ ok: true });
+  });
+  it("refuses it for a ladder or a story", () => {
+    expect(parseFilmRequest({ ...asked, shape: "ladder", seconds: [12, 18] })).toEqual({ ok: false, message: "A 12 to 18 second film must use the explain script." });
+    expect(parseFilmRequest({ ...asked, shape: "story", seconds: [12, 18] })).toMatchObject({ ok: false });
+  });
+});

@@ -12,6 +12,8 @@ export const FILM_SIZES = [
 export const FILM_LENGTHS = [
   { id: "30-60", label: "30 to 60 seconds", seconds: [30, 60] },
   { id: "60-90", label: "60 to 90 seconds", seconds: [60, 90] },
+  /** A quick hook: the explain script only (a ladder needs more turns than 15 seconds hold). */
+  { id: "12-18", label: "12 to 18 seconds (a quick hook)", seconds: [12, 18] },
   /** Kids stories only. */
   { id: "15-30", label: "15 to 30 seconds (kids story)", seconds: [15, 30] },
 ] as const;
@@ -80,7 +82,7 @@ export const NOTES_MAX = 4000;
 export const filmRequestSchema = z.object({
   topic: z.string().trim().min(1, "Enter a topic.").max(TOPIC_MAX, `Keep the topic to ${TOPIC_MAX} characters or fewer.`),
   size: z.enum(["1080x1920", "1920x1080"], "Pick a shape: tall or wide."),
-  seconds: z.union([z.tuple([z.literal(15), z.literal(30)]), z.tuple([z.literal(30), z.literal(60)]), z.tuple([z.literal(60), z.literal(90)])], "Pick a length."),
+  seconds: z.union([z.tuple([z.literal(12), z.literal(18)]), z.tuple([z.literal(15), z.literal(30)]), z.tuple([z.literal(30), z.literal(60)]), z.tuple([z.literal(60), z.literal(90)])], "Pick a length."),
   lang: z.enum(["en", "ta"], "Pick English or Tamil."),
   notes: z.string().trim().max(NOTES_MAX, `Keep the notes to ${NOTES_MAX} characters or fewer.`).optional(),
   channelId: z.string().max(200).nullable(),
@@ -97,7 +99,8 @@ export const filmRequestSchema = z.object({
 }).refine((f) => f.style !== "blender-3d" || f.size === "1080x1920", "A 3D film is tall only.")
   .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.")
   .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
-  .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.");
+  .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")
+  .refine((f) => f.seconds[0] !== 12 || !f.shape || f.shape === "explain", "A 12 to 18 second film must use the explain script.");
 export type FilmRequest = FilmBrief & { channelId: string | null; requestId: string };
 
 export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest } | { ok: false; message: string } {
