@@ -144,7 +144,8 @@ export async function approvePublish(db: pg.Pool, queue: Pick<UploadQueue, "enqu
       const policy = publishPolicyProblem({ visibility: body.visibility, publishAt: body.publish_at ?? null, ...(await policyFacts(client, a.videoId)), phase: "approve" });
       if (policy) return policy;
       // require_evidence: besides the sign-off, claim-based evidence must carry an owner verification made for these exact claims.
-      const unverified = evidenceVerificationProblem(await getSetting(client, "policy.require_evidence"), snap.inputs.content.evidence?.body);
+      const story = (await client.query<{ shape: string | null }>("select brief->>'shape' as shape from films where video_id = $1", [a.videoId])).rows[0]?.shape === "story";
+      const unverified = evidenceVerificationProblem(await getSetting(client, "policy.require_evidence"), snap.inputs.content.evidence?.body, { story });
       if (unverified) return unverified;
       const safety = await channelSafetyProblem(client, body.visibility, a.channelId);
       if (safety) return safety;

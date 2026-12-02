@@ -59,6 +59,7 @@ export async function TitlesTabPanel({ p }: { p: VideoPage }) {
 
           <H>Tags</H>
           <p lang={lang} className="m-0 max-w-[68ch] text-body [overflow-wrap:anywhere]">{b.tags.join(", ")}</p>
+          {b.keywordSource ? <p className="m-0 text-small text-muted">Search phrase {`"${b.keyword}"`}: {b.keywordSource === "autocomplete" ? "people type it on YouTube" : "no data, the model's own guess"}.</p> : null}
           <p className="m-0 text-small text-muted">{b.tags.length} tags, {b.tags.join(",").length} of 450 characters.</p>
           <div><CopyField value={b.tags.join(", ")} label="Copy tags" /></div>
 

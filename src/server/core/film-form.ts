@@ -11,11 +11,52 @@ export const FILM_SIZES = [
 export const FILM_LENGTHS = [
   { id: "30-60", label: "30 to 60 seconds", seconds: [30, 60] },
   { id: "60-90", label: "60 to 90 seconds", seconds: [60, 90] },
+  /** Kids stories only. */
+  { id: "15-30", label: "15 to 30 seconds (kids story)", seconds: [15, 30] },
 ] as const;
 export const FILM_LANGUAGES = [{ id: "en", label: "English" }, { id: "ta", label: "Tamil" }] as const;
 /** The film styles in the kit (engine-kit/mango/styles/<id>; 3D's files are engine-kit/blender). A film saved without one is isometric. */
-export const FILM_STYLES = [{ id: "iso-infographic", label: "Isometric Infographic" }, { id: "whiteboard", label: "Whiteboard" }, { id: "blender-3d", label: "3D (Blender)" }] as const;
+export const FILM_STYLES = [
+  { id: "iso-infographic", label: "Isometric Infographic", note: "Line diagrams" },
+  { id: "whiteboard", label: "Whiteboard", note: "Drawn live on a board" },
+  { id: "blender-3d", label: "3D (Blender)", note: "Tall only, slower to make" },
+  { id: "scifi-toon", label: "Sci-Fi Sitcom Toon", note: "Cartoon comedy with a cast" },
+  { id: "isometric-picture-book", label: "Isometric People Scene", note: "Isometric picture book of everyday rules and queues" },
+  { id: "rubber-hose", label: "1930s Rubber Hose Cartoon", note: "Cartoon where everything swings" },
+  { id: "crayon-book", label: "Crayon Picture Book", note: "Picture book and bedtime stories" },
+  { id: "risograph", label: "Risograph Print", note: "Two-ink print look" },
+  { id: "urban-sketch", label: "Urban Sketch (pen and wash)", note: "Sketch of cities and travel" },
+  { id: "watercolor", label: "Watercolor Brush", note: "Painted nature and science" },
+  { id: "sketchnote", label: "Sketchnote", note: "Visual notes drawn stroke by stroke" },
+  { id: "stick-explainer", label: "Stick-figure Explainer", note: "Stick people on a system line" },
+  { id: "flat-space-explainer", label: "Scale Zoom Explainer", note: "Flat shapes, changing scale" },
+] as const;
 export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
+/**
+ * Which script types a style is built for: a hint in the form, never a block. Judged from each style's own guide (what it says it
+ * is for) and unproven until a film is made in it. A style not listed suits no script type but the plain explainer.
+ */
+export const STYLE_SUITS: Partial<Record<FilmStyle, readonly ("ladder" | "story")[]>> = {
+  "iso-infographic": ["ladder"], whiteboard: ["ladder"], "blender-3d": ["ladder"], "isometric-picture-book": ["ladder"],
+  sketchnote: ["ladder"], "stick-explainer": ["ladder"], "flat-space-explainer": ["ladder"],
+  "crayon-book": ["story"], "rubber-hose": ["story"], "scifi-toon": ["story"],
+};
+export type ScriptShape = "explain" | "ladder" | "story";
+/** An explainer suits every style. */
+export const suitsShape = (style: string, shape: ScriptShape): boolean => shape === "explain" || (STYLE_SUITS[style as FilmStyle] ?? []).includes(shape);
+/** The styles as the form lists them: for a ladder or a story the ones that suit it come first. */
+export function stylesFor(shape: ScriptShape): Array<(typeof FILM_STYLES)[number] & { suits: boolean }> {
+  const all = FILM_STYLES.map((s) => ({ ...s, suits: suitsShape(s.id, shape) }));
+  return shape === "explain" ? all : [...all.filter((s) => s.suits), ...all.filter((s) => !s.suits)];
+}
+/** A search box match: every word typed is found in the style's name or its short description, ignoring case. An empty search matches all. */
+export const matchesLook = (s: { label: string; note: string }, q: string): boolean => {
+  const hay = `${s.label} ${s.note}`.toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+};
+/** Where a style's small sample frame is served from (public/film-styles/<id>.jpg, a 480 px copy of the style's own poster). */
+export const stylePoster = (id: string): string => `/film-styles/${id}.jpg`;
+
 /** The listed style, or undefined for a value that is not in the list: it names a folder, so nothing else is ever used. */
 export const filmStyle = (id: string = FILM_STYLES[0].id) => FILM_STYLES.find((s) => s.id === id);
 
@@ -23,21 +64,37 @@ export const filmStyle = (id: string = FILM_STYLES[0].id) => FILM_STYLES.find((s
 export const FILM_PACES = [10, 15, 20] as const;
 export type SlowerPct = (typeof FILM_PACES)[number];
 
+/** The moral a kids story is built around. `moral` is what the story prompt is told. */
+export const STORY_THEMES = [
+  { id: "kindness", label: "Kindness", moral: "kindness: a kind act comes back to you" },
+  { id: "honesty", label: "Honesty", moral: "honesty: telling the truth, even when it is hard" },
+  { id: "courage", label: "Courage", moral: "courage: doing the right thing while afraid" },
+  { id: "habits", label: "Healthy habits", moral: "healthy habits: small daily habits keep you well (any health claim in the story must be sourced)" },
+] as const;
+export type StoryTheme = (typeof STORY_THEMES)[number]["id"];
+
 export const TOPIC_MAX = 300;
 export const NOTES_MAX = 4000;
 
 export const filmRequestSchema = z.object({
   topic: z.string().trim().min(1, "Enter a topic.").max(TOPIC_MAX, `Keep the topic to ${TOPIC_MAX} characters or fewer.`),
   size: z.enum(["1080x1920", "1920x1080"], "Pick a shape: tall or wide."),
-  seconds: z.union([z.tuple([z.literal(30), z.literal(60)]), z.tuple([z.literal(60), z.literal(90)])], "Pick a length."),
+  seconds: z.union([z.tuple([z.literal(15), z.literal(30)]), z.tuple([z.literal(30), z.literal(60)]), z.tuple([z.literal(60), z.literal(90)])], "Pick a length."),
   lang: z.enum(["en", "ta"], "Pick English or Tamil."),
   notes: z.string().trim().max(NOTES_MAX, `Keep the notes to ${NOTES_MAX} characters or fewer.`).optional(),
   channelId: z.string().max(200).nullable(),
   /** Made once each time the form is opened: one id starts at most one film. */
   requestId: z.uuid("Reload the page and try again."),
-  style: z.enum(["iso-infographic", "whiteboard", "blender-3d"], "Pick a style from the list.").optional(),
+  style: z.enum(FILM_STYLES.map((s) => s.id) as [FilmStyle, ...FilmStyle[]], "Pick a style from the list.").optional(),
   slowerPct: z.literal(FILM_PACES, "Pick a voice pace from the list.").optional(),
-}).refine((f) => f.style !== "blender-3d" || f.size === "1080x1920", "A 3D film is tall only.");
+  shape: z.enum(["explain", "ladder", "story"], "Pick a script shape from the list.").optional(),
+  niche: z.enum(["objects", "tech", "science-history", "money"], "Pick a topic area from the list.").optional(),
+  theme: z.enum(STORY_THEMES.map((t) => t.id) as [StoryTheme, ...StoryTheme[]], "Pick a story theme from the list.").optional(),
+  hook: z.object({ text: z.string().trim().min(1, "The hook cannot be empty.").max(200, "Keep the hook to 200 characters or fewer."), textEn: z.string().trim().min(1).max(200, "Keep the English hook to 200 characters or fewer.").optional(), formula: z.string().trim().min(1, "Pick a hook from the list.").max(60) }).optional(),
+}).refine((f) => f.style !== "blender-3d" || f.size === "1080x1920", "A 3D film is tall only.")
+  .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.")
+  .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
+  .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.");
 export type FilmRequest = FilmBrief & { channelId: string | null; requestId: string };
 
 export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest } | { ok: false; message: string } {
@@ -49,5 +106,5 @@ export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest }
 
 export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {
   const g = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : "");
-  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, notes: g("notes") || undefined, channelId: g("channel") || null, requestId: g("requestId") });
+  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
 }

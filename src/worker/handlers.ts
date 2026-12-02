@@ -31,6 +31,7 @@ import { withAttempt } from "./stages/attempt";
 import { buildAttempt } from "./stages/build";
 import { thumbnailAttempt } from "./stages/thumbnail";
 import { replyDraftsAttempt } from "./stages/reply-drafts";
+import { fetchKeywords } from "@/server/providers/keywords";
 import { seoAttempt } from "./stages/seo";
 import type { StageDeps } from "./stages/deps";
 import { dryRunDraftHandler } from "./stages/draft";
@@ -118,6 +119,7 @@ export function productionStageDeps(pool: pg.Pool, env: { childRegistry?: ChildR
   return {
     db: pool, root, voiceFor: createVoiceFor(pool, () => loadKeyring()), align: whisperAligner(run),
     qaScan: scanVideo,
+    keywords: fetchKeywords,
     mix: { runChild: run, audioRoot: path.join(root, "audio") },
     // Build plans no paid images (empty cost plan); generate is not wired. Nothing calls image, and if it did it refuses.
     paidImages: false,

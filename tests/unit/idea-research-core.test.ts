@@ -93,7 +93,8 @@ describe("researchPrompt", () => {
 
 describe("parseResearchIdeas", () => {
   const links = ["https://example.com/a"];
-  const reply = (ideas: unknown[]) => `Sure! ${JSON.stringify({ ideas })}`;
+  const ladder = { chain: 6, end: "A hash map" };
+  const reply = (ideas: unknown[]) => `Sure! ${JSON.stringify({ ideas: ideas.map((i) => ({ ...ladder, ...(i as object) })) })}`;
   it("cleans_hostile_text_and_keeps_only_prompted_links", () => {
     const out = parseResearchIdeas(reply([{ topic: "How\u0000 a hash‮ map <script>alert(1)</script> works fast", hook: "<b>Look</b>\n\nhere", why: "x".repeat(5000), sources: ["https://evil.test/x", "https://example.com/a", 5], score: 99 }]), [], links);
     expect(out).toHaveLength(1);
@@ -122,3 +123,19 @@ describe("parseResearchIdeas", () => {
     expect(parseResearchIdeas('{"ideas":"no"}', [], links)).toEqual([]);
   });
 });
+
+describe("ladder ideas", () => {
+  const links: string[] = [];
+  const one = (extra: Record<string, unknown>) => `{"ideas":[${JSON.stringify({ topic: "How a lock stops a door opening", hook: "h", why: "w", sources: [], score: 7, ...extra })}]}`;
+  it("keeps a topic with a real chain of 5 or more and a named end", () => {
+    expect(parseResearchIdeas(one({ chain: 6, end: "A pin tumbler lock" }), [], links)).toHaveLength(1);
+  });
+  it("drops a short chain, a missing end, a missing chain and a non-number chain", () => {
+    for (const extra of [{ chain: 3, end: "x" }, { chain: 6, end: "  " }, { end: "x" }, { chain: "many", end: "x" }]) expect(parseResearchIdeas(one(extra), [], links), JSON.stringify(extra)).toEqual([]);
+  });
+  it("the prompt asks for the chain and the end, and names the good areas", () => {
+    const p = researchPrompt({ channel: { title: "C", language: "en", description: "" }, existing: [], recentTitles: [], notes: [], outliers: [], trends: [] });
+    for (const need of ["LADDER video", "at least 5 separate, real ways", '"chain"', '"end"', "HTTPS, DNS", "no advice"]) expect(p).toContain(need);
+  });
+});
+

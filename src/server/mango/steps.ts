@@ -1,6 +1,7 @@
 import type { EngineUsage } from "@/server/db/engine-runs";
 import type { EngineSession } from "@/server/engine/args";
 import { KnownFailure } from "@/server/core/paid-call";
+import { shapeProblems, SIDECAR } from "./shape-check";
 import { briefText, PROMPTS, type FilmBrief } from "./prompts";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
 
@@ -43,6 +44,8 @@ export type Gate = "treatment" | "look";
 export interface ReportRow { step: string; minutes: number; turns: number; input: number; output: number; cacheRead: number; cacheWrite: number; usd: number }
 export interface FilmState {
   brief: FilmBrief;
+  /** The shape problems (ladder or story) a repair run is working on. Set only while that run is open, so a stopped repair resumes as a repair. */
+  shapeFix?: string[];
   done: Array<"treatment" | "voice" | "look" | "build" | "render">;
   gate: { id: Gate; files: string[] } | null;
   /** The owner's words for the next run. */
@@ -150,11 +153,29 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
 
   try {
     if (!s.done.includes("treatment")) {
-      await ai("treatment", PROMPTS.treatment(s.brief.style));
-      await need("film/FACTS.md");
-      await need("film/TREATMENT.md");
-      parseLines(await need("film/lines.json"));
-      await wait("treatment", ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json"]);
+      // s.shapeFix is set only while a repair run is open (it was stopped part way): resume that, do not research again.
+      if (!s.shapeFix) {
+        await ai("treatment", PROMPTS.treatment(s.brief.style, s.brief));
+        await need("film/FACTS.md");
+        await need("film/TREATMENT.md");
+        parseLines(await need("film/lines.json"));
+      }
+      const files = ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json"];
+      const shape = s.brief.shape === "ladder" || s.brief.shape === "story" ? s.brief.shape : null;
+      if (shape) {
+        const check = async (): Promise<string[]> => shapeProblems(shape, await deps.readWork(SIDECAR[shape]), parseLines(await need("film/lines.json")), s.brief.hook);
+        let problems = s.shapeFix ?? (await check());
+        if (problems.length) {
+          s.shapeFix = problems;
+          await deps.save(s);
+          await ai("treatment", PROMPTS.shapeFix(problems, SIDECAR[shape]));
+          delete s.shapeFix;
+          problems = await check();
+        }
+        if (problems.length) throw new Stop({ status: "failed", message: problems.join(" ") });
+        files.push(SIDECAR[shape]);
+      }
+      await wait("treatment", files);
     }
     if (!s.done.includes("voice")) {
       const v = await deps.voice(parseLines(await need("film/lines.json")));

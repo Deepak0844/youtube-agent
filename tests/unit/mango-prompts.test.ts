@@ -114,3 +114,49 @@ describe("film styles", () => {
     expect(FONT_FAMILIES).toContain("Architects Daughter");
   });
 });
+
+describe("ladder shape prompts", () => {
+  it("swaps the 'not a problem story' rule for the ladder rules, for every style", () => {
+    for (const style of [undefined, "blender-3d", "whiteboard"] as const) {
+      const p = PROMPTS.treatment(style, { shape: "ladder", niche: "objects" });
+      for (const need of ["This film is a LADDER", "\"If you", "But [one concrete problem", "5 to 8 turns", "film/TURNS.json", "Opening hook", "no call to action"]) expect(p).toContain(need);
+      expect(p).not.toContain("Do not turn it into a problem story");
+    }
+  });
+  it("an explainer or a shape of 'explain' gets the same prompt as before", () => {
+    expect(PROMPTS.treatment(undefined, { shape: "explain" })).toBe(PROMPTS.treatment());
+    expect(PROMPTS.treatment()).toContain("Do not turn it into a problem story");
+  });
+  it("each topic area has its own rule", () => {
+    expect(PROMPTS.treatment(undefined, { shape: "ladder", niche: "objects" })).toContain("how a physical object works");
+    expect(PROMPTS.treatment(undefined, { shape: "ladder", niche: "tech" })).toContain("never trivia");
+    expect(PROMPTS.treatment(undefined, { shape: "ladder", niche: "science-history" })).toContain("must be in film/FACTS.md with a source");
+    const money = PROMPTS.treatment(undefined, { shape: "ladder", niche: "money" });
+    expect(money).toContain("no \"you should\", no guaranteed returns");
+    expect(money).toContain("sourced from an official body");
+  });
+  it("the repair prompt lists the problems", () => {
+    expect(PROMPTS.shapeFix(["a", "b"], "film/STORY.json")).toContain("- a\n- b");
+    expect(PROMPTS.shapeFix(["a"], "film/STORY.json")).toContain("film/lines.json and film/STORY.json");
+  });
+});
+
+describe("story shape prompt", () => {
+  it("gives the story rules instead of the explainer rule, for every style, and asks for STORY.json", () => {
+    for (const style of [undefined, "blender-3d", "whiteboard"] as const) {
+      const p = PROMPTS.treatment(style, { shape: "story" });
+      for (const need of ["children's STORY", "public-domain fable", "8 to 14 spoken words", "film/STORY.json", "moral", "No call to action"]) expect(p).toContain(need);
+      expect(p).not.toContain("Do not turn it into a problem story");
+      expect(p).not.toContain("LADDER");
+    }
+  });
+  it("has no research step and no explainer FACTS format, but keeps the treatment and lines tasks", () => {
+    const p = PROMPTS.treatment(undefined, { shape: "story" });
+    for (const gone of ["Then research with WebSearch", "at most 4 searches", "End with \"Gaps:\"", "how-something-works"]) expect(p).not.toContain(gone);
+    for (const need of ["Your task now: research, then the treatment", "Then write film/TREATMENT.md", "film/lines.json", "No facts needed.", "follow the notes"]) expect(p).toContain(need);
+  });
+  it("names the shape in the brief", () => {
+    expect(briefText({ topic: "T", size: "1080x1920", seconds: [15, 30], lang: "en", shape: "story" })).toContain("Script shape: story");
+  });
+});
+

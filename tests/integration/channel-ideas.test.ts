@@ -38,7 +38,7 @@ const fake = (calls: Call[]): InsightsModel => ({
     const period = given ?? "";
     calls.push({ period, prompt, maxUsd });
     const id = period.split(".").pop()!;
-    return { text: JSON.stringify({ ideas: [{ topic: TOPIC[id] ?? `Something about ${id} alone`, hook: "h", why: "w", sources: [], score: 7 }] }), costUsd: 0.01 };
+    return { text: JSON.stringify({ ideas: [{ topic: TOPIC[id] ?? `Something about ${id} alone`, hook: "h", why: "w", chain: 6, end: "The real thing", sources: [], score: 7 }] }), costUsd: 0.01 };
   },
 });
 const run = (m: InsightsModel, extra: Parameters<typeof runIdeaResearch>[3] = {}) => runIdeaResearch(db.pool, m, by, { now: NOW, ...extra });

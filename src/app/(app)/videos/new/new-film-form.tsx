@@ -1,87 +1,328 @@
 "use client";
 
-import { useActionState, startTransition, useState } from "react";
-import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, NOTES_MAX, TOPIC_MAX } from "@/server/core/film-form";
+import { useActionState, startTransition, useRef, useState } from "react";
+import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
 import type { FilmPrefill } from "@/server/db/ideas";
-import { startFilmAction, type NewFilmState } from "./actions";
+import type { HookChoice } from "@/server/core/hook-suggest";
+import type { StoryIdea } from "@/server/core/story-ideas";
+import { startFilmAction, suggestHooksAction, suggestStoryIdeasAction, type NewFilmState } from "./actions";
+
+const MAX_ATTEMPTS = 10;
+type Shape = "explain" | "ladder" | "story";
+const SHAPES: ReadonlyArray<{ id: Shape; title: string; line: string; best: string }> = [
+  { id: "explain", title: "Explainer", line: "Explains how a thing works, in order.", best: "The default, as before." },
+  { id: "ladder", title: "Ladder", line: "If you…, but…, so… One thing is built step by step until the real one appears.", best: "Best for how things work." },
+  { id: "story", title: "Kids story", line: "A short fable with one character and a moral.", best: "Pick a look with a character." },
+];
+const NICHES = [{ id: "objects", label: "How objects work" }, { id: "tech", label: "Tech and software" }, { id: "science-history", label: "Science and history" }, { id: "money", label: "Money and finance" }] as const;
+const NEXT = ["The film researches the topic and writes a plan.", "It stops for you to approve the plan and the narration.", "It draws the film and records the voice.", "It checks the finished video and waits for your approval."];
 
 const selectClass = cn("w-full rounded-control border border-control bg-surface px-4 text-body text-text", control, fade, focusRing);
 const areaClass = cn("w-full rounded-control border border-control bg-surface px-4 py-2 text-body text-text", control, fade, focusRing);
+
+/** One choice of a radio group: the real input is hidden but stays in the form; the box next to it shows the state. */
+function Choice({ name, value, checked, onChange, disabled, hidden, className, children }: { name: string; value: string; checked: boolean; onChange: () => void; disabled?: boolean; /** Out of sight but still in the form, so what is chosen is always sent. */ hidden?: boolean; className?: string; children: React.ReactNode }) {
+  return (
+    <label hidden={hidden} className={cn("relative block min-w-0", disabled ? "cursor-not-allowed" : "cursor-pointer")}>
+      <input type="radio" name={name} value={value} checked={checked} onChange={onChange} disabled={disabled} className="peer sr-only" />
+      <span className={cn("flex min-h-11 w-full rounded-control border border-control bg-surface text-body text-text sm:min-h-8", fade, "peer-checked:border-text peer-checked:ring-1 peer-checked:ring-text peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-text peer-disabled:bg-raised", className)}>{children}</span>
+    </label>
+  );
+}
+
+const Section = ({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) => (
+  <section className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-pad">
+    <div className="flex flex-col gap-1">
+      <h2 className="m-0 text-body font-semibold">{title}</h2>
+      {hint ? <p className="m-0 text-small text-muted">{hint}</p> : null}
+    </div>
+    {children}
+  </section>
+);
 
 /** `prefill` fills the form in when it was opened from Ideas or a series (`from` says which); nothing starts until Start film is pressed. */
 export function NewFilmForm({ requestId, limitInr, channels, prefill = null, from = {}, threeDProblem = null }: { /** Why 3D cannot be chosen now, or null. */ threeDProblem?: string | null; requestId: string; limitInr: number; channels: ReadonlyArray<{ channelId: string; title: string }>; prefill?: FilmPrefill | null; from?: Record<string, string> }) {
   const [state, run, pending] = useActionState<NewFilmState, FormData>(startFilmAction, {});
   const [style, setStyle] = useState<string>(FILM_STYLES[0].id);
+  const [search, setSearch] = useState("");
   const three = style === "blender-3d";
+  const formRef = useRef<HTMLFormElement>(null);
+  const [shape, setShape] = useState<Shape>("explain");
+  const [niche, setNiche] = useState<string>("objects");
+  const [length, setLength] = useState<string>(FILM_LENGTHS[0].id);
+  const [size, setSize] = useState<string>(FILM_SIZES[0].id);
+  const [hooks, setHooks] = useState<HookChoice[]>([]);
+  const [hookText, setHookText] = useState("");
+  const [hookEn, setHookEn] = useState("");
+  const [hookFormula, setHookFormula] = useState("");
+  const [hookNote, setHookNote] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [lang, setLang] = useState<string>(prefill?.lang ?? "en");
+  const [topic, setTopic] = useState(prefill?.topic ?? "");
+  const [notes, setNotes] = useState(prefill?.notes ?? "");
+  const [theme, setTheme] = useState<string>(STORY_THEMES[0].id);
+  const [ideas, setIdeas] = useState<StoryIdea[]>([]);
+  const [ideaTitle, setIdeaTitle] = useState("");
+  const [ideaNote, setIdeaNote] = useState<string | null>(null);
+  const [askingIdeas, setAskingIdeas] = useState(false);
+  const [ideaAttempt, setIdeaAttempt] = useState(0);
+  // Hooks are written for one topic and language: a change of either makes them stale.
+  const clearHooks = () => { setHooks([]); setHookText(""); setHookEn(""); setHookFormula(""); setHookNote(null); };
+  const suggest = async () => {
+    if (!formRef.current) return;
+    if (attempt >= MAX_ATTEMPTS) { setHookNote("That is enough tries for this form. Reload the page to ask again."); return; }
+    const data = new FormData(formRef.current);
+    data.set("hookAttempt", String(attempt));
+    setAsking(true);
+    setHookNote(null);
+    const r = await suggestHooksAction(data).catch(() => ({ ok: false as const, message: "Writing hooks failed. Try again." }));
+    setAsking(false);
+    setAttempt((n) => n + 1);
+    if (r.ok) setHooks(r.hooks);
+    else setHookNote(r.message);
+  };
+  // Story ideas are written for one theme and language: a change of either makes them stale.
+  const clearIdeas = () => { setIdeas([]); setIdeaTitle(""); setIdeaNote(null); };
+  const suggestIdeas = async () => {
+    if (!formRef.current) return;
+    if (ideaAttempt >= MAX_ATTEMPTS) { setIdeaNote("That is enough tries for this form. Reload the page to ask again."); return; }
+    const data = new FormData(formRef.current);
+    data.set("storyAttempt", String(ideaAttempt));
+    setAskingIdeas(true);
+    setIdeaNote(null);
+    const r = await suggestStoryIdeasAction(data).catch(() => ({ ok: false as const, message: "Writing story ideas failed. Try again." }));
+    setAskingIdeas(false);
+    setIdeaAttempt((n) => n + 1);
+    if (r.ok) { setIdeas(r.ideas); setIdeaTitle(""); } else setIdeaNote(r.message);
+  };
+  // Picking an idea fills the topic and the notes (the owner can still edit both).
+  const pickIdea = (i: StoryIdea) => {
+    setIdeaTitle(i.title);
+    setTopic(i.title.slice(0, TOPIC_MAX));
+    setNotes((i.source === "fable" ? `Retell this public-domain fable in our own words; do not copy a published translation: ${i.line}` : `An original story: ${i.line}`).slice(0, NOTES_MAX));
+  };
+  const pick = (h: HookChoice) => { setHookText(h.text); setHookEn(h.textEn); setHookFormula(h.formula); };
   // Submitted by hand: a form `action` is cleared when it returns, and a refusal must not wipe the topic and notes.
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
     startTransition(() => run(data));
   };
+
+  // What is on offer now: a story alone gets the shortest length, 3D is tall only, and the looks are ordered by script type, then searched.
+  const lengths = FILM_LENGTHS.filter((l) => shape === "story" || l.id !== "15-30");
+  const sizes = FILM_SIZES.filter((s) => !three || s.id === "1080x1920");
+  const lengthNow = lengths.some((l) => l.id === length) ? length : FILM_LENGTHS[0].id;
+  const sizeNow = sizes.some((s) => s.id === size) ? size : sizes[0]!.id;
+  const ordered = stylesFor(shape);
+  const shown = ordered.filter((s) => matchesLook(s, search)).length;
+  const current = FILM_STYLES.find((s) => s.id === style)!;
+  const shapeNow = SHAPES.find((s) => s.id === shape)!;
+
   return (
-    <form onSubmit={submit} className="grid min-w-0 gap-4 rounded-card border border-border bg-surface p-pad md:grid-cols-2 xl:grid-cols-3">
+    <form ref={formRef} onSubmit={submit} className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
       <input type="hidden" name="requestId" value={requestId} />
       {Object.entries(from).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-      <div className="flex flex-col gap-2 md:col-span-2 xl:col-span-3">
-        <Label htmlFor="film-topic">Topic</Label>
-        <Input id="film-topic" name="topic" defaultValue={prefill?.topic} required maxLength={TOPIC_MAX} autoComplete="off" placeholder="How a microwave heats food" />
+
+      <div className="flex min-w-0 flex-col gap-4">
+        <Section title="What is it about?">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="film-topic">Topic</Label>
+            <Input id="film-topic" name="topic" value={topic} onChange={(e) => { setTopic(e.target.value); clearHooks(); }} required maxLength={TOPIC_MAX} autoComplete="off" placeholder="How a microwave heats food" />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="film-notes">Notes for the director (optional)</Label>
+            <textarea id="film-notes" name="notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} maxLength={NOTES_MAX} className={areaClass} />
+          </div>
+        </Section>
+
+        <Section title="How should the script go?" hint="The script type decides how the narration is built and checked.">
+          <div role="radiogroup" aria-label="Script type" className="grid gap-3 sm:grid-cols-3">
+            {SHAPES.map((s) => (
+              <Choice key={s.id} name="shape" value={s.id} checked={shape === s.id} onChange={() => setShape(s.id)} className="flex-col items-start gap-1 p-3 text-left">
+                <span className="font-semibold">{s.title}</span>
+                <span className="text-small text-muted">{s.line}</span>
+                <span className="mt-1 text-small text-muted">{s.best}</span>
+              </Choice>
+            ))}
+          </div>
+          {shape === "story" ? (
+            <div className="flex flex-col gap-4 border-t border-rule pt-4">
+              <div className="flex flex-col gap-2">
+                <span id="film-theme-label" className="text-small font-medium">Story theme <span className="font-normal text-muted">(the moral the story is built around)</span></span>
+                <div role="radiogroup" aria-labelledby="film-theme-label" className="flex flex-wrap gap-2">
+                  {STORY_THEMES.map((t) => <Choice key={t.id} name="theme" value={t.id} checked={theme === t.id} onChange={() => { setTheme(t.id); clearIdeas(); }} className="items-center rounded-full px-4">{t.label}</Choice>)}
+                </div>
+              </div>
+              <div data-testid="film-story-ideas" className="flex min-w-0 flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-small font-medium">Story ideas</span>
+                  <Button type="button" variant="secondary" loading={askingIdeas} onClick={() => void suggestIdeas()}>Suggest story ideas</Button>
+                  <span className="text-small text-muted">One short model call, a few cents at most. Optional.</span>
+                </div>
+                {ideaNote ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{ideaNote}</p> : null}
+                {ideas.length > 0 ? (
+                  <div role="radiogroup" aria-label="Story ideas" className="flex min-w-0 flex-col gap-2">
+                    {ideas.map((i) => (
+                      <Choice key={i.title} name="storyIdea" value={i.title} checked={ideaTitle === i.title} onChange={() => pickIdea(i)} className="items-start justify-between gap-3 p-3 text-left">
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                          <span className="block text-body font-medium">{i.title}</span>
+                          <span className="block text-small text-muted">{i.line}</span>
+                        </span>
+                        <span className="shrink-0 rounded-full bg-pill-neutral-bg px-2 text-small font-medium text-pill-neutral-ink">{i.source === "fable" ? "Public-domain fable" : "Original"}</span>
+                      </Choice>
+                    ))}
+                  </div>
+                ) : null}
+                <p className="m-0 text-small text-muted">Picking one fills the topic and the notes. Fables are retold in our own words. Stories get no spoken-hook score: they open with the character and the problem.</p>
+              </div>
+              <p data-testid="film-story-note" className="m-0 max-w-prose rounded-control bg-raised p-3 text-small text-muted">
+                A short story with one character and a moral. The app leaves the made-for-kids setting at &quot;not for kids&quot;. YouTube asks you to answer it honestly for children&apos;s content (it turns off comments and personalised ads), so check it before you publish.
+              </p>
+            </div>
+          ) : null}
+          {shape === "ladder" ? (
+            <div className="flex flex-col gap-4 border-t border-rule pt-4">
+              <div className="flex flex-col gap-2">
+                <span id="film-niche-label" className="text-small font-medium">Topic area</span>
+                <div role="radiogroup" aria-labelledby="film-niche-label" className="flex flex-wrap gap-2">
+                  {NICHES.map((n) => <Choice key={n.id} name="niche" value={n.id} checked={niche === n.id} onChange={() => setNiche(n.id)} className="items-center rounded-full px-4">{n.label}</Choice>)}
+                </div>
+              </div>
+              <div data-testid="film-hooks" className="flex min-w-0 flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-small font-medium">Opening hook</span>
+                  <Button type="button" variant="secondary" loading={asking} onClick={() => void suggest()}>Suggest hooks</Button>
+                  <span className="text-small text-muted">One short model call, a few cents at most. Optional: you can start without a hook.</span>
+                </div>
+                {hookNote ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{hookNote}</p> : null}
+                {hooks.length > 0 ? (
+                  <div role="radiogroup" aria-label="Suggested hooks" className="flex min-w-0 flex-col gap-2">
+                    {hooks.map((h) => (
+                      <Choice key={h.text} name="hookChoice" value={h.text} checked={hookText === h.text} onChange={() => pick(h)} className="items-start justify-between gap-3 p-3 text-left">
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                          <span className="block text-body">{h.text}</span>
+                          <span className="block text-small text-muted">{h.formulaName}</span>
+                        </span>
+                        <span className={cn("shrink-0 rounded-full px-2 text-small font-medium", h.belowFloor ? "bg-pill-warning-bg text-pill-warning-ink" : "bg-pill-info-bg text-pill-info-ink")}>score {h.score}{h.belowFloor ? ", look again" : ""}</span>
+                      </Choice>
+                    ))}
+                  </div>
+                ) : null}
+                {hooks.length > 0 || hookText ? (
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="film-hook">Opening line (you can edit it)</Label>
+                    <Input id="film-hook" name="hookText" value={hookText} onChange={(e) => { setHookText(e.target.value); setHookEn(lang === "en" ? e.target.value : ""); }} maxLength={200} autoComplete="off" />
+                    <input type="hidden" name="hookTextEn" value={hookEn} />
+                    <input type="hidden" name="hookFormula" value={hookFormula || "other"} />
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+        </Section>
+
+        <Section title="Pick a look" hint={shape === "explain" ? "All looks work for an explainer." : "The looks built for this script type come first. Any look still works."}>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex min-w-0 flex-1 basis-64 flex-col gap-2">
+              <Label htmlFor="film-look-search">Search looks</Label>
+              <Input id="film-look-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Try cartoon, sketch, picture book or 3D" autoComplete="off" />
+            </div>
+            <span className="pb-2 text-small text-muted" aria-live="polite">{search.trim() ? `${shown} of ${FILM_STYLES.length} looks` : `${FILM_STYLES.length} looks`}</span>
+          </div>
+          {shown === 0 ? <p data-testid="film-look-empty" className="m-0 rounded-control border border-dashed border-control p-4 text-body text-muted">No look matches that search. Try a shorter word, such as &quot;sketch&quot; or &quot;cartoon&quot;.</p> : null}
+          <div role="radiogroup" aria-label="Look" aria-describedby={threeDProblem !== null || three ? "film-style-note" : undefined} tabIndex={0} className={cn("grid max-h-[28rem] grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] content-start gap-3 overflow-y-auto rounded-control border border-border bg-raised p-1", focusRing)}>
+            {ordered.map((s) => (
+              <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => setStyle(s.id)} disabled={s.id === "blender-3d" && threeDProblem !== null} hidden={!matchesLook(s, search)} className="flex-col overflow-hidden">
+                <img src={stylePoster(s.id)} alt="" loading="lazy" className="block aspect-video w-full bg-raised object-cover" />
+                <span className="flex flex-col gap-1 p-3">
+                  <span className="text-small font-semibold">{s.label}{s.id === "blender-3d" && threeDProblem !== null ? " (not available now)" : ""}</span>
+                  <span className="text-small text-muted">{s.note}</span>
+                  {shape !== "explain" && s.suits ? <span className="self-start rounded-full bg-pill-info-bg px-2 text-small font-medium text-pill-info-ink">Suits this script type</span> : null}
+                </span>
+              </Choice>
+            ))}
+          </div>
+          {shape !== "explain" && !suitsShape(style, shape) ? <p data-testid="film-style-fit" className="m-0 text-small text-muted">This look is not built for this script type. It still works, but may look odd; the ones marked &quot;suits this script type&quot; are safer.</p> : null}
+          {threeDProblem !== null ? <p id="film-style-note" data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
+          {three && threeDProblem === null ? <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Stops for you at the plan and at test pictures. Rendering takes about 45 to 80 minutes on this Mac.</p> : null}
+        </Section>
       </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="film-style">Style</Label>
-        <select id="film-style" name="style" value={style} onChange={(e) => setStyle(e.target.value)} aria-describedby={three || threeDProblem ? "film-style-note" : undefined} className={selectClass}>
-          {FILM_STYLES.map((s) => <option key={s.id} value={s.id} disabled={s.id === "blender-3d" && threeDProblem !== null}>{s.label}{s.id === "blender-3d" && threeDProblem !== null ? " (not available now)" : ""}</option>)}
-        </select>
-        {threeDProblem !== null ? <p id="film-style-note" data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
-        {three && threeDProblem === null ? <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Stops for you at the plan and at test pictures. Rendering takes about 45 to 80 minutes on this Mac.</p> : null}
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="film-size">Shape</Label>
-        <select id="film-size" name="size" defaultValue={FILM_SIZES[0].id} className={selectClass}>
-          {FILM_SIZES.filter((s) => !three || s.id === "1080x1920").map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-        </select>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="film-length">Length</Label>
-        <select id="film-length" name="length" defaultValue={FILM_LENGTHS[0].id} className={selectClass}>
-          {FILM_LENGTHS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-        </select>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="film-lang">Narration language</Label>
-        <select id="film-lang" name="lang" defaultValue={prefill?.lang ?? "en"} className={selectClass}>
-          {FILM_LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-        </select>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="film-pace">Voice pace</Label>
-        <select id="film-pace" name="pace" defaultValue="" className={selectClass}>
-          <option value="">Normal</option>
-          {FILM_PACES.map((p) => <option key={p} value={p}>{p}% slower</option>)}
-        </select>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="film-channel">Channel (optional)</Label>
-        <select id="film-channel" name="channel" defaultValue={channels.some((c) => c.channelId === prefill?.channelId) ? prefill!.channelId! : ""} className={selectClass}>
-          <option value="">Choose later</option>
-          {channels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>)}
-        </select>
-      </div>
-      <div className="flex flex-col gap-2 md:col-span-2 xl:col-span-3">
-        <Label htmlFor="film-notes">Notes for the director (optional)</Label>
-        <textarea id="film-notes" name="notes" defaultValue={prefill?.notes} rows={4} maxLength={NOTES_MAX} className={areaClass} />
-      </div>
-      <p data-testid="film-cost" className="m-0 max-w-prose text-body text-muted md:col-span-2 xl:col-span-3">
-        Research starts when you press Start film, and uses your Claude subscription. It then stops for you to approve the plan before anything is drawn. Claude stops at about ₹{limitInr} for this film; its last reply can go over. A paid voice is counted separately.
-      </p>
-      <div className="flex flex-wrap items-center gap-4 md:col-span-2 xl:col-span-3">
-        <Button type="submit" loading={pending}>Start film</Button>
-        {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{state.error}</p> : null}
-      </div>
+
+      <aside className="flex min-w-0 flex-col gap-4">
+        <section className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-raised p-pad">
+          <h2 className="m-0 text-body font-semibold">Your film</h2>
+          <figure className="m-0 flex flex-col gap-1">
+            <img src={stylePoster(current.id)} alt="Sample frame of the chosen look" className="block aspect-video w-full rounded-control border border-border bg-surface object-cover" />
+            <figcaption className="text-small text-muted">Sample frame of {current.label}, from the style&apos;s own demo.</figcaption>
+          </figure>
+          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-body">
+            <dt className="text-muted">Script</dt><dd className="m-0 text-right">{shapeNow.title}{shape === "ladder" ? `, ${NICHES.find((n) => n.id === niche)!.label.toLowerCase()}` : ""}</dd>
+            <dt className="text-muted">Look</dt><dd className="m-0 text-right">{current.label}</dd>
+            <dt className="text-muted">Length</dt><dd className="m-0 text-right">{lengths.find((l) => l.id === lengthNow)!.label}</dd>
+            <dt className="text-muted">Narration</dt><dd className="m-0 text-right">{FILM_LANGUAGES.find((l) => l.id === lang)?.label}</dd>
+            <dt className="text-muted">Shape</dt><dd className="m-0 text-right">{sizes.find((s) => s.id === sizeNow)!.label}</dd>
+          </dl>
+
+          <div className="flex flex-col gap-2">
+            <span id="film-length-label" className="text-small font-medium">Length</span>
+            <div role="radiogroup" aria-labelledby="film-length-label" className="flex flex-wrap gap-2">
+              {lengths.map((l) => <Choice key={l.id} name="length" value={l.id} checked={lengthNow === l.id} onChange={() => setLength(l.id)} className="items-center px-3">{l.label}</Choice>)}
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <span id="film-lang-label" className="text-small font-medium">Narration language</span>
+            <div role="radiogroup" aria-labelledby="film-lang-label" className="flex flex-wrap gap-2">
+              {FILM_LANGUAGES.map((l) => <Choice key={l.id} name="lang" value={l.id} checked={lang === l.id} onChange={() => { setLang(l.id); clearHooks(); clearIdeas(); }} className="items-center px-3">{l.label}</Choice>)}
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <span id="film-size-label" className="text-small font-medium">Picture shape</span>
+            <div role="radiogroup" aria-labelledby="film-size-label" className="flex flex-wrap gap-2">
+              {sizes.map((s) => <Choice key={s.id} name="size" value={s.id} checked={sizeNow === s.id} onChange={() => setSize(s.id)} className="items-center px-3">{s.label}</Choice>)}
+            </div>
+          </div>
+
+          <details className="border-t border-rule pt-3">
+            <summary className="cursor-pointer text-small font-medium">More settings</summary>
+            <div className="flex flex-col gap-3 pt-3">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="film-pace">Voice pace</Label>
+                <select id="film-pace" name="pace" defaultValue="" className={selectClass}>
+                  <option value="">Normal</option>
+                  {FILM_PACES.map((p) => <option key={p} value={p}>{p}% slower</option>)}
+                </select>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="film-channel">Channel (optional)</Label>
+                <select id="film-channel" name="channel" defaultValue={channels.some((c) => c.channelId === prefill?.channelId) ? prefill!.channelId! : ""} className={selectClass}>
+                  <option value="">Choose later</option>
+                  {channels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>)}
+                </select>
+              </div>
+            </div>
+          </details>
+
+          <div className="flex flex-col gap-3 border-t border-rule pt-4">
+            <Button type="submit" loading={pending}>Start film</Button>
+            {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{state.error}</p> : null}
+            <p data-testid="film-cost" className="m-0 text-small text-muted">
+              Research starts when you press Start film, and uses your Claude subscription. It then stops for you to approve the plan before anything is drawn. Claude stops at about ₹{limitInr} for this film; its last reply can go over. A paid voice is counted separately.
+            </p>
+          </div>
+        </section>
+
+        <Section title="What happens next">
+          <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-body text-muted">
+            {NEXT.map((n) => <li key={n}>{n}</li>)}
+          </ol>
+        </Section>
+      </aside>
     </form>
   );
 }

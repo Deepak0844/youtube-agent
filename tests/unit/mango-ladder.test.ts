@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { ladderProblems, parseTurns, type Turns } from "@/server/mango/ladder";
+
+const turn = (n: number) => ({ problem: `problem ${n}`, fix: `fix ${n}` });
+const turns = (n: number): Turns => ({ turns: Array.from({ length: n }, (_, i) => turn(i + 1)), payoff: "This is a lock." });
+const lines = (...t: string[]) => t.map((text, i) => ({ id: `n${i + 1}`, text }));
+
+describe("ladder structure check", () => {
+  it("passes a valid 5-turn ladder with a named payoff", () => {
+    expect(ladderProblems({ turns: turns(5), lines: lines("If you wedge a door, you have a lock.", "But it slips.") })).toEqual([]);
+  });
+  it("fails with 3 turns", () => {
+    expect(ladderProblems({ turns: turns(3), lines: lines("a") })[0]).toContain("at least 4 turns");
+  });
+  it.each(["Subscribe for more", "Comment below what you think", "Follow for part two", "Like and share"])("fails a call to action: %s", (cta) => {
+    expect(ladderProblems({ turns: turns(5), lines: lines("If you wedge a door, you have a lock.", cta) }).join(" ")).toContain("call to action");
+  });
+  it("fails when the first line is not the hook, and compares Tamil NFC-normalised and trimmed", () => {
+    const hook = { text: "நீங்கள் ஒரு கதவை அடைத்தால், உங்களிடம் பூட்டு இருக்கிறது.", formula: "invention-ladder" };
+    expect(ladderProblems({ turns: turns(5), lines: lines("Something else."), hook })[0]).toContain("must be the chosen hook");
+    expect(ladderProblems({ turns: turns(5), lines: lines(`  ${hook.text.normalize("NFD")} `), hook })).toEqual([]);
+  });
+  it("does not fail on case, quotes, punctuation or spacing in the first line", () => {
+    const hook = { text: "If you hang a rope over a branch, you have a crane.", formula: "invention-ladder" };
+    expect(ladderProblems({ turns: turns(5), lines: lines("if you hang a rope over a branch  you have a CRANE"), hook })).toEqual([]);
+    expect(ladderProblems({ turns: turns(5), lines: lines("If you hang a rope over a branch, you have a crane, but the branch snaps."), hook })).toEqual([]);
+  });
+  it("does not call ordinary words a call to action", () => {
+    expect(ladderProblems({ turns: turns(5), lines: lines("A wedge is like and unlike a lever.", "Teeth follow for loops of force.", "Never subscribers-only.") })).toEqual([]);
+  });
+  it("passes with no hook given", () => {
+    expect(ladderProblems({ turns: turns(4), lines: lines("anything") })).toEqual([]);
+  });
+});
+
+describe("parseTurns", () => {
+  it("accepts the shape and rejects bad JSON, an unknown shape, an empty fix and a missing payoff", () => {
+    expect(parseTurns(JSON.stringify(turns(5)))).toMatchObject({ ok: true });
+    expect(parseTurns("{nope")).toMatchObject({ ok: false });
+    expect(parseTurns(JSON.stringify({ steps: [] }))).toMatchObject({ ok: false });
+    expect(parseTurns(JSON.stringify({ turns: [{ problem: "p", fix: " " }], payoff: "x" }))).toMatchObject({ ok: false });
+    expect(parseTurns(JSON.stringify({ turns: [turn(1)], payoff: "" }))).toMatchObject({ ok: false });
+  });
+});
