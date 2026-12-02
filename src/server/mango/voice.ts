@@ -68,6 +68,7 @@ export async function voiceFilm(
   const heard: Array<Voiced["words"][string]> = [];
   const warned: Array<string | undefined> = [];
   const r = await speakLines(deps, ctx, a.lang, a.choice, spoken, {
+    soft: (reason) => reason.startsWith("wrong words"), // a doubt about the words only: keep the last take and warn
     maxTakes: free ? FREE_TAKES : 1, // a paid voice is never bought twice by itself
     reject: async (file, i) => {
       a.onLine?.(i);
@@ -81,6 +82,7 @@ export async function voiceFilm(
 
   const voiceDir = path.join(a.filmDir, "voice");
   await mkdir(voiceDir, { recursive: true });
+  for (const x of r.soft) warned[x.index] = `${a.lines[x.index]!.id}: kept after every take failed its word check, listen to it: ${x.reason}`;
   const bad = new Map(r.bad.map((b) => [b.index, b.reason]));
   const good = a.lines.map((line, i) => ({ line, i })).filter((x) => !bad.has(x.i)); // rows come back in this order
   const keep = new Set(good.map((x) => `${x.line.id}.wav`));

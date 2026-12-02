@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
@@ -49,6 +49,9 @@ export async function guardPaidLineVoice(pendingDir: string, lineIndex: number, 
 export interface LineCheck {
   /** Null = good. Gets the audio file of a saved line or of a new take. A throw stops the step: it does not use up a take. */
   reject(file: string, lineIndex: number): Promise<string | null>;
+  /** True for a rejection that is only a doubt about the words (speech-to-text can mishear). A line whose takes all fail that way is kept
+   * (the last take) and listed in `soft` so the caller can warn, instead of stopping the whole film. Other rejections stay hard. */
+  soft?(reason: string): boolean;
   /** Takes allowed per line. Only free voices may have more than 1. */
   maxTakes: number;
   /** Called as soon as a take has cost money, before it is judged, so a later failure cannot lose the spend. */
@@ -65,10 +68,11 @@ const retakeSeed = (stageRunId: string, lineIndex: number, take: number): number
  * repaying lines 1..N. `madeMicroUsd` is what this call newly spent. With a `check`, a line that never passes is listed in `bad` and left out
  * of `rows`, so `rows` lines up with `texts` only when `bad` is empty.
  */
-export async function speakLines(deps: StageDeps, ctx: StageContext, lang: VideoLanguage, choice: VoiceChoice, texts: string[], check?: LineCheck): Promise<{ rows: VoiceLineRow[]; made: number; madeMicroUsd: number; bad: Array<{ index: number; reason: string }> }> {
+export async function speakLines(deps: StageDeps, ctx: StageContext, lang: VideoLanguage, choice: VoiceChoice, texts: string[], check?: LineCheck): Promise<{ rows: VoiceLineRow[]; made: number; madeMicroUsd: number; bad: Array<{ index: number; reason: string }>; soft: Array<{ index: number; reason: string }> }> {
   const { provider, providerId, voice, model } = choice;
   const rows: VoiceLineRow[] = [];
   const bad: Array<{ index: number; reason: string }> = [];
+  const soft: Array<{ index: number; reason: string }> = [];
   const takes = check?.maxTakes ?? 1;
   let made = 0;
   let madeMicroUsd = 0;
@@ -90,7 +94,7 @@ export async function speakLines(deps: StageDeps, ctx: StageContext, lang: Video
       // decides whether to send other words.
       if (provider.quote({ text, lang, voice, ...(model && { model }) }) > 0) {
         fillSteps();
-        bad.push({ index: lineIndex, reason: rejectedHit });
+        if (check?.soft?.(rejectedHit)) { rows.push(hit); soft.push({ index: lineIndex, reason: rejectedHit }); } else bad.push({ index: lineIndex, reason: rejectedHit });
         continue;
       }
       await dropLine(deps.db, key);
@@ -101,6 +105,16 @@ export async function speakLines(deps: StageDeps, ctx: StageContext, lang: Video
     await mkdir(pendingDir, { recursive: true, mode: 0o700 });
     let kept: VoiceLineRow | null = null;
     let reason = "";
+    let fallback: { file: string; r: Awaited<ReturnType<typeof provider.synthesise>> } | null = null; // the last free take that only failed on its words
+    // Into the content-addressed cache first, then measured: a measuring failure after paying leaves the audio findable on replay.
+    const store = async (audioPath: string, r: { priceMicroUsd: number; wordTimings: Awaited<ReturnType<typeof provider.synthesise>>["wordTimings"]; timingsKind: Awaited<ReturnType<typeof provider.synthesise>>["timingsKind"] }): Promise<VoiceLineRow> => {
+      const rel = await placeLineFile(deps.root, key, path.extname(audioPath).slice(1).toLowerCase(), audioPath);
+      const durationS = await audioSeconds(deps.mix, ctx, await safeJoin(deps.root, ...rel.split("/")));
+      const d = await hashStoredFile(deps.root, rel);
+      const { row } = await storeLine(deps.db, deps.root, { cacheKey: key, provider: providerId, bytes: d.bytes, sha256: d.sha256, durationS, wordTimings: r.wordTimings, timingsKind: r.timingsKind, filePath: rel, priceMicroUsd: r.priceMicroUsd });
+      await rm(audioPath, { force: true }); // the cache holds the copy and the row exists: a replay no longer needs the pending file
+      return row;
+    };
     for (let take = 0; take < takes && !kept; take++) {
       ctx.signal.throwIfAborted();
       await guardPaidLineVoice(pendingDir, lineIndex, key);
@@ -121,29 +135,34 @@ export async function speakLines(deps: StageDeps, ctx: StageContext, lang: Video
         const rejected = await check.reject(r.audioPath, lineIndex);
         if (rejected !== null) {
           reason = rejected;
-          await rm(r.audioPath, { force: true });
+          if (check.soft?.(rejected)) {
+            if (fallback) await rm(fallback.file, { force: true });
+            const file = path.join(pendingDir, `fallback-${lineIndex}${path.extname(r.audioPath)}`);
+            await rename(r.audioPath, file);
+            fallback = { file, r };
+          } else await rm(r.audioPath, { force: true });
           continue;
         }
       }
-      // Into the content-addressed cache first, then measured: a measuring failure after paying leaves the audio findable on replay.
-      const rel = await placeLineFile(deps.root, key, path.extname(r.audioPath).slice(1).toLowerCase(), r.audioPath);
-      const durationS = await audioSeconds(deps.mix, ctx, await safeJoin(deps.root, ...rel.split("/")));
-      const d = await hashStoredFile(deps.root, rel);
-      const { row } = await storeLine(deps.db, deps.root, { cacheKey: key, provider: providerId, bytes: d.bytes, sha256: d.sha256, durationS, wordTimings: r.wordTimings, timingsKind: r.timingsKind, filePath: rel, priceMicroUsd: r.priceMicroUsd });
-      await rm(r.audioPath, { force: true }); // the cache holds the copy and the row exists: a replay no longer needs the pending file
+      const row = await store(r.audioPath, r);
       if (check && paidVoice) {
         const rejected = await check.reject(await safeJoin(deps.root, ...row.filePath.split("/")), lineIndex);
         if (rejected !== null) {
           reason = rejected;
+          if (check.soft?.(rejected)) { kept = row; soft.push({ index: lineIndex, reason: rejected }); }
           break; // never a second paid take by itself
         }
       }
       kept = row;
+    }
+    if (!kept && fallback) { // every take only failed on its words: keep the last one, the caller warns
+      kept = await store(fallback.file, fallback.r);
+      soft.push({ index: lineIndex, reason });
     }
     await rm(path.join(pendingDir, `line-${lineIndex}.key`), { force: true });
     fillSteps();
     if (kept) rows.push(kept);
     else bad.push({ index: lineIndex, reason });
   }
-  return { rows, made, madeMicroUsd, bad };
+  return { rows, made, madeMicroUsd, bad, soft };
 }
