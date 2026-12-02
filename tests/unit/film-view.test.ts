@@ -50,6 +50,19 @@ describe("film progress from what the app sees", () => {
     const out: Array<[number, string]> = [];
     return { out, p: createFilmProgress((n, note) => out.push([n, note])) };
   };
+  it("says the drawing step started right after the voice, before the AI writes anything", () => {
+    const { out, p } = seen();
+    p.voice(13, 14);
+    p.step("build");
+    expect(out.at(-1)).toEqual([15, "The AI is drawing the film and its sound; this can be quiet for 10 minutes or more"]);
+    p.step("fix");
+    expect(out.at(-1)![1]).toBe("The AI is fixing what the checks found");
+  });
+  it("does not push the bar when the research step starts", () => {
+    const { out, p } = seen();
+    p.step("treatment");
+    expect(out).toEqual([]);
+  });
   it("moves and says so while the AI writes for minutes with no tool call", () => {
     const { out, p } = seen();
     p.voice(13, 14);

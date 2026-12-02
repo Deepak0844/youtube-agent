@@ -36,6 +36,14 @@ const TOOLS: Readonly<Record<string, readonly [number, string]>> = {
   sound_check: [68, "Checking the sound"],
 };
 
+const STEP_NOTES: Readonly<Record<string, string>> = {
+  treatment: "The AI is researching and planning the film",
+  look: "The AI is making test pictures",
+  build: "The AI is drawing the film and its sound; this can be quiet for 10 minutes or more",
+  "render and check": "The AI is rendering and checking the film",
+  fix: "The AI is fixing what the checks found",
+};
+
 export interface FilmProgress {
   voice(line: number, of: number): void;
   /** The characters one reply of the AI has written so far, as it streams. */
@@ -43,6 +51,8 @@ export interface FilmProgress {
   /** The AI started one of the film's tools. */
   tool(name: string): void;
   milestone(name: string): void;
+  /** An AI step has started: says so right away, so a long quiet stretch before its first output does not look like a hang. */
+  step(name: string): void;
   /** The final video render's own 0 to 100, with when it will be ready if the renderer can tell. */
   render(percent: number, ready?: string): void;
 }
@@ -70,6 +80,10 @@ export function createFilmProgress(write: (percent: number, note: string) => voi
     tool(name) {
       const t = Object.hasOwn(TOOLS, name) ? TOOLS[name]! : null;
       if (t) at(Math.max(t[0], Math.min(CHECKS_END, last + 1)), t[1]); // each further check still moves the bar a step
+    },
+    step: (name) => {
+      const note = Object.hasOwn(STEP_NOTES, name) ? STEP_NOTES[name]! : "The AI is working";
+      at(name === "treatment" || name === "look" ? last : VOICE[1], note); // the voice comes first, so later steps start at its end
     },
     milestone: (name) => {
       const mark = Object.hasOwn(MARKS, name) ? MARKS[name]! : 0;

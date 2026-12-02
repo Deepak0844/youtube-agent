@@ -176,6 +176,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     },
     async ai(r) {
       ctx.log(`AI: ${r.step}`);
+      progress.step(r.step);
       const scratch = await mkdtemp(path.join(tmpdir(), "mango-seed-"));
       const meter = createMeter({ rate, spentUsd: state.spentUsd, stopInr: film.limitInr });
       // The spend is written down while the run goes. The writes are chained, so none can land after the last one.
