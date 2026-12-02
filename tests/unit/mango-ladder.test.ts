@@ -51,7 +51,10 @@ describe("ladder prompts", () => {
     const t = ladderBlock("tech");
     expect(t).toContain("a loss they would feel");
     expect(t).toContain("never invent or stretch one");
-    expect(ladderBlock("tech", true)).toContain("Leave out the real-event line");
+    expect(t).toContain("one person and one place");
+    expect(t).toContain("One dry, plain joke");
+    expect(t).toContain("with no reliable source is left out");
+    expect(ladderBlock("tech", true)).toContain("Leave out the real-event line, the joke and the surprising fact");
   });
   it("asks for word captions in a ladder film only", () => {
     expect(PROMPTS.build(false, "iso-infographic", "ladder")).toContain('id starting "word-" and pass: true');
