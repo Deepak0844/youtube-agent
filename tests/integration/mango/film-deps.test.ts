@@ -98,9 +98,10 @@ describe("filmDeps", () => {
     a.ctx = { ...a.ctx, stage: { ...a.ctx.stage, name: "render" }, progress: (n, note) => seen.push([n, note]) };
     const deps = await filmDeps(a);
     const running = deps.ai({ ...request({ mode: "replay", file: CAPTURED }), step: "build" });
-    await until(async () => seen.length > 0);
+    await until(async () => seen.some(([, note]) => /^The AI is working/.test(note ?? "")));
     w.abort.abort(new Error("done looking"));
     await expect(running).rejects.toThrow(/done looking/);
+    expect(seen[0]![1]).toMatch(/^The AI is drawing the film/); // the step says so first, before the AI writes anything
     expect(seen.at(-1)![1]).toMatch(/^The AI is working: about [\d,]+ characters written so far$/);
   }, 30_000);
 
