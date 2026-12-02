@@ -1,10 +1,11 @@
 // The cartoon world's model library, on the Mac (real Blender). Nothing here is run by the app.
 //   npm run cartoon-world -- build [name]    makes the models again from engine-kit/cartoon-world/build
 //   npm run cartoon-world -- sheet <show>    draws a picture sheet (engine-kit/cartoon-world/sheets/<show>.jpg)
+//   npm run cartoon-world -- places <place>  draws a place in all its lights (sheets/place-<place>.jpg) and times a frame
 //   npm run cartoon-world -- clip <show>     draws a short video (.data/cartoon-world/<show>.mp4)
 // The shows are films like any other: drawn by the helper's own jobs, inside the sandbox.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { drawCaptions } from "../helper/blender/captions";
 import { LIMITS, runBlenderJob, type BlenderDeps } from "../helper/blender/jobs";
@@ -21,7 +22,7 @@ function build(name?: string) {
     .split("\n").filter((l) => l.startsWith("made ")).forEach((l) => console.log(l));
 }
 
-async function open(show: string) {
+async function open(show: string, setting = "") {
   if (!/^[a-z0-9-]+$/.test(show)) throw new Error("name a show from engine-kit/cartoon-world/shows");
   mkdirSync(OUT, { recursive: true });
   const film = path.join(realpathSync(OUT), "videos", ID, "mango");
@@ -29,7 +30,7 @@ async function open(show: string) {
   mkdirSync(film, { recursive: true });
   // "hero" holds the ground the other shows stand on.
   copyFileSync(path.join(WORLD, "shows", "hero.py"), path.join(film, "hero.py"));
-  copyFileSync(path.join(WORLD, "shows", `${show}.py`), path.join(film, "film.py"));
+  writeFileSync(path.join(film, "film.py"), setting + readFileSync(path.join(WORLD, "shows", `${show}.py`), "utf8"));
   const deps: BlenderDeps = {
     command: (box, script, args) => sandboxCommand({ blender: BLENDER, rules: RULES, box, script, args }),
     kitDir: path.resolve("engine-kit/blender/kit"), worldDir: WORLD, limits: LIMITS,
@@ -53,13 +54,38 @@ async function sheet(show: string) {
   const times = Array.from({ length: Math.min(24, Math.floor(dur)) }, (_, i) => i + 0.5);
   await run({ kind: "b_same", times: times.filter((_, i) => i % 7 === 2).slice(0, 4) });
   await run({ kind: "b_stills", times });
-  const across = times.length > 12 ? 8 : 6;
-  const inputs = times.flatMap((t) => ["-i", path.join(film, "stills", `t_${t}.jpg`)]);
-  const layout = times.map((_, i) => `${(i % across) * 360}_${Math.floor(i / across) * 640}`).join("|");
+  tile(times.map((t) => path.join(film, "stills", `t_${t}.jpg`)), times.length > 12 ? 8 : 6, show);
+}
+
+function tile(files: string[], across: number, name: string) {
+  const layout = files.map((_, i) => `${(i % across) * 360}_${Math.floor(i / across) * 640}`).join("|");
   mkdirSync(path.join(WORLD, "sheets"), { recursive: true });
-  const to = path.join(WORLD, "sheets", `${show}.jpg`);
-  execFileSync("ffmpeg", ["-v", "error", "-y", ...inputs, "-filter_complex", `${times.map((_, i) => `[${i}]scale=360:640[s${i}]`).join(";")};${times.map((_, i) => `[s${i}]`).join("")}xstack=inputs=${times.length}:layout=${layout}:fill=white`, "-frames:v", "1", "-q:v", "4", to]);
+  const to = path.join(WORLD, "sheets", `${name}.jpg`);
+  execFileSync("ffmpeg", ["-v", "error", "-y", ...files.flatMap((f) => ["-i", f]), "-filter_complex", `${files.map((_, i) => `[${i}]scale=360:640[s${i}]`).join(";")};${files.map((_, i) => `[s${i}]`).join("")}xstack=inputs=${files.length}:layout=${layout}:fill=white`, "-frames:v", "1", "-q:v", "4", to]);
   console.log(to);
+}
+
+/** The show draws the light numbered SHOW; its first three seconds are three views. */
+async function places(show: string) {
+  const { lights } = JSON.parse(readFileSync(path.join(WORLD, "catalog.json"), "utf8")) as { lights: string[] };
+  const keep = path.join(OUT, "places");
+  rmSync(keep, { recursive: true, force: true });
+  mkdirSync(keep, { recursive: true });
+  const views = [0.5, 1.5, 2.5];
+  const files: string[][] = views.map(() => []);
+  for (const [i, light] of lights.entries()) {
+    const { film, run } = await open(show, `SHOW = ${i}\n`);
+    await run({ kind: "b_same", times: views });
+    await run({ kind: "b_stills", times: views });
+    for (const [k, t] of views.entries()) {
+      const to = path.join(keep, `${light}-${k}.jpg`);
+      copyFileSync(path.join(film, "stills", `t_${t}.jpg`), to);
+      files[k]!.push(to);
+    }
+    const took = (await run({ kind: "b_frames", from: 1, to: 8, total: 72 })).flatMap((l) => /^@@ frame \d+ ([\d.]+)s$/.exec(l)?.[1] ?? []).map(Number).slice(1);
+    console.log(`${light}: ${(took.reduce((a, b) => a + b, 0) / took.length).toFixed(2)} s a frame (wide view)`);
+  }
+  tile(files.flat(), lights.length, `place-${show}`);
 }
 
 async function clip(show: string) {
@@ -78,8 +104,9 @@ const [what, name] = process.argv.slice(2);
 const go = async () => {
   if (what === "build") return build(name);
   if (what === "sheet" && name) return sheet(name);
+  if (what === "places" && name) return places(name);
   if (what === "clip" && name) return clip(name);
-  throw new Error("npm run cartoon-world -- build [name] | sheet <show> | clip <show>");
+  throw new Error("npm run cartoon-world -- build [name] | sheet <show> | places <place> | clip <show>");
 };
 go().catch((e: unknown) => {
   console.error(e instanceof Error ? e.message : e);

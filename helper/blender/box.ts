@@ -10,7 +10,7 @@ const MAX_INPUT = 20 * 1024 * 1024;
 const FILM_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(py|json|txt)$/;
 const VOICE_FILES = ["dur.json", "words.json"];
 const CARD_FILE = /^([a-z0-9_-]{1,40}\.png|index\.json)$/;
-const KIT_FILES = ["run.py", "kit.py", "cast.py"];
+const KIT_FILES = ["run.py", "kit.py", "cast.py", "world.py", "overlay.py"];
 const MODEL_FILE = /^[a-z0-9-]{1,60}\.glb$/;
 /** The film's own files that never change a picture, or that the app makes from the film. */
 const NOT_STAGED = new Set(["mix.py", "events.json", "texts3d.json", ".synced.json"]);

@@ -31,4 +31,30 @@ describe("blender kit", () => {
     for (const s of ['"BLENDER_EEVEE"', "taa_render_samples = 16", '"Standard"', "1080", "1920", "Blender text objects are not allowed"]) expect(run, s).toContain(s);
     expect(run.indexOf("film.update(")).toBeLessThan(run.lastIndexOf("settings()"));
   });
+  it("knows every place and every light of the catalogue, and no others", () => {
+    const c = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { places: string[]; lights: string[] };
+    const world = read("kit/world.py");
+    const keys = (name: string) => [...(new RegExp(`^${name} = \\{$([\\s\\S]*?)^\\}$`, "m").exec(world)?.[1] ?? "").matchAll(/^ {4}"([a-z-]+)":/gm)].map((m) => m[1]);
+    expect(c.places).toContain("street");
+    expect(keys("PLACES").sort()).toEqual([...c.places].sort());
+    expect(c.lights).toEqual(["sunny", "rain", "evening", "night"]);
+    expect(keys("LIGHTS")).toEqual(c.lights);
+  });
+  // Frames are drawn in batches and in any order: the world may depend on the time asked for and on nothing else.
+  it("builds the world without unseeded chance or simulation", () => {
+    for (const f of ["kit/world.py", "kit/cast.py"]) expect(read(f), f).not.toMatch(/random\.(random|uniform|randint|choice)\(|ptcache|rigidbody|time\.time|frame_current/);
+  });
+  // A card standing in the scene is blurred, lit and hidden like any object there: the words must stay sharp.
+  it("lays captions and labels over the finished picture instead of standing them in the scene", () => {
+    const kit = read("kit/kit.py");
+    expect(kit).not.toContain("CARD_DISTANCE");
+    expect(kit).not.toMatch(/KitCard|KitLead|KitDot/);
+    expect(kit).toContain("def draw_cards(self, path)");
+  });
+  it("gives a frame its name only after the words are on it", () => {
+    const run = read("kit/run.py");
+    const at = ["bpy.ops.render.render(", "kit.draw_cards(tmp)", "os.replace(tmp, path)"].map((x) => run.indexOf(x));
+    expect(at.every((x) => x > 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
 });

@@ -133,3 +133,96 @@ def save(name, animated=False):
         export_animations=animated, export_animation_mode="ACTIONS", export_force_sampling=True, export_optimize_animation_size=True, export_optimize_animation_keep_anim_armature=False, export_frame_range=False, export_anim_slide_to_zero=True,
     )
     print(f"made {name}.glb {os.path.getsize(path) // 1024} KB", flush=True)
+
+
+class Build:
+    """Puts an object together from simple solids and joins them to one mesh for each material."""
+
+    def __init__(self):
+        self.parts = {}
+
+    def bm(self, material):
+        return self.parts.setdefault(material.name, (material, bmesh.new()))[1]
+
+    def box(self, m, x0, x1, y0, y1, z0, z1, bevel=0.015, turn=None):
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1)
+        size, mid = Vector((x1 - x0, y1 - y0, z1 - z0)), Vector(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
+        for v in bm.verts:
+            v.co = Vector((v.co.x * size.x, v.co.y * size.y, v.co.z * size.z))
+        if bevel:
+            bmesh.ops.bevel(bm, geom=bm.edges[:], offset=min(bevel, min(size) * 0.4), segments=2, affect="EDGES", profile=0.5)
+        for v in bm.verts:
+            v.co = (turn @ v.co if turn else v.co) + mid
+        self._take(m, bm)
+
+    def prism(self, m, outline, y0, y1, bevel=0.03, segments=3):
+        """An outline of (x, z) points seen from the front, pulled from y0 to y1."""
+        bm = bmesh.new()
+        a, b = [bm.verts.new((x, y0, z)) for x, z in outline], [bm.verts.new((x, y1, z)) for x, z in outline]
+        bm.faces.new(a)
+        bm.faces.new(b[::-1])
+        for i in range(len(a)):
+            j = (i + 1) % len(a)
+            bm.faces.new((a[i], b[i], b[j], a[j]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if bevel:
+            bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=segments, affect="EDGES", profile=0.5, clamp_overlap=True)
+        self._take(m, bm)
+
+    def rod(self, m, a, b, r, r2=None, seg=16, bevel=0.0):
+        a, b = Vector(a), Vector(b)
+        bm = bmesh.new()
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r, radius2=r if r2 is None else r2, depth=(b - a).length)
+        if bevel:
+            rims = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) < 1e-6]
+            bmesh.ops.bevel(bm, geom=rims, offset=bevel, segments=3, affect="EDGES", profile=0.5)
+        turn = (b - a).to_track_quat("Z", "Y").to_matrix()
+        for v in bm.verts:
+            v.co = turn @ v.co + (a + b) / 2
+        self._take(m, bm)
+
+    def ball(self, m, at, size, sub=3):
+        bm = bmesh.new()
+        add_ball(bm, at, size, None, sub)
+        self._take(m, bm)
+
+    def loft(self, m, points, radii, seg=14, across=(1, 0, 0), square=2.0):
+        bm = bmesh.new()
+        add_loft(bm, points, radii, seg, across, square)
+        self._take(m, bm)
+
+    def mesh(self, m, verts, faces):
+        bm = bmesh.new()
+        vs = [bm.verts.new(v) for v in verts]
+        for f in faces:
+            bm.faces.new([vs[i] for i in f])
+        self._take(m, bm, False)
+
+    def _take(self, m, bm, fix=True):
+        if fix:
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        me = bpy.data.meshes.new("part")
+        bm.to_mesh(me)
+        bm.free()
+        self.bm(m).from_mesh(me)
+        bpy.data.meshes.remove(me)
+
+    def done(self, name="part", origin=(0, 0, 0), angle=40):
+        """Makes the objects. Edges flatter than `angle` degrees look round, the others stay crisp."""
+        out = []
+        for m, bm in self.parts.values():
+            for v in bm.verts:
+                v.co -= Vector(origin)
+            me = bpy.data.meshes.new(name)
+            bm.to_mesh(me)
+            bm.free()
+            me.materials.append(m)
+            me.shade_smooth()
+            me.set_sharp_from_angle(angle=math.radians(angle))
+            o = bpy.data.objects.new(f"{name}_{m.name.split('.')[0]}" if not name.startswith("wheel") else name, me)
+            o.location = origin
+            bpy.context.scene.collection.objects.link(o)
+            out.append(o)
+        self.parts = {}
+        return out

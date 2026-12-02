@@ -22,6 +22,48 @@ class FilmError(Exception):
     """A mistake in film.py, in words its author can act on."""
 
 
+# What a material's last word gives it: size of the pattern, how far it goes lighter and darker, bumps, stretch.
+SURFACES = {
+    "leaves": (3.4, 0.45, 0.8, (1, 1, 1)), "bark": (5.0, 0.28, 0.6, (1, 1, 0.25)), "plaster": (1.2, 0.06, 0.05, (1, 1, 1)), "concrete": (4.0, 0.09, 0.12, (1, 1, 1)), "wood": (2.4, 0.22, 0.15, (6, 6, 0.6)),
+    "earth": (2.2, 0.14, 0.30, (1, 1, 1)), "grass": (1.6, 0.18, 0.35, (1, 1, 1)), "asphalt": (9.0, 0.13, 0.20, (1, 1, 1)), "paving": (5.0, 0.10, 0.15, (1, 1, 1)),
+    "soil": (3.0, 0.30, 0.9, (1, 1, 1)), "sand": (2.4, 0.20, 0.8, (0.6, 1, 1.6)), "clay": (1.8, 0.18, 0.7, (0.4, 1, 2.2)), "gravel": (6.0, 0.25, 1.0, (1, 1, 1)), "rock": (1.6, 0.22, 1.0, (0.4, 1, 2.0)), "wetrock": (1.6, 0.28, 1.0, (0.5, 1, 1.8)),
+    "water": (0.9, 0.16, 0.0, (1, 1.6, 1)),
+}
+
+
+def lin(h):
+    return tuple((v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for v in (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)))
+
+
+def dress(m):
+    """Gives a plain coloured material the surface its name asks for. Asking twice changes nothing."""
+    kind = m.name.split(".")[0].split("_")[-1]
+    if kind not in SURFACES or "dressed" in m:
+        return m
+    m["dressed"] = True
+    size, vary, bumps, stretch = SURFACES[kind]
+    t = m.node_tree
+    b = next(n for n in t.nodes if n.type == "BSDF_PRINCIPLED")
+    c = b.inputs["Base Color"].default_value[:3]
+    co, place, puff, spread, mix = (t.nodes.new(n) for n in ("ShaderNodeTexCoord", "ShaderNodeMapping", "ShaderNodeTexNoise", "ShaderNodeMapRange", "ShaderNodeMix"))
+    t.links.new(co.outputs["Object"], place.inputs["Vector"])
+    place.inputs["Scale"].default_value = stretch
+    t.links.new(place.outputs[0], puff.inputs["Vector"])
+    puff.inputs["Scale"].default_value, puff.inputs["Detail"].default_value = size, 5
+    t.links.new(puff.outputs[0], spread.inputs["Value"])
+    spread.inputs["From Min"].default_value, spread.inputs["From Max"].default_value = 0.34, 0.66
+    mix.data_type = "RGBA"
+    t.links.new(spread.outputs[0], mix.inputs["Factor"])
+    mix.inputs["A"].default_value, mix.inputs["B"].default_value = (*(v * (1 - vary) for v in c), 1), (*(min(1.0, v * (1 + vary)) for v in c), 1)
+    t.links.new(mix.outputs["Result"], b.inputs["Base Color"])
+    if bumps:
+        n = t.nodes.new("ShaderNodeBump")
+        n.inputs["Strength"].default_value, n.inputs["Distance"].default_value = bumps, 0.05
+        t.links.new(puff.outputs[0], n.inputs["Height"])
+        t.links.new(n.outputs[0], b.inputs["Normal"])
+    return m
+
+
 def ease(x):
     x = max(0.0, min(1.0, x))
     return x * x * (3 - 2 * x)
@@ -38,6 +80,7 @@ class Library:
         with open(os.path.join(WORLD, "catalog.json"), encoding="utf-8") as f:
             self.catalog = json.load(f)
         self._moves = None
+        self._once = {}
 
     def load(self, file):
         """The new objects a model file brings, with its actions removed again."""
@@ -49,6 +92,42 @@ class Library:
             if o.type == "MESH" and not o.users_scene:
                 bpy.data.objects.remove(o)
         return [o for o in bpy.data.objects if o not in before and o.users_scene]
+
+    def copy(self, file, paint=None):
+        """The parts of a model (without bones), sharing one stored copy; `paint` recolours its main material."""
+        if file not in self._once:
+            parts = [o for o in self.load(file) if o.type == "MESH"]
+            for o in parts:
+                o.matrix_world = o.matrix_world.copy()
+                o.parent = None
+                for c in o.users_collection:
+                    c.objects.unlink(o)
+            self._once[file] = parts
+        if (file, paint) not in self._once:
+            mats = {}
+            for o in self._once[file]:
+                for s in o.material_slots:
+                    m = s.material
+                    if m and m not in mats:
+                        if paint and m.name.startswith("main"):
+                            mats[m] = m.copy()
+                            mats[m].name = m.name.split(".")[0]
+                            next(n for n in mats[m].node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (*lin(paint), 1)
+                        else:
+                            mats[m] = m
+            # dressed only now, so a painted copy starts from a plain colour
+            self._once[file, paint] = {m: dress(c.copy() if c is m else c) for m, c in mats.items()}
+        out = []
+        for o in self._once[file]:
+            n = o.copy()
+            bpy.context.scene.collection.objects.link(n)
+            for s in n.material_slots:
+                if s.material:
+                    m = self._once[file, paint][s.material]
+                    s.link = "OBJECT"
+                    s.material = m
+            out.append(n)
+        return out
 
     def moves(self):
         """{move: {bone: [(turn, shift), ...] for each 1/24 s}}, read once from the hero's file."""
@@ -88,38 +167,51 @@ def blend(a, b, w):
     return {n: (a.get(n, none)[0].slerp(b.get(n, none)[0], w), a.get(n, none)[1].lerp(b.get(n, none)[1], w)) for n in {**a, **b}}
 
 
+def along(path, t):
+    """Place, metres walked so far, speed and heading (degrees, or None when standing) at t."""
+    pts = [(a, Vector(p)) for a, p in path]
+    if t <= pts[0][0]:
+        return pts[0][1], 0.0, 0.0, None
+    done = 0.0
+    for (a, p), (b, q) in zip(pts, pts[1:]):
+        far = (q - p).length
+        if t < b:
+            if far < 0.02:
+                return p, done, 0.0, None
+            # gets going and stops over 0.3 s, at an even speed between
+            span, soft = b - a, min(0.3, (b - a) / 2)
+            top, x = 1 / (span - soft), t - a
+            k = top * x * x / (2 * soft) if x < soft else top * (x - soft / 2) if x < span - soft else 1 - top * (span - x) ** 2 / (2 * soft)
+            d = q - p
+            return p + d * k, done + far * k, far / span, math.degrees(math.atan2(d.x, -d.y))
+        done += far
+    return pts[-1][1], done, 0.0, None
+
+
 class Thing:
     def __init__(self, lib, name, at, turn, scale, colour):
         entry = lib.catalog["objects"][pick("object", name, list(lib.catalog["objects"]))]
         self.name, self.entry, self.scale = name, entry, scale
         self.root = bpy.data.objects.new(f"thing_{name}", None)
         bpy.context.scene.collection.objects.link(self.root)
-        self.parts = lib.load(entry["file"])
+        if colour and not (len(colour) == 6 and all(c in "0123456789abcdefABCDEF" for c in colour)):
+            raise FilmError(f'colour is six letters and digits, such as "E8472F", not "{colour}".')
+        self.parts = lib.copy(entry["file"], colour)
         for o in self.parts:
             if o.parent is None:
                 o.parent = self.root
-        self.wheels = [(o, o.rotation_euler.copy(), max(o.dimensions.x, o.dimensions.z) / 2) for o in self.parts if o.name.startswith("wheel")]
+        self.wheels = [(o, o.rotation_euler.copy(), o.dimensions.z / 2) for o in self.parts if o.name.startswith("wheel")]
         for o, _, _ in self.wheels:
             o.rotation_mode = "XYZ"
-        if colour:
-            self._paint(colour)
         self._at, self._turn = at, turn
         self.set()
-
-    def _paint(self, colour):
-        rgb = tuple((v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for v in (int(colour[i:i + 2], 16) / 255 for i in (0, 2, 4)))
-        for o in self.parts:
-            for s in getattr(o, "material_slots", []):
-                if s.material and s.material.name.split(".")[0] == "main":
-                    s.material = s.material.copy()
-                    next(n for n in s.material.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (*rgb, 1)
 
     def set(self, at=None, turn=None, rolled=None, show=True):
         self.root.location = self._at if at is None else at
         self.root.rotation_euler = (0, 0, math.radians(self._turn if turn is None else turn))
         self.root.scale = (self.scale,) * 3
         for o, rest, r in self.wheels:
-            o.rotation_euler = (rest.x, rest.y + (rolled or 0.0) / max(r * self.scale, 0.01), rest.z)
+            o.rotation_euler = (rest.x + (rolled or 0.0) / max(r * self.scale, 0.01), rest.y, rest.z)
         for o in self.parts:
             o.hide_render = not show
 
@@ -154,28 +246,6 @@ class Person:
         self.rest = {b.name: b.matrix_local.to_3x3() for b in self.rig.data.bones}
         self.seed = sum(map(ord, name)) % 7 * 0.37
         self.set(0.0)
-
-    # ---------------- where he is ----------------
-    @staticmethod
-    def _along(path, t):
-        """Place, metres walked so far, speed and heading (degrees, or None when standing) at t."""
-        pts = [(a, Vector(p)) for a, p in path]
-        if t <= pts[0][0]:
-            return pts[0][1], 0.0, 0.0, None
-        done = 0.0
-        for (a, p), (b, q) in zip(pts, pts[1:]):
-            far = (q - p).length
-            if t < b:
-                if far < 0.02:
-                    return p, done, 0.0, None
-                # gets going and stops over 0.3 s, at an even speed between
-                span, soft = b - a, min(0.3, (b - a) / 2)
-                top, x = 1 / (span - soft), t - a
-                k = top * x * x / (2 * soft) if x < soft else top * (x - soft / 2) if x < span - soft else 1 - top * (span - x) ** 2 / (2 * soft)
-                d = q - p
-                return p + d * k, done + far * k, far / span, math.degrees(math.atan2(d.x, -d.y))
-            done += far
-        return pts[-1][1], done, 0.0, None
 
     # ---------------- how he moves ----------------
     def _pose(self, move, seconds=None, metres=None):
@@ -218,10 +288,10 @@ class Person:
         place, facing = Vector(self._at if at is None else at), rest_turn
         pose = self._acting(moves, t)
         if path:
-            place, metres, speed, _ = self._along(path, t)
+            place, metres, speed, _ = along(path, t)
             going = self._going(path, t)
             if going > 0:
-                gait = "run" if speed > RUN_FROM or (speed == 0 and self._along(path, t - FADE)[2] > RUN_FROM) else "walk"
+                gait = "run" if speed > RUN_FROM or (speed == 0 and along(path, t - FADE)[2] > RUN_FROM) else "walk"
                 legs = self._pose(gait, metres=metres / self.scale)
                 act = next(m for a, m in reversed(moves) if a <= t or a == moves[0][0])
                 if act not in ("stand", "walk", "run"):

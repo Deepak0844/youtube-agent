@@ -1,6 +1,17 @@
 {
-  "people": { "hero": { "file": "person-hero.glb", "outfits": ["everyday", "work", "rain"] } },
-  "objects": {},
+  "people": {"hero": {"file": "person-hero.glb", "outfits": ["everyday", "work", "rain"]}},
+  "objects": {
+    "house-a": {"file": "house-a.glb", "size": [6, 6.15, 7.76], "colours": ["F2A65A", "E88080", "8FBF8A"], "wheels": false},
+    "house-b": {"file": "house-b.glb", "size": [5.6, 6.45, 8.62], "colours": ["55B3AC", "B59AD6", "F0CE57"], "wheels": false},
+    "wall": {"file": "wall.glb", "size": [3.0, 0.28, 1.21], "colours": ["E8D9BE", "DDEBE6", "E3B7A0"], "wheels": false},
+    "neem": {"file": "neem.glb", "size": [4.43, 4.34, 5.57], "colours": [], "wheels": false},
+    "bush": {"file": "bush.glb", "size": [1.42, 0.96, 0.97], "colours": [], "wheels": false},
+    "coconut": {"file": "coconut.glb", "size": [5.2, 5.1, 7.81], "colours": [], "wheels": false},
+    "auto": {"file": "auto.glb", "size": [1.28, 2.81, 1.86], "colours": ["1F8A4C", "F2B21F", "2B4C8C"], "wheels": true},
+    "light-pole": {"file": "light-pole.glb", "size": [0.3, 1.74, 6.07], "colours": [], "wheels": false}
+  },
   "moves": ["stand", "walk", "run", "wave", "point", "think", "shock", "happy", "carry", "dig", "hammer", "sit", "climb", "slip"],
-  "moods": ["happy", "worried", "shocked", "angry", "tired"]
+  "moods": ["happy", "worried", "shocked", "angry", "tired"],
+  "places": ["street"],
+  "lights": ["sunny", "rain", "evening", "night"]
 }

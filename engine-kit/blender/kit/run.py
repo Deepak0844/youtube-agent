@@ -80,6 +80,7 @@ def draw(film, kit, t, path):
     tmp = os.path.join(OUT, "tmp.png")
     bpy.context.scene.render.filepath = tmp
     bpy.ops.render.render(write_still=True)
+    kit.draw_cards(tmp)
     os.replace(tmp, path)  # a picture appears under its name only when it is whole
 
 

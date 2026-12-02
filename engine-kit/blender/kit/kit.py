@@ -11,22 +11,26 @@ import bpy
 from mathutils import Vector
 
 import cast
+import overlay
+import world
 from cast import FilmError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H, FPS = 1080, 1920, 24
 LENS, SENSOR = 50, 36
-CARD_DISTANCE = 2.0
 
 
 class Card:
-    def __init__(self, text, objs):
-        self.text, self.objs = text, objs
-        self.lead = None
+    def __init__(self, text, file, x, y, half_h, point):
+        self.text, self.file, self.x, self.y, self.half_h, self.point = text, file, x, y, half_h, point
 
-    def show(self, on):
-        for o in self.objs:
-            o.hide_render = not on
+    def point_at(self, point):
+        """Moves what the pointer line shows; call it in update for something that moves."""
+        self.point = Vector(point)
+
+    @property
+    def lead(self):
+        return None if self.point is None else (None, None, self.point)  # films made before point_at move the third item
 
 
 class Kit:
@@ -42,10 +46,10 @@ class Kit:
         self.camera = bpy.data.objects.new("KitCamera", data)
         self.scene.collection.objects.link(self.camera)
         self.scene.camera = self.camera
-        self.half_h = CARD_DISTANCE * (SENSOR / 2) / LENS
-        self.half_w = self.half_h * W / H
         self._index = None
+        self._shown = []
         self._library = None
+        self._places = []
         self._lead = "FFFFFF"  # pointer lines; dark on the light paper (set by stage)
 
     # ---------------- small maths ----------------
@@ -166,8 +170,49 @@ class Kit:
         """An object from the library. Move it with .set(at=..., turn=..., rolled=..., show=...) in update."""
         return cast.Thing(self.library, name, at, turn, scale, colour)
 
+    def travel(self, path, t):
+        """Where something on this path is at t: (place, metres gone, heading in degrees). For vehicles:
+        at, rolled, turn = kit.travel(path, t), then thing.set(at=at, rolled=rolled, turn=turn)."""
+        place, metres, _, heading = cast.along(path, t)
+        if heading is None:  # standing: it keeps facing the way it came, or the way it will go
+            ways = [(b, Vector(q) - Vector(p)) for (_, p), (b, q) in zip(path, path[1:]) if (Vector(q) - Vector(p)).length >= 0.02]
+            d = next((d for b, d in reversed(ways) if b <= t), ways[0][1] if ways else Vector((0, -1, 0)))
+            heading = math.degrees(math.atan2(d.x, -d.y))
+        return place, metres, heading
+
+    # ---------------- places ----------------
+    def place(self, name, light="sunny", around=(0, 0, 0), size=1.0, cut=0.0):
+        """Builds a place from the library round a point, with its sky and light. size is how many of your units one metre
+        of the place takes; cut is how many metres of open ground show below the front edge (y = around's y)."""
+        self._lead = "FFFFFF"
+        self.camera.data.clip_end = max(self.camera.data.clip_end, 400 * size)
+        w = world.make(self, name, light, around, size, cut)
+        self._places.append(w)
+        return w
+
+    def ground(self, layers=None, holes=()):
+        """Other layers for the open ground of the last place, from the top: [("soil", 0.9), ("sand", 2.0), ...] in metres,
+        and holes in it: [(x0, x1, z0, z1), ...], for a borehole, a pipe or a tunnel."""
+        if not self._places or not self._places[-1].cut:
+            raise FilmError("kit.ground needs a kit.place(..., cut=metres) before it.")
+        self._places[-1].ground(layers, holes)
+
+    def water(self, x0, x1, y0, y1, z, waves=0.1, deep=1.0):
+        """Open water with waves; its front side shows down to z - deep. Call .set(t, amount=1.0, rise=0.0) in update."""
+        return world.Water(self, x0, x1, y0, y1, z, waves, deep)
+
+    def smoke(self, at, colour="FFFFFF", size=1.0):
+        """Puffs that rise from a point. Call .set(t, amount=1.0) in update."""
+        return world.Smoke(self, at, colour, size)
+
     # ---------------- camera ----------------
-    def look(self, position, target):
+    def look(self, position, target, blur=0.0):
+        """blur, 0 to 1, softens what lies behind the target: for small things close to the camera."""
+        far = (Vector(target) - Vector(position)).length
+        dof = self.camera.data.dof
+        dof.use_dof = blur > 0.01
+        if dof.use_dof:
+            dof.focus_distance, dof.aperture_fstop = far, 3.2 / (blur * far)
         self.camera.location = position
         self.camera.rotation_euler = (Vector(target) - Vector(position)).to_track_quat("-Z", "Y").to_euler()
 
@@ -292,57 +337,26 @@ class Kit:
                 self._index = json.load(f)
         return self._index[text_id]
 
-    def _card(self, text_id, x, y):
+    def _card(self, text_id, x, y, point=None):
         if text_id not in self.texts:
             raise FilmError(f'"{text_id}" is not in TEXTS: list every text there.')
         if text_id in self.cards:
             raise FilmError(f'"{text_id}" is placed twice: place each text once in build().')
         info = self._picture(text_id)
-        ppu = W / (2 * self.half_w)  # picture pixels per scene unit, so a card keeps the size it was drawn at
-        w, h = info["w"] / ppu / 2, info["h"] / ppu / 2
-        cx, cy = x * self.half_w, y * self.half_h
-        if w > self.half_w * 0.94 or abs(cx) + w > self.half_w * 0.97 or abs(cy) + h > self.half_h * 0.97:
+        w, h = info["w"] / W, info["h"] / H  # half sizes, where the whole picture is -1 to 1
+        if w > 0.94 or abs(x) + w > 0.97 or abs(y) + h > 0.97:
             raise FilmError(f'"{text_id}" does not fit the picture there: shorten it or move it towards the middle.')
-        bm = bmesh.new()
-        face = bm.faces.new([bm.verts.new(v) for v in ((-w, -h, 0), (w, -h, 0), (w, h, 0), (-w, h, 0))])
-        uv = bm.loops.layers.uv.new("UVMap")
-        for loop, c in zip(face.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
-            loop[uv].uv = c
-        m = bpy.data.materials.new(f"KitCard_{text_id}")
-        m.surface_render_method = "BLENDED"
-        t = m.node_tree
-        t.nodes.clear()
-        tex = t.nodes.new("ShaderNodeTexImage")
-        tex.image = bpy.data.images.load(os.path.join(HERE, "captions3d", info["file"]))
-        tex.extension = "CLIP"
-        em, clear, mix, out = (t.nodes.new(k) for k in ("ShaderNodeEmission", "ShaderNodeBsdfTransparent", "ShaderNodeMixShader", "ShaderNodeOutputMaterial"))
-        t.links.new(tex.outputs["Color"], em.inputs["Color"])
-        t.links.new(tex.outputs["Alpha"], mix.inputs[0])
-        t.links.new(clear.outputs[0], mix.inputs[1])
-        t.links.new(em.outputs[0], mix.inputs[2])
-        t.links.new(mix.outputs[0], out.inputs["Surface"])
-        o = self.from_bm(f"KitCard_{text_id}", bm, m)
-        o.parent, o.location, o.visible_shadow = self.camera, (cx, cy, -CARD_DISTANCE), False
-        card = Card(self.texts[text_id], [o])
+        card = Card(self.texts[text_id], os.path.join(HERE, "captions3d", info["file"]), x, y, h, None if point is None else Vector(point))
         self.cards[text_id] = card
-        return card, (cx, cy), h
+        return card
 
     def caption(self, text_id, y=0.66):
         """The big caption, centred; y is from -1 (bottom) to 1 (top)."""
-        return self._card(text_id, 0.0, y)[0]
+        return self._card(text_id, 0.0, y)
 
     def label(self, text_id, x, y, point=None):
         """A small label at a fixed place on screen; with `point` (a 3D position), a line goes from it to that point."""
-        card, (cx, cy), h = self._card(text_id, x, y)
-        if point is not None:
-            ink = self.flat(f"KitLead_{text_id}", self._lead)
-            line = self.tube(f"KitLead_{text_id}", [(0, 0, 0), (0, 0, 0)], 0.0022, ink)
-            dot = self.ball(f"KitDot_{text_id}", (0, 0, 0), 0.006, ink, None, 2)
-            for o in (line, dot):
-                o.parent, o.visible_shadow = self.camera, False
-            card.objs += [line, dot]
-            card.lead = (line, dot, Vector(point), cx, cy, h)
-        return card
+        return self._card(text_id, x, y, point)
 
     def check_all_placed(self):
         missing = [i for i in self.texts if i not in self.cards]
@@ -350,18 +364,24 @@ class Kit:
             raise FilmError(f"These TEXTS are never placed with kit.caption or kit.label: {', '.join(missing[:8])}.")
 
     def after_update(self, t):
-        """Called after the film's update(t): shows the texts of this moment and draws their pointer lines."""
+        """Called after the film's update(t): moves the places, and notes the texts of this moment and where they point."""
+        for w in self._places:
+            w.update(t)
         bpy.context.view_layer.update()
+        self._shown = []
+        tall = SENSOR / 2 / LENS  # half the picture's height at distance 1
         for card in self.cards.values():
-            on = card.text["t0"] <= t < card.text["t1"]
-            card.show(on)
-            if on and card.lead:
-                line, dot, point, cx, cy, h = card.lead
-                local = self.camera.matrix_world.inverted() @ point
-                end = local * (CARD_DISTANCE / -local.z) if local.z < -1e-3 else None
-                if end is None or abs(end.x) > self.half_w or abs(end.y) > self.half_h:
-                    line.hide_render = dot.hide_render = True  # the point is out of view: no line to nowhere
-                    continue
-                start = (cx, cy + (h if end.y > cy else -h), -CARD_DISTANCE)
-                self.set_pts(line, [start, tuple(end)])
-                dot.location = end
+            if not card.text["t0"] <= t < card.text["t1"]:
+                continue
+            end = None
+            if card.point is not None:
+                local = self.camera.matrix_world.inverted() @ card.point
+                if local.z < -1e-3:
+                    x, y = local.x / -local.z / (tall * W / H), local.y / -local.z / tall
+                    end = (x, y) if abs(x) <= 1 and abs(y) <= 1 else None  # out of view: no line to nowhere
+            self._shown.append((card, end))
+
+    def draw_cards(self, path):
+        """Lays the texts of this moment over the drawn picture, so no blur, light or object of the scene touches them."""
+        if self._shown:
+            overlay.lay(path, [(c.file, c.x, c.y, c.half_h, end) for c, end in self._shown], self._lead, W)
