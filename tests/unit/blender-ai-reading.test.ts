@@ -12,7 +12,7 @@ const three = () => [PROMPTS.treatment("blender-3d"), PROMPTS.look("blender-3d")
 describe("the 3D style", () => {
   it("is on the New video form, tall only", () => {
     const asked = { ...brief, slowerPct: undefined, style: "blender-3d", channelId: null, requestId: crypto.randomUUID() };
-    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard", "blender-3d"]);
+    expect(FILM_STYLES.map((s) => s.id).slice(0, 3)).toEqual(["iso-infographic", "whiteboard", "blender-3d"]);
     expect(parseFilmRequest(asked)).toMatchObject({ ok: true });
     expect(parseFilmRequest({ ...asked, size: "1920x1080" })).toEqual({ ok: false, message: "A 3D film is tall only." });
     expect(filmStyle("blender-3d")?.label).toBe("3D (Blender)");

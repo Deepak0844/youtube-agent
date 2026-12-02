@@ -16,7 +16,21 @@ export const FILM_LENGTHS = [
 ] as const;
 export const FILM_LANGUAGES = [{ id: "en", label: "English" }, { id: "ta", label: "Tamil" }] as const;
 /** The film styles in the kit (engine-kit/mango/styles/<id>; 3D's files are engine-kit/blender). A film saved without one is isometric. */
-export const FILM_STYLES = [{ id: "iso-infographic", label: "Isometric Infographic" }, { id: "whiteboard", label: "Whiteboard" }, { id: "blender-3d", label: "3D (Blender)" }] as const;
+export const FILM_STYLES = [
+  { id: "iso-infographic", label: "Isometric Infographic" },
+  { id: "whiteboard", label: "Whiteboard" },
+  { id: "blender-3d", label: "3D (Blender)" },
+  { id: "scifi-toon", label: "Sci-Fi Sitcom Toon" },
+  { id: "isometric-picture-book", label: "Isometric People Scene" },
+  { id: "rubber-hose", label: "1930s Rubber Hose Cartoon" },
+  { id: "crayon-book", label: "Crayon Picture Book" },
+  { id: "risograph", label: "Risograph Print" },
+  { id: "urban-sketch", label: "Urban Sketch (pen and wash)" },
+  { id: "watercolor", label: "Watercolor Brush" },
+  { id: "sketchnote", label: "Sketchnote" },
+  { id: "stick-explainer", label: "Stick-figure Explainer" },
+  { id: "flat-space-explainer", label: "Scale Zoom Explainer" },
+] as const;
 export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
 /** The listed style, or undefined for a value that is not in the list: it names a folder, so nothing else is ever used. */
 export const filmStyle = (id: string = FILM_STYLES[0].id) => FILM_STYLES.find((s) => s.id === id);
@@ -37,7 +51,7 @@ export const filmRequestSchema = z.object({
   channelId: z.string().max(200).nullable(),
   /** Made once each time the form is opened: one id starts at most one film. */
   requestId: z.uuid("Reload the page and try again."),
-  style: z.enum(["iso-infographic", "whiteboard", "blender-3d"], "Pick a style from the list.").optional(),
+  style: z.enum(FILM_STYLES.map((s) => s.id) as [FilmStyle, ...FilmStyle[]], "Pick a style from the list.").optional(),
   slowerPct: z.literal(FILM_PACES, "Pick a voice pace from the list.").optional(),
   shape: z.enum(["explain", "ladder", "story"], "Pick a script shape from the list.").optional(),
   niche: z.enum(["objects", "tech", "science-history", "money"], "Pick a topic area from the list.").optional(),

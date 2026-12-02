@@ -72,7 +72,19 @@ export const SOUND_REFERENCE = `The sound library, so you can write mix.py witho
 - core.audio.sfx: click(pitch, v), clack(pitch, v), crash(v), whoosh(d, v), creak(v), thump(v, f), step(v), ding(v), pop(v), rumble(d, v), ignite(v), roar(d, v), heartbeat(v), noise(d), brown(d), t_(d), env_exp(d, tau), lp(x, f, o), hp(x, f, o), bp(x, lo, hi, o), norm(x, p), compress(x, thr, ratio, att, rel), limit(x, ceil, look), add(buf, x, at, gain, pan)
 - add() mixes mono x into buf, a stereo array of shape (samples, 2), starting at the time given by at (seconds); pan is -1 to 1.
 - core.audio.pluck: pluck(preset, pitch, dur, vel) and strum(preset, pitches, dur, vel, spread, up); pitch is a name like 'D3' or a midi number; presets: guqin, pipa, shamisen, koto, banjo, acoustic_guitar, nylon_guitar, upright_bass_pizz, harp, kalimba, music_box.`;
+/** A style whose drawing code is the .js files of its own demo: no fonts or engine folder of its own to point at. */
+const OWN_CODE = "The style's drawing code is in ref/style/demo/index.html and the .js (and any .json) files beside it: read the ones this film needs and copy them with copy_from_ref into film/ (keep their names) rather than retyping them; the demo's index.html and main.js show how the page loads them. The demo's fonts are not here: fetch_font the families ref/style/STYLE.md names, and put their credits in film/CREDITS.";
 const ENGINE: Record<Exclude<FilmStyle, "blender-3d">, string> = {
+  "scifi-toon": OWN_CODE,
+  "isometric-picture-book": OWN_CODE,
+  "rubber-hose": OWN_CODE,
+  "crayon-book": OWN_CODE,
+  risograph: OWN_CODE,
+  "urban-sketch": OWN_CODE,
+  watercolor: OWN_CODE,
+  sketchnote: OWN_CODE,
+  "stick-explainer": OWN_CODE,
+  "flat-space-explainer": OWN_CODE,
   "iso-infographic": "ref/style/demo/engine.js is the style's drawing engine: copy it with copy_from_ref if you use it.",
   // film/fonts/ is the app's folder, so the style's handwriting font is copied beside the page instead.
   whiteboard: "ref/style/demo/engine/wb.js is the style's drawing engine: copy it with copy_from_ref to film/engine/wb.js. Its handwriting is the font ref/style/demo/fonts/EMSTech.json: copy it to film/EMSTech.json and load it with loadFont('tech', 'EMSTech.json'). Put that font's credit from ref/style/demo/CREDITS in film/CREDITS. For the captions, fetch_font Architects Daughter, weight 400.",
