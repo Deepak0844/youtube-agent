@@ -19,6 +19,14 @@ const GUIDES: Record<string, string> = { "DIRECTOR.md": "guides/DIRECTOR.md", "T
 const STYLES: Record<string, string[]> = {
   "iso-infographic": [],
   whiteboard: ["demo/engine/*.js", "demo/fonts/EMSTech.json", "demo/fonts/OFL-ArchitectsDaughter.txt", "demo/CREDITS"],
+  // Styles whose whole drawing code is the demo's own top-level .js files. Their fonts are fetched by the film (fetch_font), not copied.
+  "scifi-toon": [],
+  "isometric-picture-book": [],
+  "rubber-hose": [],
+  risograph: [],
+  "crayon-book": [],
+  "urban-sketch": [],
+  watercolor: [],
 };
 const styleFiles = (slug: string) => ["STYLE.md", "DEMO.md", "style.json", "poster.jpg", "demo/index.html", "demo/mix.py", "demo/*.js", ...STYLES[slug]!].map((f) => `styles/${slug}/${f}`);
 const git = (...args: string[]) => execFileSync("git", ["-C", clone, ...args], { maxBuffer: 32 * 1024 * 1024 });

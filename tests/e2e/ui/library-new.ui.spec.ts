@@ -19,7 +19,7 @@ test("New video offers the film form, says the cost, and explains why a film can
   await expect(page.getByTestId("film-cost")).toContainText("₹400");
   await expect(page.getByTestId("film-blocker")).toContainText("switched off");
   await expect(page.getByLabel("Length").locator("option")).toHaveText(["30 to 60 seconds", "60 to 90 seconds"]);
-  await expect(page.getByLabel("Style").locator("option")).toHaveText(["Isometric Infographic", "Whiteboard", /^3D \(Blender\)/]); // 3D says "(not available now)" when this computer cannot draw it
+  await expect(page.getByLabel("Style").locator("option")).toHaveText(["Isometric Infographic", "Whiteboard", /^3D \(Blender\)/, "Sci-Fi Sitcom Toon", "Isometric People Scene", "1930s Rubber Hose Cartoon", "Crayon Picture Book", "Risograph Print", "Urban Sketch (pen and wash)", "Watercolor Brush"]); // 3D says "(not available now)" when this computer cannot draw it
   await page.getByLabel("Style").selectOption("whiteboard");
   await expect(page.getByLabel("Voice pace").locator("option")).toHaveText(["Normal", "10% slower", "15% slower", "20% slower"]);
   await noPageScroll(page);
