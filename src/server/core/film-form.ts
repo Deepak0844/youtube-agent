@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { VOICE_NAME_MAX } from "@/server/core/voice-profiles";
 import type { FilmBrief } from "@/server/mango/prompts";
 
 // The New video form for a Mango film. Pure: no IO.
@@ -89,6 +90,8 @@ export const filmRequestSchema = z.object({
   slowerPct: z.literal(FILM_PACES, "Pick a voice pace from the list.").optional(),
   shape: z.enum(["explain", "ladder", "story"], "Pick a script shape from the list.").optional(),
   niche: z.enum(["objects", "tech", "science-history", "money"], "Pick a topic area from the list.").optional(),
+  /** A VoiceStudio profile name chosen for this film; absent = the default voice route. */
+  voice: z.string().trim().min(1).max(VOICE_NAME_MAX, "That voice name is too long.").optional(),
   theme: z.enum(STORY_THEMES.map((t) => t.id) as [StoryTheme, ...StoryTheme[]], "Pick a story theme from the list.").optional(),
   hook: z.object({ text: z.string().trim().min(1, "The hook cannot be empty.").max(200, "Keep the hook to 200 characters or fewer."), textEn: z.string().trim().min(1).max(200, "Keep the English hook to 200 characters or fewer.").optional(), formula: z.string().trim().min(1, "Pick a hook from the list.").max(60) }).optional(),
 }).refine((f) => f.style !== "blender-3d" || f.size === "1080x1920", "A 3D film is tall only.")
@@ -106,5 +109,5 @@ export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest }
 
 export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {
   const g = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : "");
-  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
+  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, voice: g("voice") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
 }

@@ -28,6 +28,8 @@ export interface FilmBrief {
   niche?: LadderNiche;
   /** Kids stories only: the moral the story is built around. */
   theme?: StoryTheme;
+  /** A VoiceStudio profile for this film's narration. Absent: the default voice route. Not shown to the drawing AI. */
+  voice?: string;
   hook?: FilmHook;
 }
 

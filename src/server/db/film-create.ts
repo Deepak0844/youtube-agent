@@ -12,6 +12,7 @@ import { advanceVideo, type EnqueueOnly } from "@/server/db/pipeline";
 import { film3dProblem } from "@/server/db/worker-film3d";
 import { loadEngineSwitch, loadFilmStopInr } from "@/server/db/system-settings";
 import { createVideoRow, type VideoFormat, type VideoLanguage } from "@/server/db/videos";
+import { loadVoiceChoices } from "@/server/db/voice-profiles";
 import { createVoiceFor } from "@/worker/stages/voice-for";
 
 // SAFETY: the one place a Mango film is started, called only by the New video form. A film row lets the worker spend on
@@ -20,9 +21,16 @@ import { createVoiceFor } from "@/worker/stages/voice-for";
 export interface FilmChecks {
   /** Why no voice can be used for this film, or null. Reserves and pays nothing. */
   voiceProblem(lang: VideoLanguage, format: VideoFormat): Promise<string | null>;
+  /** Why the voice profile the owner chose cannot be used, or null. Absent in a fake that never picks one. */
+  voiceChoiceProblem?(name: string): Promise<string | null>;
 }
 
 const realChecks = (db: pg.Pool): FilmChecks => ({
+  async voiceChoiceProblem(name) {
+    const v = await loadVoiceChoices(db);
+    if (v.defaultName === null) return "A voice profile can only be chosen when narration comes from VoiceStudio.";
+    return v.profiles.some((p) => p.name === name) ? null : "That voice is not in VoiceStudio. Reload the page and pick one from the list.";
+  },
   async voiceProblem(lang, format) {
     try {
       // The voice is only built, then dropped: nothing is spoken, reserved or paid. The local voices still need a scope named
@@ -54,7 +62,7 @@ type Made = { ok: true; videoId: string } | { ok: false; message: string };
 async function existing(db: pg.Pool, requestId: string, brief: FilmBrief): Promise<Made | null> {
   const row = (await db.query<{ video_id: string; brief: FilmBrief }>("select video_id, brief from films where request_id = $1", [requestId])).rows[0];
   if (!row) return null;
-  const asked = (b: FilmBrief) => JSON.stringify([b.topic, b.size, b.seconds, b.lang, b.notes ?? "", filmStyle(b.style)?.id, b.slowerPct ?? 0, b.shape ?? "", b.niche ?? "", b.theme ?? "", b.hook ? [b.hook.text, b.hook.textEn ?? "", b.hook.formula] : ""]);
+  const asked = (b: FilmBrief) => JSON.stringify([b.topic, b.size, b.seconds, b.lang, b.notes ?? "", filmStyle(b.style)?.id, b.slowerPct ?? 0, b.shape ?? "", b.niche ?? "", b.theme ?? "", b.voice ?? "", b.hook ? [b.hook.text, b.hook.textEn ?? "", b.hook.formula] : ""]);
   return asked(row.brief) === asked(brief) ? { ok: true, videoId: row.video_id } : { ok: false, message: "This form was already used for another film. Reload the page to start a new one." };
 }
 
@@ -68,7 +76,7 @@ export async function startFilm(db: pg.Pool, queue: EnqueueOnly, actor: GateActo
   const format: VideoFormat = brief.size === "1920x1080" ? "long" : "short";
   const three = isBlender(brief.style);
   // A 3D film is refused before anything is made or spent when this computer cannot draw it.
-  const blocked = (await filmBlocker(db)) ?? (three ? await film3dProblem(db) : null) ?? (await checks.voiceProblem(brief.lang, format));
+  const blocked = (await filmBlocker(db)) ?? (three ? await film3dProblem(db) : null) ?? (await checks.voiceProblem(brief.lang, format)) ?? (brief.voice ? await checks.voiceChoiceProblem?.(brief.voice) ?? null : null);
   if (blocked) return { ok: false, message: blocked };
   if (channelId !== null && !(await db.query("select 1 from youtube_channels where channel_id = $1 and status = 'connected'", [channelId])).rowCount) return { ok: false, message: "That channel is not connected." };
   const limit = await loadFilmStopInr(db);
