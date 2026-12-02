@@ -1,6 +1,6 @@
 """Loads film.py and draws it. Run by the app inside the Blender sandbox; a film never runs this itself.
 
-    run.py -- meta                  what the film says about itself (DUR, EV, TEXTS) -> out/meta.json
+    run.py -- meta                  what the film says about itself (DUR, EV, TEXTS, LINES) -> out/meta.json
     run.py -- stills T [T ...]      single moments, in the order given -> out/stills/t_<T>.png
     run.py -- frames FROM TO        frames at 24 fps, frame n being time (n-1)/24 -> out/frames/f_NNNN.png
 
@@ -89,7 +89,10 @@ def main(argv):
     film = load_film()
     if mode == "meta":
         with open(os.path.join(OUT, "meta.json"), "w", encoding="utf-8") as f:
-            json.dump({"dur": film.DUR, "ev": film.EV, "texts": film.TEXTS}, f, ensure_ascii=False)
+            about = {"dur": film.DUR, "ev": film.EV, "texts": film.TEXTS}
+            if hasattr(film, "LINES"):  # when each voice line starts; the app makes the word captions from it
+                about["lines"] = film.LINES
+            json.dump(about, f, ensure_ascii=False)
         return
     kit = Kit(film.TEXTS)
     settings()

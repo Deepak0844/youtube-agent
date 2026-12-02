@@ -195,6 +195,70 @@ describe("meta", () => {
   });
 });
 
+describe("meta with LINES", () => {
+  const LINES = { n01: 0.5, n02: 2 };
+  const read = (f: string) => JSON.parse(readFileSync(path.join(film, f), "utf8")) as unknown;
+  const voiced = () => {
+    writeFileSync(path.join(film, "lines.json"), JSON.stringify([{ id: "n01", text: "Dig deep." }, { id: "n02", text: "Then stop.", say: "Then stop now." }]));
+    writeFileSync(path.join(film, "voice", "dur.json"), JSON.stringify({ n01: 1, n02: 2 }));
+    writeFileSync(path.join(film, "voice", "words.json"), JSON.stringify({ n01: [{ word: "Dig", startS: 0, endS: 0.5 }, { word: "deep.", startS: 0.5, endS: 1 }], n02: [] }));
+  };
+
+  it("writes word captions and cues when the film gives LINES", async () => {
+    voiced();
+    writeFileSync(path.join(film, "cues.json"), "THE FILM'S");
+    plan({ meta: { ...META, lines: LINES } });
+    expect(await job({ kind: "b_meta" })).toMatchObject({ code: 0 });
+    expect(read("events.json")).toEqual({ dur: 3, ev: META.ev, lines: LINES });
+    const words = [{ id: "w-0001", text: "Dig deep.", t0: 0.5, t1: 1.9 }, { id: "w-0002", text: "Then stop.", t0: 2, t1: 3 }];
+    expect(read("words3d.json")).toEqual(words);
+    expect(read("cues.json")).toEqual([{ t0: 0.5, t1: 1.5, text: "Dig deep." }, { t0: 2, t1: 3, text: "Then stop." }]);
+    expect(drawn).toEqual([[...META.texts, ...words.map((w) => ({ id: w.id, text: w.text, style: "word" }))]]);
+  });
+  it("puts the word captions in the box the frames are drawn in", async () => {
+    voiced();
+    plan({ meta: { ...META, lines: LINES } });
+    await job({ kind: "b_meta" });
+    let seen = false;
+    const base = deps();
+    await job({ kind: "b_stills", times: [1] }, { deps: deps({ command: (box, script, args) => { seen = existsSync(path.join(box, "words3d.json")); return base.command(box, script, args); } }) });
+    expect(seen).toBe(true);
+  });
+  it("gives an old film without LINES none, and keeps its own cues", async () => {
+    voiced();
+    writeFileSync(path.join(film, "words3d.json"), "[1]");
+    writeFileSync(path.join(film, "cues.json"), "THE FILM'S");
+    expect(await job({ kind: "b_meta" })).toMatchObject({ code: 0 });
+    expect(existsSync(path.join(film, "words3d.json"))).toBe(false);
+    expect(readFileSync(path.join(film, "cues.json"), "utf8")).toBe("THE FILM'S");
+    expect(read("events.json")).toEqual({ dur: 3, ev: META.ev });
+    expect(drawn).toEqual([META.texts]);
+  });
+  it("refuses by name what LINES gets wrong", async () => {
+    voiced();
+    for (const [meta, why] of [
+      [{ ...META, lines: { ...LINES, n09: 1 } }, /film\.py.*"n09".*not in lines\.json.*n01, n02/],
+      [{ ...META, lines: { ...LINES, constructor: 1 } }, /film\.py.*"constructor".*not in lines\.json/],
+      [{ ...META, lines: { n01: 0.5 } }, /film\.py.*no start for "n02"/],
+      [{ ...META, lines: { n01: 0.5, n02: 3 } }, /film\.py.*"n02".*after the film ends/],
+      [{ ...META, lines: LINES, texts: [{ ...META.texts[0], id: "w-0001" }] }, /film\.py.*w-/],
+    ] as const) {
+      lines = [];
+      plan({ meta });
+      expect((await job({ kind: "b_meta" })).code).toBe(1);
+      expect(lines.join("\n")).toMatch(why);
+    }
+    expect(drawn).toEqual([]);
+  });
+  it("says to voice the lines first when a line has no voice", async () => {
+    voiced();
+    writeFileSync(path.join(film, "voice", "dur.json"), JSON.stringify({ n01: 1 }));
+    plan({ meta: { ...META, lines: LINES } });
+    expect((await job({ kind: "b_meta" })).code).toBe(1);
+    expect(lines.join("\n")).toMatch(/film\.py.*"n02".*voice_lines/);
+  });
+});
+
 describe("pictures", () => {
   it("makes stills as jpg under the asked names", async () => {
     await job({ kind: "b_stills", times: [0, 1.5] });

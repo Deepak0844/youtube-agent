@@ -3,10 +3,11 @@ import { randomBytes } from "node:crypto";
 import { lstat, mkdir, readdir, rename, rm, statfs, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { BLENDER_FPS, metaSchema, type BlenderJob, type BlenderSize, type FilmText } from "../../src/server/mango/blender-jobs";
+import { BLENDER_FPS, metaSchema, type BlenderJob, type BlenderSize, type CaptionPicture } from "../../src/server/mango/blender-jobs";
 import { openRegular } from "../../src/server/storage/regular-file";
 import { pictureKey, reallyInBox, stageBox, takePng } from "./box";
 import { runLimited, type Limited } from "./limited";
+import { spokenCaptions } from "./words";
 
 // SECURITY CONTROL: the six jobs of a 3D film. Each runs Blender, when it needs it, in a box made new for it beside the
 // film folder and removed afterwards; only named outputs are taken from the box into the film folder.
@@ -30,7 +31,7 @@ export interface BlenderDeps {
   worldDir: string;
   limits: typeof LIMITS;
   /** Draws the captions of these texts as pictures into `outDir`. */
-  captions(texts: FilmText[], outDir: string): Promise<void>;
+  captions(texts: CaptionPicture[], outDir: string): Promise<void>;
   freeBytes?(dir: string): Promise<number>;
 }
 
@@ -113,14 +114,25 @@ export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: Blende
           o.onLine(`film.py's DUR, EV or TEXTS are not right: ${meta.error.issues.slice(0, 3).map((i) => `${i.path.join(".") || "value"}: ${i.message}`).join("; ")}`.slice(0, 500));
           return { code: 1, timedOut: false };
         }
-        for (const [name, body] of [["events.json", { dur: meta.data.dur, ev: meta.data.ev }], ["texts3d.json", meta.data.texts]] as const) {
-          await rm(path.join(filmDir, name), { recursive: true, force: true });
-          await writeFile(path.join(filmDir, name), JSON.stringify(body), { flag: "wx" });
-        }
-        const cards = path.join(filmDir, "captions3d");
-        await rm(cards, { recursive: true, force: true });
+        const { dur, ev, texts, lines } = meta.data;
+        let spoken: Awaited<ReturnType<typeof spokenCaptions>> | undefined;
         try {
-          await d.captions(meta.data.texts, cards);
+          if (lines) spoken = await spokenCaptions(filmDir, dur, lines);
+        } catch (e) {
+          o.onLine((e as Error).message.slice(0, 500));
+          return { code: 1, timedOut: false };
+        }
+        const write = async (name: string, body: unknown) => {
+          await rm(path.join(filmDir, name), { recursive: true, force: true });
+          if (body !== undefined) await writeFile(path.join(filmDir, name), JSON.stringify(body), { flag: "wx" });
+        };
+        await write("events.json", { dur, ev, lines });
+        await write("texts3d.json", texts);
+        await write("words3d.json", spoken?.words);
+        if (spoken) await write("cues.json", spoken.cues); // a film without LINES keeps the cues it wrote itself
+        try {
+          const words = (spoken?.words ?? []).map((w) => ({ id: w.id, text: w.text, style: "word" as const }));
+          await d.captions([...texts, ...words], path.join(filmDir, "captions3d"));
         } catch (e) {
           o.onLine(e instanceof Error ? e.message.slice(0, 300) : "the captions could not be drawn");
           return { code: 1, timedOut: false };

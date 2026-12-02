@@ -18,6 +18,7 @@ from cast import FilmError
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H, FPS = 1080, 1920, 24
 LENS, SENSOR = 50, 36
+WORD_Y = 0.60  # where the app's own word captions sit
 
 
 class Card:
@@ -39,6 +40,11 @@ class Kit:
     def __init__(self, texts):
         self.texts = {t["id"]: t for t in texts}
         self.cards = {}
+        self._words = []  # the app's word captions: not the film's to place, and not counted among its TEXTS
+        path = os.path.join(HERE, "words3d.json")
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                self._words = json.load(f)
         self.scene = bpy.context.scene
         data = bpy.data.cameras.new("KitCamera")
         data.lens, data.sensor_fit, data.sensor_height = LENS, "VERTICAL", SENSOR
@@ -380,6 +386,10 @@ class Kit:
                     x, y = local.x / -local.z / (tall * W / H), local.y / -local.z / tall
                     end = (x, y) if abs(x) <= 1 and abs(y) <= 1 else None  # out of view: no line to nowhere
             self._shown.append((card, end))
+        for word in self._words:
+            if word["t0"] <= t < word["t1"]:
+                info = self._picture(word["id"])
+                self._shown.append((Card(word, os.path.join(HERE, "captions3d", info["file"]), 0.0, WORD_Y, info["h"] / H, None), None))
 
     def draw_cards(self, path):
         """Lays the texts of this moment over the drawn picture, so no blur, light or object of the scene touches them."""
