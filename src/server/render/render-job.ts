@@ -133,8 +133,12 @@ export function renderPlan(job: Omit<RenderJob, "inDir" | "outDir">, at: { host:
   const c = job.config;
   const tool = job.kind === "mango-render" ? toolRun("/opt/mango", "/in", "/out", job.film!) : null;
   // umask 000: what uid 10001 makes inside /out (a stills folder) must be removable by the worker.
+  // The runners keep only a run's last 8 lines, so the reading check's failing texts are printed last, each text once.
+  const run = job.film?.job.kind === "readcheck"
+    ? `out=$(node "$@"); c=$?; printf '%s\\n' "$out" | grep -v '^BAD'; printf '%s\\n' "$out" | awk -F' at ' '/^BAD/ && !seen[$1]++' | head -n 8; exit $c`
+    : 'exec node "$@"';
   const film = tool
-    ? { command: { entrypoint: "sh", args: ["-c", 'umask 000; exec node "$@"', "node", ...tool.args], extra: FILM_FLAGS } }
+    ? { command: { entrypoint: "sh", args: ["-c", `umask 000; ${run}`, "node", ...tool.args], extra: FILM_FLAGS } }
     : job.kind === "mango-sound"
       ? { command: { entrypoint: "sh", args: ["/opt/mango/sound.sh", String(job.sound!.fps), String(job.sound!.grain)], extra: FILM_FLAGS } }
       : { kitDir: at.kitDir };

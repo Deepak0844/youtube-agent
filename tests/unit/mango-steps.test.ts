@@ -182,6 +182,9 @@ describe("runFilm when Claude has no saved session", () => {
     expect(w.runs[2]!).toMatchObject({ step: "build", session: { resume: false } });
     expect(w.runs[2]!.prompt).toContain("You are making one film");
     expect(w.runs[2]!.prompt).toContain("This app runs the guides' commands for you");
+    // The task says the guides were read already: in a new session they were not.
+    for (const need of ["first read ref/guides/DIRECTOR.md, ref/style/STYLE.md, input/brief.md, film/TREATMENT.md and film/FACTS.md", "even where the task below says"]) expect(w.runs[2]!.prompt).toContain(need);
+    expect(w.runs[1]!.prompt).not.toContain("first read ref/guides/DIRECTOR.md, ref/style/STYLE.md");
   });
 });
 
