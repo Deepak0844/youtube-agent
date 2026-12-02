@@ -30,7 +30,8 @@ function words(text: string): Word[] {
   // "1,000" is one number and "3.5" is "three point five": without this, 3.5 would read the same as 35.
   const plain = text.normalize("NFC").toLowerCase().replace(/(\d),(?=\d)/g, "$1").replace(/(\d)\.(?=\d)/g, "$1 point ");
   return plain.split(/[\s\p{Pd}]+/u).flatMap((raw) => {
-    const w = raw.replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+    // British -tre reads the same as American -ter (centre/center); speech-to-text picks either.
+    const w = raw.replace(/[^\p{L}\p{M}\p{N}]/gu, "").replace(/(\p{L}{2,})tre(s?)$/u, "$1ter$2");
     if (!w) return [];
     const no = w === "not" || w === "no" || w === "never" || w === "cannot" || /n['’]t\P{L}*$/u.test(raw);
     return /^\d+$/.test(w) ? spoken(w).map((x) => ({ w: x, no: false, num: true })) : [{ w, no, num: isNumber(w) }];
