@@ -91,7 +91,7 @@ describe("film styles", () => {
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
   const brief = { topic: "T", size: "1080x1920" as const, seconds: [60, 90] as [number, number], lang: "en" as const };
   it("isometric prompts are pinned byte for byte", () => {
-    const pinned = ["4be254b7b928ff3b1eed56e0f5ca2edcb15ce6deb9c3fdd353d7b29cd04a42c4", "f4226bb90c2a40eec1d0fb279205815f7688670323e44e72831d5ff0481ffbf8", "baa2fbc6658155d5791f1cd9ede52238c78e63d51cf678b0cc5cbaa297057515", "3d26ea16c9b4d5cbe7be281b6236325127b4d904e12249f6fcc1352afe60c7e1", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "95d40b3c34e023a0d18d2352e0d52d31cc3138a30ad60801e1d209ddb9ae9f88"];
+    const pinned = ["4be254b7b928ff3b1eed56e0f5ca2edcb15ce6deb9c3fdd353d7b29cd04a42c4", "dc16c4b2b1e1fb05a21e12a29e69db0739ed455b69d4dd861ffb3ba3792d43a6", "baa2fbc6658155d5791f1cd9ede52238c78e63d51cf678b0cc5cbaa297057515", "50acbce6f4fd98ef3ad460c2dedd0afc130a704a4fd14004f629ac4fcb1a6d75", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "95d40b3c34e023a0d18d2352e0d52d31cc3138a30ad60801e1d209ddb9ae9f88"];
     for (const style of [undefined, "iso-infographic"] as const) {
       expect([PROMPTS.treatment(), PROMPTS.look(style), PROMPTS.build(true, style), PROMPTS.build(false, style), PROMPTS.fix(), briefText({ ...brief, ...(style && { style }) })].map(hash)).toEqual(pinned);
     }
@@ -175,6 +175,13 @@ describe("web drawing runs", () => {
       expect(p).not.toContain("of the whole film in one go");
     }
     expect(PROMPTS.here()).not.toContain("use few replies");
+  });
+  it("plan each shot's size and camera in TIMING.md, not in thinking", () => {
+    for (const p of drawing()) for (const need of ["one plain line per shot", "its subject", "share of the frame height", "the camera", "the one new part", "Plan in this file, not in your head"]) expect(p).toContain(need);
+    expect(PROMPTS.build(false, "blender-3d")).not.toContain("Plan in this file");
+  });
+  it("say the looks between parts are quick ones, before the full review's contact sheets", () => {
+    for (const p of drawing()) expect(p).toContain("these are quick looks");
   });
   it("hold the picture rules, the approved-frames build included", () => {
     for (const p of [...drawing(), PROMPTS.build(true)]) for (const need of ["at least one third of the frame height", "stands out clearly from the background", "no empty caption box", "one new part at a time"]) expect(p).toContain(need);
