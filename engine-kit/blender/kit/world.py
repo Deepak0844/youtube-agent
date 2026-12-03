@@ -59,6 +59,10 @@ def colour(name, hex_colour, rough=0.85, metal=0.0):
     return dress(m)
 
 
+# the lowest layer goes on this far past the cut, so a camera standing back never sees under the ground
+BELOW = 30.0
+
+
 # ---------------- the world ----------------
 class World:
     def __init__(self, kit, name, light, around, size, cut):
@@ -139,11 +143,14 @@ class World:
         for k, (kind, thick) in enumerate(layers):
             last = k == len(layers) - 1
             top, low = -depth, -(depth + thick) - (self.sink if last else 0)
+            thick += 4.0 if last else 0.0  # stones go on a little way into the extra ground
+            low -= 4.0 if last else 0.0
             c, vary, size, stretch, stones, stone_colours = LAYERS[kind]
             verts, faces = [], []
+            floor = low - BELOW + 4.0 if last else low
             for a, b in zip(cuts, cuts[1:]):
                 m = (a + b) / 2
-                spans = [(low + (0 if last else edge(m, k + 1)), top + edge(m, k))]
+                spans = [(floor + (0 if last else edge(m, k + 1)), top + edge(m, k))]
                 for hx0, hx1, hz0, hz1 in holes:
                     if hx0 <= m <= hx1:
                         spans = [s for lo, hi in spans for s in ((lo, min(hi, hz0)), (max(lo, hz1), hi)) if s[1] - s[0] > 1e-3]
@@ -428,7 +435,7 @@ class Cracks:
     """Water held in rock: one connected web of thin cracks on the cut face, filled from the bottom up."""
 
     def __init__(self, kit, x0, x1, z0, z1, gap):
-        rnd = random.Random(5)
+        rnd = random.Random(f"{x0:.2f} {z0:.2f}")  # its own pattern for each place, so two patches never look copied
         self.z0, self.z1, self.wet = z0, z1, []
         rim, water = kit.mat("crack_rim", "262C35", rough=0.95), kit.mat("crack_water", "3A9FD0", rough=0.2, glow=0.08)
         nx, nz = max(2, round((x1 - x0) / gap) + 1), max(2, round((z1 - z0) / gap) + 1)
