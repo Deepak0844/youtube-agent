@@ -210,6 +210,11 @@ class Kit:
         """Open water with waves; its front side shows down to z - deep. Call .set(t, amount=1.0, rise=0.0) in update."""
         return world.Water(self, x0, x1, y0, y1, z, waves, deep)
 
+    def cracks(self, x0, x1, z0, z1, gap=0.4):
+        """Water in rock, on the cut face: a connected web of cracks. gap is metres between joins.
+        Call .set(t, amount=1.0) in update; amount 0 is dry rock."""
+        return world.Cracks(self, x0, x1, z0, z1, gap)
+
     def smoke(self, at, colour="FFFFFF", size=1.0):
         """Puffs that rise from a point. Call .set(t, amount=1.0) in update."""
         return world.Smoke(self, at, colour, size)

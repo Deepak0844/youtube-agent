@@ -424,6 +424,54 @@ class Water:
         self.o.data.update()
 
 
+class Cracks:
+    """Water held in rock: one connected web of thin cracks on the cut face, filled from the bottom up."""
+
+    def __init__(self, kit, x0, x1, z0, z1, gap):
+        rnd = random.Random(5)
+        self.z0, self.z1, self.wet = z0, z1, []
+        rim, water = kit.mat("crack_rim", "262C35", rough=0.95), kit.mat("crack_water", "3A9FD0", rough=0.2, glow=0.08)
+        nx, nz = max(2, round((x1 - x0) / gap) + 1), max(2, round((z1 - z0) / gap) + 1)
+        sx, sz = (x1 - x0) / (nx - 1), (z1 - z0) / (nz - 1)
+        node = {(i, k): (x0 + i * sx + rnd.uniform(-0.38, 0.38) * sx, z0 + k * sz + rnd.uniform(-0.38, 0.38) * sz) for i in range(nx) for k in range(nz)}
+
+        def crack(a, b, r):
+            """A jagged line from a to b, thick in places and thin in others, with a dark edge round the water."""
+            points, widths = [a], [rnd.uniform(0.7, 1.0)]
+            for f in (0.25, 0.5, 0.75):
+                points.append((a[0] + (b[0] - a[0]) * f + rnd.uniform(-0.13, 0.13) * sx, a[1] + (b[1] - a[1]) * f + rnd.uniform(-0.13, 0.13) * sz))
+                widths.append(rnd.uniform(0.35, 1.5))
+            points.append(b)
+            widths.append(rnd.uniform(0.7, 1.0))
+            out = []
+            for name, y, thick, material in (("crack_rim", 0.0, r * 1.7, rim), ("crack_water", -r * 1.3, r, water)):
+                o = kit.tube(name, [(x, y, z) for x, z in points], thick, material)
+                for p, w in zip(o.data.splines[0].points, widths):
+                    p.radius = w
+                out.append(o)
+            self.wet.append((max(z for _, z in points), out[1]))
+
+        for (i, k), (x, z) in node.items():
+            # every node joins one below it or beside it, so no piece of water hangs alone; some join a second
+            to = [j for j in ((i + 1, k), (i, k + 1), (i + 1, k + 1), (i - 1, k + 1)) if j in node]
+            rnd.shuffle(to)
+            r = rnd.uniform(0.012, 0.028) * gap / 0.4
+            for j in to[:2 if rnd.random() < 0.3 else 1]:
+                crack((x, z), node[j], r)
+            if rnd.random() < 0.5:  # a short dead end, as rock breaks
+                crack((x, z), (x + rnd.uniform(-0.6, 0.6) * sx, z + rnd.uniform(-0.6, 0.6) * sz), r * 0.5)
+            if rnd.random() < 0.35:  # a pocket where cracks meet
+                wide, tall = r * rnd.uniform(2.0, 3.5), r * rnd.uniform(1.2, 2.0)
+                kit.ball("crack_rim", (x, 0.0, z), (wide * 1.35, r, tall * 1.45), rim)
+                self.wet.append((z, kit.ball("crack_water", (x, -r * 1.3, z), (wide, r * 0.6, tall), water)))
+
+    def set(self, t, amount=1.0):
+        """amount 0 to 1: the water stands this far up the rock."""
+        level = self.z0 + (self.z1 - self.z0 + 0.5) * amount
+        for top, o in self.wet:
+            o.hide_render = amount <= 0 or top > level
+
+
 class Smoke:
     """Soft puffs that rise and fade from a point."""
 

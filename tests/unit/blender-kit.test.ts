@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { PROMPTS } from "../../src/server/mango/prompts";
 
 // What can be checked without Blender (CI has none): the demo follows the film contract the AI is told about, and the kit
 // keeps the rules the app relies on. Drawing itself is checked on the Mac by `npm run blender:demo`.
@@ -28,6 +29,10 @@ describe("blender kit", () => {
     const film = read("demo/film.py");
     for (const part of [/^DUR = /m, /^EV = /m, /^TEXTS = /m, /^LINES = /m, /^def build\(kit\):/m, /^def update\(t, kit\):/m]) expect(film).toMatch(part);
     expect(film).not.toMatch(/"FONT"|fonts\.load|text_add/);
+  });
+  it("gives water in rock to the kit, and the guide says to use it", () => {
+    expect(read("kit/kit.py")).toContain("def cracks(self, x0, x1, z0, z1");
+    expect(read("guides/TECHNIQUE.md")).toContain("kit.cracks(");
   });
   it("renames a frame into place only when it is whole, so a stopped batch leaves no half picture", () => {
     expect(read("kit/run.py")).toContain("os.replace(");
@@ -76,5 +81,12 @@ describe("blender kit", () => {
     const at = ["bpy.ops.render.render(", "kit.draw_cards(tmp)", "os.replace(tmp, path)"].map((x) => run.indexOf(x));
     expect(at.every((x) => x > 0)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+});
+
+describe("what a 3D film's script is asked", () => {
+  it("says a claim that holds only in some conditions with its condition", () => {
+    expect(PROMPTS.treatment("blender-3d")).toContain("never state it as true everywhere");
+    expect(PROMPTS.treatment("whiteboard")).not.toContain("never state it as true everywhere");
   });
 });

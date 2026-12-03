@@ -21,6 +21,7 @@ def build(kit):
     S["hero"] = kit.person("hero", "rain" if light == "rain" else "everyday", at=(0.75, 0.7, 0), turn=-15)
     S["auto"] = kit.add("auto")
     S["parked"] = kit.add("auto", at=(5.4, 5.0, 0.02), turn=-90, colour="F2B21F")
+    S["cracks"] = kit.cracks(0.0, 2.4, -6.4, -4.9)
     S["smoke"] = kit.smoke((-0.7, 0.35, 0.35), size=0.8)
 
 
@@ -30,5 +31,6 @@ def update(t, kit):
     at, rolled, turn = kit.travel([(0.0, (-7.0, 3.1, 0.02)), (12.0, (9.0, 3.1, 0.02))], t)
     S["auto"].set(at=at, rolled=rolled, turn=turn)
     S["water"].set(t)
+    S["cracks"].set(t)
     S["smoke"].set(t, 0.5 if int(t) % 3 == 0 else 0.0)
     kit.look((position[0] + 0.05 * math.sin(t), position[1], position[2]), target)

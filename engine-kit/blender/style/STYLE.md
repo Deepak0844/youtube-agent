@@ -31,6 +31,8 @@ Suits things that happen to people and places: how something at home, in a stree
 - One thing to look at per moment.
 - The camera eases between framings, pushes in on what the narration names and cuts only to change place.
 - Something visible changes every one to two seconds, on the word that names it.
+- Do not stay inside a close or underground view for more than about 6 seconds: pull back until the person and the place are in frame, show their reaction, then go in again. Plan these returns in the treatment's shot list.
+- The film loops: the last shot ends on the first shot's camera, place and light, with the story's change still visible.
 
 ## 5. Words on screen
 - The app makes the captions from the narration: one to three words in a dark box near the top. You write none of them.
@@ -49,3 +51,4 @@ The place cut open (ground, wall or object) with the hidden process running insi
 - Effects tangled so that no single path can be followed.
 - Inside parts still showing after their cover has closed.
 - A close view that cuts a person or a part off at the edge of the frame.
+- Several shots in a row with nothing but a pipe or a machine part, and nobody in them.
