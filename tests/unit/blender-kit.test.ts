@@ -41,6 +41,13 @@ describe("blender kit", () => {
     for (const part of ["kit.digging(", "kit.pour(", "kit.stroke(", "hold=pump"]) expect(read("guides/TECHNIQUE.md"), part).toContain(part);
     expect(read("kit/cast.py")).toContain('if how == "handle":');
   });
+  // The first drilling shot drove the rig out of the house, straight at the camera.
+  it("places a drill rig over its hole, and brings vehicles in from the side", () => {
+    expect(read("kit/cast.py")).toContain("def over(self, x, y, turn=90)");
+    const guide = read("guides/TECHNIQUE.md");
+    expect(guide).toContain("rig.over(");
+    expect(guide).toContain("from the side, along x");
+  });
   it("renames a frame into place only when it is whole, so a stopped batch leaves no half picture", () => {
     expect(read("kit/run.py")).toContain("os.replace(");
   });
