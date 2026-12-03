@@ -20,5 +20,11 @@ echo "→ service"
 mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
 sed -e "s|@NODE@|$(command -v node)|g" -e "s|@REPO@|$REPO|g" -e "s|@PATH@|$(dirname "$(command -v ffmpeg)"):$(dirname "$(command -v node)"):/usr/bin:/bin|g" -e "s|@LOG@|$HOME/Library/Logs/ytstudio-render.log|g" "$REPO/helper/mac/com.ytstudio.render.plist" > "$PLIST"
 launchctl bootout "gui/$(id -u)/com.ytstudio.render" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+# bootout returns before launchd has let the old service go, and a start in that gap fails (error 5): try again for a while.
+tries=0
+until launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 30 ] || fail "the helper did not start. Run npm run helper:install again; if it still fails, restart the Mac."
+  sleep 1
+done
 echo "render helper installed. Remove it with: npm run helper:uninstall"
