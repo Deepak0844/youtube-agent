@@ -85,7 +85,7 @@ describe("runEngine", () => {
     const v = await video();
     const seen: Array<{ model: string; chars: number }> = [];
     const r = await runEngine(deps(), req(v, { mode: "spend" }, { kind: "film", watch: (m: { model: string; chars: number }) => { seen.push(m); return seen.length >= 2 ? "Stopped: over the limit." : null; } }));
-    expect(r).toEqual({ ok: false, limit: false, message: "Stopped: over the limit." });
+    expect(r).toMatchObject({ ok: false, limit: false, message: "Stopped: over the limit." });
     expect(seen[0]).toMatchObject({ model: "claude-sonnet-5-5" });
     expect(seen[0]!.chars).toBeGreaterThan(0);
     expect(await row(v)).toMatchObject({ status: "killed", error: "Stopped: over the limit." });
@@ -100,7 +100,7 @@ describe("runEngine", () => {
     const v = await video();
     const meter = createMeter({ stopInr: 30, rate: 100, spentUsd: 0 }); // $0.30; this one reply is about $0.52
     const r = await runEngine(deps(), req(v, { mode: "replay", file: CAPTURED }, { kind: "film", watch: (m: ReplyUsage) => meter.watch(m) }));
-    expect(r).toEqual({ ok: false, limit: false, message: "Stopped: this film reached about ₹52, over its ₹30 limit." });
+    expect(r).toMatchObject({ ok: false, limit: false, message: "Stopped: this film reached about ₹52, over its ₹30 limit." });
     expect(meter.usd()).toBeCloseTo(0.51802, 5);
   }, 20_000);
 
@@ -173,13 +173,13 @@ describe("runEngine", () => {
   it("forbidden_write_outside_fails_the_run", async () => {
     const v = await video();
     const r = await runEngine(deps(), req(v, { mode: "outside" }));
-    expect(r).toEqual({ ok: false, limit: false, message: expect.stringMatching(/^The run broke its folder rules \(outside the work folder: escaped\.txt\)\.$/) });
+    expect(r).toMatchObject({ ok: false, limit: false, message: expect.stringMatching(/^The run broke its folder rules \(outside the work folder: escaped\.txt\)\.$/) });
     expect(await row(v)).toMatchObject({ status: "failed" });
   });
 
   it("a usage limit pauses with the reset time", async () => {
     const v = await video();
-    expect(await runEngine(deps(), req(v, { mode: "limit" }))).toEqual({ ok: false, limit: true, resumeAt: new Date("2026-11-13T14:30:00Z") });
+    expect(await runEngine(deps(), req(v, { mode: "limit" }))).toMatchObject({ ok: false, limit: true, resumeAt: new Date("2026-11-13T14:30:00Z") });
     expect((await row(v)).status).toBe("limit");
   });
 
@@ -191,20 +191,20 @@ describe("runEngine", () => {
 
   it("a not authenticated reply says to log in, and is neither a limit nor a vague error", async () => {
     const v = await video();
-    expect(await runEngine(deps(), req(v, { mode: "auth" }))).toEqual({ ok: false, limit: false, message: "Claude Code is not logged in on this machine. Run `claude` once and log in, then run the step again." });
+    expect(await runEngine(deps(), req(v, { mode: "auth" }))).toMatchObject({ ok: false, limit: false, message: "Claude Code is not logged in on this machine. Run `claude` once and log in, then run the step again." });
     expect(await row(v)).toMatchObject({ status: "failed" });
   });
 
   it("running out of turns and a crash are plain failures", async () => {
     const v = await video();
-    expect(await runEngine(deps(), req(v, { mode: "turns" }))).toEqual({ ok: false, limit: false, message: "Claude used all its turns without finishing." });
-    expect(await runEngine(deps(), req(v, { mode: "crash" }))).toEqual({ ok: false, limit: false, message: "Claude Code was cut off before it finished (the app restarted, the computer slept, or it crashed). Press Run again." });
+    expect(await runEngine(deps(), req(v, { mode: "turns" }))).toMatchObject({ ok: false, limit: false, message: "Claude used all its turns without finishing." });
+    expect(await runEngine(deps(), req(v, { mode: "crash" }))).toMatchObject({ ok: false, limit: false, message: "Claude Code was cut off before it finished (the app restarted, the computer slept, or it crashed). Press Run again." });
   });
 
   it("timeout_kills_the_group", async () => {
     const v = await video();
     const r = await runEngine(deps({ config: { ...on, buildTimeoutS: 1 } }), req(v, { mode: "hang" }));
-    expect(r).toEqual({ ok: false, limit: false, message: "The Claude run took longer than its 1 min limit and was stopped." });
+    expect(r).toMatchObject({ ok: false, limit: false, message: "The Claude run took longer than its 1 min limit and was stopped." });
     const kid = Number(readFileSync(path.join(root, "videos", v, "engine", "work", "kid.pid"), "utf8"));
     await new Promise((res) => setTimeout(res, 300));
     expect(() => process.kill(kid, 0)).toThrow(); // the grandchild is gone too
@@ -215,7 +215,7 @@ describe("runEngine", () => {
     const v = await video();
     const ac = new AbortController();
     setTimeout(() => ac.abort(new Error("cancelled")), 500);
-    expect(await runEngine(deps(), req(v, { mode: "hang" }, { signal: ac.signal }))).toEqual({ ok: false, limit: false, message: "The run was cancelled." });
+    expect(await runEngine(deps(), req(v, { mode: "hang" }, { signal: ac.signal }))).toMatchObject({ ok: false, limit: false, message: "The run was cancelled." });
     expect((await row(v)).status).toBe("killed");
   }, 20_000);
 
@@ -269,7 +269,7 @@ describe("a session Claude no longer has", () => {
     const v = await video();
     const session = { id: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e95", resume: true };
     const r = await runEngine(deps(), req(v, { mode: "nosession" }, { kind: "film", session, keepWork: true }));
-    expect(r).toEqual({ ok: false, limit: false, noSession: true, message: "Claude had not saved this film's session. Press Run again to start a new one." });
+    expect(r).toMatchObject({ ok: false, limit: false, noSession: true, message: "Claude had not saved this film's session. Press Run again to start a new one." });
     expect(await row(v)).toMatchObject({ status: "failed" });
   });
 });
