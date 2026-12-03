@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { captionsNeedTick, ACTOR_REASON, GATE_KINDS, actorProblem, isImplementedGate, liveHash, noteProblem, type GateActor, type GateContentKind, type ImplementedGate, type LiveHash, type LiveInputs } from "@/server/core/approvals";
+import { captionsNeedTick, ACTOR_REASON, GATE_KINDS, actorProblem, isImplementedGate, liveHash, noteProblem, type GateActor, type GateContentKind, type ImplementedGate, type LiveHash, type LiveInputs, takesSendBack } from "@/server/core/approvals";
 import type { GateId } from "@/server/core/gates";
 import { recordAudit } from "@/server/db/audit";
 import type { Db } from "@/server/db/stages";
@@ -118,10 +118,12 @@ async function decide<T = undefined>(db: pg.Pool, d: Decision, decision: "approv
   try {
     await client.query("begin");
     // Serialises every decision on this video; the live hash is read only after the lock is held.
-    const locked = await client.query<{ status: string }>("select status from videos where id = $1 for update", [d.videoId]);
+    const locked = await client.query<{ status: string; kind: string }>("select status, kind from videos where id = $1 for update", [d.videoId]);
     if (locked.rows.length === 0) return await abort(client, "video not found");
     // A cancelled, finished or failed video takes no new decisions (a stale tab must not approve it back to life).
     if (!["active", "waiting"].includes(locked.rows[0]!.status)) return await abort(client, "this video is no longer in production");
+    const noted = takesSendBack(d.gate, locked.rows[0]!.kind);
+    if (decision === "sent_back" && !noted) return await abort(client, "a finished film cannot be changed from a note. Approve it, or cancel it and make a new one");
     const snap = await readSnapshot(client, d.videoId, d.gate);
     if (snap === "no_video") return await abort(client, "video not found");
     if (!snap.live.ok) return await abort(client, snap.live.reason);
@@ -141,7 +143,8 @@ async function decide<T = undefined>(db: pg.Pool, d: Decision, decision: "approv
       );
       if (liveSession.rows.length === 0) return await abort(client, ACTOR_REASON);
     }
-    if (decision === "approved" && snap.last?.decision === "sent_back" && snap.last.hash === live.hash) return await abort(client, "you sent this back; wait for the new version before approving");
+    // A note recorded where none is read (before this was refused) holds nothing back.
+    if (decision === "approved" && noted && snap.last?.decision === "sent_back" && snap.last.hash === live.hash) return await abort(client, "you sent this back; wait for the new version before approving");
     const okSnap = snap as OkSnapshot;
     // Approximate captions cannot be approved past, whichever door is used.
     if (decision === "approved" && d.gate === "video" && captionsNeedTick(snap.inputs.content.captions?.body)) return await abort(client, CAPTIONS_REASON);

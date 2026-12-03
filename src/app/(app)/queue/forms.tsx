@@ -40,7 +40,7 @@ export interface GateFields {
   seenVersions: string;
 }
 
-export function GateForms({ fields, approveLabel, canApprove, topic, captionsTick = false, pop = false }: { fields: GateFields; approveLabel: string; canApprove: boolean; topic: string; captionsTick?: boolean; pop?: boolean }) {
+export function GateForms({ fields, approveLabel, canApprove, topic, captionsTick = false, pop = false, canSendBack = true }: { fields: GateFields; approveLabel: string; canApprove: boolean; topic: string; captionsTick?: boolean; pop?: boolean; canSendBack?: boolean }) {
   const [approved, approve, approving] = useActionState<QueueState, FormData>(approveGateAction, {});
   const [sent, send, sending] = useActionState<QueueState, FormData>(sendBackAction, {});
   // What the owner was looking at when this card first rendered. A refresh that brings new content never swaps the hash the
@@ -96,7 +96,7 @@ export function GateForms({ fields, approveLabel, canApprove, topic, captionsTic
         </Button>
         <Result state={approved} />
       </form>
-      {pop ? <Pop label="Ask for changes">{sendForm}</Pop> : sendForm}
+      {!canSendBack ? null : pop ? <Pop label="Ask for changes">{sendForm}</Pop> : sendForm}
     </div>
   );
 }
