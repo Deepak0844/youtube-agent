@@ -121,6 +121,15 @@ describe("runFilm", () => {
     expect(s.spentUsd).toBeCloseTo(0.7);
   });
 
+  // A run stopped by the limit once showed Rs 89 against 0 turns and 0 tokens.
+  it("reports the turns and tokens of a run the limit stopped", async () => {
+    const usage = { inputTokens: 5, outputTokens: 900, costUsdEquiv: 0.9, cacheReadTokens: 5900, cacheCreationTokens: 238_000 };
+    const w = world({ ai: () => ({ ok: false, limit: true, resumeAt: new Date("2026-11-30T10:00:00Z"), usd: 0.9, usage, turns: 7 }) });
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    expect(s.rows).toMatchObject([{ step: "treatment", turns: 7, input: 5, output: 900, cacheRead: 5900, cacheWrite: 238_000, usd: 0.9 }]);
+  });
+
   it("a failed first run keeps what was spent and starts a new session next time", async () => {
     const w = world({ ai: (r, n) => (n === 1 ? { ok: false, limit: false, message: "Stopped: this film reached about ₹410, over its ₹400 limit.", usd: 3.8 } : undefined) });
     const s = newFilmState(brief);
