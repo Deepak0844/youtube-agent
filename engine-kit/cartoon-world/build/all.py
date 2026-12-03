@@ -12,6 +12,7 @@ from mathutils import Vector  # noqa: E402
 import buildings  # noqa: E402
 import people  # noqa: E402
 import person  # noqa: E402
+import places  # noqa: E402
 import plants  # noqa: E402
 import street  # noqa: E402
 import things  # noqa: E402
@@ -20,7 +21,7 @@ from common import MODELS, clear  # noqa: E402
 
 CATALOG = os.path.join(HERE, "..", "catalog.json")
 PEOPLE = {**person.PEOPLE, **people.PEOPLE}
-OBJECTS = [street, vehicles, plants, buildings, things]
+OBJECTS = [street, vehicles, plants, buildings, things, places]
 MAKERS = {**{f"person-{n}": f for n, f in PEOPLE.items()}, **{n: f for m in OBJECTS for n, f in m.MAKERS.items()}}
 INFO = {n: i for m in OBJECTS for n, i in m.INFO.items()}
 OUTFITS = {"hero": ["everyday", "work", "rain"]}

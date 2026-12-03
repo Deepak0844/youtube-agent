@@ -2,6 +2,8 @@
 //   npm run cartoon-world -- build [name]    makes the models again from engine-kit/cartoon-world/build
 //   npm run cartoon-world -- sheet <show>    draws a picture sheet (engine-kit/cartoon-world/sheets/<show>.jpg)
 //   npm run cartoon-world -- places <place>  draws a place in all its lights (sheets/place-<place>.jpg) and times a frame
+//   npm run cartoon-world -- places <place> <light>  the same in one light, for a quick look (.data/cartoon-world/place-<place>.jpg)
+//   npm run cartoon-world -- places          puts the wide views drawn last together (sheets/places.jpg)
 //   npm run cartoon-world -- clip <show>     draws a short video (.data/cartoon-world/<show>.mp4)
 // The shows are films like any other: drawn by the helper's own jobs, inside the sandbox.
 import { execFileSync } from "node:child_process";
@@ -60,24 +62,26 @@ async function sheet(show: string) {
 }
 
 /** `middle` keeps only the middle of each tall picture. */
-function tile(files: string[], across: number, name: string, middle = false) {
+function tile(files: string[], across: number, name: string, middle = false, dir = path.join(WORLD, "sheets")) {
   const [w, h] = middle ? [480, 480] : [360, 640];
   const layout = files.map((_, i) => `${(i % across) * w}_${Math.floor(i / across) * h}`).join("|");
-  mkdirSync(path.join(WORLD, "sheets"), { recursive: true });
-  const to = path.join(WORLD, "sheets", `${name}.jpg`);
+  mkdirSync(dir, { recursive: true });
+  const to = path.join(dir, `${name}.jpg`);
   execFileSync("ffmpeg", ["-v", "error", "-y", ...files.flatMap((f) => ["-i", f]), "-filter_complex", `${files.map((_, i) => `[${i}]${middle ? "crop=iw:iw," : ""}scale=${w}:${h}[s${i}]`).join(";")};${files.map((_, i) => `[s${i}]`).join("")}xstack=inputs=${files.length}:layout=${layout}:fill=white`, "-frames:v", "1", "-q:v", "4", to]);
   console.log(to);
 }
 
 /** The show draws the light numbered SHOW; its first three seconds are three views. */
-async function places(show: string) {
-  const { lights } = JSON.parse(readFileSync(path.join(WORLD, "catalog.json"), "utf8")) as { lights: string[] };
-  const keep = path.join(OUT, "places");
-  rmSync(keep, { recursive: true, force: true });
+async function places(show?: string, only?: string) {
+  const { lights, places: all } = JSON.parse(readFileSync(path.join(WORLD, "catalog.json"), "utf8")) as { lights: string[]; places: string[] };
+  if (!show) return tile(all.flatMap((p) => lights.map((l) => path.join(OUT, "places", p, `${l}-0.jpg`))), lights.length, "places");
+  if (only && !lights.includes(only)) throw new Error(`lights: ${lights.join(", ")}`);
+  const keep = path.join(OUT, "places", show);
   mkdirSync(keep, { recursive: true });
   const views = [0.5, 1.5, 2.5];
   const files: string[][] = views.map(() => []);
   for (const [i, light] of lights.entries()) {
+    if (only && light !== only) continue;
     const { film, run } = await open(show, `SHOW = ${i}\n`);
     await run({ kind: "b_same", times: views });
     await run({ kind: "b_stills", times: views });
@@ -89,7 +93,8 @@ async function places(show: string) {
     const took = (await run({ kind: "b_frames", from: 1, to: 8, total: 72 })).flatMap((l) => /^@@ frame \d+ ([\d.]+)s$/.exec(l)?.[1] ?? []).map(Number).slice(1);
     console.log(`${light}: ${(took.reduce((a, b) => a + b, 0) / took.length).toFixed(2)} s a frame (wide view)`);
   }
-  tile(files.flat(), lights.length, `place-${show}`);
+  if (only) tile(files.flat(), views.length, `place-${show}`, false, OUT);
+  else tile(files.flat(), lights.length, `place-${show}`);
 }
 
 async function clip(show: string) {
@@ -104,13 +109,13 @@ async function clip(show: string) {
   console.log(path.resolve(OUT, `${show}.mp4`));
 }
 
-const [what, name] = process.argv.slice(2);
+const [what, name, light] = process.argv.slice(2);
 const go = async () => {
   if (what === "build") return build(name);
   if (what === "sheet" && name) return sheet(name);
-  if (what === "places" && name) return places(name);
+  if (what === "places") return places(name, light);
   if (what === "clip" && name) return clip(name);
-  throw new Error("npm run cartoon-world -- build [name] | sheet <show> | places <place> | clip <show>");
+  throw new Error("npm run cartoon-world -- build [name] | sheet <show> | places [place] [light] | clip <show>");
 };
 go().catch((e: unknown) => {
   console.error(e instanceof Error ? e.message : e);

@@ -35,10 +35,13 @@ describe("blender kit", () => {
     const c = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { places: string[]; lights: string[] };
     const world = read("kit/world.py");
     const keys = (name: string) => [...(new RegExp(`^${name} = \\{$([\\s\\S]*?)^\\}$`, "m").exec(world)?.[1] ?? "").matchAll(/^ {4}"([a-z-]+)":/gm)].map((m) => m[1]);
-    expect(c.places).toContain("street");
+    expect(c.places).toEqual(["street", "home", "village", "beach", "city"]);
     expect(keys("PLACES").sort()).toEqual([...c.places].sort());
     expect(c.lights).toEqual(["sunny", "rain", "evening", "night"]);
     expect(keys("LIGHTS")).toEqual(c.lights);
+  });
+  it("refuses open ground inside a home and says where it works", () => {
+    expect(read("kit/world.py")).toMatch(/raise FilmError\(.*"home".*cut/);
   });
   // Frames are drawn in batches and in any order: the world may depend on the time asked for and on nothing else.
   it("builds the world without unseeded chance or simulation", () => {
