@@ -128,7 +128,8 @@ export function scoreCandidate(c: ChannelInfo, profile: Profile, ownSubs: number
   const share = active.length ? active.filter((v) => v.durationS > 0 && v.durationS <= 180).length / active.length : 0;
   s += 15 * share;
   why.push(`${Math.round(share * 100)}% short-form`);
-  if (overlap === 0) s = Math.min(s, 20); // off topic never makes the list
+  // One shared word is chance ("containers" finds shipping firms) and a silent channel teaches nothing: neither makes the list.
+  if (overlap < 2 || active.length === 0) s = Math.min(s, 20);
   return { score: Math.round(s * 10) / 10, reason: why.join("; ") };
 }
 

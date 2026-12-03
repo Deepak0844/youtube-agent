@@ -64,6 +64,10 @@ describe("scoring", () => {
     const s = scoreCandidate({ ...base, title: "Cooking", description: "recipes" }, profile, 1000, recent, NOW);
     expect(s.score).toBeLessThanOrEqual(20);
   });
+  it("one_shared_word_or_no_recent_upload_never_passes", () => {
+    expect(scoreCandidate({ ...base, title: "TITAN Containers", description: "rust proof steel boxes" }, profile, 1000, recent, NOW).score).toBeLessThanOrEqual(20);
+    expect(scoreCandidate(base, profile, 1000, [], NOW).score).toBeLessThanOrEqual(20);
+  });
   it("wrong_language_and_huge_size_lose_points", () => {
     const s = scoreCandidate({ ...base, language: "fr", subs: 9_000_000 }, profile, 1000, recent, NOW);
     expect(s.score).toBe(65);

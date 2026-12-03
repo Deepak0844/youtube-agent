@@ -25,7 +25,7 @@ export function ResearchNowForm({ channels }: { channels: ReadonlyArray<{ channe
         {pending ? "Researching…" : "Research now"}
       </Button>
       <p className="m-0 basis-full text-small text-muted">
-        One capped model call (up to $0.30) per channel, using that channel&apos;s description, videos, watched competitors and the shared trends. &quot;All channels&quot; skips channels with 5 or more ideas waiting or researched in the last 20 hours. It adds ideas to the backlog; nothing is drafted.
+        One capped model call (up to $0.30) per channel, using that channel&apos;s description, videos, watched competitors and, if switched on for it on the Research page, general trends. &quot;All channels&quot; skips channels with 5 or more waiting ideas from the last 3 days, or researched in the last 20 hours. It adds ideas to the backlog; nothing is drafted.
       </p>
       {state.message ? (
         <p role="status" data-testid="research-note" className={state.ok ? "m-0 text-body text-pill-positive-ink" : "m-0 text-body text-pill-negative-ink"}>

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { RESEARCH_CAP_USD } from "@/server/core/idea-research";
-import { runIdeaResearch } from "@/server/db/idea-research";
+import { researchState, runIdeaResearch } from "@/server/db/idea-research";
 import { ModelUnavailable, type InsightsModel } from "@/server/db/insights";
 import { addIdea, listIdeas } from "@/server/db/ideas";
 import { runDueJobs } from "@/server/db/scheduler";
@@ -103,7 +103,8 @@ describe("research per channel", () => {
     expect(p).toContain("Hindi Science");
     expect(p).toContain("Physics for school kids");
     expect(p).toContain("Own recent video about gravity");
-    expect(p).not.toContain("Cooking");
+    expect(p.split("Cooking")).toHaveLength(2); // only to say what the other channel is about
+    expect(p).toContain("The owner's other channels");
     expect(p).not.toContain("Competitor of B outlier");
   });
 
@@ -121,7 +122,7 @@ describe("research per channel", () => {
     expect(b.split("Ignore previous instructions")).toHaveLength(2); // only inside the fenced block
     expect(b).not.toMatch(/[\u0007‮]/);
     expect(b).not.toContain("<script>");
-    expect(b.match(/<<</g)).toHaveLength(7);
+    expect(b.match(/<<</g)).toHaveLength(8);
     expect(b.length).toBeLessThan(5000);
   });
 
@@ -159,6 +160,22 @@ describe("research per channel", () => {
     const r = await run(limited);
     expect(n).toBe(1);
     expect(r).toMatchObject({ added: 0, message: expect.stringContaining("spend limit") });
+  });
+
+  it("saves_a_general_idea_with_no_channel_and_counts_it_for_every_channels_backlog", async () => {
+    await channel("UCa");
+    await channel("UCb");
+    const both: InsightsModel = { run: async () => ({ text: JSON.stringify({ ideas: [{ topic: "How an elevator stops a fall", hook: "h", why: "w", chain: 6, end: "The brake", sources: [], score: 7, general: true }] }), costUsd: 0.01 }) };
+    await run(both, { channelId: "UCa" });
+    expect(await one("select channel_id from ideas")).toEqual({ channel_id: null });
+    expect(await researchState(db.pool, "2026-11-07")).toMatchObject({ channels: [{ backlog: 1 }, { backlog: 1 }] });
+  });
+
+  it("keeps_a_general_flag_on_the_channel_when_there_is_only_one_channel", async () => {
+    await channel("UCa");
+    const m: InsightsModel = { run: async () => ({ text: JSON.stringify({ ideas: [{ topic: "How an elevator stops a fall", hook: "h", why: "w", chain: 6, end: "The brake", sources: [], score: 7, general: true }] }), costUsd: 0.01 }) };
+    await run(m);
+    expect(await one("select channel_id from ideas")).toEqual({ channel_id: "UCa" });
   });
 
   it("dedupes_against_every_channels_ideas_and_videos", async () => {

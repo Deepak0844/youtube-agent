@@ -312,6 +312,13 @@ export async function refreshTrends(db: pg.Pool, http: GoogleHttp, by: ResearchB
   return out;
 }
 
+export async function setUseTrends(db: pg.Pool, rowId: string, on: boolean, sessionId: string): Promise<boolean> {
+  const r = await db.query<{ channel_id: string }>("update youtube_channels set use_trends = $2 where id = $1 returning channel_id", [rowId, on]);
+  if (!r.rows[0]) return false;
+  await recordAudit(db, "research.trends_switched", { ownerChannelId: r.rows[0].channel_id, on, sessionId });
+  return true;
+}
+
 // ---- 30 day refresh-or-delete ----
 export interface PurgeResult { candidates: number; watch: number; videos: number; trends: number }
 export async function purgeStaleResearch(db: pg.Pool): Promise<PurgeResult> {
@@ -378,6 +385,8 @@ export interface ResearchView {
   searchesToday: number;
   searchLimit: number;
   searchStop: number;
+  /** The chosen channel opted in to the general trend lists. */
+  useTrends: boolean;
   suggestions: Array<{ competitorId: string; title: string; score: number; reason: string; subs: number }>;
   watching: Array<{ competitorId: string; title: string; videos: number; refreshedAtIst: string }>;
   outliers: Array<Outlier & { channel: string }>;
@@ -387,7 +396,7 @@ export interface ResearchView {
 export async function loadResearch(db: Pick<pg.Pool, "query">, ownerChannelId: string | null, now: Date = new Date()): Promise<ResearchView> {
   const owner = ownerChannelId ?? "";
   const [chans, used, sug, watch, vids, trends] = await Promise.all([
-    db.query<{ id: string; channel_id: string; title: string }>("select id, channel_id, title from youtube_channels where status = 'connected' order by created_at, id"),
+    db.query<{ id: string; channel_id: string; title: string; use_trends: boolean }>("select id, channel_id, title, use_trends from youtube_channels where status = 'connected' order by created_at, id"),
     searchesToday(db, now),
     db.query<{ competitor_id: string; title: string; score: string; reason: string; subs: string }>(
       "select competitor_id, title, score::text, reason, subs::text from research_candidates where owner_channel_id = $1 and status = 'suggested' order by score desc, found_at desc limit 50", [owner]),
@@ -405,6 +414,7 @@ export async function loadResearch(db: Pick<pg.Pool, "query">, ownerChannelId: s
     searchesToday: used,
     searchLimit: SEARCH_DAILY_SHOWN,
     searchStop: SEARCH_DAILY_MAX,
+    useTrends: chans.rows.find((c) => c.channel_id === owner)?.use_trends ?? false,
     suggestions: sug.rows.map((r) => ({ competitorId: r.competitor_id, title: r.title, score: Number(r.score), reason: r.reason, subs: Number(r.subs) })),
     watching: watch.rows.map((r) => ({ competitorId: r.competitor_id, title: r.title, videos: Number(r.videos), refreshedAtIst: r.ist })),
     outliers: findOutliers(vids.rows.map((r) => ({ videoId: r.video_id, competitorId: r.competitor_id, title: r.title, publishedAt: r.published_at, views: Number(r.views) })), now)

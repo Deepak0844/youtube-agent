@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { channelDue, channelLang, MAX_IDEAS_PER_RUN, RESEARCH_CAP_USD, parseResearchIdeas, researchPrompt, type ChannelResearchState } from "@/server/core/idea-research";
+import { channelDue, channelLang, IDEA_FRESH_DAYS, MAX_IDEAS_PER_RUN, RESEARCH_CAP_USD, parseResearchIdeas, researchPrompt, type ChannelResearchState } from "@/server/core/idea-research";
 import { learningNotes } from "@/server/core/insights";
 import { outliers as findOutliers } from "@/server/core/research";
 import { recordAudit } from "./audit";
@@ -24,19 +24,20 @@ interface ChannelRow extends ChannelResearchState {
   language: string;
   description: string;
   descriptionStale: boolean;
+  useTrends: boolean;
 }
 
 /** The connected channels with their own backlog and hours since their last research, by the database clock. */
 async function connectedChannels(db: Pick<pg.Pool, "query">): Promise<ChannelRow[]> {
-  const { rows } = await db.query<{ id: string; channel_id: string; title: string; default_language: string; description: string; stale: boolean; backlog: string; hours: string | null }>(
-    `select c.id, c.channel_id, c.title, c.default_language, c.description,
+  const { rows } = await db.query<{ id: string; channel_id: string; title: string; default_language: string; description: string; stale: boolean; use_trends: boolean; backlog: string; hours: string | null }>(
+    `select c.id, c.channel_id, c.title, c.default_language, c.description, c.use_trends,
             (c.description = '' or c.description_fetched_at is null or c.description_fetched_at < now() - interval '7 days') as stale,
-            (select count(*) from ideas i where i.channel_id = c.channel_id and i.status = 'proposed')::text as backlog,
+            (select count(*) from ideas i where (i.channel_id = c.channel_id or (i.channel_id is null and i.origin = 'research')) and i.status = 'proposed' and i.created_at > now() - interval '${IDEA_FRESH_DAYS} days')::text as backlog,
             (select (extract(epoch from now() - max(a.at)) / 3600)::text from audit_log a where a.event = 'ideas.researched' and a.detail->>'channelId' = c.channel_id) as hours
        from youtube_channels c where c.status = 'connected' order by c.created_at, c.id`,
   );
   return rows.map((r) => ({
-    id: r.id, channelId: r.channel_id, title: r.title, language: r.default_language, description: r.description, descriptionStale: r.stale,
+    id: r.id, channelId: r.channel_id, title: r.title, language: r.default_language, description: r.description, descriptionStale: r.stale, useTrends: r.use_trends,
     backlog: Number(r.backlog), hoursSinceResearch: r.hours === null ? null : Number(r.hours),
   }));
 }
@@ -58,7 +59,7 @@ async function context(db: pg.Pool, now: Date, ch: ChannelRow) {
     db.query<{ topic: string }>("select topic from (select topic, created_at from ideas where channel_id = $1 union all select topic, created_at from videos where channel_id = $1) t order by created_at desc", [ch.channelId]),
     db.query<{ topic: string }>("select topic from videos where channel_id = $1 order by created_at desc limit 20", [ch.channelId]),
     db.query<{ video_id: string; competitor_id: string; title: string; published_at: Date | null; views: string }>("select video_id, competitor_id, title, published_at, views::text from research_videos where owner_channel_id = $1", [ch.channelId]),
-    db.query<{ topic: string; url: string }>("select topic, url from research_trends order by signal desc limit 15"),
+    db.query<{ topic: string; url: string }>("select topic, url from research_trends where $1 order by signal desc limit 15", [ch.useTrends]),
     loadInsightShorts(db),
   ]);
   const seen = new Set<string>();
@@ -105,6 +106,7 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
         }
       }
       const c = await context(db, now, ch);
+      const others = all.filter((o) => o.id !== ch.id);
       // One attempt per channel and period: the counter makes the period new after each audited run, so a second run the same day pays
       // again, but a run that started and never finished is not repeated (the model door refuses the same period).
       const { rows } = await db.query<{ n: string }>("select count(*)::text as n from audit_log where event = 'ideas.researched' and detail->>'channelId' = $1 and at >= $2::date", [ch.channelId, day]);
@@ -113,7 +115,7 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
       try {
         out = await model.run({
           kind: "research", period, maxUsd: RESEARCH_CAP_USD,
-          prompt: researchPrompt({ channel: { title: ch.title, language: channelLang(ch.language), description: ch.description }, existing: c.own, recentTitles: c.recent, notes: c.notes, outliers: c.outliers, trends: c.trends }),
+          prompt: researchPrompt({ channel: { title: ch.title, language: channelLang(ch.language), description: ch.description }, existing: [...new Set([...c.own, ...c.known])], others, recentTitles: c.recent, notes: c.notes, outliers: c.outliers, trends: c.trends }),
         });
       } catch (e) {
         if (!(e instanceof ModelUnavailable)) throw e;
@@ -125,7 +127,7 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
       const overCap = spent > micro(RESEARCH_CAP_USD);
       const ideas = overCap ? [] : parseResearchIdeas(out.text, c.known, c.trends.map((t) => t.url));
       let n = 0;
-      for (const i of ideas.slice(0, MAX_IDEAS_PER_RUN)) if ((await addResearchIdea(db, i, by.kind === "session" ? by.sessionId : null, ch.channelId)).ok) n++;
+      for (const i of ideas.slice(0, MAX_IDEAS_PER_RUN)) if ((await addResearchIdea(db, i, by.kind === "session" ? by.sessionId : null, i.general && others.length ? null : ch.channelId)).ok) n++;
       await recordAudit(db, "ideas.researched", { by: by.kind, sessionId: by.kind === "session" ? by.sessionId : null, channelId: ch.channelId, added: n, costMicroUsd: spent, overCap });
       capHit ||= overCap;
       added += n;

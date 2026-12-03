@@ -6,7 +6,7 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { loadKeyring } from "@/server/db/master-key";
 import { getPool } from "@/server/db/pool";
 import { SUBS_CEILINGS, WINNER_LANGS, winnerKeyword, type Winner } from "@/server/core/winners";
-import { addByHandle, decideCandidate, discoverCompetitors, findWinners, refreshTrends, refreshWatched } from "@/server/db/research";
+import { addByHandle, decideCandidate, discoverCompetitors, findWinners, refreshTrends, refreshWatched, setUseTrends } from "@/server/db/research";
 import { defaultGoogleHttp } from "@/server/db/youtube-channels";
 
 export interface ResearchState {
@@ -69,6 +69,17 @@ export async function refreshTrendsAction(): Promise<ResearchState> {
   } catch {
     return { message: BUSY };
   }
+}
+
+export async function useTrendsAction(_prev: ResearchState, form: FormData): Promise<ResearchState> {
+  const owner = await requireOwner();
+  const origin = await assertActionOrigin();
+  if (origin) return { message: origin };
+  const row = pick(form, "row", UUID);
+  if (!row) return { message: "Pick a channel first." };
+  const done = await setUseTrends(getPool(), row, form.get("on") === "true", owner.sessionId);
+  refresh();
+  return done ? { ok: true } : { message: "That channel is not connected." };
 }
 
 export async function decideAction(_prev: ResearchState, form: FormData): Promise<ResearchState> {
