@@ -57,7 +57,7 @@ describe("the cartoon world library", () => {
   });
   it("has every movement in the hero's file", () => {
     const c = catalog();
-    expect(c.moves).toEqual(["stand", "walk", "run", "wave", "point", "think", "shock", "happy", "carry", "dig", "hammer", "sit", "climb", "slip"]);
+    expect(c.moves).toEqual(["stand", "walk", "run", "wave", "point", "think", "shock", "happy", "carry", "dig", "hammer", "pump", "sit", "climb", "slip"]);
     expect((glb(c.people.hero!.file).animations ?? []).map((a) => a.name).sort()).toEqual([...c.moves].sort());
   });
   it("gives every person a face for every mood and parts for every outfit", () => {
@@ -90,7 +90,7 @@ describe("the cartoon world library", () => {
   });
   it("has the moving parts it says it has", () => {
     const objects = Object.entries(catalog().objects);
-    expect(objects.filter(([, o]) => o.opens).map(([n]) => n).sort()).toEqual(["drill-lorry", "house-a", "house-c"]);
+    expect(objects.filter(([, o]) => o.opens).map(([n]) => n).sort()).toEqual(["drill-lorry", "hand-pump", "house-a", "house-c"]);
     expect(objects.filter(([, o]) => o.reaches).map(([n]) => n)).toEqual(["drill-lorry"]);
     for (const [n, o] of objects) {
       const parts = names(glb(o.file));

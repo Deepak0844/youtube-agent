@@ -113,11 +113,13 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 **People:** `hero` (outfits `everyday`, `work`, `rain`), `grandmother`, `worker`, `shopkeeper`, `child`, `farmer`. The others have one outfit. Use `rain` for the hero in rain.
 
 `p.set(t, at=None, turn=None, path=None, moves=None, mood="happy", look=None, show=True, hold=None)`, on every `update`:
-- `moves=[(0.0, "stand"), (3.2, "point"), (6.0, "shock")]`: the whole film's list; each starts at its second. Moves: `stand`, `walk`, `run`, `wave`, `point`, `think`, `shock`, `happy`, `carry`, `dig`, `hammer`, `sit`, `climb`, `slip`.
+- `moves=[(0.0, "stand"), (3.2, "point"), (6.0, "shock")]`: the whole film's list; each starts at its second. Moves: `stand`, `walk`, `run`, `wave`, `point`, `think`, `shock`, `happy`, `carry`, `dig`, `hammer`, `pump`, `sit`, `climb`, `slip`.
 - `path=[(0.0, (x, y, z)), (4.0, (x2, y, z))]`: walks or runs between the places, facing the way; his arms follow `moves`.
 - `mood`: `happy`, `worried`, `shocked`, `angry`, `tired`.
 - `look=(X, Y, Z)` turns the head and eyes to a point. `turn` is in degrees; 0 faces the camera.
 - `hold=thing`: puts it in his hands. Set the thing first (`thing.set()`), then the person. Only objects marked `held` in the catalogue.
+- Digging is never mimed over flat ground. The person holds the `shovel` (`hold=shovel`) and plays `dig`, and `d = kit.digging(at=..., turn=..., scale=...)` (made in `build` with the person's own place, turn and size) opens the pit, grows the heap and throws the earth: `d.set(t, start=..., stop=...)` with the seconds the move starts and stops. The pit is 0.85 m in front of the person; keep that spot clear.
+- A hand pump is the library's `hand-pump`, never your own shapes. The person stands 1.31 m from it on the handle side, with the pump's own `turn`: for `turn=-90` at (x, y), the person is at (x + 1.31, y) with `turn=-90`. They play `pump` and hold it: `pump.set()` then `p.set(t, moves=[(start, "pump")], hold=pump)`; the handle follows their hands. Water: `w = kit.pour(pump.spout(), floor=0.42, forward=(-1, 0))` in `build` (floor: the height it lands, a pot's mouth or the ground; forward: from the pump out through the spout), then `w.set(t, amount=kit.clamp(1.2 - kit.stroke(t - 0.3, start)))`, so it gushes with each down stroke. Use an adult, or give pump and person the same `scale`.
 - `sit`: put the `chair` 0.19 m (a `sofa` 0.16 m) behind the person. `climb`: stand 0.40 m before the `ladder`.
 
 **Objects** (`kit.add` names):
