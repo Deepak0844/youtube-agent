@@ -65,6 +65,31 @@ Where things are (y runs away from the camera):
 - Helpers: `kit.clamp(x)`, `kit.ease(x)`, `kit.visible(objects, on)`.
 - Camera: the kit owns it. Call `kit.look(position, target, blur=0.0)` on every `update`. It is 50 mm on the tall axis: at distance d the picture is 0.72*d high and 0.405*d wide. An adult is about 1.7 m, so a third of the height is d of about 7 m. `blur` 0 to 1 softens what lies behind the target: about 0.5 for a small object close to the camera.
 
+### A borewell or narrow well
+
+When the film shows a hole drilled or dug into the ground for water, use these ready parts. Do not draw your own hole, plug, well water, pipe, bucket rig, pump or drill chips: parts drawn by hand come out floating, boxy or not fitting.
+
+`hole = kit.borewell(x=-0.7, deep=6.0, width=0.65, layers=[("soil", 0.9), ("clay", 1.3), ("rock", 5.0)])` in `build`, after `kit.place(..., cut=8)`. It draws the ground and its hole, so do not call `kit.ground`. Keep `kit.cracks` left and right of the hole, not across it. In `update`:
+- A part you do not call on an update is not there. Keep `width` from 0.4 to 0.9.
+- `hole.set(depth, water=None)` every time: metres drilled so far (a shallow start such as 1.2 makes later drilling visible), and how far below ground the water stands.
+- `hole.bucket(down, show=)`: a pulley frame over the mouth with a bucket on its rope, `down` metres below ground. A person stands beside it; they do not need to hold the rope.
+- `hole.chips(t, depth, on=)`: rock blown up while drilling. Use it with the drill rig (`rig.over(x, hole.y)`, `reach=depth / rig_scale`).
+- `hole.casing(length, amount, show=)`: the casing pipe lowered on a cable; `amount` 0 to 1.
+- `hole.pump(depth, t, running=, flow=None, valve=, hot=0, show=)`: a submersible pump hung on its riser pipe and cable. `depth` is how deep its bottom is; lower it by raising `depth` over time. `flow` is how far below ground the water in the riser reaches (None: empty). `valve=True` shows the one-way flap. `hot` 0 to 1 is a motor running dry.
+
+## Before the owner sees it
+
+Check every item on your stills and contact sheets; fix before you stop:
+- The first shot shows the simplest, smallest version, so that each later fix visibly changes it.
+- The picture shows what the words say at that moment. When the words say water is gone, a tap is dry or something broke, that is what is seen: nothing on screen still shows it working.
+- The person's mood fits the line: worried or shocked on a problem, happy only on a fix or the payoff.
+- Nothing hangs or stands without something holding it, and nothing appears from the sky.
+- A label shows only while the thing it names is in view.
+- The whole of the part being named is inside the frame.
+- No vehicle or large thing stands in front of a person: move the person aside before it arrives.
+- Water, soil and rock are not shown as beads, balls or marbles.
+- No stretch longer than about 6 seconds shows only pipe or machine.
+
 ## 3. One timeline drives everything
 
 Take every time from the real voice (`input/durations.json`, `input/words.json`) and write it in `film/TIMING.md`. `DUR`, `LINES`, `TEXTS`, `EV`, the shots in `update` and `mix.py` all use those times.

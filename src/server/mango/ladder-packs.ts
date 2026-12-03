@@ -16,6 +16,11 @@ export const LADDER_RULES = `This film is a LADDER, not a plain explainer. Build
 - Name each new part the moment it appears ("This is a jib."), and show it on screen at that moment, not later. Each line's picture shows the problem or the fix.
 - The last turn arrives at the real thing and says so. End on that payoff. No intro, no "in this video", no call to action (no subscribe, no comment below).
 - Keep the narration brisk: spoken fast and plain, within the length in the brief.
+Before you finish, check the narration once and fix it yourself:
+- Line 1 calls the simple version by a smaller, different word, never by the name of the payoff, and what it says is true.
+- Each "So" line answers the problem in the line just before it; nothing (a real event, a joke, a fact) stands between a problem and its fix.
+- No line only repeats the line before it, and the joke makes plain sense on first hearing.
+- No line only vouches for another ("That really happened").
 Also write film/TURNS.json beside lines.json: {"turns":[{"line":"n02","problem":"...","fix":"..."}],"payoff":"..."}, the same turns in the same order as the narration, 5 to 8 of them, "line" the id in lines.json of the line where that turn's problem is first said (a different line for each turn, never the first line), and the payoff the name of the real thing.`;
 
 export const LADDER_PACKS: Record<LadderNiche, string> = {
