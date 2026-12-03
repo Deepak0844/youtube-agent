@@ -1,0 +1,12 @@
+export type Place = [number, number, number];
+export type Path = [number, Place][];
+export function ease(x: number): number;
+export function pick(what: string, name: string, names: string[]): string;
+export function along(path: Path, t: number): [Place, number, number, number | null];
+export function travel(path: Path, t: number): [Place, number, number];
+export function actingAt(moves: [number, string][], t: number): { move: string; seconds: number; weight: number }[];
+export function going(path: Path, t: number): number;
+export function facing(path: Path, t: number, rest: number): number;
+export function eyeHigh(t: number, seed: number, mood: string): number;
+export function isUpper(bone: string): boolean;
+export function lookAngles(target: Place, place: Place, facingDeg: number, scale: number): { side: number; up: number };
