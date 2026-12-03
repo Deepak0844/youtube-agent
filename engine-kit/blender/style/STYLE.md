@@ -11,7 +11,7 @@ Suits things that happen to people and places: how something at home, in a stree
 
 ## 2. The world
 - The app's places: `street`, `home`, `village`, `beach`, `city`, each in `sunny`, `rain`, `evening` or `night`. Look at ref/world/sheets/places.jpg and choose by topic.
-- Use the library's people, vehicles, trees, buildings and things (ref/world/catalog.json, pictures in ref/world/sheets/). Draw in code only the topic's own special parts, and make them as solid, rounded and colourful as the library.
+- Use the library's people, vehicles, trees, buildings and things (ref/world/catalog.json, pictures in ref/world/sheets/). Draw in code only the topic's own special parts, and make them as solid, rounded and colourful as the library. A machine or tool the library lacks is built as its own object (TECHNIQUE.md, "A thing we do not have").
 - Every shot has something near, the subject in the middle, and something far away. No empty page, dark room or plain wall.
 - The subject stands out from what is behind it in light and dark, not only in colour.
 - A small object sits where it belongs: on the table at home, or on a bicycle in a street. The place behind it is softly blurred, but still easy to recognise.

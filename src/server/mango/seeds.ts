@@ -1,4 +1,4 @@
-import { cp, mkdir } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { FilmStyle } from "@/server/core/film-form";
 import type { WorkspaceSeeds } from "@/server/engine/workspace";
@@ -12,7 +12,7 @@ const KIT = path.resolve("engine-kit/mango");
 const KIT_3D = path.resolve("engine-kit/blender");
 const WORLD = path.resolve("engine-kit/cartoon-world");
 
-export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: FilmStyle): Promise<WorkspaceSeeds> {
+export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: FilmStyle, filmDir?: string): Promise<WorkspaceSeeds> {
   const three = isBlender(style);
   if (!three && seed === "film") {
     return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: path.join(KIT, "styles", style), to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };
@@ -33,7 +33,21 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
   const world = path.join(scratch, "world");
   await cp(path.join(WORLD, "catalog.json"), path.join(world, "catalog.json"));
   await cp(path.join(WORLD, "sheets"), path.join(world, "sheets"), { recursive: true });
+  if (filmDir) await addKept(world, path.join(filmDir, "kept3d"));
   const core = path.join(scratch, "core");
   await cp(path.join(KIT, "core", "audio"), path.join(core, "audio"), { recursive: true });
   return { refDirs: [...refDirs, { from: path.join(KIT_3D, "kit"), to: "kit" }, { from: path.join(KIT_3D, "skills"), to: "skills" }, { from: world, to: "world" }, { from: core, to: "core" }] };
+}
+
+/** The owner's kept objects, as this film's copy holds them: listed with ours (ours wins on a name), each with its picture. */
+async function addKept(world: string, kept: string): Promise<void> {
+  const mine = await readFile(path.join(kept, "catalog.json"), "utf8").then((t) => JSON.parse(t) as Record<string, unknown>, () => ({}));
+  const names = Object.keys(mine);
+  if (!names.length) return;
+  const file = path.join(world, "catalog.json");
+  const catalog = JSON.parse(await readFile(file, "utf8")) as { objects: Record<string, unknown> };
+  catalog.objects = { ...mine, ...catalog.objects };
+  await writeFile(file, JSON.stringify(catalog));
+  await mkdir(path.join(world, "mine"), { recursive: true });
+  for (const n of names) await cp(path.join(kept, `${n}.jpg`), path.join(world, "mine", `${n}.jpg`)).catch(() => undefined);
 }

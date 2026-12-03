@@ -34,6 +34,7 @@ const TOOLS: Readonly<Record<string, readonly [number, string]>> = {
   contact_sheet: [50, "Looking at frames of the film"],
   readcheck: [60, "Checking that the on-screen text can be read"],
   sound_check: [68, "Checking the sound"],
+  object_check: [35, "Checking a new object"],
 };
 
 const STEP_NOTES: Readonly<Record<string, string>> = {

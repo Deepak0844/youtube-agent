@@ -17,6 +17,7 @@ import { defaultEngineRoot, type Workspace } from "@/server/engine/workspace";
 import { selectRunner } from "@/server/providers/renderer/container-runner";
 import type { Transcriber } from "@/server/providers/stt/voicestudio-stt";
 import { runChild, type ChildRegistry } from "@/server/render/child";
+import { snapshotKept } from "@/server/storage/model-library";
 import { openRegular } from "@/server/storage/regular-file";
 import { loadVideo, videoMoneyScopes, type StageDeps } from "@/worker/stages/deps";
 import { mangoBlocking } from "@/worker/stages/qa";
@@ -30,7 +31,7 @@ import { helperFromEnv, mangoRenderer } from "./renderer";
 import { seedsFor } from "./seeds";
 import type { FilmDeps, FilmState } from "./steps";
 import { syncFilm } from "./sync";
-import { ffmpegRunner, filmTools, type FilmToolDeps } from "./tools";
+import { buildsObjects, ffmpegRunner, filmTools, type FilmToolDeps } from "./tools";
 import { stampWatermark } from "./watermark";
 import { parseLines, voiceFilm, type FilmLine } from "./voice";
 
@@ -41,8 +42,8 @@ const MODELS = { sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" } as const
 /** How often a running film's spend is written down. A crash can lose at most this much of it. */
 const SPEND_EVERY_MS = 2000;
 
-/** What only the 3D renderer has: whether the Mac can draw now, and clearing the drawn frames. */
-type ThreeDExtras = Pick<ReturnType<typeof blenderRenderer>, "ready" | "clean">;
+/** What only the 3D renderer has: whether the Mac can draw now, clearing the drawn frames, and drawing one object. */
+type ThreeDExtras = Pick<ReturnType<typeof blenderRenderer>, "ready" | "clean" | "object">;
 
 export interface FilmWiringArgs {
   db: pg.Pool;
@@ -105,6 +106,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const filmDir = path.join(root, "videos", videoId, "mango");
   const outDir = path.join(root, "videos", videoId, "mango-out");
   for (const d of [filmDir, outDir]) await mkdir(d, { recursive: true });
+  // Before any AI run: what the film can see of the owner's kept objects is fixed here, once.
+  if (three) await snapshotKept(root, filmDir);
   const run = (spec: Parameters<typeof runChild>[0]) => runChild(spec, { registry: a.childRegistry });
   // Only the long "make the film" step has a bar; research and plan cannot be measured, so it shows none.
   const progress = createFilmProgress((percent, note) => (ctx.stage.name === "render" || ctx.stage.name === "look" ? ctx.progress?.(percent, note) : undefined));
@@ -200,13 +203,13 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
             ctx.log(m);
             progress.milestone(m);
-          }, ...(three && { three }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}) });
+          }, ...(three && { three }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(three, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }) });
           // A 3D film has no web fonts: its captions are drawn by the app.
           const offered = r.step === "treatment" ? all.filter((t) => t.name === "milestone") : three ? all : [...all, fontTool({ filmDir })];
           // The bar follows the tools the AI really uses, not only what it chooses to report.
           return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };
-        const engine: EngineDeps = { db, root: engineRoot, config: ctx.config.engine, seeds: await seedsFor(r.seed, scratch, style), tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine };
+        const engine: EngineDeps = { db, root: engineRoot, config: ctx.config.engine, seeds: await seedsFor(r.seed, scratch, style, filmDir), tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine };
         const res = await runEngine(engine, {
           videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: ctx.signal, model: MODELS[ctx.config.engine.model], inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
           watch: (m) => {
