@@ -35,6 +35,13 @@ export function wordRange(lang: Lang, speakingRate: number = INFO[lang].wps): { 
   return { min: Math.round(60 * f), max: Math.round(150 * f) };
 }
 
+/** Without this the AI writes formal book Tamil, which sounds stiff when a voice reads it. */
+export const SPOKEN_TAMIL =
+  "Write Tamil as people talk today at home (பேச்சுத் தமிழ்), never formal written Tamil (செந்தமிழ்). " +
+  "Use spoken endings: இருந்துச்சு not இருந்தது, போயிட்டாரு not சென்றார், பாத்தான் not பார்த்தான், காலைல not காலையில், வீட்டுக்குள்ள not வீட்டிற்குள். " +
+  "Use simple everyday Tamil words (உதவி, not ஹெல்ப்). Use an English word, in Tamil script, only where people really say it instead of the Tamil one (வெயிட், ஜாலி, ஆஃப் பண்ணு). " +
+  "This applies to the narration, the captions and the moral.";
+
 export function draftInstruction(lang: Lang): string {
   if (lang === "en") return "";
   const { name, script } = INFO[lang];
@@ -43,6 +50,7 @@ export function draftInstruction(lang: Lang): string {
   return (
     `LANGUAGE: write ALL viewer-facing text (narration, on-screen words, the title) in ${name} using the ${script} script. ` +
     `Keep beat ids and file names in English. Aim for about ${target} spoken words (${min}-${max}); ${name} words are longer than English ones. ` +
-    "Do not transliterate into Latin letters. Evidence claim text may be written in English."
+    "Do not transliterate into Latin letters. Evidence claim text may be written in English." +
+    (lang === "ta" ? ` ${SPOKEN_TAMIL}` : "")
   );
 }

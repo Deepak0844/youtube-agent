@@ -99,6 +99,8 @@ describe("film styles", () => {
   it("a slower voice pace is told to the director, so the script has fewer words", () => {
     expect(briefText({ ...brief, slowerPct: 15 })).toContain("The voice is slowed by 15%: write about 13% fewer words, so the film stays within its length.");
     expect(briefText(brief)).not.toContain("slowed");
+    expect(briefText({ ...brief, lang: "ta" })).toContain("பேச்சுத் தமிழ்");
+    expect(briefText({ ...brief, lang: "en" })).not.toContain("பேச்சுத் தமிழ்");
   });
   it("the brief names the film's style", () => {
     expect(briefText({ ...brief, style: "whiteboard" }).split("\n")[0]).toBe("Style: Whiteboard");
