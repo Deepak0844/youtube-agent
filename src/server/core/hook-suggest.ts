@@ -1,7 +1,7 @@
 import { LADDER_PACKS } from "@/server/mango/ladder-packs";
 import type { LadderNiche } from "@/server/mango/prompts";
 import { FORMULAS, HOOK_FLOOR, hookMaxWords, rankHooks } from "./hooks/score";
-import { langName, type Lang } from "./lang";
+import { langName, type Lang, SPOKEN_TAMIL } from "./lang";
 
 // The New video form's hook step: the model writes a few opening lines on different formulas, the app scores the English
 // version of each, and the owner picks one. Pure: no IO. The model's text is untrusted data.
@@ -31,7 +31,7 @@ export function hookPrompt(i: { topic: string; lang: Lang; niche?: LadderNiche; 
     i.niche ? `Topic area rule, which the line must obey. ${LADDER_PACKS[i.niche]}` : "",
     i.niche ? "This is an invention-ladder video: at least two of the lines use the formula invention-ladder (\"If you [trivial thing], you have a [rough version]...\")." : "",
     `Each line is at most ${max} spoken words.`,
-    i.lang === "en" ? "\"text\" and \"textEn\" are the same English line." : `"text" is in ${langName(i.lang)}; "textEn" is the same line in English.`,
+    i.lang === "en" ? "\"text\" and \"textEn\" are the same English line." : `"text" is in ${langName(i.lang)}; "textEn" is the same line in English.${i.lang === "ta" ? ` ${SPOKEN_TAMIL}` : ""}`,
     `Formulas (use the id):\n${formulas}`,
     fenceUntrusted("topic", i.topic),
     i.notes ? fenceUntrusted("owner's notes", i.notes) : "",
