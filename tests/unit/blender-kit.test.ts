@@ -34,6 +34,14 @@ describe("blender kit", () => {
     expect(read("kit/kit.py")).toContain("def cracks(self, x0, x1, z0, z1");
     expect(read("guides/TECHNIQUE.md")).toContain("kit.cracks(");
   });
+  it("carries the ground on below the cut, so no camera sees under it", () => {
+    expect(read("kit/world.py")).toContain("floor = low - BELOW");
+  });
+
+  it("gives each crack patch its own pattern", () => {
+    expect(read("kit/world.py")).toContain('random.Random(f"{x0:.2f} {z0:.2f}")');
+  });
+
   // A film that spread its cracks with a wide gap got water drawn as thick blue pipes.
   it("never makes cracks thicker because they are farther apart", () => {
     expect(read("kit/world.py")).toContain("rnd.uniform(0.012, 0.028) * min(gap, 0.4) / 0.4");
