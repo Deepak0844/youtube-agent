@@ -48,6 +48,15 @@ describe("the 3D style", () => {
     expect(PROMPTS.here("blender-3d")).toContain("Blender");
   });
   // The app makes the word captions and the subtitle cues from LINES.
+  // One film read the whole kit (about 90,000 characters) and carried it through every later turn.
+  it("is not asked to read the kit's code or the skills the app makes pointless", () => {
+    for (const p of [PROMPTS.look("blender-3d"), PROMPTS.build(false, "blender-3d")]) {
+      expect(p).toContain("Never read a file of ref/kit whole");
+      expect(p).not.toContain("five skill files");
+    }
+    const always = readFileSync("engine-kit/blender/skills/INDEX.md", "utf8").split("Open only when")[0]!;
+    expect([...always.matchAll(/^- ([a-z-]+)\.md:/gm)].map((m) => m[1])).toEqual(["core", "animation", "asset-qa"]);
+  });
   it("is told to give LINES and never to write captions or cues.json", () => {
     expect(PROMPTS.here("blender-3d")).toMatch(/LINES/);
     expect(PROMPTS.here("blender-3d")).toMatch(/film\/cues\.json[^\n]*never write|never write[^\n]*film\/cues\.json/);
