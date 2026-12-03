@@ -14,6 +14,9 @@ describe("the ladder script's own check", () => {
     const { LADDER_RULES } = await import("@/server/mango/ladder-packs");
     expect(LADDER_RULES).toContain("says plainly what physically happened");
     expect(LADDER_RULES).toContain("brings in no new comparison");
+    expect(LADDER_RULES).toContain("A real documented event is optional");
+    expect(LADDER_RULES).toContain("A line holds one idea");
+    expect(LADDER_RULES).toContain("share words that mean different things");
   });
 });
 
