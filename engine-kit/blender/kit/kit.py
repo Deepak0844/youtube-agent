@@ -215,6 +215,21 @@ class Kit:
         Call .set(t, amount=1.0) in update; amount 0 is dry rock."""
         return world.Cracks(self, x0, x1, z0, z1, gap)
 
+    def digging(self, at=(0, 0, 0), turn=0, scale=1.0):
+        """The pit, heap and thrown earth where a person plays "dig": give the person's own at, turn and scale.
+        Call .set(t, start=0.0, stop=None) in update, with the seconds the move starts and stops."""
+        return world.Dig(self, at, turn, scale)
+
+    def pour(self, at, floor=0.0, forward=(0, -1)):
+        """Water falling from at (a thing's .spout()) to the height floor, leaving it towards forward.
+        Call .set(t, amount=1.0) in update; amount 0 stops it."""
+        return world.Pour(self, at, floor, forward)
+
+    @staticmethod
+    def stroke(t, start=0.0):
+        """A hand pump's handle at t, 1 up and 0 down, in step with the "pump" move that begins at start."""
+        return 0.5 + 0.5 * math.cos(math.tau * max(0.0, t - start) / 1.5)
+
     def smoke(self, at, colour="FFFFFF", size=1.0):
         """Puffs that rise from a point. Call .set(t, amount=1.0) in update."""
         return world.Smoke(self, at, colour, size)

@@ -34,7 +34,7 @@
     "hut": {"group": "buildings", "file": "hut.glb", "size": [5.19, 5.21, 4.24], "colours": ["C98A55", "D9C29A", "B5673F"], "wheels": false, "opens": false, "reaches": false},
     "bucket": {"group": "things", "file": "bucket.glb", "size": [0.34, 0.34, 0.47], "colours": ["2F7FC1", "D8432F", "2E8B57"], "wheels": false, "opens": false, "reaches": false, "held": "hang", "grip": 0.456},
     "pot": {"group": "things", "file": "pot.glb", "size": [0.36, 0.36, 0.34], "colours": ["D3D8DC", "DBA445", "C4703A"], "wheels": false, "opens": false, "reaches": false, "held": "arms", "grip": 0.17},
-    "hand-pump": {"group": "things", "file": "hand-pump.glb", "size": [1.56, 2.32, 1.33], "colours": ["2E7DB5", "2E8B57", "C9402F"], "wheels": false, "opens": false, "reaches": false},
+    "hand-pump": {"group": "things", "file": "hand-pump.glb", "size": [1.56, 2.32, 1.33], "colours": ["2E7DB5", "2E8B57", "C9402F"], "wheels": false, "opens": true, "reaches": false, "swing": {"axis": "x", "closed": -9, "open": 21, "hinge": [0, 0.06, 1.2], "rest": -16.1}, "held": "handle", "spout": [0, -0.44, 0.74]},
     "tap": {"group": "things", "file": "tap.glb", "size": [0.28, 0.35, 0.87], "colours": ["C9402F", "2F7FC1"], "wheels": false, "opens": false, "reaches": false},
     "pipe": {"group": "things", "file": "pipe.glb", "size": [2.0, 0.13, 0.13], "colours": ["2F7FC1", "F4F1EA", "8F979E"], "wheels": false, "opens": false, "reaches": false, "held": "arms", "grip": 0.065},
     "pipe-bend": {"group": "things", "file": "pipe-bend.glb", "size": [0.27, 0.13, 0.27], "colours": ["2F7FC1", "F4F1EA", "8F979E"], "wheels": false, "opens": false, "reaches": false, "held": "arms", "grip": 0.1},
@@ -61,7 +61,7 @@
     "traffic-light": {"group": "buildings", "file": "traffic-light.glb", "size": [0.38, 0.45, 3.65], "colours": ["2A2D31", "F2C230"], "wheels": false, "opens": false, "reaches": false},
     "tower": {"group": "buildings", "file": "tower.glb", "size": [9.24, 8.24, 43.6], "colours": ["8FB4CC", "E3C9A0", "C7CDD2"], "wheels": false, "opens": false, "reaches": false}
   },
-  "moves": ["stand", "walk", "run", "wave", "point", "think", "shock", "happy", "carry", "dig", "hammer", "sit", "climb", "slip"],
+  "moves": ["stand", "walk", "run", "wave", "point", "think", "shock", "happy", "carry", "dig", "hammer", "pump", "sit", "climb", "slip"],
   "moods": ["happy", "worried", "shocked", "angry", "tired"],
   "places": ["street", "home", "village", "beach", "city"],
   "lights": ["sunny", "rain", "evening", "night"]

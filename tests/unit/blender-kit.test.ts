@@ -34,6 +34,13 @@ describe("blender kit", () => {
     expect(read("kit/kit.py")).toContain("def cracks(self, x0, x1, z0, z1");
     expect(read("guides/TECHNIQUE.md")).toContain("kit.cracks(");
   });
+  it("digs a real pit and works a real hand pump: the kit has both and the guide says how", () => {
+    const c = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { moves: string[]; objects: Record<string, { held?: string; opens?: boolean; spout?: number[]; swing?: { rest?: number } }> };
+    expect(c.moves).toContain("pump");
+    expect(c.objects["hand-pump"]).toMatchObject({ held: "handle", opens: true, spout: expect.any(Array), swing: { rest: expect.any(Number) } });
+    for (const part of ["kit.digging(", "kit.pour(", "kit.stroke(", "hold=pump"]) expect(read("guides/TECHNIQUE.md"), part).toContain(part);
+    expect(read("kit/cast.py")).toContain('if how == "handle":');
+  });
   it("renames a frame into place only when it is whole, so a stopped batch leaves no half picture", () => {
     expect(read("kit/run.py")).toContain("os.replace(");
   });

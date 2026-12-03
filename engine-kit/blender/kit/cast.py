@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WORLD = os.path.join(HERE, "world")
 MOVE_FPS = 24
 FADE = 0.25                                     # seconds from one movement into the next
-LOOPS = {"stand", "walk", "run", "wave", "think", "carry", "dig", "hammer", "climb"}
+LOOPS = {"stand", "walk", "run", "wave", "think", "carry", "dig", "hammer", "pump", "climb"}
 STRIDE = {"walk": 1.2, "run": 2.4}              # metres for one round of the movement
 RUN_FROM = 2.2                                  # metres a second: faster than this is running
 UPPER = ("spine", "chest", "neck", "head", "shoulder", "upperarm", "forearm", "hand")
@@ -216,6 +216,29 @@ class Thing:
             can = [n for n, e in self.lib.catalog["objects"].items() if e[key]]
             raise FilmError(f'"{self.name}" cannot {what}. Objects that can: {", ".join(can)}.')
 
+    def _swing(self, degrees, down=0.0):
+        """Turns the moving parts about their hinge."""
+        swing = self.entry["swing"]
+        spin, hinge = Matrix.Rotation(math.radians(degrees), 4, swing["axis"].upper()), Vector(swing["hinge"])
+        for o, rest in self.moving:
+            low = Vector((0, 0, -down)) if o.name.startswith("reach_bit") else Vector()
+            o.matrix_local = Matrix.Translation(hinge) @ spin @ Matrix.Translation(rest + low - hinge)
+            if o.name.startswith("reach_rod"):  # its top stays at the drill's head and it grows down
+                o.scale.z = 1 + down / o.data["long"]
+
+    def follow(self, point):
+        """Turns a handle (catalogue: held "handle") so that it goes through the hands at `point`, in the world."""
+        swing = self.entry["swing"]
+        at = self.root.matrix_world.inverted() @ point - Vector(swing["hinge"])
+        self._swing(max(-22.0, min(32.0, math.degrees(math.atan2(at.z, at.y)) - swing["rest"])))
+
+    def spout(self):
+        """Where water comes out, for kit.pour: a point in the world, for things the catalogue gives a spout."""
+        if "spout" not in self.entry:
+            can = [n for n, e in self.lib.catalog["objects"].items() if "spout" in e]
+            raise FilmError(f'"{self.name}" has no spout. Objects that have one: {", ".join(can)}.')
+        return tuple(self.root.location + Matrix.Rotation(self.root.rotation_euler.z, 3, "Z") @ (Vector(self.entry["spout"]) * self.scale))
+
     def set(self, at=None, turn=None, rolled=None, show=True, open=None, reach=None):
         """rolled: metres driven, turns the wheels. open: 0 to 1, a house's front or a drill's mast. reach: metres, a drill's rod."""
         if open is not None:
@@ -224,14 +247,7 @@ class Thing:
             self._able("reach")
         if self.moving:
             swing = self.entry["swing"]
-            angle = math.radians(swing["closed"] + (swing["open"] - swing["closed"]) * max(0.0, min(1.0, open or 0.0)))
-            spin, down = Matrix.Rotation(angle, 4, swing["axis"].upper()), max(0.0, reach or 0.0)
-            hinge = Vector(swing["hinge"])
-            for o, rest in self.moving:
-                low = Vector((0, 0, -down)) if o.name.startswith("reach_bit") else Vector()
-                o.matrix_local = Matrix.Translation(hinge) @ spin @ Matrix.Translation(rest + low - hinge)
-                if o.name.startswith("reach_rod"):  # its top stays at the drill's head and it grows down
-                    o.scale.z = 1 + down / o.data["long"]
+            self._swing(swing["closed"] + (swing["open"] - swing["closed"]) * max(0.0, min(1.0, open or 0.0)), max(0.0, reach or 0.0))
         self.root.location = self._at if at is None else at
         self.root.rotation_euler = (0, 0, math.radians(self._turn if turn is None else turn))
         self.root.scale = (self.scale,) * 3
@@ -351,10 +367,13 @@ class Person:
         if self.held is None:
             return
         how, size = self.held.entry["held"], self.held.scale
-        at, deep = {}, 0.45 if how in ("tool", "pole") else 0.75  # in the palm, or on the fingers
+        at, deep = {}, 0.45 if how in ("tool", "pole", "handle") else 0.75  # in the palm, or on the fingers
         for s in "LR":
             b = self.rig.pose.bones[f"hand.{s}"]
             at[s] = self.rig.matrix_world @ b.head.lerp(b.tail, deep)
+        if how == "handle":  # the thing stays where it stands; only its handle moves, with the hands
+            self.held.follow((at["L"] + at["R"]) / 2)
+            return
         front = self.root.matrix_world.to_3x3().normalized()
         if how == "pole":  # along both hands: the right one near the top, the blade below the left one
             up = (at["R"] - at["L"]).normalized()
