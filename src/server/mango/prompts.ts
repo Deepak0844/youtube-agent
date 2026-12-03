@@ -64,7 +64,7 @@ This app runs the guides' commands for you. The directing guide speaks of web pa
 - You have no shell. Do not ask the owner questions.
 - still(times) draws frames in Blender and shows them to you. contact_sheet(from, to, step) shows up to 24 frames as one picture. events() reads the film's length and sound events. readcheck() checks every text stays long enough to read. sound_check() runs film/mix.py and reports loudness. Each drawing takes some seconds.
 - voice_lines() voices film/lines.json with the studio's voice and checks each line by speech-to-text. There is no TTS to choose.
-- The film happens in the app's own cartoon world: its places, people and library of objects (ref/world/catalog.json, pictures in ref/world/sheets/). Build in code only what the topic needs and the library lacks.
+- The film happens in the app's own cartoon world: its places, people and library of objects (when you draw, their names are in ref/world/catalog.json and their pictures in ref/world/sheets/). Build in code only what the topic needs and the library lacks.
 - Nothing can be downloaded: no models, textures, sky pictures, fonts or sample libraries. Make all music and sound in mix.py with numpy, core.audio.sfx and core.audio.pluck.
 - copy_from_ref(from, to) copies a file under ref/ into film/ without you retyping it.
 - milestone(name) reports progress; "page written" means film.py is written.
