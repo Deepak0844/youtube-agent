@@ -79,6 +79,12 @@ class Library:
     def __init__(self):
         with open(os.path.join(WORLD, "catalog.json"), encoding="utf-8") as f:
             self.catalog = json.load(f)
+        # The owner's kept objects, when this film has some. Ours wins on a name clash.
+        mine = os.path.join(WORLD, "mine", "catalog.json")
+        if os.path.isfile(mine):
+            with open(mine, encoding="utf-8") as f:
+                for name, entry in json.load(f).items():
+                    self.catalog["objects"].setdefault(name, entry)
         self._moves = None
         self._once = {}
 

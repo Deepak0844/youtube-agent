@@ -69,6 +69,10 @@ describe("blender kit", () => {
     expect(run.indexOf("export_scene.gltf")).toBeLessThan(run.indexOf('kit.person("hero"'));
     expect(run).not.toMatch(/export_extras=True/);
   });
+  it("reads the owner's kept objects, ours winning on a name", () => {
+    expect(read("kit/cast.py")).toContain('os.path.join(WORLD, "mine", "catalog.json")');
+    expect(read("kit/cast.py")).toContain('self.catalog["objects"].setdefault(name, entry)');
+  });
   it("moves a word caption up when a face is behind it", () => {
     expect(read("kit/kit.py")).toContain("WORD_Y_UP if self._face_at(");
   });
