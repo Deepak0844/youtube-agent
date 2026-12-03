@@ -57,6 +57,11 @@ describe("the 3D style", () => {
     const always = readFileSync("engine-kit/blender/skills/INDEX.md", "utf8").split("Open only when")[0]!;
     expect([...always.matchAll(/^- ([a-z-]+)\.md:/gm)].map((m) => m[1])).toEqual(["core", "animation", "asset-qa"]);
   });
+  // Both the plan and the test pictures of one film had to be sent back: these are the owner's notes, asked up front.
+  it("is asked to check its script and its pictures before the owner sees them", () => {
+    for (const p of [PROMPTS.look("blender-3d"), PROMPTS.build(false, "blender-3d")]) expect(p).toContain("Before the owner sees it");
+    expect(PROMPTS.treatment("blender-3d", { shape: "ladder", niche: "objects" })).toContain("check the narration once");
+  });
   it("is told to give LINES and never to write captions or cues.json", () => {
     expect(PROMPTS.here("blender-3d")).toMatch(/LINES/);
     expect(PROMPTS.here("blender-3d")).toMatch(/film\/cues\.json[^\n]*never write|never write[^\n]*film\/cues\.json/);

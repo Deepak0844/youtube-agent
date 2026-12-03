@@ -38,6 +38,17 @@ describe("blender kit", () => {
   it("never makes cracks thicker because they are farther apart", () => {
     expect(read("kit/world.py")).toContain("rnd.uniform(0.012, 0.028) * min(gap, 0.4) / 0.4");
   });
+  // A film that drew its own borewell came out with floating, boxy parts: the kit gives them ready and the guide says so.
+  it("gives the borewell and its parts ready, held by something, and the sandbox gets the file", () => {
+    const parts = read("kit/borewell.py");
+    for (const m of ["def set(self, depth", "def casing(", "def pump(", "def bucket(", "def chips("]) expect(parts).toContain(m);
+    expect(read("kit/kit.py")).toContain("def borewell(self");
+    expect(readFileSync("helper/blender/box.ts", "utf8")).toContain('"borewell.py"');
+    for (const m of ["kit.borewell(", "hole.casing(", "hole.pump(", "hole.bucket(", "hole.chips(", "Before the owner sees it"]) expect(read("guides/TECHNIQUE.md")).toContain(m);
+  });
+  it("moves a word caption up when a face is behind it", () => {
+    expect(read("kit/kit.py")).toContain("WORD_Y_UP if self._face_at(");
+  });
   it("digs a real pit and works a real hand pump: the kit has both and the guide says how", () => {
     const c = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { moves: string[]; objects: Record<string, { held?: string; opens?: boolean; spout?: number[]; swing?: { rest?: number } }> };
     expect(c.moves).toContain("pump");

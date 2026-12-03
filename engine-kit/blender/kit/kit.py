@@ -10,6 +10,7 @@ import bmesh
 import bpy
 from mathutils import Vector
 
+import borewell
 import cast
 import overlay
 import world
@@ -19,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 W, H, FPS = 1080, 1920, 24
 LENS, SENSOR = 50, 36
 WORD_Y = 0.60  # where the app's own word captions sit
+WORD_Y_UP = 0.84  # where they go when a face is there
 
 
 class Card:
@@ -56,6 +58,7 @@ class Kit:
         self._shown = []
         self._library = None
         self._places = []
+        self._wells = []
         self._people = []
         self._lead = "FFFFFF"  # pointer lines; dark on the light paper (set by stage)
 
@@ -173,6 +176,12 @@ class Kit:
         """Somebody from the library. turn is in degrees; 0 faces the front (-Y). Move them with .set(t, ...) in update."""
         self._people.append(cast.Person(self.library, name, outfit, at, turn, scale))
         return self._people[-1]
+
+    def borewell(self, x=-0.7, deep=6.0, width=0.6, layers=None):
+        """A borewell cut open at the front of the last place's ground (call after kit.place; it draws the ground, so
+        do not call kit.ground). Its parts: .set(depth, water=), .casing(), .pump(), .bucket(), .chips()."""
+        self._wells.append(borewell.Borewell(self, x, deep, width, layers))
+        return self._wells[-1]
 
     def add(self, name, at=(0, 0, 0), turn=0.0, scale=1.0, colour=None):
         """An object from the library. Move it with .set(at=..., turn=..., rolled=..., show=...) in update; some also
@@ -397,6 +406,8 @@ class Kit:
         """Called after the film's update(t): moves the places, and notes the texts of this moment and where they point."""
         for w in self._places:
             w.update(t)
+        for well in self._wells:
+            well.finish()
         bpy.context.view_layer.update()
         if any(p.held for p in self._people):
             for p in self._people:
@@ -417,7 +428,24 @@ class Kit:
         for word in self._words:
             if word["t0"] <= t < word["t1"]:
                 info = self._picture(word["id"])
-                self._shown.append((Card(word, os.path.join(HERE, "captions3d", info["file"]), 0.0, WORD_Y, info["h"] / H, None), None))
+                y = WORD_Y_UP if self._face_at(info["w"] / W, info["h"] / H, WORD_Y) else WORD_Y
+                self._shown.append((Card(word, os.path.join(HERE, "captions3d", info["file"]), 0.0, y, info["h"] / H, None), None))
+
+    def _face_at(self, w, h, y):
+        """True when somebody's face is behind a card of these half sizes in the middle of the picture at height y."""
+        tall = SENSOR / 2 / LENS
+        for p in self._people:
+            if all(o.hide_render for o in p.root.children_recursive if o.type == "MESH"):
+                continue
+            at, size = p.root.matrix_world.translation, p.root.matrix_world.to_scale().z  # the root carries the person's scale
+            local = self.camera.matrix_world.inverted() @ (at + Vector((0, 0, 1.55 * size)))
+            if local.z >= -1e-3:
+                continue
+            fx, fy = local.x / -local.z / (tall * W / H), local.y / -local.z / tall
+            reach = 0.22 * size / -local.z / tall  # half a head, as a part of half the picture
+            if abs(fx) < w + reach * H / W and abs(fy - y) < h + reach:
+                return True
+        return False
 
     def draw_cards(self, path):
         """Lays the texts of this moment over the drawn picture, so no blur, light or object of the scene touches them."""

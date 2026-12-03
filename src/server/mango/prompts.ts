@@ -125,14 +125,14 @@ ${TIMING_3D}`;
 
 const look3d = () => `Your task now: prove the look (DIRECTOR.md section 5). Web search is over.
 ${firstDrawing3d()}
-Write the drawing code of the whole film in one go (film/film.py and any module beside it). Choose 3 style frames, one of them the signature shot, fix what does not match STYLE.md, and write their times to film/FRAMES.json as [t1, t2, t3]. ${BATCH} Then stop.
+Write the drawing code of the whole film in one go (film/film.py and any module beside it). Choose 3 style frames, one of them the signature shot, fix what does not match STYLE.md, and write their times to film/FRAMES.json as [t1, t2, t3]. Before you stop, check your pictures against "Before the owner sees it" in ref/guides/TECHNIQUE.md. ${BATCH} Then stop.
 If input/notes.md exists, the owner sent the frames back: follow the notes.`;
 
 const build3d = (reviewed: boolean) => `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot. Keep the approved look.` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over.
 ${firstDrawing3d()}
 Write the drawing code of the whole film in one go (film/film.py and any module beside it).
 Then, before the full review, look at 3 style frames with still (one of them the signature shot), compare them with ref/style/STYLE.md and ref/style/poster.jpg, fix any cropped, oversized or empty frame, and continue without stopping.`}
-Then write film/mix.py and film/CREDITS. Run the review loop of TECHNIQUE.md section 8 and the checks of DIRECTOR.md section 11 with your tools: contact sheets over the whole film, a few 0.2 s strips for the key actions that need them, events, readcheck, sound_check. Do the "not the demo again" comparison with ref/style/poster.jpg. Before you finish, one contact sheet over the whole film. ${BATCH}
+Then write film/mix.py and film/CREDITS. Check every shot against "Before the owner sees it" in ref/guides/TECHNIQUE.md. Run the review loop of TECHNIQUE.md section 8 and the checks of DIRECTOR.md section 11 with your tools: contact sheets over the whole film, a few 0.2 s strips for the key actions that need them, events, readcheck, sound_check. Do the "not the demo again" comparison with ref/style/poster.jpg. Before you finish, one contact sheet over the whole film. ${BATCH}
 input/durations.json holds the voice's real line lengths.`;
 
 /** A full-length ladder has to source a real event, a surprising fact and every number it says: four searches is too few. */
