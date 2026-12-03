@@ -1,7 +1,7 @@
 # The demo
 
-`demo/film.py` and `demo/mix.py` are a short finished film in this app's 3D contract.
+`demo/film.py` and `demo/mix.py` are a short film in this app's 3D contract, with `demo/lines.json` as its narration.
 
-Learn technique from it: how DUR, EV and TEXTS sit at module level; how build() makes everything once and keeps what update() needs; how update() works every value out from t alone; separate scenes placed far apart; pointer labels; sound driven by the events.
+Learn technique from it: DUR, LINES, EV and TEXTS at module level; one place from the app with its open ground cut into; library people and objects beside parts made in code; water that rises by its own function of t; people who point, worry and react; pointer labels; a camera that eases between framings; sound driven by the events and the voice's line starts.
 
-Never copy its subject, story, shots, timings, colours or object shapes. Its dark room and its own lights are from before the two backgrounds existed: use `kit.stage` instead. It was timed by hand without a narration; your film takes every time from the recorded voice. Its camera timing is written in 900 steps of 1/30 s from an earlier version: you can work directly in seconds.
+Never copy its subject, story, shots, timings, colours or object shapes. Its timings were written by hand, with no recorded voice; your film takes every time from the voice. Its picture is simplified: your film states only what is in FACTS.md.

@@ -7,20 +7,26 @@ import { describe, expect, it } from "vitest";
 const read = (f: string) => readFileSync(`engine-kit/blender/${f}`, "utf8");
 
 describe("blender kit", () => {
-  // Owner's choice after the first film: its dark glowing room looked machine-made.
-  it("gives films two tested backgrounds, squared paper by default, and the guides say so", () => {
+  it("teaches places and never paper in the guides and the demo", () => {
+    for (const f of ["guides/TECHNIQUE.md", "style/STYLE.md", "demo/film.py"]) expect(read(f), f).not.toMatch(/kit\.stage|"paper"|"workshop"/);
+    expect(read("guides/TECHNIQUE.md")).toContain("kit.place(");
+    expect(read("demo/film.py")).toMatch(/kit\.place\("city"/);
+  });
+  // Films made before this look still draw.
+  it("keeps kit.stage with both of its old looks", () => {
     const kit = read("kit/kit.py");
     expect(kit).toContain('def stage(self, look="paper"');
     expect(kit).toContain('"workshop"');
-    for (const f of ["guides/TECHNIQUE.md", "style/STYLE.md"]) {
-      const text = read(f);
-      expect(text, f).toContain('kit.stage("paper"');
-      expect(text, f).toContain('kit.stage("workshop"');
-    }
+    expect(kit).toMatch(/only for films made before/);
+  });
+  it("names every place, light, person, move, mood and object of the catalogue in the technique guide", () => {
+    const c = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { places: string[]; lights: string[]; moves: string[]; moods: string[]; people: Record<string, unknown>; objects: Record<string, unknown> };
+    const guide = read("guides/TECHNIQUE.md");
+    for (const n of [...c.places, ...c.lights, ...c.moves, ...c.moods, ...Object.keys(c.people), ...Object.keys(c.objects)]) expect(guide, n).toMatch(new RegExp(`(?<![a-z-])${n}(?![a-z-])`));
   });
   it("has a demo that follows the film contract and makes no Blender text", () => {
     const film = read("demo/film.py");
-    for (const part of [/^DUR = /m, /^EV = /m, /^TEXTS = /m, /^def build\(kit\):/m, /^def update\(t, kit\):/m]) expect(film).toMatch(part);
+    for (const part of [/^DUR = /m, /^EV = /m, /^TEXTS = /m, /^LINES = /m, /^def build\(kit\):/m, /^def update\(t, kit\):/m]) expect(film).toMatch(part);
     expect(film).not.toMatch(/"FONT"|fonts\.load|text_add/);
   });
   it("renames a frame into place only when it is whole, so a stopped batch leaves no half picture", () => {

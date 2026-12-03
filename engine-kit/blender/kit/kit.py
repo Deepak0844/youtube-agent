@@ -232,7 +232,8 @@ class Kit:
         "paper": a squared-paper page behind everything, from any camera angle; no floor or walls.
         "workshop": a wooden bench with its top at z = floor and a pegboard wall behind (+Y) the target.
         target is the middle of what is shown; size scales the lights and the room for a larger or smaller subject.
-        Call it once for each place in the film where a subject stands."""
+        Call it once for each place in the film where a subject stands.
+        Kept only for films made before the cartoon world (kit.place); new films are not told about it."""
         if look not in ("paper", "workshop"):
             raise FilmError('kit.stage takes "paper" or "workshop".')
         at = Vector(target)

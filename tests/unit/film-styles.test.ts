@@ -61,9 +61,10 @@ describe("the look search", () => {
     expect(find("   ")).toHaveLength(FILM_STYLES.length);
   });
   it("matches words in the name or the description, ignoring case, and every word typed must be found", () => {
-    expect(find("CARTOON")).toEqual(["scifi-toon", "rubber-hose"]);
+    expect(find("CARTOON")).toEqual(["blender-3d", "scifi-toon", "rubber-hose"]);
     expect(find("picture book")).toEqual(expect.arrayContaining(["crayon-book", "isometric-picture-book"]));
     expect(find("3d")).toEqual(["blender-3d"]);
+    expect(find("blender")).toEqual(["blender-3d"]);
     expect(find("sketch")).toEqual(expect.arrayContaining(["urban-sketch", "sketchnote"]));
     expect(find("cartoon zzzz")).toEqual([]);
   });

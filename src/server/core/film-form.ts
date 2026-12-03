@@ -32,7 +32,7 @@ export const FILM_LANGUAGES = [{ id: "en", label: "English" }, { id: "ta", label
 export const FILM_STYLES = [
   { id: "iso-infographic", label: "Isometric Infographic", note: "Line diagrams" },
   { id: "whiteboard", label: "Whiteboard", note: "Drawn live on a board" },
-  { id: "blender-3d", label: "3D (Blender)", note: "Tall only, slower to make" },
+  { id: "blender-3d", label: "3D Cartoon World (Blender)", note: "People and places, tall only, slower to make" },
   { id: "scifi-toon", label: "Sci-Fi Sitcom Toon", note: "Cartoon comedy with a cast" },
   { id: "isometric-picture-book", label: "Isometric People Scene", note: "Isometric picture book of everyday rules and queues" },
   { id: "rubber-hose", label: "1930s Rubber Hose Cartoon", note: "Cartoon where everything swings" },

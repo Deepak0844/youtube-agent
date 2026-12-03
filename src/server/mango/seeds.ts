@@ -10,6 +10,7 @@ import type { AiRequest } from "./steps";
 
 const KIT = path.resolve("engine-kit/mango");
 const KIT_3D = path.resolve("engine-kit/blender");
+const WORLD = path.resolve("engine-kit/cartoon-world");
 
 export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: FilmStyle): Promise<WorkspaceSeeds> {
   const three = isBlender(style);
@@ -28,7 +29,11 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
   await cp(path.join(KIT_3D, "guides", "TECHNIQUE.md"), path.join(guides, "TECHNIQUE.md"));
   for (const f of ["DEMO.md", "poster.jpg"]) await cp(path.join(KIT_3D, "style", f), path.join(styleDir, f));
   await cp(path.join(KIT_3D, "demo"), path.join(styleDir, "demo"), { recursive: true });
+  // What the world holds: its names and pictures, never the model files (the helper puts those in the box itself).
+  const world = path.join(scratch, "world");
+  await cp(path.join(WORLD, "catalog.json"), path.join(world, "catalog.json"));
+  await cp(path.join(WORLD, "sheets"), path.join(world, "sheets"), { recursive: true });
   const core = path.join(scratch, "core");
   await cp(path.join(KIT, "core", "audio"), path.join(core, "audio"), { recursive: true });
-  return { refDirs: [...refDirs, { from: path.join(KIT_3D, "kit"), to: "kit" }, { from: path.join(KIT_3D, "skills"), to: "skills" }, { from: core, to: "core" }] };
+  return { refDirs: [...refDirs, { from: path.join(KIT_3D, "kit"), to: "kit" }, { from: path.join(KIT_3D, "skills"), to: "skills" }, { from: world, to: "world" }, { from: core, to: "core" }] };
 }

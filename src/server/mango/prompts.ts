@@ -2,6 +2,7 @@ import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type S
 import { SHORT_MAX_S } from "./ladder";
 import { ladderBlock, WORD_CAPTIONS } from "./ladder-packs";
 import { storyRules } from "./story";
+import world from "../../../engine-kit/cartoon-world/catalog.json";
 
 // What each AI run of a film is asked. The directing rules come only from the guides, given whole: these prompts say the
 // step's task, what to read, and how this app's tools stand in for the guides' commands.
@@ -53,19 +54,24 @@ This app runs the guides' commands for you. Where a guide tells you to run somet
 
 export const isBlender = (style: FilmStyle | undefined): boolean => style === "blender-3d";
 
+const names = (o: object): string => Object.keys(o).join(", ");
+/** What the treatment step may put in a 3D film: names only, so research and script are not changed. */
+const WORLD_NAMES = `The 3D world's places (pick one main place): ${world.places.join(", ")}; light: ${world.lights.join(", ")}. Its people: ${names(world.people)} (the hero is in every film). Its objects: ${names(world.objects)}. Other things the film needs are drawn in code.`;
+
 /** HERE for a 3D film: the same one session and rules, with Blender in place of the web page. */
 const HERE_3D = `You are making one 3D film, in one session from the research to the finished film. The owner's brief is in input/brief.md.
 This app runs the guides' commands for you. The directing guide speaks of web pages: this film is drawn by Blender instead, and ref/guides/TECHNIQUE.md says how. Where a guide tells you to run something, use these tools; everything else in the guides applies.
 - You have no shell. Do not ask the owner questions.
 - still(times) draws frames in Blender and shows them to you. contact_sheet(from, to, step) shows up to 24 frames as one picture. events() reads the film's length and sound events. readcheck() checks every text stays long enough to read. sound_check() runs film/mix.py and reports loudness. Each drawing takes some seconds.
 - voice_lines() voices film/lines.json with the studio's voice and checks each line by speech-to-text. There is no TTS to choose.
-- Nothing can be downloaded: no models, textures, sky pictures, fonts or sample libraries. Build everything in code, and make all music and sound in mix.py with numpy, core.audio.sfx and core.audio.pluck.
+- The film happens in the app's own cartoon world: its places, people and library of objects (ref/world/catalog.json, pictures in ref/world/sheets/). Build in code only what the topic needs and the library lacks.
+- Nothing can be downloaded: no models, textures, sky pictures, fonts or sample libraries. Make all music and sound in mix.py with numpy, core.audio.sfx and core.audio.pluck.
 - copy_from_ref(from, to) copies a file under ref/ into film/ without you retyping it.
 - milestone(name) reports progress; "page written" means film.py is written.
-- The project folder is film/. The app makes film/events.json, film/voice/, film/texts3d.json, film/captions3d/, the stills and the video: never write those yourself.
+- The project folder is film/. The app makes film/events.json, film/voice/, film/texts3d.json, film/words3d.json, film/captions3d/, film/cues.json, the stills and the video: never write those yourself.
+- film.py must give LINES (the second each voice line starts): the app makes the word captions and the subtitle file from it. You write no captions; TEXTS is only for labels.
 - film.py runs inside Blender in a locked box: no network, no other programs, no files but the film's own.
-- mix.py starts with sys.path.insert(0, os.environ["LIB"]), reads events.json and voice/<id>.wav beside itself, and writes out/mix.wav (48 kHz stereo).
-- film/cues.json is [{"t0", "t1", "text"}]: the narration's captions, for the subtitle file.
+- mix.py starts with sys.path.insert(0, os.environ["LIB"]), reads events.json (its "lines" are the voice starts) and voice/<id>.wav beside itself, and writes out/mix.wav (48 kHz stereo).
 - Write each file whole, in one go. Every reply re-reads everything so far, so use few replies.`;
 
 const hereOf = (style: FilmStyle | undefined): string => (isBlender(style) ? HERE_3D : HERE);
@@ -112,7 +118,7 @@ ${SOUND_REFERENCE}
 Before any drawing code, write film/TIMING.md: each shot of the treatment with its start and end in seconds, taken from input/durations.json and input/words.json, so every picture lands on the words that name it. Write one plain line per shot: its start and end, its subject, the subject's share of the frame height, the camera (wide, close or cut open) and the one new part it adds. Plan in this file, not in your head: do not work out coordinates or code until you write that part. Leave film/TREATMENT.md and the lines as approved.`;
 
 const TIMING_3D = "Before any drawing code, write film/TIMING.md: each shot of the treatment with its start and end in seconds, taken from input/durations.json and input/words.json, so every picture lands on the words that name it. Leave film/TREATMENT.md and the lines as approved.";
-const firstDrawing3d = () => `Read in full: ref/guides/TECHNIQUE.md, ref/skills/INDEX.md and the five skill files it says to always read, input/durations.json and input/words.json (the real voice: time the film to it). Open another skill file only when this topic needs it. Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation. You have read DIRECTOR.md and STYLE.md; do not read them again. Now you may read ref/style/DEMO.md and ref/style/demo/ to learn technique, never its story, shots or timings. ref/kit/kit.py is the kit your film gets: read it only if the guide leaves a question.
+const firstDrawing3d = () => `Read in full: ref/guides/TECHNIQUE.md, ref/world/catalog.json, ref/world/sheets/places.jpg, ref/skills/INDEX.md and the five skill files it says to always read, input/durations.json and input/words.json (the real voice: time the film to it). Open another skill file only when this topic needs it. Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation. You have read DIRECTOR.md and STYLE.md; do not read them again. Now you may read ref/style/DEMO.md and ref/style/demo/ to learn technique, never its story, shots or timings. ref/kit/kit.py is the kit your film gets: read it only if the guide leaves a question.
 ${SOUND_REFERENCE}
 ${TIMING_3D}`;
 
@@ -125,7 +131,7 @@ const build3d = (reviewed: boolean) => `${reviewed ? `The owner approved the fra
 ${firstDrawing3d()}
 Write the drawing code of the whole film in one go (film/film.py and any module beside it).
 Then, before the full review, look at 3 style frames with still (one of them the signature shot), compare them with ref/style/STYLE.md and ref/style/poster.jpg, fix any cropped, oversized or empty frame, and continue without stopping.`}
-Then write film/mix.py, film/cues.json and film/CREDITS. Run the review loop of TECHNIQUE.md section 8 and the checks of DIRECTOR.md section 11 with your tools: contact sheets over the whole film, a few 0.2 s strips for the key actions that need them, events, readcheck, sound_check. Do the "not the demo again" comparison with ref/style/poster.jpg. Before you finish, one contact sheet over the whole film. ${BATCH}
+Then write film/mix.py and film/CREDITS. Run the review loop of TECHNIQUE.md section 8 and the checks of DIRECTOR.md section 11 with your tools: contact sheets over the whole film, a few 0.2 s strips for the key actions that need them, events, readcheck, sound_check. Do the "not the demo again" comparison with ref/style/poster.jpg. Before you finish, one contact sheet over the whole film. ${BATCH}
 input/durations.json holds the voice's real line lengths.`;
 
 /** A full-length ladder has to source a real event, a surprising fact and every number it says: four searches is too few. */
@@ -144,7 +150,7 @@ export const PROMPTS = {
     return storyTreatment(shape?.shape === "story", `${hereOf(style)}
 
 Your task now: research, then the treatment. Draw nothing yet; the style's demo is not available at this step, on purpose.
-First read in full: ref/guides/DIRECTOR.md, ref/style/STYLE.md, input/brief.md.
+First read in full: ref/guides/DIRECTOR.md, ref/style/STYLE.md, input/brief.md.${isBlender(style) ? `\n${WORLD_NAMES}` : ""}
 Then research with WebSearch, as the director of this film: at most ${ladder && !short ? LADDER_SEARCHES : 4} searches, each for what the film can DRAW:
 - how it works, step by step: the chain from where it starts to the result, and what visibly moves or changes
 - numbers a viewer can picture (size, speed, power, time)${ladder && !short ? "\n- the real problems each version had and their fixes, a documented real event, and one surprising fact, each from a source you can name" : ""}
