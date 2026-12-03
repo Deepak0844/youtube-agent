@@ -232,6 +232,15 @@ class Thing:
         at = self.root.matrix_world.inverted() @ point - Vector(swing["hinge"])
         self._swing(max(-22.0, min(32.0, math.degrees(math.atan2(at.z, at.y)) - swing["rest"])))
 
+    def over(self, x, y, turn=90):
+        """Where to set a drill (at=) so that its rod comes down at (x, y) with this turn. Call it in build."""
+        self._able("reach")
+        self.set(at=(0, 0, 0), turn=turn, open=1.0, reach=0.0)
+        bpy.context.view_layer.update()
+        bit = next(o for o in self.parts if o.name.startswith("reach_bit"))
+        centre = sum((bit.matrix_world @ Vector(c) for c in bit.bound_box), Vector()) / 8
+        return (x - centre.x, y - centre.y, 0.0)
+
     def spout(self):
         """Where water comes out, for kit.pour: a point in the world, for things the catalogue gives a spout."""
         if "spout" not in self.entry:
