@@ -8,7 +8,7 @@ export const LADDER_RULES = `This film is a LADDER, not a plain explainer. Build
 - Then 5 to 8 turns. Each turn is "But [one concrete problem with the version so far]." then "So [one fix]." The fix must cause or reveal the next problem. One or two short lines per turn.
 - Make it matter to the viewer within 5 seconds: the first "But" is a loss they would feel (their photos, money, time, safety), said in everyday words, not a part failing.
 - Every problem is something that can be drawn happening (it burns, floods, goes dark, snaps, vanishes), and the picture shows it happening.
-- If the research finds a real documented event where one of these problems happened, use one late in the chain and say "That really happened.", with its source in film/FACTS.md. If no source is found, leave it out: never invent or stretch one.
+- If the research finds a real documented event where one of these problems happened, use one late in the chain and say what it meant for people, only as far as the source supports, with that source in film/FACTS.md. Add no sentence that only vouches for it, such as "That really happened." If no source is found, leave it out: never invent or stretch one.
 - The payoff turns the viewer's view of something they already own or do (the app on their phone, the switch on their wall).
 - Keep one person and one place for the whole film. The same person takes the damage in the same spot, worse each time, and the picture returns there (a cut-open view of the same room or machine). Where the problems are caused by someone, such as a thief, keep that one character too.
 - One dry, plain joke about what just happened, drawn from this topic, never at a real person's or group's expense.
