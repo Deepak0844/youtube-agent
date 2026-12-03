@@ -3,13 +3,14 @@ import { randomBytes } from "node:crypto";
 import { lstat, mkdir, readdir, rename, rm, statfs, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { MAX_MODEL_BYTES, modelProblem, objectInfoSchema } from "../../src/server/mango/model-file";
 import { BLENDER_FPS, metaSchema, type BlenderJob, type BlenderSize, type CaptionPicture } from "../../src/server/mango/blender-jobs";
 import { openRegular } from "../../src/server/storage/regular-file";
-import { pictureKey, reallyInBox, stageBox, takePng } from "./box";
+import { pictureKey, readFromBox, reallyInBox, stageBox, takePng } from "./box";
 import { runLimited, type Limited } from "./limited";
 import { spokenCaptions } from "./words";
 
-// SECURITY CONTROL: the six jobs of a 3D film. Each runs Blender, when it needs it, in a box made new for it beside the
+// SECURITY CONTROL: the seven jobs of a 3D film. Each runs Blender, when it needs it, in a box made new for it beside the
 // film folder and removed afterwards; only named outputs are taken from the box into the film folder.
 
 const exec = promisify(execFile);
@@ -21,7 +22,7 @@ const BYTES_PER_FRAME = 2.5 * 1024 * 1024;
 const SPARE_BYTES = 5 * GiB;
 const SAME_DB = 60;
 
-export const LIMITS = { memoryBytes: 6 * GiB, boxBytes: 2 * GiB, metaMs: 3 * MINUTE, stillsMs: 10 * MINUTE, framesMs: 20 * MINUTE, pollMs: 2000 };
+export const LIMITS = { memoryBytes: 6 * GiB, boxBytes: 2 * GiB, metaMs: 3 * MINUTE, objectMs: 5 * MINUTE, stillsMs: 10 * MINUTE, framesMs: 20 * MINUTE, pollMs: 2000 };
 
 export interface BlenderDeps {
   /** How Blender is started on a script in a box: the sandbox (sandbox.ts); a stand-in in tests. */
@@ -176,6 +177,43 @@ export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: Blende
         }
         return ok;
       }
+      case "b_object": {
+        const dir = path.join(filmDir, "objects3d");
+        // Nothing of an earlier try may pass for this one's. A link in the folder's place is removed, never followed.
+        const there = await lstat(dir).catch(() => null);
+        if (there && !there.isDirectory()) await rm(dir, { force: true });
+        const to = (ext: string) => path.join(dir, `${job.name}.${ext}`);
+        for (const ext of ["glb", "jpg", "json"]) await rm(to(ext), { recursive: true, force: true });
+        const box = await newBox();
+        const r = await blender(box, ["object", job.name], d.limits.objectMs);
+        if (r.code !== 0 || r.timedOut || r.over) return stoppedBy(r);
+        const refuse = (why: string): JobEnd => {
+          o.onLine(`FILM ERROR: obj_${job.name}.py: ${why}`.slice(0, 500));
+          return { code: 1, timedOut: false };
+        };
+        // Everything is read once, into this helper's own hands; what is checked is what is written.
+        const model = await readFromBox(box, path.join(box, "out", "object.glb"), MAX_MODEL_BYTES);
+        if (!model) return refuse("no model file of at most 1 MB was made. Make the object simpler.");
+        const wrong = modelProblem(model);
+        if (wrong) return refuse(wrong);
+        const about = await readFromBox(box, path.join(box, "out", "object.json"), MAX_META);
+        let info: unknown;
+        try {
+          info = about && JSON.parse(about.toString("utf8"));
+        } catch { /* told below */ }
+        if (!about || !objectInfoSchema.safeParse(info).success) return refuse("its size, colours or swing are not usable (each side 0.05 to 30 metres, up to 6 colours).");
+        const own = await ownFolder();
+        const png = path.join(own, "object.png");
+        if (!(await takePng(box, path.join(box, "out", "object.png"), png, MAX_PICTURE))) return refuse("no check picture was made.");
+        const jpg = path.join(own, "object.jpg");
+        const drawn = await exec("ffmpeg", ["-nostdin", "-v", "error", "-y", "-f", "png_pipe", "-i", png, "-frames:v", "1", "-q:v", "3", jpg], { timeout: MINUTE }).then(() => true, () => false);
+        if (!drawn) return refuse("no check picture was made.");
+        await mkdir(dir, { recursive: true });
+        await writeFile(to("glb"), model, { flag: "wx" });
+        await writeFile(to("json"), about, { flag: "wx" });
+        await rename(jpg, to("jpg"));
+        return stoppedBy(r);
+      }
       case "b_frames": {
         const box = await newBox();
         const key = await pictureKey(box);
@@ -223,7 +261,7 @@ export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: Blende
     }
   } catch (e) {
     if (o.signal.aborted) return { code: null, timedOut: false };
-    return fail(e instanceof Error && /link or too many files/.test(e.message) ? e.message : "The render helper could not run the job.");
+    return fail(e instanceof Error && /link or too many files|object files/.test(e.message) ? e.message : "The render helper could not run the job.");
   } finally {
     for (const box of boxes) await rm(box, { recursive: true, force: true }).catch(() => undefined);
   }

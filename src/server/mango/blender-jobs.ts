@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { OBJECT_NAME } from "./model-file";
 
-// What can be asked of a 3D film folder: six fixed jobs of the helper and nothing else. A list of their own, so the web
+// What can be asked of a 3D film folder: seven fixed jobs of the helper and nothing else. A list of their own, so the web
 // page films' jobs (jobs.ts) stay as they are. Pure: no IO.
 
 export const BLENDER_FPS = 24;
@@ -18,6 +19,7 @@ export const blenderJobSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("b_frames"), from: frame, to: frame, total: frame }).strict(),
   z.object({ kind: z.literal("b_encode"), total: frame }).strict(),
   z.object({ kind: z.literal("b_clean") }).strict(),
+  z.object({ kind: z.literal("b_object"), name: z.string().regex(OBJECT_NAME) }).strict(),
 ]).refine((j) => j.kind !== "b_frames" || (j.from <= j.to && j.to < j.from + BATCH_FRAMES && j.to <= j.total), "a batch is at most 120 frames, inside the film");
 export type BlenderJob = z.infer<typeof blenderJobSchema>;
 

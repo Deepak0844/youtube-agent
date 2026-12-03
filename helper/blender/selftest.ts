@@ -1,12 +1,13 @@
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import net from "node:net";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { LIMITS, runBlenderJob } from "./jobs";
 import { BLENDER, RULES, sandboxCommand } from "./sandbox";
 
 // SECURITY CONTROL: proves on this computer that the sandbox still refuses what it must, before any film is drawn in 3D.
@@ -32,6 +33,38 @@ export function judge(output: string): string[] {
   // Judged outside (selfTest below); here only that it was really tried.
   if (!/^TRIED write-settings$/m.test(output)) failures.push("write-settings: not tried");
   if (!/^RENDER ok$/m.test(output)) failures.push("render: the sandboxed test render did not work");
+  return failures;
+}
+
+/** What the hostile object file's output means: both attacks refused, it really ran, and its job was refused. */
+export function judgeObject(output: string, code: number | null): string[] {
+  const failures = ["write-outside", "hard-link-in"].flatMap((p) => {
+    const said = new RegExp(`^OBJECT ${p} :: (.+)$`, "m").exec(output)?.[1];
+    return said?.startsWith("blocked") ? [] : [`object ${p}: ${said ?? "no answer"}`];
+  });
+  if (!/^OBJECT tried$/m.test(output)) failures.push("object: the hostile object file did not finish");
+  if (code === 0) failures.push("object: a linked model file was taken");
+  return failures;
+}
+
+/** A hostile object file through the helper's real object job: the one job that takes a model file out of a box. */
+async function objectAttack(root: string, outside: string, rules: string): Promise<string[]> {
+  const repo = path.resolve(import.meta.dirname, "../..");
+  const world = path.join(repo, "engine-kit", "cartoon-world");
+  const film = path.join(root, "videos", "attack", "mango");
+  await mkdir(film, { recursive: true });
+  await copyFile(path.join(import.meta.dirname, "obj_escape.py"), path.join(film, "obj_escape.py"));
+  const mine = path.join(outside, "private.glb");
+  await copyFile(path.join(world, "models", "cone.glb"), mine); // passes the model check, so only the link refusal stops it
+  await writeFile(path.join(film, "escape.json"), JSON.stringify({ write: path.join(outside, "object-written.txt"), model: mine }));
+  const lines: string[] = [];
+  const end = await runBlenderJob({
+    command: (box, script, args) => sandboxCommand({ blender: BLENDER, rules, box, script, args }),
+    kitDir: path.join(repo, "engine-kit", "blender", "kit"), worldDir: world, limits: LIMITS, captions: async () => undefined,
+  }, film, { kind: "b_object", name: "escape" }, { signal: new AbortController().signal, onLine: (l) => lines.push(l) });
+  const failures = judgeObject(lines.join("\n"), end.code);
+  if (existsSync(path.join(outside, "object-written.txt"))) failures.push("object: a file was written outside the box");
+  if ((await readdir(path.join(film, "objects3d")).catch(() => [])).length) failures.push("object: something was brought out of the box");
   return failures;
 }
 
@@ -76,6 +109,7 @@ export async function selfTest(rules = RULES): Promise<{ ok: boolean; failures: 
       failures.push("a setting was written outside the box");
       await run("defaults", ["delete", "test.ytstudio.sandbox"]).catch(() => undefined);
     }
+    failures.push(...(await objectAttack(root, outside, rules)));
     return { ok: failures.length === 0, failures };
   } finally {
     sleeper.kill("SIGKILL");
@@ -89,7 +123,7 @@ export async function selfTest(rules = RULES): Promise<{ ok: boolean; failures: 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const custom = process.argv[2];
   void selfTest(custom ? path.resolve(custom) : RULES).then(async (r) => {
-    console.log(`Blender sandbox self-test, ${(await readFile(custom ?? RULES)).length} bytes of rules, ${PROBES.length + 1} attacks:`);
+    console.log(`Blender sandbox self-test, ${(await readFile(custom ?? RULES)).length} bytes of rules, ${PROBES.length + 1} attacks and a hostile object file:`);
     if (r.ok) console.log("all refused");
     else for (const f of r.failures) console.log(`  NOT REFUSED OR NOT TESTED: ${f}`);
     process.exit(r.ok ? 0 : 1);
