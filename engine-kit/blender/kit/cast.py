@@ -82,6 +82,15 @@ class Library:
         self._moves = None
         self._once = {}
 
+    def adopt(self, name, parts, entry):
+        """Takes in an object the film built itself: from now on it is copied like one of the library's."""
+        file = f"built:{name}"
+        for o in parts:
+            for c in o.users_collection:
+                c.objects.unlink(o)
+        self._once[file] = parts
+        self.catalog["objects"][name] = {**entry, "group": "built", "file": file}
+
     def load(self, file):
         """The new objects a model file brings, with its actions removed again."""
         before = set(bpy.data.objects)
