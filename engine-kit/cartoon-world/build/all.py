@@ -1,0 +1,58 @@
+"""Makes the models: all of them, or the ones named after "--". Also writes what the catalogue says about each object."""
+import json
+import os
+import sys
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import bpy  # noqa: E402
+from mathutils import Vector  # noqa: E402
+
+import buildings  # noqa: E402
+import people  # noqa: E402
+import person  # noqa: E402
+import places  # noqa: E402
+import plants  # noqa: E402
+import street  # noqa: E402
+import things  # noqa: E402
+import vehicles  # noqa: E402
+from common import MODELS, clear  # noqa: E402
+
+CATALOG = os.path.join(HERE, "..", "catalog.json")
+PEOPLE = {**person.PEOPLE, **people.PEOPLE}
+OBJECTS = [street, vehicles, plants, buildings, things, places]
+MAKERS = {**{f"person-{n}": f for n, f in PEOPLE.items()}, **{n: f for m in OBJECTS for n, f in m.MAKERS.items()}}
+INFO = {n: i for m in OBJECTS for n, i in m.INFO.items()}
+OUTFITS = {"hero": ["everyday", "work", "rain"]}
+
+
+def size():
+    """Across, deep and high, with every moving part as it is stored."""
+    bpy.context.view_layer.update()
+    at = [o.matrix_world @ Vector(v.co) for o in bpy.data.objects if o.type == "MESH" for v in o.data.vertices]
+    return [round(max(p[i] for p in at) - min(p[i] for p in at), 2) for i in range(3)]
+
+
+def note(name):
+    with open(CATALOG, encoding="utf-8") as f:
+        c = json.load(f)
+    if name in INFO:
+        parts = [o.name for o in bpy.data.objects if o.type == "MESH"]
+        has = lambda start: any(p.startswith(start) for p in parts)
+        c["objects"][name] = {"group": "", "file": f"{name}.glb", "size": size(), "colours": [], "wheels": has("wheel"), "opens": has("open_"), "reaches": has("reach_"), **INFO[name]}
+    c["people"] = {n: {"file": f"person-{n}.glb", "outfits": OUTFITS.get(n, ["everyday"]), **({"scale": people.SCALE[n]} if n in people.SCALE else {})} for n in PEOPLE if os.path.isfile(os.path.join(MODELS, f"person-{n}.glb"))}
+    c["objects"] = {n: c["objects"][n] for n in MAKERS if n in c["objects"]}
+    one = lambda v: json.dumps(v, ensure_ascii=False)
+    rows = lambda d: "{\n" + ",\n".join(f"    {one(k)}: {one(v)}" for k, v in d.items()) + "\n  }"
+    with open(CATALOG, "w", encoding="utf-8") as f:
+        f.write("{\n" + ",\n".join(f"  {one(k)}: {rows(v) if isinstance(v, dict) else one(v)}" for k, v in c.items()) + "\n}\n")
+
+
+wanted = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+for name in wanted or MAKERS:
+    if name not in MAKERS:
+        raise SystemExit(f"no such model: {name}. There are: {', '.join(MAKERS)}")
+    clear()
+    MAKERS[name]()
+    note(name)

@@ -4,7 +4,8 @@ The directing guide (DIRECTOR.md) was written for films drawn as web pages. For 
 
 ## 1. What you have
 
-- Blender 5.x, EEVEE, with `bpy`, `bmesh`, `mathutils` and Python's standard library. No add-ons, no downloads, no network, no other programs. Build every model, material and sky in code.
+- Blender 5.x, EEVEE, with `bpy`, `bmesh`, `mathutils` and Python's standard library. No add-ons, no downloads, no network, no other programs.
+- The app's world: five places, people with movements and faces, and a library of vehicles, trees, buildings and things (`ref/world/catalog.json` has every name, size in metres and colour; `ref/world/sheets/` has pictures). Use it. Build in code only what the topic needs and the library lacks.
 - The app's fixed settings: 1080x1920, 24 fps, EEVEE, 16 samples, view transform Standard. The app sets them again before every frame; do not fight them.
 - The kit (`ref/kit/kit.py`), given to your film as `kit`.
 
@@ -13,9 +14,10 @@ The directing guide (DIRECTOR.md) was written for films drawn as web pages. For 
 `film/film.py` defines exactly these:
 
 ```python
-DUR = 72.4                         # seconds, at most 120
-EV = [{"t": 3.2, "type": "pop"}]   # sound events; extra number fields are allowed
-TEXTS = [{"id": "q", "text": "First line\nsecond line", "style": "caption", "t0": 0.0, "t1": 4.0}]
+DUR = 62.4                          # seconds, at most 120
+LINES = {"n01": 0.4, "n02": 4.1}    # the second each voice line starts: every id of lines.json
+EV = [{"t": 3.2, "type": "pop"}]    # sound events; extra number fields are allowed
+TEXTS = [{"id": "tap", "text": "Tap", "style": "label", "t0": 4.0, "t1": 7.0}]   # labels only; may be []
 
 def build(kit):      # makes the whole scene once, and places every text
     ...
@@ -24,28 +26,49 @@ def update(t, kit):  # sets the whole scene for the moment t (seconds)
     ...
 ```
 
-- Loading the file must make nothing: all scene work is inside `build`. `DUR`, `EV` and `TEXTS` are worked out when the file loads; they may read `voice/dur.json` beside the file.
+- Loading the file must make nothing: all scene work is inside `build`. `DUR`, `LINES`, `EV` and `TEXTS` are worked out when the file loads; they may read `voice/dur.json` beside the file.
 - **`update(t, kit)` gives the same picture whatever was drawn before it.** Frames are drawn in separate batches and any order, and the app tests this. So: set every moving or hidden thing on every call; never add to a value from the last call; never store state in `update`; no physics, particle or cloth bakes; random numbers only seeded (`random.Random(7)`) and drawn in `build`.
-- Animate by setting properties in `update` (location, rotation, scale, `hide_render`, material values, curve points). You need no keyframes.
 - Keep what `update` needs in a module-level dictionary filled by `build`.
 - You may split the code over several `.py` files beside `film.py`.
 - Not available: Sculpt Mode (it crashes without a window), motion tracking, the video sequencer, compositor effects.
 
+### The place
+
+`kit.place(name, light="sunny", around=(0,0,0), size=1.0, cut=0.0)`, once, in `build`. It brings the sky, the light, the weather (`"rain"` rains by itself) and the far background. Make no world, room or main lights of your own; a small light where something glows is fine.
+
+- `name`: `street`, `home`, `village`, `beach`, `city`. `light`: `sunny`, `rain`, `evening`, `night`.
+- Metres; Z is up; the camera looks from negative y. In outdoor places the ground is z = 0 and its front edge is y = 0.
+- `cut=8` shows 8 m of open ground below the front edge (not in `home`). `kit.ground(layers, holes)` changes its layers (`[("soil", 0.9), ("sand", 2.0), ("rock", 2.0)]`, from the top; kinds `soil sand clay gravel rock wetrock`) and cuts rooms into it (`holes=[(x0, x1, z0, z1)]`, about 1.1 m deep) for a pipe, a drain, a borehole or a tunnel.
+- `size` is how many of your units one metre takes, and `around` moves the place: use them to put a full-size room round a large model of a small thing.
+
+Where things are (y runs away from the camera):
+
+| Place | Where people stand | Where things drive or stand | Behind |
+|---|---|---|---|
+| `street` | footpath y 0.3 to 1.9 | road y 2.1 to 5.6 | wall at y 7.35, houses from y 9 |
+| `village` | earth y 0.3 to 1.5 | mud road y 1.7 to 4.6; well at (2.2, 6.3) | house at y 7.3, pond and fields |
+| `city` | footpath y 0.3 to 1.9 | road y 2.3 to 9.3 (z 0.02), crossing x 3 to 5.2 | bus stop at (-2.6, 11), shops y 13, flyover far |
+| `beach` | dry sand where x is below 0, y 0.3 to 4 | sea to the right (x above 1), water level z -0.25; do not add water | huts and palms on the left |
+| `home` | floor z -0.75, round the table | table top z 0 at (0, 0); sofa near (-2.4, 2) | living room left, kitchen right (counter top z 0.11), back wall y 2.6 |
+
 ### The kit
 
-- Shapes: `kit.box(name, x0,x1, y0,y1, z0,z1, material, group=None, bevel=0.03)`, `kit.ball(name, loc, scale, material, group=None, sub=3)`, `kit.cyl(name, loc, r, h, material, group=None, r2=None, seg=48, rot=(0,0,0))`, `kit.tube(name, points, radius, material, group=None)` with `kit.set_pts(tube, points)` (same number of points), `kit.from_bm(name, bm, material, group=None, smooth=False)`, `kit.link(object, group=None)`. `group` is a list the object is added to.
+- People: `p = kit.person("hero", outfit="everyday", at=(x, y, z), turn=0, scale=1.0)` in `build`; `p.set(t, ...)` on every `update` (section 10).
+- Objects: `thing = kit.add("auto", at=(x, y, z), turn=0, scale=1.0, colour="F2B21F")` in `build`; `thing.set(at=..., turn=..., rolled=..., show=..., open=..., reach=...)` in `update`.
+- `at, rolled, turn = kit.travel([(0.0, (x, y, z)), (6.0, (x2, y, z))], t)` moves a vehicle along a path; pass the three to `thing.set`.
+- `w = kit.water(x0, x1, y0, y1, z, waves=0.1, deep=1.0)` and `w.set(t, amount=1.0, rise=0.0)`. `s = kit.smoke(at, colour="FFFFFF", size=1.0)` and `s.set(t, amount=1.0)`. Make them in `build`.
+- Shapes for your own parts: `kit.box(name, x0,x1, y0,y1, z0,z1, material, group=None, bevel=0.03)`, `kit.ball(name, loc, scale, material, group=None, sub=3)`, `kit.cyl(name, loc, r, h, material, group=None, r2=None, seg=48, rot=(0,0,0))`, `kit.tube(name, points, radius, material, group=None)` with `kit.set_pts(tube, points)` (same number of points), `kit.from_bm(name, bm, material, group=None, smooth=False)`, `kit.link(object, group=None)`. `group` is a list the object is added to.
 - Materials: `kit.mat(name, "RRGGBB", rough=0.5, metal=0.0, alpha=1.0, glow=0.0)` and `kit.flat(name, "RRGGBB")` (no light changes it). `kit.lin("RRGGBB")` gives the linear colour for a node socket.
 - Helpers: `kit.clamp(x)`, `kit.ease(x)`, `kit.visible(objects, on)`.
-- **Background and light:** `kit.stage("paper", floor=0.0, target=(x, y, z), size=1.0)` or `kit.stage("workshop", ...)`, in `build`. Use it; make no world, room or main lights of your own. STYLE.md says which look. `target` is the middle of the subject, `size` is 1 for a subject a few units wide. For a second place far away, call it again with that place's target (the same look). You may add a small light where something glows.
-- Camera: the kit owns it. Call `kit.look(position, target)` on every `update`. It is 50 mm on the tall axis: at distance d the picture is 0.72*d high and 0.405*d wide. Add your own lights and a world.
+- Camera: the kit owns it. Call `kit.look(position, target, blur=0.0)` on every `update`. It is 50 mm on the tall axis: at distance d the picture is 0.72*d high and 0.405*d wide. An adult is about 1.7 m, so a third of the height is d of about 7 m. `blur` 0 to 1 softens what lies behind the target: about 0.5 for a small object close to the camera.
 
 ## 3. One timeline drives everything
 
-Take every time from the real voice (`input/durations.json`, `input/words.json`) and write it in `film/TIMING.md`. `DUR`, `TEXTS`, `EV`, the shots in `update` and `mix.py` all use those times.
+Take every time from the real voice (`input/durations.json`, `input/words.json`) and write it in `film/TIMING.md`. `DUR`, `LINES`, `TEXTS`, `EV`, the shots in `update` and `mix.py` all use those times.
 
 ## 4. Voice
 
-The studio voices `film/lines.json` with `voice_lines()`. Put each line's audio where its picture is.
+The studio voices `film/lines.json` with `voice_lines()`. `LINES` is required: it says when each line starts, for every id in lines.json. The app makes the captions and the subtitle file from it. In `mix.py`, put each line's audio at `events.json` `lines[id]`.
 
 ## 5. Music
 
@@ -57,15 +80,14 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 
 ## 7. Captions and labels
 
-**No Blender text:** never make a font or text object; the film is refused. The app draws every text as a picture from `TEXTS`, in English or Tamil.
+**No Blender text:** never make a font or text object; the film is refused. The app draws every text as a picture, in English or Tamil.
 
-- Every word on screen is an item of `TEXTS`: a unique `id` (a-z, 0-9, - and _), `text` (at most 120 characters, `\n` breaks a line), `style` `"caption"` (large) or `"label"` (small), and `t0`, `t1`. At most 80 items.
-- In `build`, place each one exactly once: `kit.caption("id", y=0.66)` (centred) or `kit.label("id", x, y, point=(X, Y, Z))`. x and y run from -1 to 1 across and up the screen. With `point`, the kit draws a line from the label to that spot in the scene and keeps it right as the camera moves.
+- **Captions are the app's.** From `LINES` and the voice it shows one to three words at a time in a dark box near the top (y = 0.60). Do not write captions, and never write `film/cues.json` or `film/words3d.json`.
+- `TEXTS` is for labels only: a unique `id` (a-z, 0-9, - and _; not `w-` and a number), `text` (at most 120 characters, `\n` breaks a line), `style` `"label"`, and `t0`, `t1`. At most 80 items.
+- In `build`, place each one exactly once: `card = kit.label("id", x, y, point=(X, Y, Z))`. x and y run from -1 to 1 across and up the screen. Keep y below 0.45 so it is clear of the captions. With `point`, the kit draws a line to that spot; for something that moves, call `card.point_at((X, Y, Z))` in `update`. `kit.caption("id", y=0.8)` shows one large centred text, only if the film truly needs it, above the word captions.
 - The kit shows and hides them from `t0` and `t1`. Do not hide them yourself.
-- Reading time: each text stays at least 1.5 s plus its characters divided by 15 (Chinese, Japanese and Korean characters by 4.5). `readcheck` tests it.
-- A running number cannot be a text unless every value is its own item.
-- Tamil lines are wider than English ones: use shorter lines, and look at them.
-- Burned-in captions do not replace `film/cues.json`, which makes the subtitle file.
+- Reading time: each label stays at least 1.5 s plus its characters divided by 15. `readcheck` tests it.
+- Tamil lines are wider than English ones: use shorter labels, and look at them.
 
 ## 8. Review loop
 
@@ -77,20 +99,35 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 ## 9. Making 3D that reads, and draws in time
 
 - Move the camera with purpose; a still camera for many seconds looks like a slide.
-- Fill the tall frame: the subject large, in the middle band; captions in the top part, never over the subject; no large empty floor or wall below.
+- Fill the tall frame: the subject large, in the middle band; captions above, never over a face or the subject.
 - Never leave seconds where nothing happens. Show a thing when the narration names it, not later.
 - When a cover closes, hide the inside parts, so nothing shows through it.
 - Every part on screen is named by the narration or a label, or explained by what it does. Otherwise remove it.
-- A close view keeps whole parts in frame: nothing the viewer is following is cut off at the edge.
-- Cut open what is hidden. Separate scenes can sit far apart in one Blender scene, with the camera cutting between them.
-- Look for parts that float, sink or pass through each other, and for flickering faces in the same place.
-- Lights come from `kit.stage`. Keep bright colours below white so shapes stay visible, and mid to strong colours so they stand out from a light page.
-- Speed: every frame is drawn once. A light scene takes about 1 to 2 s a frame and a 90 s film has 2160 frames. A film predicted to take over 3 hours is stopped. Reuse mesh data for repeated objects, keep counts and subdivision low where no one looks, avoid fog volumes and very many transparent layers.
+- A close view keeps whole parts and people in frame.
+- Look for parts or feet that float, sink or pass through each other, and for flickering faces in the same place.
+- Speed: every frame is drawn once. A place takes about 1 to 2 s a frame and a 60 s film has 1440 frames. A film predicted to take over 3 hours is stopped. Reuse mesh data for repeated parts, keep counts low where no one looks, avoid fog volumes and very many transparent layers.
 
-## 10. Characters
+## 10. People and objects
 
-Realistic people are out of reach here. If the story needs a figure, make a simple, clearly stylised one from basic shapes, and move it little.
+**People:** `hero` (outfits `everyday`, `work`, `rain`), `grandmother`, `worker`, `shopkeeper`, `child`, `farmer`. The others have one outfit. Use `rain` for the hero in rain.
+
+`p.set(t, at=None, turn=None, path=None, moves=None, mood="happy", look=None, show=True, hold=None)`, on every `update`:
+- `moves=[(0.0, "stand"), (3.2, "point"), (6.0, "shock")]`: the whole film's list; each starts at its second. Moves: `stand`, `walk`, `run`, `wave`, `point`, `think`, `shock`, `happy`, `carry`, `dig`, `hammer`, `sit`, `climb`, `slip`.
+- `path=[(0.0, (x, y, z)), (4.0, (x2, y, z))]`: walks or runs between the places, facing the way; his arms follow `moves`.
+- `mood`: `happy`, `worried`, `shocked`, `angry`, `tired`.
+- `look=(X, Y, Z)` turns the head and eyes to a point. `turn` is in degrees; 0 faces the camera.
+- `hold=thing`: puts it in his hands. Set the thing first (`thing.set()`), then the person. Only objects marked `held` in the catalogue.
+- `sit`: put the `chair` 0.19 m (a `sofa` 0.16 m) behind the person. `climb`: stand 0.40 m before the `ladder`.
+
+**Objects** (`kit.add` names):
+- vehicles: `auto`, `car`, `bus`, `lorry`, `drill-lorry`, `motorbike`, `bicycle`, `boat`.
+- plants: `neem`, `bush`, `coconut`, `banana`, `grass-patch`, `crop-row`, `palm-small`.
+- buildings: `house-a`, `house-b`, `house-c`, `house-village`, `shop`, `apartment`, `hut`, `wall`, `light-pole`, `bus-stop`, `traffic-light`, `tower`.
+- things: `bucket`, `pot`, `hand-pump`, `tap`, `pipe`, `pipe-bend`, `water-tank`, `ladder`, `shovel`, `hammer`, `barrel`, `cone`, `sign-board`, `table`, `chair`, `sofa`, `shelf`, `bed`, `stove`, `fridge`, `ceiling-fan`, `lamp`, `window-frame`, `well`, `rock`.
+
+- Wheels turn with `rolled` (metres). `open` (0 to 1): `house-a` and `house-c` swing the front open to show empty rooms (the catalogue's `rooms`: furnish them); `drill-lorry` raises its mast. `reach` (metres below ground, mast up first): `drill-lorry`.
+- `ceiling-fan` hangs from its z and spins with `turn` (about `t * 300`).
 
 ## 11. Assets, credits and fonts
 
-Everything is made in code, so `film/CREDITS` lists only what you used that is not yours. Fonts belong to the app.
+Everything comes from the app's library or is made in code, so `film/CREDITS` lists only what you used that is not yours. Fonts belong to the app.

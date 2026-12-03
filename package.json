@@ -49,6 +49,7 @@
     "mango:setup": "npm ci --prefix engine-kit/mango --no-audit --no-fund",
     "helper:install": "bash helper/mac/setup.sh",
     "helper:uninstall": "sh helper/mac/uninstall.sh",
+    "cartoon-world": "tsx scripts/cartoon-world.ts",
     "helper:blender-selftest": "tsx helper/blender/selftest.ts",
     "blender:demo": "tsx scripts/blender-demo.ts",
     "helper:install:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File helper/windows/setup.ps1",

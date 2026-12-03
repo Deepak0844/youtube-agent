@@ -23,7 +23,10 @@ beforeEach(() => {
   mkdirSync(path.join(film, "voice"), { recursive: true });
   mkdirSync(path.join(root, "kit"));
   writeFileSync(path.join(root, "kit", "run.py"), "KIT RUN");
-  writeFileSync(path.join(root, "kit", "kit.py"), "KIT");
+  for (const f of ["kit.py", "cast.py", "world.py", "overlay.py"]) writeFileSync(path.join(root, "kit", f), "KIT");
+  mkdirSync(path.join(root, "world", "models"), { recursive: true });
+  writeFileSync(path.join(root, "world", "catalog.json"), "{}");
+  writeFileSync(path.join(root, "world", "models", "auto.glb"), "AUTO");
   writeFileSync(path.join(film, "film.py"), "DUR = 3");
   writeFileSync(path.join(film, "mix.py"), "mix");
   writeFileSync(path.join(film, "voice", "dur.json"), "{}");
@@ -40,6 +43,7 @@ function plan(p: Record<string, unknown>) {
 const deps = (over: Partial<BlenderDeps> = {}): BlenderDeps => ({
   command: (box, _script, args) => ({ cmd: process.execPath, args: [FAKE, box, ...args], env: { PATH: process.env.PATH!, HOME: box, TMPDIR: box, FAKE_PLAN: path.join(root, "plan.json") } }),
   kitDir: path.join(root, "kit"),
+  worldDir: path.join(root, "world"),
   limits: { ...LIMITS, pollMs: 50, framesMs: 20_000 },
   captions: async (texts, out) => { drawn.push(texts); mkdirSync(out, { recursive: true }); writeFileSync(path.join(out, "index.json"), "{}"); },
   freeBytes: async () => 500 * 1024 ** 3,
@@ -82,6 +86,38 @@ describe("the box", () => {
     expect(await job({ kind: "b_meta" })).toMatchObject({ code: 0, timedOut: false });
     expect(runs()[0]!.kit).toBe("KIT RUN"); // the film cannot replace the kit's runner
     expect(boxes()).toEqual([]);
+  });
+  // The box as Blender finds it: the job's own command looks at it just before Blender starts.
+  const look = async (read: (box: string) => unknown) => {
+    let seen: unknown;
+    const base = deps();
+    await job({ kind: "b_stills", times: [1] }, { deps: deps({ command: (box, script, args) => { seen = read(box); return base.command(box, script, args); } }) });
+    return seen;
+  };
+  it("holds every file of the kit, over any of the film's own", async () => {
+    for (const f of ["run.py", "kit.py", "cast.py", "world.py", "overlay.py"]) writeFileSync(path.join(film, f), "THE FILM'S");
+    expect(await look((box) => ["run.py", "kit.py", "cast.py", "world.py", "overlay.py"].map((f) => readFileSync(path.join(box, f), "utf8")))).toEqual(["KIT RUN", "KIT", "KIT", "KIT", "KIT"]);
+  });
+  it("holds the model library", async () => {
+    writeFileSync(path.join(root, "world", "models", "notes.txt"), "not a model");
+    expect(await look((box) => [(readdirSync(path.join(box, "world"), { recursive: true }) as string[]).sort(), readFileSync(path.join(box, "world", "models", "auto.glb"), "utf8")]))
+      .toEqual([["catalog.json", "models", path.join("models", "auto.glb")], "AUTO"]);
+  });
+  it("takes the library from the app, never from a film", async () => {
+    mkdirSync(path.join(film, "world", "models"), { recursive: true });
+    writeFileSync(path.join(film, "world", "models", "auto.glb"), "THE FILM'S");
+    writeFileSync(path.join(film, "world", "models", "extra.glb"), "THE FILM'S");
+    writeFileSync(path.join(film, "cast.py"), "THE FILM'S");
+    expect(await look((box) => [readdirSync(path.join(box, "world", "models")), readFileSync(path.join(box, "world", "models", "auto.glb"), "utf8"), readFileSync(path.join(box, "cast.py"), "utf8")])).toEqual([["auto.glb"], "AUTO", "KIT"]);
+  });
+  it("does not mix frames drawn with an older model into a film", async () => {
+    await job({ kind: "b_frames", from: 1, to: 2, total: 4 });
+    const first = keys();
+    writeFileSync(path.join(root, "world", "models", "auto.glb"), "A NEW AUTO");
+    await job({ kind: "b_frames", from: 3, to: 4, total: 4 });
+    expect(keys()).toHaveLength(1);
+    expect(keys()).not.toEqual(first);
+    expect(frames()).toEqual(["f_0003.png", "f_0004.png"]);
   });
   it("is removed after a failed job too", async () => {
     plan({ exit: 3 });
@@ -156,6 +192,70 @@ describe("meta", () => {
       expect(lines.join("\n")).toMatch(/film\.py/);
     }
     expect(drawn).toEqual([]);
+  });
+});
+
+describe("meta with LINES", () => {
+  const LINES = { n01: 0.5, n02: 2 };
+  const read = (f: string) => JSON.parse(readFileSync(path.join(film, f), "utf8")) as unknown;
+  const voiced = () => {
+    writeFileSync(path.join(film, "lines.json"), JSON.stringify([{ id: "n01", text: "Dig deep." }, { id: "n02", text: "Then stop.", say: "Then stop now." }]));
+    writeFileSync(path.join(film, "voice", "dur.json"), JSON.stringify({ n01: 1, n02: 2 }));
+    writeFileSync(path.join(film, "voice", "words.json"), JSON.stringify({ n01: [{ word: "Dig", startS: 0, endS: 0.5 }, { word: "deep.", startS: 0.5, endS: 1 }], n02: [] }));
+  };
+
+  it("writes word captions and cues when the film gives LINES", async () => {
+    voiced();
+    writeFileSync(path.join(film, "cues.json"), "THE FILM'S");
+    plan({ meta: { ...META, lines: LINES } });
+    expect(await job({ kind: "b_meta" })).toMatchObject({ code: 0 });
+    expect(read("events.json")).toEqual({ dur: 3, ev: META.ev, lines: LINES });
+    const words = [{ id: "w-0001", text: "Dig deep.", t0: 0.5, t1: 1.9 }, { id: "w-0002", text: "Then stop.", t0: 2, t1: 3 }];
+    expect(read("words3d.json")).toEqual(words);
+    expect(read("cues.json")).toEqual([{ t0: 0.5, t1: 1.5, text: "Dig deep." }, { t0: 2, t1: 3, text: "Then stop." }]);
+    expect(drawn).toEqual([[...META.texts, ...words.map((w) => ({ id: w.id, text: w.text, style: "word" }))]]);
+  });
+  it("puts the word captions in the box the frames are drawn in", async () => {
+    voiced();
+    plan({ meta: { ...META, lines: LINES } });
+    await job({ kind: "b_meta" });
+    let seen = false;
+    const base = deps();
+    await job({ kind: "b_stills", times: [1] }, { deps: deps({ command: (box, script, args) => { seen = existsSync(path.join(box, "words3d.json")); return base.command(box, script, args); } }) });
+    expect(seen).toBe(true);
+  });
+  it("gives an old film without LINES none, and keeps its own cues", async () => {
+    voiced();
+    writeFileSync(path.join(film, "words3d.json"), "[1]");
+    writeFileSync(path.join(film, "cues.json"), "THE FILM'S");
+    expect(await job({ kind: "b_meta" })).toMatchObject({ code: 0 });
+    expect(existsSync(path.join(film, "words3d.json"))).toBe(false);
+    expect(readFileSync(path.join(film, "cues.json"), "utf8")).toBe("THE FILM'S");
+    expect(read("events.json")).toEqual({ dur: 3, ev: META.ev });
+    expect(drawn).toEqual([META.texts]);
+  });
+  it("refuses by name what LINES gets wrong", async () => {
+    voiced();
+    for (const [meta, why] of [
+      [{ ...META, lines: { ...LINES, n09: 1 } }, /film\.py.*"n09".*not in lines\.json.*n01, n02/],
+      [{ ...META, lines: { ...LINES, constructor: 1 } }, /film\.py.*"constructor".*not in lines\.json/],
+      [{ ...META, lines: { n01: 0.5 } }, /film\.py.*no start for "n02"/],
+      [{ ...META, lines: { n01: 0.5, n02: 3 } }, /film\.py.*"n02".*after the film ends/],
+      [{ ...META, lines: LINES, texts: [{ ...META.texts[0], id: "w-0001" }] }, /film\.py.*w-/],
+    ] as const) {
+      lines = [];
+      plan({ meta });
+      expect((await job({ kind: "b_meta" })).code).toBe(1);
+      expect(lines.join("\n")).toMatch(why);
+    }
+    expect(drawn).toEqual([]);
+  });
+  it("says to voice the lines first when a line has no voice", async () => {
+    voiced();
+    writeFileSync(path.join(film, "voice", "dur.json"), JSON.stringify({ n01: 1 }));
+    plan({ meta: { ...META, lines: LINES } });
+    expect((await job({ kind: "b_meta" })).code).toBe(1);
+    expect(lines.join("\n")).toMatch(/film\.py.*"n02".*voice_lines/);
   });
 });
 

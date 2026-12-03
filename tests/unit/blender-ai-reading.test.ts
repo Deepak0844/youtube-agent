@@ -1,6 +1,9 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { FILM_STYLES, filmStyle, parseFilmRequest } from "@/server/core/film-form";
+import { seedsFor } from "@/server/mango/seeds";
 import { briefText, isBlender, PROMPTS, type FilmBrief } from "@/server/mango/prompts";
 
 // What the AI reads for a 3D film, and that the web page films read exactly what they read before.
@@ -15,7 +18,7 @@ describe("the 3D style", () => {
     expect(FILM_STYLES.map((s) => s.id).slice(0, 3)).toEqual(["iso-infographic", "whiteboard", "blender-3d"]);
     expect(parseFilmRequest(asked)).toMatchObject({ ok: true });
     expect(parseFilmRequest({ ...asked, size: "1920x1080" })).toEqual({ ok: false, message: "A 3D film is tall only." });
-    expect(filmStyle("blender-3d")?.label).toBe("3D (Blender)");
+    expect(filmStyle("blender-3d")?.label).toBe("3D Cartoon World (Blender)");
     expect(filmStyle("nope")).toBeUndefined();
     expect([isBlender("blender-3d"), isBlender("whiteboard"), isBlender(undefined)]).toEqual([true, false, false]);
   });
@@ -41,8 +44,29 @@ describe("the 3D style", () => {
   it("is asked for a film.py, with no word about web pages or fonts", () => {
     for (const p of three()) expect(p).not.toMatch(/index\.html|window\.|fetch_font\(|three\.module|core\/lib\.js/);
     const build = PROMPTS.build(false, "blender-3d");
-    for (const need of ["film/film.py", "ref/skills/INDEX.md", "film/TIMING.md", "3 style frames", "film/mix.py", "film/cues.json", "input/durations.json"]) expect(build).toContain(need);
+    for (const need of ["film/film.py", "ref/skills/INDEX.md", "ref/world/catalog.json", "film/TIMING.md", "3 style frames", "film/mix.py", "input/durations.json"]) expect(build).toContain(need);
     expect(PROMPTS.here("blender-3d")).toContain("Blender");
+  });
+  // The app makes the word captions and the subtitle cues from LINES.
+  it("is told to give LINES and never to write captions or cues.json", () => {
+    expect(PROMPTS.here("blender-3d")).toMatch(/LINES/);
+    expect(PROMPTS.here("blender-3d")).toMatch(/film\/cues\.json[^\n]*never write|never write[^\n]*film\/cues\.json/);
+    expect(PROMPTS.build(false, "blender-3d")).not.toMatch(/write film\/mix\.py, film\/cues\.json/i);
+  });
+  it("names the places and people at the treatment step", () => {
+    const t = PROMPTS.treatment("blender-3d");
+    for (const n of ["street", "home", "village", "beach", "city", "grandmother", "drill-lorry"]) expect(t).toContain(n);
+  });
+  it("gets the catalogue and its sheets in a drawing run, and not at the treatment", async () => {
+    const scratch = mkdtempSync(path.join(tmpdir(), "seeds-"));
+    const draw = await seedsFor("film", path.join(scratch, "a"), "blender-3d");
+    const world = draw.refDirs!.find((r) => r.to === "world")!.from;
+    expect(existsSync(path.join(world, "catalog.json"))).toBe(true);
+    expect(readdirSync(path.join(world, "sheets"))).toContain("places.jpg");
+    expect(existsSync(path.join(world, "models"))).toBe(false);
+    const first = await seedsFor("treatment", path.join(scratch, "b"), "blender-3d");
+    expect(first.refDirs!.map((r) => r.to)).not.toContain("world");
+    rmSync(scratch, { recursive: true, force: true });
   });
   it("copies 13 skills from one pinned commit, with the licence and an index that names each", () => {
     const dir = "engine-kit/blender/skills";
@@ -62,7 +86,7 @@ describe("the 3D style", () => {
   });
   it("names no example topic outside the demo: example words have leaked into films before", () => {
     for (const text of [readFileSync("engine-kit/blender/guides/TECHNIQUE.md", "utf8"), readFileSync("engine-kit/blender/style/STYLE.md", "utf8"), readFileSync("engine-kit/blender/style/DEMO.md", "utf8"), ...three()]) {
-      expect(text).not.toMatch(/microwave|magnetron|swimming pool|\bpool\b/i);
+      expect(text).not.toMatch(/microwave|magnetron|swimming pool|\bpool\b|flood|blocked drain/i);
     }
   });
 });

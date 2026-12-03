@@ -1,4 +1,5 @@
-"""The demo's sound: a low hum while the oven runs, and a sound at each event of events.json. Writes out/mix.wav."""
+"""The demo's sound: the voice at its LINES starts, rain behind it, and a sound at each event of events.json.
+Writes out/mix.wav."""
 import json
 import os
 import sys
@@ -14,9 +15,15 @@ SR = 48000
 with open(os.path.join(HERE, "events.json"), encoding="utf-8") as f:
     data = json.load(f)
 mix = np.zeros((int(data["dur"] * SR), 2), dtype=np.float32)
-t = np.arange(len(mix)) / SR
-mix += (0.02 * np.sin(2 * np.pi * 100 * t) * np.clip((t - 5) / 1.5, 0, 1))[:, None]
-make = {"whoosh": lambda: sfx.whoosh(0.6, 0.5), "pop": lambda: sfx.pop(0.6), "ding": lambda: sfx.ding(0.7), "hum": lambda: sfx.rumble(1.5, 0.3)}
+mix += (sfx.lp(sfx.noise(data["dur"]), 2500) * 0.03)[:len(mix), None]
+for line, at in (data.get("lines") or {}).items():
+    path = os.path.join(HERE, "voice", f"{line}.wav")
+    if os.path.isfile(path):  # the demo has no recorded voice
+        with wave.open(path, "rb") as w:
+            raw = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768
+            raw = raw.reshape(-1, w.getnchannels()).mean(axis=1)
+            sfx.add(mix, np.interp(np.arange(0, len(raw), w.getframerate() / SR), np.arange(len(raw)), raw).astype(np.float32), at, 1.0, 0.0)
+make = {"whoosh": lambda: sfx.whoosh(0.6, 0.5), "pop": lambda: sfx.pop(0.6), "ding": lambda: sfx.ding(0.7), "thump": lambda: sfx.thump(0.7, 70)}
 for e in data["ev"]:
     if e["type"] in make:
         sfx.add(mix, make[e["type"]](), e["t"], 0.8, 0.0)

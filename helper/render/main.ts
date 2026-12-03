@@ -32,6 +32,7 @@ const blender = {
   run: (filmDir: string, job: Parameters<typeof runBlenderJob>[2], o: Parameters<typeof runBlenderJob>[3]) => runBlenderJob({
     command: (box, script, args) => sandboxCommand({ blender: BLENDER, rules: RULES, box, script, args }),
     kitDir: path.join(repo, "engine-kit", "blender", "kit"),
+    worldDir: path.join(repo, "engine-kit", "cartoon-world"),
     limits: LIMITS,
     captions: (texts, outDir) => drawCaptions(kitDir, texts, outDir),
   }, filmDir, job, o),

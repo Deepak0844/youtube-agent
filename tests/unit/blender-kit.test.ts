@@ -7,20 +7,26 @@ import { describe, expect, it } from "vitest";
 const read = (f: string) => readFileSync(`engine-kit/blender/${f}`, "utf8");
 
 describe("blender kit", () => {
-  // Owner's choice after the first film: its dark glowing room looked machine-made.
-  it("gives films two tested backgrounds, squared paper by default, and the guides say so", () => {
+  it("teaches places and never paper in the guides and the demo", () => {
+    for (const f of ["guides/TECHNIQUE.md", "style/STYLE.md", "demo/film.py"]) expect(read(f), f).not.toMatch(/kit\.stage|"paper"|"workshop"/);
+    expect(read("guides/TECHNIQUE.md")).toContain("kit.place(");
+    expect(read("demo/film.py")).toMatch(/kit\.place\("city"/);
+  });
+  // Films made before this look still draw.
+  it("keeps kit.stage with both of its old looks", () => {
     const kit = read("kit/kit.py");
     expect(kit).toContain('def stage(self, look="paper"');
     expect(kit).toContain('"workshop"');
-    for (const f of ["guides/TECHNIQUE.md", "style/STYLE.md"]) {
-      const text = read(f);
-      expect(text, f).toContain('kit.stage("paper"');
-      expect(text, f).toContain('kit.stage("workshop"');
-    }
+    expect(kit).toMatch(/only for films made before/);
+  });
+  it("names every place, light, person, move, mood and object of the catalogue in the technique guide", () => {
+    const c = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { places: string[]; lights: string[]; moves: string[]; moods: string[]; people: Record<string, unknown>; objects: Record<string, unknown> };
+    const guide = read("guides/TECHNIQUE.md");
+    for (const n of [...c.places, ...c.lights, ...c.moves, ...c.moods, ...Object.keys(c.people), ...Object.keys(c.objects)]) expect(guide, n).toMatch(new RegExp(`(?<![a-z-])${n}(?![a-z-])`));
   });
   it("has a demo that follows the film contract and makes no Blender text", () => {
     const film = read("demo/film.py");
-    for (const part of [/^DUR = /m, /^EV = /m, /^TEXTS = /m, /^def build\(kit\):/m, /^def update\(t, kit\):/m]) expect(film).toMatch(part);
+    for (const part of [/^DUR = /m, /^EV = /m, /^TEXTS = /m, /^LINES = /m, /^def build\(kit\):/m, /^def update\(t, kit\):/m]) expect(film).toMatch(part);
     expect(film).not.toMatch(/"FONT"|fonts\.load|text_add/);
   });
   it("renames a frame into place only when it is whole, so a stopped batch leaves no half picture", () => {
@@ -30,5 +36,45 @@ describe("blender kit", () => {
     const run = read("kit/run.py");
     for (const s of ['"BLENDER_EEVEE"', "taa_render_samples = 16", '"Standard"', "1080", "1920", "Blender text objects are not allowed"]) expect(run, s).toContain(s);
     expect(run.indexOf("film.update(")).toBeLessThan(run.lastIndexOf("settings()"));
+  });
+  it("knows every place and every light of the catalogue, and no others", () => {
+    const c = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { places: string[]; lights: string[] };
+    const world = read("kit/world.py");
+    const keys = (name: string) => [...(new RegExp(`^${name} = \\{$([\\s\\S]*?)^\\}$`, "m").exec(world)?.[1] ?? "").matchAll(/^ {4}"([a-z-]+)":/gm)].map((m) => m[1]);
+    expect(c.places).toEqual(["street", "home", "village", "beach", "city"]);
+    expect(keys("PLACES").sort()).toEqual([...c.places].sort());
+    expect(c.lights).toEqual(["sunny", "rain", "evening", "night"]);
+    expect(keys("LIGHTS")).toEqual(c.lights);
+  });
+  it("refuses open ground inside a home and says where it works", () => {
+    expect(read("kit/world.py")).toMatch(/raise FilmError\(.*"home".*cut/);
+  });
+  // Frames are drawn in batches and in any order: the world may depend on the time asked for and on nothing else.
+  it("builds the world without unseeded chance or simulation", () => {
+    for (const f of ["kit/world.py", "kit/cast.py"]) expect(read(f), f).not.toMatch(/random\.(random|uniform|randint|choice)\(|ptcache|rigidbody|time\.time|frame_current/);
+  });
+  // A card standing in the scene is blurred, lit and hidden like any object there: the words must stay sharp.
+  it("lays captions and labels over the finished picture instead of standing them in the scene", () => {
+    const kit = read("kit/kit.py");
+    expect(kit).not.toContain("CARD_DISTANCE");
+    expect(kit).not.toMatch(/KitCard|KitLead|KitDot/);
+    expect(kit).toContain("def draw_cards(self, path)");
+  });
+  it("names the objects that can open or reach when a film asks another one to", () => {
+    const cast = read("kit/cast.py");
+    expect(cast).toContain('cannot {what}. Objects that can: {", ".join(can)}.');
+    expect(cast).toContain('{"open": "opens", "reach": "reaches"}[what]');
+  });
+  it("puts what people hold into their hands after the film's update and before the frame is drawn", () => {
+    const kit = read("kit/kit.py");
+    const after = kit.slice(kit.indexOf("def after_update"));
+    expect(after.indexOf("view_layer.update()")).toBeGreaterThan(0);
+    expect(after.indexOf(".hand_over()")).toBeGreaterThan(after.indexOf("view_layer.update()"));
+  });
+  it("gives a frame its name only after the words are on it", () => {
+    const run = read("kit/run.py");
+    const at = ["bpy.ops.render.render(", "kit.draw_cards(tmp)", "os.replace(tmp, path)"].map((x) => run.indexOf(x));
+    expect(at.every((x) => x > 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
   });
 });

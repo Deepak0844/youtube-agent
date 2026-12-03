@@ -173,7 +173,7 @@ for (const scheme of ["light", "dark"] as const) {
 
       await saveFilm3dCheck(db(), null);
       await page.goto("/videos/new");
-      await page.getByRole("radiogroup", { name: "Look" }).getByText("3D (Blender)", { exact: true }).click();
+      await page.getByRole("radiogroup", { name: "Look" }).getByText("3D Cartoon World (Blender)", { exact: true }).click();
       await expect(page.getByTestId("film-3d-note")).toContainText("Rendering takes about 45 to 80 minutes");
       // tall only: 1080p (chosen) and 720p
       await expect(page.locator('input[name="size"]')).toHaveCount(2);
