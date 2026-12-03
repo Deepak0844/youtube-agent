@@ -36,6 +36,9 @@ export const captionsNeedTick = (captions: unknown): boolean => isObj(captions) 
 /** Gates whose action exists in Phase 2. The others are refused until their phase ships. */
 export const IMPLEMENTED_GATES = ["outline", "script", "look", "cost", "video", "thumbnail", "evidence", "publish"] as const;
 export type ImplementedGate = (typeof IMPLEMENTED_GATES)[number];
+/** A finished Mango film's video can only be approved or cancelled: its plan is locked and no step reads a note written there. */
+export const takesSendBack = (gate: string, videoKind: string): boolean => !(gate === "video" && videoKind === "mango");
+
 export const isImplementedGate = (g: unknown): g is ImplementedGate => typeof g === "string" && (IMPLEMENTED_GATES as readonly string[]).includes(g);
 
 export interface StoredContent {

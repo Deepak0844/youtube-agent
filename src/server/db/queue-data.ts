@@ -1,3 +1,4 @@
+import { takesSendBack } from "@/server/core/approvals";
 import { claimsOf as evidenceClaims } from "@/server/core/evidence-edit";
 import { outlineEstimate, outlineSchema } from "@/server/core/long-form";
 import type pg from "pg";
@@ -92,6 +93,8 @@ export interface GateItem extends QueueVideo {
   content: GateContent;
   /** The newest decision on this very content, when it was sent back. */
   sentBackNote: string | null;
+  /** False on a finished film's video: a note there is read by no step. */
+  canSendBack: boolean;
   /** Publish only: why it cannot be approved yet (no channel chosen, details missing). The card still shows so the owner can fix it; no approve button. */
   blocked?: string;
 }
@@ -248,8 +251,8 @@ async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<Re
 
 export async function loadQueue(db: pg.Pool, checkable: ReadonlySet<string> = new Set(), only?: { videoId: string }): Promise<QueueData> {
   const sign = await mediaSigner(db);
-  const vids = await db.query<{ id: string; format: "short" | "long"; topic: string; language: string; channel_id: string | null; updated_at: Date; style: string | null }>(
-    "select id, format, topic, language, channel_id, updated_at, style from videos where status in ('waiting','active') and ($2::uuid is null or id = $2) order by updated_at, id limit $1",
+  const vids = await db.query<{ id: string; format: "short" | "long"; topic: string; language: string; channel_id: string | null; updated_at: Date; style: string | null; kind: string }>(
+    "select id, format, topic, language, channel_id, updated_at, style, kind from videos where status in ('waiting','active') and ($2::uuid is null or id = $2) order by updated_at, id limit $1",
     [MAX_ITEMS * 2, only?.videoId ?? null],
   );
   const parked = await db.query<{ id: string; video_id: string }>("select id, video_id from stage_runs where status = 'needs_decision' order by created_at, id limit $1", [MAX_ITEMS]);
@@ -283,7 +286,8 @@ export async function loadQueue(db: pg.Pool, checkable: ReadonlySet<string> = ne
       ...(blocked !== undefined ? { blocked } : {}),
       versions: versionsKey(snap.versions),
       content,
-      sentBackNote: liveHash !== "" && snap.last?.decision === "sent_back" && snap.last.hash === liveHash ? await noteOf(db, v.id, gate) : null,
+      canSendBack: takesSendBack(gate, v.kind),
+      sentBackNote: takesSendBack(gate, v.kind) && liveHash !== "" && snap.last?.decision === "sent_back" && snap.last.hash === liveHash ? await noteOf(db, v.id, gate) : null,
       strip: { runs: await runsFor(db, v.id), openGate: gate, upload: await uploadFor(db, v.id) },
     });
   }
