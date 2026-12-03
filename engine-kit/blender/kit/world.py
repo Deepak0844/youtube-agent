@@ -455,7 +455,7 @@ class Cracks:
             # every node joins one below it or beside it, so no piece of water hangs alone; some join a second
             to = [j for j in ((i + 1, k), (i, k + 1), (i + 1, k + 1), (i - 1, k + 1)) if j in node]
             rnd.shuffle(to)
-            r = rnd.uniform(0.012, 0.028) * gap / 0.4
+            r = rnd.uniform(0.012, 0.028) * min(gap, 0.4) / 0.4
             for j in to[:2 if rnd.random() < 0.3 else 1]:
                 crack((x, z), node[j], r)
             if rnd.random() < 0.5:  # a short dead end, as rock breaks
