@@ -34,6 +34,10 @@ describe("blender kit", () => {
     expect(read("kit/kit.py")).toContain("def cracks(self, x0, x1, z0, z1");
     expect(read("guides/TECHNIQUE.md")).toContain("kit.cracks(");
   });
+  // A film that spread its cracks with a wide gap got water drawn as thick blue pipes.
+  it("never makes cracks thicker because they are farther apart", () => {
+    expect(read("kit/world.py")).toContain("rnd.uniform(0.012, 0.028) * min(gap, 0.4) / 0.4");
+  });
   it("digs a real pit and works a real hand pump: the kit has both and the guide says how", () => {
     const c = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { moves: string[]; objects: Record<string, { held?: string; opens?: boolean; spout?: number[]; swing?: { rest?: number } }> };
     expect(c.moves).toContain("pump");
