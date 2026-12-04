@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, startTransition, useRef, useState } from "react";
-import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, isWide, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
+import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, is3d, isBlender, isCartoonWorld, isWide, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -51,7 +51,9 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const [state, run, pending] = useActionState<NewFilmState, FormData>(startFilmAction, {});
   const [style, setStyle] = useState<string>(FILM_STYLES[0].id);
   const [search, setSearch] = useState("");
-  const three = style === "blender-3d";
+  const three = is3d(style);
+  const [checkPictures, setCheckPictures] = useState(false);
+  const styleNote = threeDProblem !== null || three;
   const formRef = useRef<HTMLFormElement>(null);
   const [shape, setShape] = useState<Shape>("explain");
   const [niche, setNiche] = useState<string>("objects");
@@ -244,12 +246,12 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             <span className="pb-2 text-small text-muted" aria-live="polite">{search.trim() ? `${shown} of ${FILM_STYLES.length} looks` : `${FILM_STYLES.length} looks`}</span>
           </div>
           {shown === 0 ? <p data-testid="film-look-empty" className="m-0 rounded-control border border-dashed border-control p-4 text-body text-muted">No look matches that search. Try a shorter word, such as &quot;sketch&quot; or &quot;cartoon&quot;.</p> : null}
-          <div role="radiogroup" aria-label="Look" aria-describedby={threeDProblem !== null || three ? "film-style-note" : undefined} tabIndex={0} className={cn("grid max-h-[28rem] grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] content-start gap-3 overflow-y-auto rounded-control border border-border bg-raised p-1", focusRing)}>
+          <div role="radiogroup" aria-label="Look" aria-describedby={styleNote ? "film-style-note" : undefined} tabIndex={0} className={cn("grid max-h-[28rem] grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] content-start gap-3 overflow-y-auto rounded-control border border-border bg-raised p-1", focusRing)}>
             {ordered.map((s) => (
-              <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => setStyle(s.id)} disabled={s.id === "blender-3d" && threeDProblem !== null} hidden={!matchesLook(s, search)} className="flex-col overflow-hidden">
+              <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => setStyle(s.id)} disabled={isBlender(s.id) && threeDProblem !== null} hidden={!matchesLook(s, search)} className="flex-col overflow-hidden">
                 <img src={stylePoster(s.id)} alt="" loading="lazy" className="block aspect-video w-full bg-raised object-cover" />
                 <span className="flex flex-col gap-1 p-3">
-                  <span className="text-small font-semibold">{s.label}{s.id === "blender-3d" && threeDProblem !== null ? " (not available now)" : ""}</span>
+                  <span className="text-small font-semibold">{s.label}{isBlender(s.id) && threeDProblem !== null ? " (not available now)" : ""}</span>
                   <span className="text-small text-muted">{s.note}</span>
                   {shape !== "explain" && s.suits ? <span className="self-start rounded-full bg-pill-info-bg px-2 text-small font-medium text-pill-info-ink">Suits this script type</span> : null}
                 </span>
@@ -257,8 +259,17 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             ))}
           </div>
           {shape !== "explain" && !suitsShape(style, shape) ? <p data-testid="film-style-fit" className="m-0 text-small text-muted">This look is not built for this script type. It still works, but may look odd; the ones marked &quot;suits this script type&quot; are safer.</p> : null}
-          {threeDProblem !== null ? <p id="film-style-note" data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
-          {three && threeDProblem === null ? <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Stops for you at the plan and at test pictures. Rendering takes about 45 to 80 minutes on this Mac.</p> : null}
+          {threeDProblem !== null && !isCartoonWorld(style) ? <p id="film-style-note" data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
+          {isBlender(style) && threeDProblem === null ? <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Stops for you at the plan and at test pictures. Rendering takes about 45 to 80 minutes on this Mac.</p> : null}
+          {isCartoonWorld(style) ? (
+            <div className="flex flex-col gap-2">
+              <label className="flex min-h-11 items-center gap-2 text-body sm:min-h-8">
+                <input type="checkbox" name="checkPictures" checked={checkPictures} onChange={(e) => setCheckPictures(e.target.checked)} className={cn("size-5 shrink-0 accent-[var(--text)]", focusRing)} />
+                Show me test pictures first
+              </label>
+              <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Drawn in the browser on this computer, which needs a graphics chip. {checkPictures ? "Stops for you at the plan and at test pictures." : "Stops for you at the plan."}</p>
+            </div>
+          ) : null}
         </Section>
       </div>
 

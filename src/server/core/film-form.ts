@@ -28,11 +28,12 @@ export const FILM_LENGTHS = [
   { id: "15-30", label: "15 to 30 seconds (kids story)", seconds: [15, 30] },
 ] as const;
 export const FILM_LANGUAGES = [{ id: "en", label: "English" }, { id: "ta", label: "Tamil" }] as const;
-/** The film styles in the kit (engine-kit/mango/styles/<id>; 3D's files are engine-kit/blender). A film saved without one is isometric. */
+/** The film styles in the kit (engine-kit/mango/styles/<id>; the 3D files are engine-kit/blender and engine-kit/mango-world). A film saved without one is isometric. */
 export const FILM_STYLES = [
   { id: "iso-infographic", label: "Isometric Infographic", note: "Line diagrams" },
   { id: "whiteboard", label: "Whiteboard", note: "Drawn live on a board" },
   { id: "blender-3d", label: "3D Cartoon World (Blender)", note: "People and places, tall only, slower to make" },
+  { id: "cartoon-world", label: "3D Cartoon World (Mango)", note: "People and places, tall only, quicker than Blender" },
   { id: "scifi-toon", label: "Sci-Fi Sitcom Toon", note: "Cartoon comedy with a cast" },
   { id: "isometric-picture-book", label: "Isometric People Scene", note: "Isometric picture book of everyday rules and queues" },
   { id: "rubber-hose", label: "1930s Rubber Hose Cartoon", note: "Cartoon where everything swings" },
@@ -45,12 +46,18 @@ export const FILM_STYLES = [
   { id: "flat-space-explainer", label: "Scale Zoom Explainer", note: "Flat shapes, changing scale" },
 ] as const;
 export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
+/** The two 3D looks share one world: Blender draws one, the browser draws the other. */
+export const isBlender = (style: string | undefined): boolean => style === "blender-3d";
+export const isCartoonWorld = (style: string | undefined): boolean => style === "cartoon-world";
+export const is3d = (style: string | undefined): boolean => isBlender(style) || isCartoonWorld(style);
+/** Whether the film stops for the owner at test pictures: a Blender film always, a browser cartoon film when asked. */
+export const hasLookGate = (brief: { style?: string; checkPictures?: boolean } | undefined): boolean => isBlender(brief?.style) || (isCartoonWorld(brief?.style) && brief?.checkPictures === true);
 /**
  * Which script types a style is built for: a hint in the form, never a block. Judged from each style's own guide (what it says it
  * is for) and unproven until a film is made in it. A style not listed suits no script type but the plain explainer.
  */
 export const STYLE_SUITS: Partial<Record<FilmStyle, readonly ("ladder" | "story")[]>> = {
-  "iso-infographic": ["ladder"], whiteboard: ["ladder"], "blender-3d": ["ladder"], "isometric-picture-book": ["ladder"],
+  "iso-infographic": ["ladder"], whiteboard: ["ladder"], "blender-3d": ["ladder"], "cartoon-world": ["ladder"], "isometric-picture-book": ["ladder"],
   sketchnote: ["ladder"], "stick-explainer": ["ladder"], "flat-space-explainer": ["ladder"],
   "crayon-book": ["story"], "rubber-hose": ["story"], "scifi-toon": ["story"],
 };
@@ -99,6 +106,8 @@ export const filmRequestSchema = z.object({
   /** Made once each time the form is opened: one id starts at most one film. */
   requestId: z.uuid("Reload the page and try again."),
   style: z.enum(FILM_STYLES.map((s) => s.id) as [FilmStyle, ...FilmStyle[]], "Pick a style from the list.").optional(),
+  /** "Show me test pictures first": read only for the browser cartoon world. */
+  checkPictures: z.boolean().optional(),
   slowerPct: z.literal(FILM_PACES, "Pick a voice pace from the list.").optional(),
   shape: z.enum(["explain", "ladder", "story"], "Pick a script shape from the list.").optional(),
   niche: z.enum(["objects", "tech", "science-history", "money"], "Pick a topic area from the list.").optional(),
@@ -106,7 +115,7 @@ export const filmRequestSchema = z.object({
   voice: z.string().trim().min(1).max(VOICE_NAME_MAX, "That voice name is too long.").optional(),
   theme: z.enum(STORY_THEMES.map((t) => t.id) as [StoryTheme, ...StoryTheme[]], "Pick a story theme from the list.").optional(),
   hook: z.object({ text: z.string().trim().min(1, "The hook cannot be empty.").max(200, "Keep the hook to 200 characters or fewer."), textEn: z.string().trim().min(1).max(200, "Keep the English hook to 200 characters or fewer.").optional(), formula: z.string().trim().min(1, "Pick a hook from the list.").max(60) }).optional(),
-}).refine((f) => f.style !== "blender-3d" || !isWide(f.size), "A 3D film is tall only.")
+}).refine((f) => !is3d(f.style) || !isWide(f.size), "A 3D film is tall only.")
   .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.")
   .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")
@@ -116,11 +125,11 @@ export type FilmRequest = FilmBrief & { channelId: string | null; requestId: str
 export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest } | { ok: false; message: string } {
   const r = filmRequestSchema.safeParse(raw);
   if (!r.success) return { ok: false, message: r.error.issues[0]?.message ?? "Check the form and try again." };
-  const { notes, seconds, ...rest } = r.data;
-  return { ok: true, value: { ...rest, seconds: [seconds[0], seconds[1]], ...(notes ? { notes } : {}) } };
+  const { notes, seconds, checkPictures, ...rest } = r.data;
+  return { ok: true, value: { ...rest, seconds: [seconds[0], seconds[1]], ...(notes ? { notes } : {}), ...(checkPictures && isCartoonWorld(rest.style) ? { checkPictures } : {}) } };
 }
 
 export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {
   const g = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : "");
-  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, voice: g("voice") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
+  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, voice: g("voice") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
 }

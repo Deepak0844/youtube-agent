@@ -63,6 +63,23 @@ describe("a 3D film's test-picture gate", () => {
   });
 });
 
+describe("the browser cartoon world's test pictures", () => {
+  const make = async (checkPictures?: true) => {
+    const videoId = (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "lock" })).id;
+    await createFilm(db.pool, videoId, { topic: "lock", size: "1080x1920", seconds: [30, 60], lang: "en", style: "cartoon-world", ...(checkPictures && { checkPictures }) }, 400, crypto.randomUUID(), { reviewFrames: !!checkPictures });
+    await step(videoId, "draft", [["script", { v: 1 }], ["beats", { v: 1 }]]);
+    await decide(videoId, "script");
+    await advanceVideo(db.pool, queue, videoId, approvalReaders);
+    return (await db.pool.query<{ name: string }>("select name from stage_runs where video_id = $1 and status = 'queued'", [videoId])).rows.map((r) => r.name);
+  };
+  it("go straight from the plan to the film when the box is off", async () => {
+    expect(await make()).toEqual(["render"]);
+  });
+  it("are made first when the box is ticked", async () => {
+    expect(await make(true)).toEqual(["look"]);
+  });
+});
+
 describe("the test pictures on the queue", () => {
   const q = { stage: queue, upload: { enqueueUpload: async (id: string) => `up.${id}` } };
   const card = async (videoId: string) => {
