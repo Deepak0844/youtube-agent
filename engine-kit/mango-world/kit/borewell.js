@@ -52,6 +52,7 @@ export class Borewell {
     this.at = [0, null];
     this.wet = null;
     this.wellNow = null;
+    this.pumpAt = null; // how far below ground the bottom of a shown pump is
     this.casings = new Map();
     this.parts = new Parts();
     this.bucketParts = this.buildBucket(pail);
@@ -185,10 +186,12 @@ export class Borewell {
     const [depth, water] = this.at;
     const [dug, wellLevel, mud, lined] = this.wellNow ?? [0, null, 0, false];
     const opened = [dug, Math.max(depth, dug), dug]; // how far each column is open: left of the hole, the hole, right
-    this.narrow.opacity = this.parts.used.has("pump") ? ROUND_PUMP : SEE_THROUGH; // the pump and its glow stay clear
     for (const [column, top, slice] of this.slices) slice.visible = !(top + STEP / 2 < opened[column]);
     for (const [column, cap] of this.caps) cap.visible = !(opened[column] > 0.02);
-    wellWater({ depth, water, dug, wellLevel }).forEach((span, i) => {
+    const spans = wellWater({ depth, water, dug, wellLevel });
+    // thin only round a pump that is in it, so that the pump and its glow stay clear
+    this.narrow.opacity = spans[1] && this.pumpAt !== null && this.pumpAt > spans[1].top ? ROUND_PUMP : SEE_THROUGH;
+    spans.forEach((span, i) => {
       const box = this.water[i];
       const line = this.top[i];
       box.visible = span !== null;
@@ -232,6 +235,7 @@ export class Borewell {
     this.lay();
     this.wet = null; // asked for again on every frame, like the parts below
     this.wellNow = null;
+    this.pumpAt = null;
     const all = new Map([["bucket", this.bucketParts.all], ["pump", this.pumpParts.all], ["chips", this.chipParts.all]]);
     for (const [key, casing] of this.casings) all.set(key, casing.all);
     this.parts.settle([...all.keys()], (key) => this.kit.visible(all.get(key), false));
@@ -306,6 +310,7 @@ export class Borewell {
     this.parts.use("pump");
     const down = clamp(depth, 0.2, this.deep - 0.05);
     const base = -down;
+    this.pumpAt = show ? down : null;
     p.top.position.z = base;
     kit.visible(p.body, show);
     p.spin.forEach((wheel, i) => (wheel.rotation.z = running ? t * 14 + i : i));
