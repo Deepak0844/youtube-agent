@@ -440,9 +440,12 @@ class Person:
         far = max(abs(a - c) + 1e-4, min(a + c - 1e-4, to.length))  # out of reach: the arm points there, never stretches
         way = to.normalized()
         cos = max(-1.0, min(1.0, (a * a + far * far - c * c) / (2 * a * far)))
-        side = elbow - shoulder - way * (elbow - shoulder).dot(way)  # the elbow stays on the side the movement had it
+        # The elbow goes down, out and a little back. Taken from this and not from the movement's pose, so a nearly
+        # straight arm cannot flip it from one frame to the next.
+        pole = Vector((0.6 if s == "L" else -0.6, 0.35, -1.0))
+        side = pole - way * pole.dot(way)
         if side.length < 1e-4:
-            side = Vector((0, 0, -1)) - way * -way.z
+            side = Vector((0, 1, 0)) - way * way.y
         bent = shoulder + way * (a * cos) + side.normalized() * (a * math.sqrt(1 - cos * cos))
         self._swing_bone(upper, elbow - shoulder, bent - shoulder)
         self._swing_bone(fore, hand.head.lerp(hand.tail, PALM) - fore.head, target - fore.head)
