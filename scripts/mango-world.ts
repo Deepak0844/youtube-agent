@@ -67,7 +67,6 @@ async function filmFolder(page: "index" | "check"): Promise<string> {
 
 type Page = { evaluate<T>(fn: (a: number) => T, a: number): Promise<T>; screenshot(o: { type: "png" }): Promise<Buffer> };
 async function open(dir: string, q: string): Promise<{ page: Page; browser: { close(): Promise<void> } }> {
-  await free();
   const lib = (await import(pathToFileURL(path.resolve("engine-kit/mango/core/render/page.mjs")).href)) as {
     openDemo(dir: string, o: { w: number; h: number; q: string }): Promise<{ page: Page; browser: { close(): Promise<void> } }>;
   };
@@ -89,6 +88,7 @@ async function exportPlace(name: string): Promise<void> {
 
 async function check(light: string, blur: string): Promise<void> {
   const dir = await filmFolder("check");
+  await free();
   const { page, browser } = await open(dir, `light=${light}&blur=${blur}`);
   await mkdir(OUT, { recursive: true });
   const file = path.join(OUT, `check-${light}-${blur}.png`);
@@ -141,6 +141,7 @@ async function look(args: string[]): Promise<void> {
     const ours = path.join(OUT, "mango", light);
     await rm(ours, { recursive: true, force: true });
     await mkdir(path.join(ours, "frames"), { recursive: true });
+    await free(); // before the clock: the wait is not part of opening the page
     const opened = Date.now();
     const { page, browser } = await open(film, `light=${light}`);
     const setup = (Date.now() - opened) / 1000;
@@ -155,6 +156,7 @@ async function look(args: string[]): Promise<void> {
       const afterStart = await draw(page, t);
       await draw(page, (frames - 1) / 24);
       const afterEnd = await draw(page, t);
+      await free();
       const fresh = await open(film, `light=${light}`);
       const first = await draw(fresh.page, t);
       await fresh.browser.close();
