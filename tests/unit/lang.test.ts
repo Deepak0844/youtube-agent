@@ -22,7 +22,8 @@ describe("lang", () => {
     expect(() => wordRange("en", 0)).toThrow();
   });
   it("prompt_and_draft_check_follow_the_language", () => {
-    expect(draftInstruction("en")).toBe("");
+    expect(draftInstruction("en")).toContain("contractions");
+    expect(draftInstruction("ta")).not.toContain("contractions");
     expect(draftInstruction("hi")).toContain("Hindi");
     expect(draftInstruction("hi")).toContain("Devanagari");
     expect(draftInstruction("kn")).toContain("Kannada");
