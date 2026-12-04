@@ -167,10 +167,15 @@ async function objectFiles(wiring: FilmWiring, ctx: StageContext): Promise<{ fil
   return { files, objects };
 }
 
-/** The code behind the test pictures: film.py as the AI left it, or every .js file of a browser cartoon film. */
+/** The code behind the test pictures: film.py as the AI left it, or every .js file the AI wrote for a browser cartoon film. */
 async function lookCode(wiring: FilmWiring, cartoon: boolean): Promise<Array<string | Buffer>> {
   if (!cartoon) return [(await wiring.readWork("film/film.py")) ?? ""];
-  const names = (await readdir(wiring.filmDir, { withFileTypes: true })).filter((e) => e.isFile() && e.name.endsWith(".js")).map((e) => e.name).sort();
+  // world3d is the app's own kit, written anew before every job
+  const names = (await readdir(wiring.filmDir, { withFileTypes: true, recursive: true }))
+    .filter((e) => e.isFile() && e.name.endsWith(".js"))
+    .map((e) => path.relative(wiring.filmDir, path.join(e.parentPath, e.name)))
+    .filter((n) => !n.startsWith(`world3d${path.sep}`))
+    .sort();
   return (await Promise.all(names.map(async (n) => [`\0${n}\0`, await fileBytes(path.join(wiring.filmDir, n))]))).flat();
 }
 

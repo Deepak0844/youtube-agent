@@ -41,7 +41,7 @@ interface Fake {
   events?: unknown;
   stillMs?: number;
   breakAt?: MangoJob["kind"];
-  failAt?: { kind: MangoJob["kind"]; line: string };
+  failAt?: { kind: MangoJob["kind"]; line: string; after?: string[] };
 }
 function helper(f: Fake = {}): Helper {
   return {
@@ -55,7 +55,7 @@ function helper(f: Fake = {}): Helper {
       asked.push(job);
       if (f.breakAt === job.kind) throw new Error("stream broke");
       if (f.failAt?.kind === job.kind) {
-        on({ t: "line", s: f.failAt.line });
+        for (const s of [f.failAt.line, ...(f.failAt.after ?? [])]) on({ t: "line", s });
         return { code: 1, timedOut: false };
       }
       if (job.kind === "events") writeFileSync(path.join(film, "events.json"), JSON.stringify(f.events ?? EVENTS));
@@ -109,6 +109,13 @@ describe("a computer that cannot draw it", () => {
   it("a lost graphics context is not the film's fault either", async () => {
     const h = helper({ failAt: { kind: "video", line: "the WebGL context (webgl2) was lost by t = 3 s" } });
     await expect(make(h).run(ctx(), video)).rejects.toBeInstanceOf(RendererUnavailable);
+  });
+
+  it("is seen even when more is printed after it, and says the film may be too heavy", async () => {
+    const h = helper({ failAt: { kind: "video", line: "the WebGL context (webgl2) was lost by t = 3 s", after: ["a", "b", "c", "d"] } });
+    const failed = await make(h).run(ctx(), video).catch((e: unknown) => e);
+    expect(failed).toBeInstanceOf(RendererUnavailable);
+    expect((failed as Error).message).toContain("too heavy");
   });
 
   it("an error in the film itself is the film's: it can be fixed", async () => {
@@ -199,16 +206,22 @@ describe("pictures and the video", () => {
   });
 
   it("fails the video when a frame comes out differently, and takes a very close one as the same", async () => {
-    await expect(make(helper(), "31.2").run(ctx(), video)).rejects.toThrow("update(t) must not depend on earlier frames");
+    await expect(make(helper(), "31.2").run(ctx(), video)).rejects.toThrow(/update\(t\) must not depend on earlier frames.*build.*clock/);
     expect(kinds()).not.toContain("video");
     asked = [];
     await expect(make(helper(), "61.0").run(ctx(), video)).resolves.toMatchObject({ files: ["video.mp4"] });
   });
 
   it("refuses a film that would take too long to draw, before drawing it", async () => {
-    // 240 frames at 11 s each: 44 minutes
-    await expect(make(helper({ stillMs: 11_000 })).run(ctx(), video)).rejects.toThrow("about 44 minutes to draw. Simplify the scene.");
+    // 240 frames at 22 s each, three drawn at a time and counted as two: 44 minutes
+    await expect(make(helper({ stillMs: 22_000 })).run(ctx(), video)).rejects.toThrow("about 44 minutes to draw. Simplify the scene.");
     expect(kinds()).not.toContain("video");
+  });
+
+  it("counts the parallel drawing: a film that fits with three workers is not refused", async () => {
+    await expect(make(helper({ stillMs: 11_000 })).run(ctx(), video)).resolves.toMatchObject({ files: ["video.mp4"] });
+    asked = [];
+    await expect(make(helper({ stillMs: 11_000 })).run(ctx(), req({ kind: "video", fps: 24, workers: 1 }))).rejects.toThrow("about 44 minutes");
   });
 
   it("is tall only", async () => {

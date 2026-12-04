@@ -456,6 +456,19 @@ describe("a browser cartoon film", () => {
     await w.next("look");
     expect((await shown(w.videoId)).filmSha).not.toBe(first);
   }, 60_000);
+
+  it("a changed .js file in a subfolder changes the test pictures' fingerprint", async () => {
+    const code = (extra: string) => ({ write: { ...LOOK.write, "film/lib/shapes.js": extra } });
+    const w = await world([PLAN, code("// one"), code("// two")], { cartoon: { checkPictures: true } });
+    await w.next("draft");
+    await w.approve();
+    await w.next("look");
+    const first = (await shown(w.videoId)).filmSha;
+    w.mac.drawn = 0; // the same pictures again, so only the code differs
+    await w.back("again", "look");
+    await w.next("look");
+    expect((await shown(w.videoId)).filmSha).not.toBe(first);
+  }, 60_000);
 });
 
 describe("a film's own new objects", () => {

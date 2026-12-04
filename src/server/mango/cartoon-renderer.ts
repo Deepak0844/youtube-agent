@@ -27,6 +27,8 @@ const KIT = path.resolve("engine-kit/mango-world");
 const LIBRARY = path.resolve("engine-kit/cartoon-world");
 /** The video job is stopped at 45 minutes; a film that would need more than this is not started. */
 const MAX_VIDEO_S = 40 * 60;
+// shortcut: a guess, not measured: the workers share one chip, so each counts for two thirds. Time real films to tighten it.
+const WORKER_GAIN = 2 / 3;
 /** Two drawings of a frame are the same at or above this (as for Blender films). */
 const SAME_DB = 60;
 const MAX_FILE = 512 * 1024;
@@ -91,7 +93,8 @@ export function cartoonRenderer(deps: { root: string; helper: Helper | null; ffm
     } catch (e) {
       if (e instanceof RendererUnavailable) throw e;
       if (e instanceof NotProcessedError) throw new RendererUnavailable(e.message);
-      if (e instanceof KnownFailure && /WebGL context.*was lost/.test(e.message)) throw new RendererUnavailable("The graphics chip stopped answering. Press retry.");
+      const said = e instanceof KnownFailure ? [e.message, ...((e as { lines?: string[] }).lines ?? [])] : [];
+      if (said.some((l) => /WebGL context.*was lost/.test(l))) throw new RendererUnavailable("The graphics chip stopped answering. Press retry. If it happens again, the film may be too heavy for this chip.");
       throw e;
     }
   }
@@ -134,7 +137,7 @@ export function cartoonRenderer(deps: { root: string; helper: Helper | null; ffm
   }
 
   /** Before the long drawing: the same frames in two orders must match, and the film must fit in the job's time. */
-  async function trial(ctx: StageContext, req: MangoRequest, filmDir: string, dur: number, fps: number): Promise<void> {
+  async function trial(ctx: StageContext, req: MangoRequest, filmDir: string, dur: number, fps: number, workers: number): Promise<void> {
     const times = [0.1, 0.5, 0.9].map((p) => Math.round(dur * p * 100) / 100);
     const took: number[] = [];
     const draw = async (order: number[]) => {
@@ -156,9 +159,9 @@ export function cartoonRenderer(deps: { root: string; helper: Helper | null; ffm
       if (db !== "inf" && Number(db) < SAME_DB) differ.push(`t=${t}`);
     }
     await rm(first, { recursive: true, force: true });
-    if (differ.length) throw new KnownFailure(`The same frame came out differently: update(t) must not depend on earlier frames. ${differ.join("; ")}`);
+    if (differ.length) throw new KnownFailure(`The same frame came out differently: update(t) must not depend on earlier frames, and nothing in film.js (build too) may read the clock or use unseeded random numbers. ${differ.join("; ")}`);
     if (!took.length) return; // no times printed: the job's own limit still holds
-    const seconds = (took.reduce((a, b) => a + b, 0) / took.length / 1000) * Math.round(dur * fps);
+    const seconds = (took.reduce((a, b) => a + b, 0) / took.length / 1000) * Math.round(dur * fps) / Math.max(1, workers * WORKER_GAIN);
     if (seconds > MAX_VIDEO_S) throw new KnownFailure(`This film would take about ${Math.round(seconds / 60)} minutes to draw. Simplify the scene.`);
   }
 
@@ -188,7 +191,7 @@ export function cartoonRenderer(deps: { root: string; helper: Helper | null; ffm
         case "stills":
           return send(ctx, req);
         case "video":
-          await trial(ctx, req, filmDir, dur, job.fps);
+          await trial(ctx, req, filmDir, dur, job.fps, job.workers);
           return send(ctx, req);
       }
     },
