@@ -6,4 +6,4 @@ export function waterState(o: { sump: number; tank: number; pump: boolean; tap: 
 export const FLOW: number;
 export function pathLength(points: Point[]): number;
 export function atDistance(points: Point[], s: number): Point;
-export function beads(points: Point[], t: number, amount: number, n: number): Point[];
+export function beads(points: Point[], t: number, amount: number, n: number): [Point, Point][];

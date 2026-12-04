@@ -25,9 +25,9 @@ describe.skipIf(!hasPython)("the cut-open pieces' rules, the same in both looks"
     both("path_length", [path], 5);
     both("at_distance", [path, 3], [1, 0, 2]);
     both("at_distance", [path, 9], [3, 0, 2]);
-    both("beads", [path, 0, 1, 2], [[0, 0, 0], [0.5, 0, 2]]);
-    both("beads", [path, 1, 1, 1], [[0, 0, 0.9]]);
-    both("beads", [path, 7, 0, 1], [[0, 0, 0]]);
+    both("beads", [path, 0, 1, 2], [[[0, 0, 0], [0, 0, 1]], [[0.5, 0, 2], [1, 0, 0]]]);
+    both("beads", [path, 1, 1, 1], [[[0, 0, 0.9], [0, 0, 1]]]);
+    both("beads", [path, 7, 0, 1], [[[0, 0, 0], [0, 0, 1]]]);
   });
 });
 

@@ -50,9 +50,19 @@ def at_distance(points, s):
 
 
 def beads(points, t, amount, n):
-    """Where n bright drops are on a path at t: they move at amount * FLOW metres a second, from its start to its end."""
+    """n bright streaks on a path at t, each (point, unit direction): they move at amount * FLOW metres a second, from
+    its start to its end."""
     length = path_length(points)
-    return [at_distance(points, (t * FLOW * amount + k * length / n) % length) for k in range(n)]
+    out = []
+    for k in range(n):
+        s = (t * FLOW * amount + k * length / n) % length
+        a, b = at_distance(points, s), at_distance(points, min(s + 0.01, length))
+        if b == a:
+            a = at_distance(points, s - 0.01)
+            b = at_distance(points, s)
+        d = sum((b[i] - a[i]) ** 2 for i in range(3)) ** 0.5
+        out.append((at_distance(points, s), [(b[i] - a[i]) / d for i in range(3)]))
+    return out
 
 
 FLOW = 0.9  # metres a second at full flow

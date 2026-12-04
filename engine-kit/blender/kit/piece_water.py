@@ -2,13 +2,13 @@
 Written by the app, not by a film. Levels stretch the model's own water; what flows runs along the catalogue's paths."""
 import math
 
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 from cast import FilmError
 import piece_rules
 from piece import Piece, rule
 
-BEAD = 0.022  # a bright drop in a pipe
+STREAK = (0.012, 0.012, 0.07)  # a bright streak in moving water, long along the pipe
 CORE = {"rising": 0.026, "down": 0.026, "tap": 0.014, "drain": 0.030}  # the water inside each path
 
 
@@ -27,7 +27,7 @@ class WaterHome(Piece):
         self.paths = {k: [list(self.where(p)) for p in v] for k, v in self.entry["paths"].items()}
         self.cores = {k: kit.tube(f"water_{k}", pts, CORE[k], water) for k, pts in self.paths.items()}
         self.n = {k: max(3, round(piece_rules.path_length(pts) / 0.3)) for k, pts in self.paths.items()}
-        self.beads = {k: [kit.ball(f"drop_{k}", pts[0], BEAD, shine, sub=2) for _ in range(self.n[k])] for k, pts in self.paths.items()}
+        self.beads = {k: [kit.ball(f"streak_{k}", pts[0], STREAK, shine, sub=2) for _ in range(self.n[k])] for k, pts in self.paths.items()}
         for o in [*self.cores.values(), *(b for v in self.beads.values() for b in v)]:
             o.visible_shadow = False
         self.extra = [*self.cores.values(), *(b for v in self.beads.values() for b in v)]
@@ -49,8 +49,9 @@ class WaterHome(Piece):
         for k, amount in flows.items():
             on = show and amount > 0
             self.cores[k].hide_render = not on
-            for b, p in zip(self.beads[k], piece_rules.beads(self.paths[k], t, amount, self.n[k])):
-                b.location, b.hide_render = p, not on
+            for b, (p, d) in zip(self.beads[k], piece_rules.beads(self.paths[k], t, amount, self.n[k])):
+                b.rotation_mode = "QUATERNION"
+                b.location, b.rotation_quaternion, b.hide_render = p, Vector(d).to_track_quat("Z", "Y"), not on
         self.mark(mark)
         return s
 

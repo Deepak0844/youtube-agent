@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { Piece, rule } from "./piece.js";
 import { beads, pathLength, waterState } from "./piece-rules.js";
 
-const BEAD = 0.022; // a bright drop in a pipe
+const STREAK = [0.012, 0.012, 0.07]; // a bright streak in moving water, long along the pipe
+const ALONG = new THREE.Vector3(0, 0, 1);
 const CORE = { rising: 0.026, down: 0.026, tap: 0.014, drain: 0.03 }; // the water inside each path
 
 export class WaterHome extends Piece {
@@ -19,7 +20,7 @@ export class WaterHome extends Piece {
     for (const [k, pts] of Object.entries(this.paths)) {
       this.cores[k] = kit.tube(`water_${k}`, pts, CORE[k], water);
       this.n[k] = Math.max(3, Math.round(pathLength(pts) / 0.3));
-      this.beads[k] = Array.from({ length: this.n[k] }, () => kit.ball(`drop_${k}`, pts[0], BEAD, shine, { sub: 2 }));
+      this.beads[k] = Array.from({ length: this.n[k] }, () => kit.ball(`streak_${k}`, pts[0], STREAK, shine, { sub: 2 }));
     }
     this.extra = [...Object.values(this.cores), ...Object.values(this.beads).flat()];
     for (const o of this.extra) {
@@ -47,8 +48,9 @@ export class WaterHome extends Piece {
     for (const [k, amount] of Object.entries(flows)) {
       const on = show && amount > 0;
       this.cores[k].visible = on;
-      beads(this.paths[k], t, amount, this.n[k]).forEach((p, i) => {
+      beads(this.paths[k], t, amount, this.n[k]).forEach(([p, d], i) => {
         this.beads[k][i].position.set(...p);
+        this.beads[k][i].quaternion.setFromUnitVectors(ALONG, new THREE.Vector3(...d));
         this.beads[k][i].visible = on;
       });
     }

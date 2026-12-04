@@ -52,8 +52,15 @@ export function atDistance(points, s) {
   return [...points.at(-1)];
 }
 
-/** Where n bright drops are on a path at t: they move at amount * FLOW metres a second, from its start to its end. */
+/** n bright streaks on a path at t, each [point, unit direction]: they move at amount * FLOW metres a second, from its start to its end. */
 export function beads(points, t, amount, n) {
   const length = pathLength(points);
-  return Array.from({ length: n }, (_, k) => atDistance(points, (((t * FLOW * amount + (k * length) / n) % length) + length) % length));
+  return Array.from({ length: n }, (_, k) => {
+    const s = (((t * FLOW * amount + (k * length) / n) % length) + length) % length;
+    let a = atDistance(points, s);
+    let b = atDistance(points, Math.min(s + 0.01, length));
+    if (dist(a, b) === 0) [a, b] = [atDistance(points, s - 0.01), atDistance(points, s)];
+    const d = dist(a, b);
+    return [atDistance(points, s), b.map((v, i) => (v - a[i]) / d)];
+  });
 }
