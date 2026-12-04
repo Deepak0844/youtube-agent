@@ -15,7 +15,9 @@ import { Mirror } from "./mirror.js";
 import { sky } from "./sky.js";
 import { blurPass } from "./blur.js";
 import * as shapes from "./shapes.js";
-import { ease, hex, pick, travel } from "./maths.js";
+import { buildGround } from "./ground.js";
+import { Cracks } from "./cracks.js";
+import { FilmError, ease, hex, needGround, pick, travel } from "./maths.js";
 
 export const W = 1080;
 export const H = 1920;
@@ -81,14 +83,18 @@ export class Kit {
     return this.list;
   }
 
-  /** A place from the library round a point, with its sky and light. size: your units for one metre of the place. */
-  async place(name, { light = "sunny", around = [0, 0, 0], size = 1 } = {}) {
+  /**
+   * A place from the library round a point, with its sky and light. size: your units for one metre of the place; cut: how
+   * many metres of open ground show below the front edge.
+   */
+  async place(name, { light = "sunny", around = [0, 0, 0], size = 1, cut = 0 } = {}) {
     const list = await this.catalog();
     pick("place", name, list.places);
     pick("light", light, list.lights);
+    if (name === "home" && cut) throw new FilmError('"home" is a room and has no open ground: leave out cut, or use street, village, beach or city.');
+    if (!(size > 0) || !(cut >= 0)) throw new FilmError("kit.place needs a size above 0 and a cut of 0 or more.");
     const info = await json(`places/${name}.json`);
     const L = info.lights[light];
-    this.info = info;
     this.models.surfaces = info.surfaces;
     this.models.wet = L.wet > 0;
     this.camera.far = Math.max(this.camera.far, 400 * size);
@@ -100,7 +106,6 @@ export class Kit {
     this.world.add(root);
     this.root = root;
     const base = this.models.finish((await this.models.load(asset(`places/${name}.glb`))).scene.clone(true), null);
-    this.base = base;
     root.add(holder(base));
     for (const p of info.puts) {
       const model = this.models.finish((await this.models.load(asset(`models/${list.objects[p.name].file}`))).scene.clone(true), p.paint, L.glow);
@@ -109,6 +114,13 @@ export class Kit {
       thing.rotation.z = (p.turn * Math.PI) / 180;
       thing.scale.set(p.flip ? -p.scale : p.scale, p.scale, p.scale);
       root.add(thing);
+    }
+    this.last = { info, root, cut, around, size, face: [] };
+    if (cut) {
+      base.traverse((o) => {
+        if (/^(front|apron)\d*$/.test(o.name)) o.visible = false;
+      });
+      this.ground();
     }
     this.lights(info, L, light, root, size);
     this.clouds = sky(L, light === "night");
@@ -161,12 +173,21 @@ export class Kit {
     }
   }
 
-  /** One more model into the last place (the look test's open ground). The place's front strip and apron go. */
-  async extra(url) {
-    this.base.traverse((o) => {
-      if (/^(front|apron)\d*$/.test(o.name)) o.visible = false;
-    });
-    this.root.add(holder(this.models.finish((await this.models.load(asset(url))).scene.clone(true), null)));
+  /**
+   * Other layers for the open ground of the last place, from the top: [["soil", 0.9], ["sand", 2.0], ...] in metres, and
+   * holes in it: [[x0, x1, z0, z1], ...], for a borehole, a pipe or a tunnel.
+   */
+  ground(layers = null, holes = [], { walls = true } = {}) {
+    needGround(this.last);
+    const { info, root, cut, face } = this.last;
+    for (const o of face) o.removeFromParent();
+    this.last.face = buildGround(info.ground, info.surfaces, cut, layers, holes, { walls });
+    root.add(...this.last.face);
+  }
+
+  /** Water in rock, on the cut face. Call .set(t, {amount}) before each draw; amount 0 is dry rock. */
+  cracks(x0, x1, z0, z1, { gap = 0.4 } = {}) {
+    return new Cracks(this, x0, x1, z0, z1, gap);
   }
 
   // ---------------- small maths ----------------
@@ -249,7 +270,7 @@ export class Kit {
 
   /** Open water with waves. Call .set(t, {amount, rise}) before each draw. */
   water(x0, x1, y0, y1, z, options) {
-    const water = new Water(this.info?.surfaces ?? {}, x0, x1, y0, y1, z, options);
+    const water = new Water(this.last?.info.surfaces ?? {}, x0, x1, y0, y1, z, options);
     // not soft: left out, contact shading of the walls behind it would be drawn over the water
     this.world.add(water.mesh);
     return water;

@@ -147,10 +147,9 @@ async function look(args: string[]): Promise<void> {
   await mkdir(OUT, { recursive: true });
   const shot = JSON.parse(await readFile(path.join(WORLD, "look", "shot.json"), "utf8")) as { dur: number; stills: number[]; camera: unknown };
   const frames = shot.dur * 24;
-  // both sides from the same code: the street is written out again, with this shot's open ground
+  // both sides from the same code: the street is written out again
   await exportPlace("street");
   const film = await filmFolder("film");
-  await blender(path.join(WORLD, "export", "place.py"), ["ground", path.join(film, "shot.json"), path.join(film, "world3d")], WORLD);
 
   const times: string[] = [];
   for (const light of lights) {

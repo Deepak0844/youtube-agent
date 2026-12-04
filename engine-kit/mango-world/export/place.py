@@ -1,7 +1,6 @@
 """Writes a place of the cartoon world for the browser kit. Run by us (npx tsx scripts/mango-world.ts), never by a film.
 
     place.py -- place <name> <folder>                 -> <name>.glb and <name>.json
-    place.py -- ground <shot.json> <folder>           -> ground.glb: the open ground of the shot, for the look test
 
 The kit is read from engine-kit/blender/kit and not changed: in this program only, surfaces are left off (the browser
 adds them by material name), and the place's library objects and lamps are written down instead of made."""
@@ -66,6 +65,13 @@ def place(name, folder):
         info["lights"][light] = {**values, "toSun": blender_xyz(to_sun)}
         if light == "sunny":
             info.update(puts=list(PUTS), lamps=list(LAMPS), rain=list(w.rain), low=w.low)
+            if w.front:  # an outdoor place: what the browser needs to cut its ground open
+                back, earth = w.front
+                b = next(n for n in earth.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+                info["ground"] = {
+                    "half": w.half, "lip": w.lip, "layers": [list(l) for l in w.layers], "sink": w.sink, "hole": world.HOLE, "stones": world.LAYERS,
+                    "front": {"back": back, "name": earth.name.split(".")[0], "colour": blender_xyz(b.inputs["Base Color"].default_value[:3]), "rough": round(b.inputs["Roughness"].default_value, 3)},
+                }
             save(os.path.join(folder, f"{name}.glb"))
         for rain in (m for m in w.moving if isinstance(m, world.Rain)):
             v = rain.drops.data.vertices
@@ -76,18 +82,8 @@ def place(name, folder):
         json.dump(info, f, separators=(",", ":"))
 
 
-def ground(shot_file, folder):
-    with open(shot_file, encoding="utf-8") as f:
-        shot = json.load(f)
-    empty()
-    kit = Kit([])
-    kit.place(shot["place"], cut=shot["cut"])
-    kit.ground(shot["layers"], shot["holes"])
-    bpy.context.view_layer.update()
-    save(os.path.join(folder, "ground.glb"), only=kit._places[-1].face)
-
-
 mode, what, out = sys.argv[sys.argv.index("--") + 1:]
 os.makedirs(out, exist_ok=True)
-{"place": place, "ground": ground}[mode](what, out)
+assert mode == "place", mode
+place(what, out)
 print(f"RESULT ok {mode}")

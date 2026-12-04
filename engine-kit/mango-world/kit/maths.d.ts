@@ -15,4 +15,14 @@ export function locked(target: object, values: Record<string, () => unknown>): v
 export function checkFilm(film: object): Film;
 export function filmEvents(film: Film): Record<string, unknown>[];
 export function hex(colour: string): string;
-export function tubeRings(points: Place[], radius: number, sides: number): { point: number[]; normal: number[] }[][];
+export function tubeRings(points: Place[], radius: number | number[], sides: number): { point: number[]; normal: number[] }[][];
+export function random(seed: string | number): { next(): number; uniform(low: number, high: number): number; choice<T>(list: T[]): T; shuffle<T>(list: T[]): T[] };
+export function needGround(place: { cut: number } | null | undefined): void;
+export function groundLayers(spec: { layers: [string, number][]; stones: Record<string, unknown> }, cut: number, layers?: [string, number][]): [string, number][];
+export function faceQuads(
+  layers: [string, number][],
+  holes: [number, number, number, number][],
+  half: number,
+  top?: (x: number) => number,
+  sink?: number,
+): { kind: string; top: number; low: number; thick: number; last: boolean; edge(x: number): number; quads: [number, number][][] }[];

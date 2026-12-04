@@ -26,6 +26,14 @@ describe("the exported street", () => {
     expect(info.drops.length).toBe(1500);
     expect(info.rings.length).toBe(70);
   });
+  it("says how its ground is cut open", () => {
+    const { ground } = info as unknown as { ground: { half: number; layers: [string, number][]; front: { name: string; colour: number[] }; stones: Record<string, unknown> } };
+    expect(ground.half).toBe(17);
+    expect(ground.layers.map((l) => l[0])).toEqual(["soil", "sand", "rock", "wetrock"]);
+    expect(ground.front.name).toBe("path_earth");
+    expect(ground.front.colour).toHaveLength(3);
+    expect(Object.keys(ground.stones)).toContain("clay");
+  });
   it("is a small self-contained model with the front strip and apron named", () => {
     const { bytes, json } = glb(`${dir}/street.glb`);
     expect(bytes).toBeLessThan(5 * 1024 * 1024);

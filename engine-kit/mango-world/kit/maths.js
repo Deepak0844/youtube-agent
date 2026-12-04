@@ -185,11 +185,96 @@ export function tubeRings(points, radius, sides) {
     });
     const cut = unit(plus(way, next), way); // the plane that halves the corner
     const slope = Math.max(0.25, dot(way, cut)); // a corner that nearly doubles back does not run away
-    const ring = normals.map((normal) => ({ point: plus(plus(p, normal, radius), way, -(radius * dot(normal, cut)) / slope), normal }));
+    const r = Array.isArray(radius) ? radius[i] : radius;
+    const ring = normals.map((normal) => ({ point: plus(plus(p, normal, r), way, -(r * dot(normal, cut)) / slope), normal }));
     // carried round the corner: mirrored in the plane across the two ways, so the tube does not twist
     const turn = unit(minus(next, way), null);
     if (turn) side = unit(plus(side, turn, -2 * dot(side, turn)), side);
     side = unit(plus(side, next, -dot(side, next)), side);
     return ring;
+  });
+}
+
+// ---------------- chance ----------------
+/** Chance with a seed (a number or a word): the same ground and cracks on every page. */
+export function random(seed) {
+  let a = 2166136261;
+  for (const c of String(seed)) a = Math.imul(a ^ c.charCodeAt(0), 16777619);
+  const next = () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return {
+    next,
+    uniform: (low, high) => low + (high - low) * next(),
+    choice: (list) => list[Math.floor(next() * list.length)],
+    shuffle: (list) => {
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(next() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+      return list;
+    },
+  };
+}
+
+// ---------------- the cut-open ground (World.ground) ----------------
+const BELOW = 30; // the lowest layer goes on this far past the cut, so a camera standing back never sees under the ground
+
+export function needGround(place) {
+  need(place?.cut, "kit.ground needs a kit.place(..., { cut: metres }) before it.");
+}
+
+/** The layers to draw: the film's own, or the place's, whose last one reaches down to the cut. */
+export function groundLayers(spec, cut, layers) {
+  const out = layers ? [...layers] : spec.layers.map((l) => [...l]);
+  if (!layers) {
+    const above = out.slice(0, -1).reduce((sum, [, thick]) => sum + thick, 0);
+    out[out.length - 1][1] = Math.max(1, cut - above);
+  }
+  for (const [kind] of out) pick("ground layer", kind, Object.keys(spec.stones));
+  return out;
+}
+
+/**
+ * The open face, layer by layer: [{kind, top, low, thick, edge, quads}], quads as four [x, z] corners (bottom left,
+ * bottom right, top right, top left). holes: [x0, x1, z0, z1] left open. top(x) is the height of the surface.
+ */
+export function faceQuads(layers, holes, half, top = () => 0, sink = 0) {
+  const step = 0.2;
+  const round = (x) => Math.round(x * 1e4) / 1e4;
+  const cuts = [
+    ...new Set([...Array.from({ length: Math.floor((2 * half) / step + 1e-9) + 1 }, (_, i) => round(-half + i * step)), ...holes.flatMap((h) => [h[0], h[1]])]),
+  ].sort((a, b) => a - b);
+  const edge = (x, k) => (k === 0 ? top(x) : top(x) + 0.15 * Math.sin(x * 0.75 + k * 2.1) + 0.08 * Math.sin(x * 1.9 + k) + 0.04 * Math.sin(x * 4.3 + k * 1.7));
+  let depth = 0;
+  return layers.map(([kind, own], k) => {
+    const last = k === layers.length - 1;
+    const upper = -depth;
+    const low = -(depth + own) - (last ? sink + 4 : 0);
+    const thick = own + (last ? 4 : 0); // stones go on a little way into the extra ground
+    const floor = last ? low - BELOW + 4 : low;
+    const quads = [];
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i - 1];
+      const b = cuts[i];
+      const m = (a + b) / 2;
+      let spans = [[floor + (last ? 0 : edge(m, k + 1)), upper + edge(m, k)]];
+      for (const [x0, x1, z0, z1] of holes) {
+        if (x0 <= m && m <= x1) {
+          spans = spans.flatMap(([lo, hi]) => [[lo, Math.min(hi, z0)], [Math.max(lo, z1), hi]].filter(([from, to]) => to - from > 1e-3));
+        }
+      }
+      for (const [lo, hi] of spans) {
+        // at a layer's own edge the height follows the wave at both sides of the strip
+        const [za, zb] = Math.abs(hi - (upper + edge(m, k))) < 1e-6 ? [upper + edge(a, k), upper + edge(b, k)] : [hi, hi];
+        const [ya, yb] = !last && Math.abs(lo - (low + edge(m, k + 1))) < 1e-6 ? [low + edge(a, k + 1), low + edge(b, k + 1)] : [lo, lo];
+        quads.push([[a, ya], [b, yb], [b, zb], [a, za]]);
+      }
+    }
+    depth += thick;
+    return { kind, top: upper, low, thick, last, edge: (x) => upper + edge(x, k), quads };
   });
 }

@@ -22,8 +22,8 @@ function camera(kit, t) {
 }
 
 export async function build(kit) {
-  await kit.place(S.place, { light });
-  await kit.extra("ground.glb");
+  await kit.place(S.place, { light, cut: S.cut });
+  kit.ground(S.layers, S.holes);
   const [x0, x1, y0, y1, z] = S.water.box;
   made.water = kit.water(x0, x1, y0, y1, z, { waves: S.water.waves, deep: S.water.deep });
   made.hero = await kit.person("hero");
