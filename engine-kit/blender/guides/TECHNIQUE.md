@@ -71,6 +71,8 @@ When the film shows a hole drilled or dug into the ground for water, use these r
 
 `hole = kit.borewell(x=-0.7, deep=6.0, width=0.65, layers=[("soil", 0.9), ("clay", 1.3), ("rock", 5.0)])` in `build`, after `kit.place(..., cut=8)`. It draws the ground and its hole, so do not call `kit.ground`. Keep `kit.cracks` left and right of the hole, not across it. In `update`:
 - A part you do not call on an update is not there. Keep `width` from 0.4 to 0.9.
+- A scoop in wet sand or a dug well at the same place: add `well=(wide, deep)` to `kit.borewell`, for example `well=(1.6, 2.5)`, and call `hole.well(depth, water=None, mud=0, lined=True)` while it is there: metres dug so far, how far below ground its water stands, mud at its bottom, `lined=False` for a bare scoop. Without the call the ground there is whole again.
+- Water in the ground itself: `hole.groundwater(level)` while it is shown. Below `level` metres the sand and its stones turn darker and damp under a thin level line; give the well and the bore the same number as their `water`. Never lay a blue sheet, slab or colour over the ground: it looks like an underground lake. Never build well water from your own boxes.
 - `hole.set(depth, water=None)` every time: metres drilled so far (a shallow start such as 1.2 makes later drilling visible), and how far below ground the water stands.
 - `hole.bucket(down, show=)`: a pulley frame over the mouth with a bucket on its rope, `down` metres below ground. A person stands beside it; they do not need to hold the rope.
 - `hole.chips(t, depth, on=)`: rock blown up while drilling. Use it with the drill rig (`rig.over(x, hole.y)`, `reach=depth / rig_scale`).

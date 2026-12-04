@@ -123,9 +123,9 @@ class World:
         verts = [(x, y, float(self.height(x, y))) for y in ys for x in xs]
         return mesh(self, name, verts, [(j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i) for j in range(len(ys) - 1) for i in range(n - 1)], material, True)
 
-    def ground(self, layers=None, holes=()):
+    def ground(self, layers=None, holes=(), walls=True):
         """The open face at the front. layers: [(kind, metres thick), ...] from the top. holes: [(x0, x1, z0, z1), ...],
-        rooms cut into it, such as a borehole or a tunnel."""
+        rooms cut into it, such as a borehole or a tunnel. walls=False: the caller draws the rooms' walls."""
         for o in self.face:
             bpy.data.objects.remove(o)
         self.face = []
@@ -190,7 +190,7 @@ class World:
                 o.parent = self.root
                 self.face.append(o)
             depth += thick
-        for hx0, hx1, hz0, hz1 in holes:  # the walls of a room in the ground
+        for hx0, hx1, hz0, hz1 in holes if walls else ():  # the walls of a room in the ground
             inside, d = colour("hole_soil", "4A372A", 0.95), HOLE
             v = [(hx0, 0, hz0), (hx1, 0, hz0), (hx1, 0, hz1), (hx0, 0, hz1), (hx0, d, hz0), (hx1, d, hz0), (hx1, d, hz1), (hx0, d, hz1)]
             self.face.append(mesh(self, "hole", v, [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (0, 4, 7, 3)] + ([(3, 7, 6, 2)] if hz1 < -0.05 else []), inside))
