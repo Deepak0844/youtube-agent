@@ -25,6 +25,19 @@ const SENSOR = 36;
 const toThree = ([x, y, z]) => new THREE.Vector3(x, z, -y);
 const json = async (url) => (await fetch(url)).json();
 
+/** Runs make() with chance that is the same every time. GTAOPass draws its noise from Math.random as it is built, and
+ * the film is drawn by several pages: each would get its own grain. */
+function seeded(make) {
+  const real = Math.random;
+  let seed = 1;
+  Math.random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  try {
+    return make();
+  } finally {
+    Math.random = real;
+  }
+}
+
 export class Kit {
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -45,7 +58,7 @@ export class Kit {
 
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(W, H, { samples: 4, type: THREE.HalfFloatType }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    const ao = new GTAOPass(this.scene, this.camera, W, H);
+    const ao = seeded(() => new GTAOPass(this.scene, this.camera, W, H));
     const hide = ao.overrideVisibility.bind(ao);
     ao.overrideVisibility = () => {
       hide(); // remembers what was visible; restoreVisibility puts it back

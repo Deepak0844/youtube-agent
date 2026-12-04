@@ -13,6 +13,7 @@ import bpy
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True  # leave nothing in the Blender kit
 sys.path.insert(0, os.path.join(HERE, "..", "..", "blender", "kit"))
 import cast  # noqa: E402
 import world  # noqa: E402
