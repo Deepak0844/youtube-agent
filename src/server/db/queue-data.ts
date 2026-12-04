@@ -16,9 +16,9 @@ import { getCachedMediaKey, getOrCreateMediaKey } from "@/server/db/media-key";
 import { readNextAction } from "@/server/db/pipeline";
 import { getSetting } from "@/server/db/settings";
 import { latestContent } from "@/server/db/videos";
-import { loadFilm } from "@/server/db/films";
+import { lastFilmRunEnd, loadFilm } from "@/server/db/films";
 import { loadInrRate } from "@/server/db/system-settings";
-import { filmUsedInr } from "@/server/core/film-view";
+import { filmUsedInr, memoryNote } from "@/server/core/film-view";
 import { factRows, type FactRow } from "@/server/mango/content";
 import { signMediaUrl, stableExpiry } from "@/server/storage/sign";
 
@@ -49,6 +49,8 @@ export type GateContent =
       objects: string[];
       /** Signed links; empty when the media key is locked. */
       pictures: string[];
+      /** By when to answer so the next step stays cheap, or null. */
+      memory: string | null;
       limitInr: number;
       usedInr: number;
     }
@@ -220,7 +222,7 @@ async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<Re
   if (gate === "look") {
     const files = asObj(c.look_frames?.body).files;
     const pictures = (Array.isArray(files) ? files : []).flatMap((f) => (typeof f === "string" && LOOK_PICTURE.test(f) ? (src(`videos/${videoId}/${f}`) ?? []) : []));
-    return { kind: "film_look", pictures, objects: objectNames(asObj(c.look_frames?.body).objects), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
+    return { kind: "film_look", pictures, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
   }
   if (gate === "cost") return costGateContent(c.cost_plan?.body);
   if (gate === "video") {

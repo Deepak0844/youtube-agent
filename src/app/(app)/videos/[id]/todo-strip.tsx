@@ -58,6 +58,7 @@ export function TodoStrip({ p, card }: { p: VideoPage; card: QueueItem | undefin
             <H>{p.head.status === "cancelled" ? "Cancelled" : film?.paused ? "Paused" : headline(p.stages, p.head.status)}</H>
             {film?.paused ? <p role="status" data-testid="film-paused" className="m-0 max-w-[68ch] rounded-card bg-pill-warning-bg p-3 text-body text-pill-warning-ink">Paused. {film.paused}</p> : null}
             {again.filter((s) => !(film?.paused && s.detail === film.paused)).map((s) => <p key={s.stage} className="m-0 max-w-[68ch] text-body text-muted [overflow-wrap:anywhere]">{s.label}: {s.detail}</p>)}
+            {film?.memory ? <p data-testid="film-memory" className="m-0 max-w-[68ch] text-small text-muted">{film.memory}</p> : null}
             {paidVoice ? <p data-testid="paid-voice" className="m-0 text-small text-muted">{paidVoice}</p> : null}
           </div>
           <div className="flex min-w-0 flex-wrap items-start gap-4">

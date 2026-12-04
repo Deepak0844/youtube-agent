@@ -69,6 +69,8 @@ describe("a film's video page", () => {
     const claim = await renderRunning(f.videoId);
     await failStage(db.pool, claim, "Stopped: this film reached about ₹418, over its ₹400 limit.");
     expect((await loadVideoPage(db.pool, f.videoId))!.film!.allowMore).toBe(true);
+    await db.pool.query("insert into engine_runs (video_id, stage_run_id, kind, status, ended_at) values ($1, $2, 'film', 'killed', clock_timestamp() - interval '2 hours')", [f.videoId, claim.stageRunId]);
+    expect((await loadVideoPage(db.pool, f.videoId))!.film!.memory).toMatch(/one-hour memory of this film ended/);
     await raiseFilmLimit(db.pool, f.videoId, 400, 100, await owner());
     const p = (await loadVideoPage(db.pool, f.videoId))!;
     expect(p.film).toMatchObject({ limitInr: 518, nextLimitInr: 618, allowMore: false }); // ₹100 above the ₹418 already used

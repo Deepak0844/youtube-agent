@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASELINE_MS, costByStep, createFilmProgress, filmRenderer, FILM_STEP_LABELS, filmEta, moneyLine, stoppedByLimit } from "@/server/core/film-view";
+import { BASELINE_MS, costByStep, createFilmProgress, filmRenderer, FILM_STEP_LABELS, filmEta, moneyLine, stoppedByLimit, memoryNote } from "@/server/core/film-view";
 
 // What a film's video page says while it is made: step names, how far, how long (in IST), and the money.
 
@@ -141,5 +141,21 @@ describe("the renderer's own progress", () => {
     expect(moved).toHaveLength(1);
     expect(moved[0]).toBeLessThan(100);
     expect(heard).toEqual(["stills", "events", "readcheck", "video"]);
+  });
+});
+
+describe("the note about the AI's one-hour memory", () => {
+  const ended = new Date("2026-12-04T14:59:00Z"); // 8:29 PM IST
+
+  it("names the time to act before, in IST", () => {
+    expect(memoryNote(ended, new Date("2026-12-04T15:10:00Z"), "Approve or send back")).toBe("Approve or send back before 9:29 PM IST if you can: the AI keeps this film's work in memory for one hour. Later, the next step first costs more (it was about ₹100 late in one film).");
+  });
+
+  it("says so once the hour is over", () => {
+    expect(memoryNote(ended, new Date("2026-12-04T15:59:00Z"), "Approve or send back")).toBe("The AI's one-hour memory of this film ended at 9:29 PM IST, so the next step will first cost more (it was about ₹100 late in one film).");
+  });
+
+  it("is silent when the film has had no AI run", () => {
+    expect(memoryNote(null, new Date(), "Approve or send back")).toBeNull();
   });
 });

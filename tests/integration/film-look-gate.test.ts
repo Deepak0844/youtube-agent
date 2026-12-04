@@ -10,7 +10,7 @@ import type { StageRunnerDeps } from "@/server/core/stage-runner";
 import { claimStage, commitStage, getStage } from "@/server/db/stages";
 import { addContent, createVideoRow } from "@/server/db/videos";
 import { versionsKey, type GateInput } from "@/server/core/queue-input";
-import { loadQueue } from "@/server/db/queue-data";
+import { loadQueue, type GateItem } from "@/server/db/queue-data";
 import { decideGate } from "@/server/db/queue-actions";
 import { filmAtLookGate } from "../support/film";
 import { withTestDb, type TestDb } from "../support/db";
@@ -62,6 +62,17 @@ describe("a 3D film's test-picture gate", () => {
 
     await addContent(db.pool, videoId, "look_frames", { body: { files: ["look-c-1.png"], filmSha: "c", back: null }, sha256: sha256Hex("c") });
     expect(await isApproved(db.pool, videoId, "look")).toBe(false);
+  });
+});
+
+describe("the test-picture card's memory note", () => {
+  it("counts one hour from the film's last AI run", async () => {
+    const f = await filmAtLookGate(db.pool);
+    const card = async () => (await loadQueue(db.pool)).items.find((i): i is GateItem => i.videoId === f.videoId && "content" in i)!.content;
+    expect(await card()).toMatchObject({ kind: "film_look", memory: null });
+    const run = (await db.pool.query<{ id: string }>("select id from stage_runs where video_id = $1 and name = 'look'", [f.videoId])).rows[0]!.id;
+    await db.pool.query("insert into engine_runs (video_id, stage_run_id, kind, status, ended_at) values ($1, $2, 'film', 'succeeded', clock_timestamp())", [f.videoId, run]);
+    expect(await card()).toMatchObject({ memory: expect.stringMatching(/^Approve or send back before .* IST/) });
   });
 });
 
