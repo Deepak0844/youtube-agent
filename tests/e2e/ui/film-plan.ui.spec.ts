@@ -182,5 +182,19 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.locator('input[name="size"]').last()).toHaveValue("720x1280");
       await look(page, `new-3d-${scheme}`);
     });
+
+    test("the browser cartoon world is always offered, is tall only and asks about test pictures", async ({ page }) => {
+      await saveFilm3dCheck(db(), "3D films need the Mac render helper with Blender: the render helper does not answer.");
+      await page.goto("/videos/new");
+      await expect(page.getByLabel("Show me test pictures first")).toHaveCount(0);
+      await page.getByRole("radiogroup", { name: "Look" }).getByText("3D Cartoon World (Mango)", { exact: true }).click();
+      await expect(page.locator('input[name="size"]')).toHaveCount(2);
+      const box = page.getByLabel("Show me test pictures first");
+      await expect(box).not.toBeChecked();
+      await expect(page.getByTestId("film-3d-note")).toContainText("Stops for you at the plan.");
+      await box.check();
+      await expect(page.getByTestId("film-3d-note")).toContainText("at the plan and at test pictures");
+      await look(page, `new-cartoon-${scheme}`);
+    });
   });
 }

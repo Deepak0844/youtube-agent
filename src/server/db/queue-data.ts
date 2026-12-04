@@ -18,6 +18,7 @@ import { getSetting } from "@/server/db/settings";
 import { latestContent } from "@/server/db/videos";
 import { loadFilm } from "@/server/db/films";
 import { loadInrRate } from "@/server/db/system-settings";
+import { filmUsedInr } from "@/server/core/film-view";
 import { factRows, type FactRow } from "@/server/mango/content";
 import { signMediaUrl, stableExpiry } from "@/server/storage/sign";
 
@@ -185,7 +186,7 @@ const LOOK_PICTURE = /^look-[0-9a-f]{8}-[1-9]\.(jpg|png)$/;
 /** A film's money, for the cards that spend more of it. */
 async function filmMoney(db: pg.Pool, videoId: string): Promise<{ limitInr: number; usedInr: number } | null> {
   const film = await loadFilm(db, videoId);
-  return film && { limitInr: film.limitInr, usedInr: Math.round(Math.max(film.liveUsd, film.state.spentUsd) * (await loadInrRate(db))) };
+  return film && { limitInr: film.limitInr, usedInr: filmUsedInr(film.liveUsd, film.state.spentUsd, await loadInrRate(db)) };
 }
 
 /** The plan card of a film made from the app, or null for every other video. */

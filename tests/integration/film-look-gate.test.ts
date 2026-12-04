@@ -5,6 +5,8 @@ import { approvalReaders } from "@/server/db/approval-readers";
 import { approveGate, isApproved, liveGateHash, sendBack } from "@/server/db/approvals";
 import { createFilm } from "@/server/db/films";
 import { advanceVideo, readNextAction } from "@/server/db/pipeline";
+import { runStage } from "@/server/db/stage-runner-adapter";
+import type { StageRunnerDeps } from "@/server/core/stage-runner";
 import { claimStage, commitStage, getStage } from "@/server/db/stages";
 import { addContent, createVideoRow } from "@/server/db/videos";
 import { versionsKey, type GateInput } from "@/server/core/queue-input";
@@ -60,6 +62,31 @@ describe("a 3D film's test-picture gate", () => {
 
     await addContent(db.pool, videoId, "look_frames", { body: { files: ["look-c-1.png"], filmSha: "c", back: null }, sha256: sha256Hex("c") });
     expect(await isApproved(db.pool, videoId, "look")).toBe(false);
+  });
+});
+
+describe("the browser cartoon world's test pictures", () => {
+  const make = async (checkPictures?: true) => {
+    const videoId = (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "lock" })).id;
+    await createFilm(db.pool, videoId, { topic: "lock", size: "1080x1920", seconds: [30, 60], lang: "en", style: "cartoon-world", ...(checkPictures && { checkPictures }) }, 400, crypto.randomUUID(), { reviewFrames: !!checkPictures });
+    await step(videoId, "draft", [["script", { v: 1 }], ["beats", { v: 1 }]]);
+    await decide(videoId, "script");
+    await advanceVideo(db.pool, queue, videoId, approvalReaders);
+    return (await db.pool.query<{ name: string }>("select name from stage_runs where video_id = $1 and status = 'queued'", [videoId])).rows.map((r) => r.name);
+  };
+  it("go straight from the plan to the film when the box is off", async () => {
+    expect(await make()).toEqual(["render"]);
+  });
+  it("and that film still gets the long 3D limit to draw", async () => {
+    expect(await make()).toEqual(["render"]);
+    const run = (await db.pool.query<{ id: string }>("select id from stage_runs where name = 'render' and status = 'queued' order by created_at desc limit 1")).rows[0]!;
+    // the ordinary render limit here is 50 ms; the 3D one is 5 s
+    const config = { timeoutStageS: 0.05, film3dRenderTimeoutS: 5, engine: { enabled: true, buildTimeoutS: 0 }, render: { timeoutS: 0 } } as unknown as StageRunnerDeps["config"];
+    const out = await runStage(db.pool, { provider: { call: async () => ({ result: 1, actualMicroUsd: 0 }) }, ttlMs: 60_000, workerId: "t", config, handler: async () => (await new Promise((r) => setTimeout(r, 300)), {}) }, { stageRunId: run.id, inputHash: (await getStage(db.pool, run.id))!.inputHash });
+    expect(out.kind).toBe("committed");
+  });
+  it("are made first when the box is ticked", async () => {
+    expect(await make(true)).toEqual(["look"]);
   });
 });
 

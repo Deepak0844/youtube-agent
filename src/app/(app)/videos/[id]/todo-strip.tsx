@@ -61,7 +61,7 @@ export function TodoStrip({ p, card }: { p: VideoPage; card: QueueItem | undefin
             {paidVoice ? <p data-testid="paid-voice" className="m-0 text-small text-muted">{paidVoice}</p> : null}
           </div>
           <div className="flex min-w-0 flex-wrap items-start gap-4">
-            {film?.allowMore ? <AllowMoreForm videoId={p.head.id} limitInr={film.limitInr} /> : null}
+            {film?.allowMore ? <AllowMoreForm videoId={p.head.id} limitInr={film.limitInr} nextInr={film.nextLimitInr} /> : null}
             {again.map((s) => <RerunForm key={s.stage} videoId={p.head.id} stage={s.stage} label={s.label} estimate={film ? null : estimateLabel(p.estimates[s.stage as StageName] ?? null)} costNote={film && s.stage !== "qa" ? `Uses your Claude subscription, up to this film's ₹${film.limitInr} limit. Work already done is kept.` : rerunCostNote(s.stage as StageName, p.costPlanTotalMicroUsd)} />)}
           </div>
         </section>

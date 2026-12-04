@@ -4,6 +4,7 @@ import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import { ToolMessage, type McpContent, type McpTool } from "@/server/engine/mcp/protocol";
+import { RendererUnavailable } from "./blender-renderer";
 import { runChild, type ChildRegistry } from "@/server/render/child";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
@@ -50,6 +51,10 @@ export interface FilmToolDeps {
   maxPictures?: number;
   /** A 3D film (film.py in Blender): the tools say so instead of speaking of a web page. */
   three?: boolean;
+  /** A browser cartoon film (film.js in the app's own 3D kit). */
+  cartoon?: boolean;
+  /** Told when a tool finds the drawer gone: more AI work cannot fix that, so the app can stop the run. */
+  onDrawerLost?(e: RendererUnavailable): void;
   /** The narration the owner approved: nothing else is voiced. */
   approvedLines?: readonly FilmLine[];
   /** A 3D film's drawing steps only: draws film/obj_<name>.py alone. Absent = this step builds no objects. */
@@ -89,6 +94,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
       } catch (e) {
         if (e instanceof ToolMessage) throw e;
         if (!(e instanceof KnownFailure)) throw e;
+        if (e instanceof RendererUnavailable) d.onDrawerLost?.(e);
         const times = obj(args).times;
         throw new ToolMessage(`${Array.isArray(times) ? `At ${times.map((t) => `t=${String(t)}s`).join(", ")}: ` : ""}${e.message}`);
       }
@@ -126,7 +132,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
   const events = async (): Promise<{ dur: number; ev: Array<{ t: number; type: string }> }> => {
     await draw({ kind: "events" });
     const j = JSON.parse(await readFile(path.join(d.filmDir, "events.json"), "utf8")) as { dur?: unknown; ev?: unknown };
-    if (typeof j.dur !== "number" || !(j.dur > 0) || j.dur > 600) throw new KnownFailure(`${d.three ? "DUR" : "window.DUR"} must be the film's length in seconds (at most 600).`);
+    if (typeof j.dur !== "number" || !(j.dur > 0) || j.dur > 600) throw new KnownFailure(`${d.three || d.cartoon ? "DUR" : "window.DUR"} must be the film's length in seconds (at most 600).`);
     return { dur: j.dur, ev: Array.isArray(j.ev) ? (j.ev as Array<{ t: number; type: string }>) : [] };
   };
 
@@ -203,7 +209,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
     },
     {
       name: "still",
-      description: `Draw up to 6 frames of film/${d.three ? "film.py in Blender" : "index.html"} and look at them. times are seconds.`,
+      description: `Draw up to 6 frames of film/${d.three ? "film.py in Blender" : d.cartoon ? "film.js" : "index.html"} and look at them. times are seconds.`,
       inputSchema: { type: "object", properties: { times: { type: "array", items: { type: "number", minimum: 0, maximum: 600 }, minItems: 1, maxItems: 6 } }, required: ["times"], additionalProperties: false },
       run: guarded(async (a) => {
         const times = a.times;
@@ -245,7 +251,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
     },
     {
       name: "events",
-      description: d.three ? "Load film.py and export its length (DUR) and sound events (EV)." : "Run the page and export its length (window.DUR) and sound events (window.EV).",
+      description: d.three ? "Load film.py and export its length (DUR) and sound events (EV)." : d.cartoon ? "Load film.js and export its length (DUR) and sound events (EV)." : "Run the page and export its length (window.DUR) and sound events (window.EV).",
       inputSchema: noArgs,
       run: guarded(async () => {
         const e = await events();
@@ -254,7 +260,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
     },
     {
       name: "readcheck",
-      description: d.three ? "Check that every item of TEXTS stays long enough to read." : "Check that every on-screen text (window.TEXTS) stays long enough to read.",
+      description: d.three || d.cartoon ? "Check that every item of TEXTS stays long enough to read." : "Check that every on-screen text (window.TEXTS) stays long enough to read.",
       inputSchema: noArgs,
       run: guarded(async () => {
         const r = await draw({ kind: "readcheck" });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FILM_STYLES, matchesLook, parseFilmRequest, STYLE_SUITS, stylePoster, stylesFor, suitsShape } from "@/server/core/film-form";
+import { FILM_STYLES, matchesLook, parseFilmRequest, STYLE_SUITS, stylePoster, stylesFor, suitsShape, filmStyle, hasLookGate, is3d, isBlender, isCartoonWorld } from "@/server/core/film-form";
 import { existsSync } from "node:fs";
 import { briefText, PROMPTS } from "@/server/mango/prompts";
 
@@ -7,14 +7,14 @@ const asked = { topic: "How a lock works", size: "1080x1920", seconds: [60, 90],
 
 describe("film styles in the form", () => {
   it("lists the ten picture styles after the first three, in a stable order", () => {
-    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard", "blender-3d", "scifi-toon", "isometric-picture-book", "rubber-hose", "crayon-book", "risograph", "urban-sketch", "watercolor", "sketchnote", "stick-explainer", "flat-space-explainer"]);
+    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard", "blender-3d", "cartoon-world", "scifi-toon", "isometric-picture-book", "rubber-hose", "crayon-book", "risograph", "urban-sketch", "watercolor", "sketchnote", "stick-explainer", "flat-space-explainer"]);
   });
   it("accepts every listed style and refuses an unknown one", () => {
     for (const s of FILM_STYLES) expect(parseFilmRequest({ ...asked, style: s.id }), s.id).toMatchObject({ ok: true });
     expect(parseFilmRequest({ ...asked, style: "bogus" })).toMatchObject({ ok: false });
   });
   it("every 2D style tells the drawing run where its code is, and the brief names its label", () => {
-    for (const s of FILM_STYLES.filter((x) => x.id !== "blender-3d")) {
+    for (const s of FILM_STYLES.filter((x) => !is3d(x.id))) {
       expect(PROMPTS.build(false, s.id as never), s.id).toContain("ref/style/demo");
       expect(briefText({ topic: "T", size: "1080x1920", seconds: [30, 60], lang: "en", style: s.id }).split("\n")[0], s.id).toBe(`Style: ${s.label}`);
     }
@@ -61,10 +61,10 @@ describe("the look search", () => {
     expect(find("   ")).toHaveLength(FILM_STYLES.length);
   });
   it("matches words in the name or the description, ignoring case, and every word typed must be found", () => {
-    expect(find("CARTOON")).toEqual(["blender-3d", "scifi-toon", "rubber-hose"]);
+    expect(find("CARTOON")).toEqual(["blender-3d", "cartoon-world", "scifi-toon", "rubber-hose"]);
     expect(find("picture book")).toEqual(expect.arrayContaining(["crayon-book", "isometric-picture-book"]));
-    expect(find("3d")).toEqual(["blender-3d"]);
-    expect(find("blender")).toEqual(["blender-3d"]);
+    expect(find("3d")).toEqual(["blender-3d", "cartoon-world"]);
+    expect(find("blender")).toEqual(["blender-3d", "cartoon-world"]); // its note compares itself with Blender
     expect(find("sketch")).toEqual(expect.arrayContaining(["urban-sketch", "sketchnote"]));
     expect(find("cartoon zzzz")).toEqual([]);
   });
@@ -76,3 +76,21 @@ describe("the look search", () => {
   });
 });
 
+
+describe("the two 3D looks", () => {
+  it("are told apart: one drawn by Blender, one in the browser, both 3D", () => {
+    expect(filmStyle("cartoon-world")).toMatchObject({ label: "3D Cartoon World (Mango)", note: "People and places, tall only, quicker than Blender" });
+    expect([isBlender("blender-3d"), isBlender("cartoon-world"), isBlender("whiteboard")]).toEqual([true, false, false]);
+    expect([isCartoonWorld("cartoon-world"), isCartoonWorld("blender-3d"), isCartoonWorld(undefined)]).toEqual([true, false, false]);
+    expect([is3d("blender-3d"), is3d("cartoon-world"), is3d("whiteboard"), is3d(undefined)]).toEqual([true, true, false, false]);
+    expect(suitsShape("cartoon-world", "ladder")).toBe(true);
+    expect(suitsShape("cartoon-world", "story")).toBe(false);
+  });
+  it("stop at test pictures: Blender always, the cartoon world only when asked", () => {
+    expect(hasLookGate({ style: "blender-3d" })).toBe(true);
+    expect(hasLookGate({ style: "cartoon-world" })).toBe(false);
+    expect(hasLookGate({ style: "cartoon-world", checkPictures: true })).toBe(true);
+    expect(hasLookGate({ style: "whiteboard", checkPictures: true })).toBe(false);
+    expect(hasLookGate(undefined)).toBe(false);
+  });
+});

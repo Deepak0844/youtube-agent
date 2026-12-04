@@ -74,6 +74,33 @@ describe("a 3D film from the form", () => {
   });
 });
 
+describe("a browser cartoon film from the form", () => {
+  const cartoon = (over: Partial<FilmRequest> = {}) => request({ style: "cartoon-world", ...over });
+
+  it("is made without asking whether Blender can draw, and stops at test pictures only when the box is ticked", async () => {
+    await saveFilm3dCheck(db.pool, "3D films need the Mac render helper with Blender: the render helper does not answer.");
+    for (const [checkPictures, stop] of [[undefined, false], [true, true]] as const) {
+      const r = await startFilm(db.pool, queue(), OWNER, cartoon({ checkPictures }), ready);
+      if (!r.ok) throw new Error(r.message);
+      expect((await loadFilm(db.pool, r.videoId))!.state.reviewFrames).toBe(stop);
+    }
+  });
+
+  it("is tall only", async () => {
+    expect(await startFilm(db.pool, queue(), OWNER, cartoon({ size: "1920x1080" }), ready)).toEqual({ ok: false, message: "A 3D film is tall only." });
+    expect(await counts()).toEqual(none);
+  });
+
+  it("refuses a used form sent again with the box changed", async () => {
+    const asked = cartoon();
+    const first = await startFilm(db.pool, queue(), OWNER, asked, ready);
+    expect(first.ok).toBe(true);
+    expect(await startFilm(db.pool, queue(), OWNER, asked, ready)).toEqual(first);
+    expect(await startFilm(db.pool, queue(), OWNER, { ...asked, checkPictures: true }, ready)).toMatchObject({ ok: false, message: expect.stringContaining("already used") });
+    expect((await counts()).films).toBe(1);
+  });
+});
+
 describe("startFilm", () => {
   it("makes one video and one film with the current limit, and queues the research step", async () => {
     await setSetting(db.pool, "film.stop_inr", 450, { actor: "session" });

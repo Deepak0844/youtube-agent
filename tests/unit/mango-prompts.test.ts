@@ -1,3 +1,7 @@
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { seedsFor } from "@/server/mango/seeds";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -201,5 +205,45 @@ describe("web drawing runs", () => {
       expect(p).not.toContain("progress strip");
     }
     expect(PROMPTS.here("blender-3d")).toContain("use few replies");
+  });
+});
+
+describe("the browser cartoon world", () => {
+  const shape = { shape: "ladder" as const, niche: "objects" as const, seconds: [60, 90] as [number, number] };
+  const without = (style: "blender-3d" | "cartoon-world", p: string) => p.replace(PROMPTS.here(style), "");
+
+  it("researches and writes its script exactly as a Blender film does: only the tool lines differ", () => {
+    expect(without("cartoon-world", PROMPTS.treatment("cartoon-world", shape))).toBe(without("blender-3d", PROMPTS.treatment("blender-3d", shape)));
+    expect(without("cartoon-world", PROMPTS.treatment("cartoon-world"))).toBe(without("blender-3d", PROMPTS.treatment("blender-3d")));
+  });
+  it("is asked for a film.js, with no word of Blender, fonts or object checks", () => {
+    const all = [PROMPTS.here("cartoon-world"), PROMPTS.look("cartoon-world"), PROMPTS.build(false, "cartoon-world"), PROMPTS.build(true, "cartoon-world")];
+    for (const p of all) expect(p).not.toMatch(/film\.py|Blender|object_check|fetch_font|ref\/skills/);
+    const build = PROMPTS.build(false, "cartoon-world");
+    for (const need of ["film/film.js", "ref/world/catalog.json", "ref/guides/TECHNIQUE.md", "film/TIMING.md", "3 style frames", "film/mix.py", "input/durations.json", "ref/kit"]) expect(build).toContain(need);
+    for (const need of ["film.js", "LINES", "never write those yourself", "A thing we do not have", "three/addons/"]) expect(PROMPTS.here("cartoon-world")).toContain(need);
+  });
+  it("is given the browser guide, demo and kit, the same world lists, and no model file or 2D style", async () => {
+    const scratch = mkdtempSync(path.join(tmpdir(), "cw-seed-"));
+    const files = async (kind: "treatment" | "film") => {
+      const seeds = await seedsFor(kind, path.join(scratch, kind), "cartoon-world");
+      return (seeds.refDirs ?? []).flatMap((d) => (readdirSync(d.from, { recursive: true }) as string[]).map((f) => ({ name: `${d.to}/${f}`, from: path.join(d.from, f) })));
+    };
+    expect((await files("treatment")).map((f) => f.name).sort()).toEqual(["guides/DIRECTOR.md", "style/STYLE.md"]);
+    const drawing = await files("film");
+    const names = drawing.map((f) => f.name);
+    for (const f of ["guides/DIRECTOR.md", "guides/TECHNIQUE.md", "style/STYLE.md", "style/DEMO.md", "style/poster.jpg", "style/demo/film.js", "style/demo/mix.py", "kit/kit.js", "kit/maths.d.ts", "world/catalog.json", "world/sheets/places.jpg", "core/audio/sfx.py"]) expect(names, f).toContain(f);
+    expect(names.join()).not.toMatch(/\.glb|\.ttf|\.woff2|skills|three\./);
+    expect(names.filter((f) => f.startsWith("core/") && !f.startsWith("core/audio"))).toEqual([]);
+    expect(readFileSync(drawing.find((f) => f.name === "guides/TECHNIQUE.md")!.from, "utf8")).toContain("film/film.js");
+    rmSync(scratch, { recursive: true, force: true });
+  });
+});
+
+describe("a 720p browser cartoon film", () => {
+  it("is built as for 1080p, with no --size flag", () => {
+    const text = briefText({ topic: "wells", size: "720x1280", seconds: [30, 60], lang: "en", style: "cartoon-world" });
+    expect(text).toContain("Build it exactly as for 1080x1920");
+    expect(text).not.toContain("--size");
   });
 });

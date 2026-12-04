@@ -3,8 +3,7 @@ import { insertEvent } from "./events";
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
 import type { GateId } from "@/server/core/gates";
 import { uuidv7 } from "@/server/core/ids";
-import type { FilmStyle } from "@/server/core/film-form";
-import { isBlender } from "@/server/mango/prompts";
+import { hasLookGate } from "@/server/core/film-form";
 import {
   STAGE_NAMES,
   ACTIVE_STATUSES,
@@ -134,9 +133,9 @@ async function buildView(c: pg.PoolClient, v: VideoLocked, readers: PipelineRead
   const runs: PipelineView["runs"] = {};
   for (const r of runsQ.rows) if ((STAGE_NAMES as readonly string[]).includes(r.name)) runs[r.name as StageName] = { status: r.status, inputHash: r.input_hash };
   const requireEvidence = (await getSetting(c, "policy.require_evidence")) === true;
-  const filmRow = v.kind === "mango" ? (await c.query<{ style: string | null; shape: string | null; niche: string | null; theme: string | null; hook: unknown }>("select brief->>'style' as style, brief->>'shape' as shape, brief->>'niche' as niche, brief->>'theme' as theme, brief->'hook' as hook from films where video_id = $1", [v.id])).rows[0] : undefined;
+  const filmRow = v.kind === "mango" ? (await c.query<{ style: string | null; shape: string | null; niche: string | null; theme: string | null; hook: unknown; check_pictures: boolean | null }>("select brief->>'style' as style, brief->>'shape' as shape, brief->>'niche' as niche, brief->>'theme' as theme, brief->'hook' as hook, brief->'checkPictures' as check_pictures from films where video_id = $1", [v.id])).rows[0] : undefined;
   const film = filmRow !== undefined;
-  const film3d = isBlender((filmRow?.style ?? undefined) as FilmStyle | undefined);
+  const film3d = hasLookGate({ style: filmRow?.style ?? undefined, checkPictures: filmRow?.check_pictures === true });
   return {
     kind: v.kind,
     film,
