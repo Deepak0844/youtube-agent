@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildEngineConfig } from "@/server/core/engine-config";
 import { createStageContext } from "@/server/core/stage-handler";
 import { createFilm, loadFilm } from "@/server/db/films";
+import { RendererUnavailable } from "@/server/mango/blender-renderer";
 import { createPgPaidCallPorts } from "@/server/db/paid-call-adapter";
 import { claimStage, insertQueuedStage } from "@/server/db/stages";
 import { createVideoRow } from "@/server/db/videos";
@@ -59,6 +60,7 @@ async function world(over: Partial<FilmBrief> = {}) {
   const args = async (r: FilmWiringArgs["renderer"]): Promise<FilmWiringArgs> => ({ db: db.pool, ctx, root, film: (await loadFilm(db.pool, videoId))!, stage: {} as StageDeps, renderer: r });
   return { videoId, args };
 }
+const FAKE = path.resolve("tests/fixtures/fake-claude.mjs");
 
 describe("a 3D film's wiring", () => {
   it("starts nothing when the Mac cannot draw it, or it is not tall", async () => {
@@ -139,6 +141,15 @@ describe("a browser cartoon film's wiring", () => {
     const w = await world({ style: "cartoon-world" });
     await expect(filmDeps(await w.args(undefined))).rejects.toThrow(/graphics chip/);
   });
+
+  it("stops the AI's run when the drawer dies under it, and says to retry", async () => {
+    const w = await world({ style: "cartoon-world" });
+    const { r } = renderer(null);
+    r.run = async () => { throw new RendererUnavailable("The graphics chip stopped answering. Press retry."); };
+    const deps = await filmDeps({ ...(await w.args(r)), engine: { root: path.join(root, "engine"), command: { cmd: process.execPath, prefix: [FAKE] }, killGraceMs: 200 } });
+    const prompt = JSON.stringify({ mode: "call", tool: "still", arguments: { times: [1] } });
+    await expect(deps.ai({ step: "build", prompt, session: { id: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91", resume: false }, seed: "film", search: false, inputs: {}, keepWork: false })).rejects.toThrow("The graphics chip stopped answering. Press retry.");
+  }, 30_000);
 
   it("draws sample frames, makes no model files and clears nothing", async () => {
     const w = await world({ style: "cartoon-world" });

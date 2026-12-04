@@ -203,13 +203,14 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const usd = meter.usd();
         writing = writing.then(() => recordLiveSpend(db, videoId, usd)).catch((e: unknown) => ctx.log(`the spend was not saved: ${e instanceof Error ? e.message : "database error"}`));
       };
+      const drawerLost = new AbortController();
       try {
         if (r.keepWork) await restoreWork();
         const tools = (ws: Workspace): McpTool[] => {
           const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
             ctx.log(m);
             progress.milestone(m);
-          }, ...(blender && { three: blender }), ...(cartoon && { cartoon }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }) });
+          }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }) });
           // A 3D film has no web fonts: its captions are drawn by the app.
           const offered = r.step === "treatment" ? all.filter((t) => t.name === "milestone") : three ? all : [...all, fontTool({ filmDir })];
           // The bar follows the tools the AI really uses, not only what it chooses to report.
@@ -217,7 +218,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         };
         const engine: EngineDeps = { db, root: engineRoot, config: ctx.config.engine, seeds: await seedsFor(r.seed, scratch, style, filmDir), tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine };
         const res = await runEngine(engine, {
-          videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: ctx.signal, model: MODELS[ctx.config.engine.model], inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
+          videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: MODELS[ctx.config.engine.model], inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
           watch: (m) => {
             if (!m.searches) progress.writing(m.id, m.chars); // moves the bar while the AI writes for minutes with no tool call
             const stop = meter.watch(m);
@@ -234,6 +235,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         // The worker is stopping (restart, cancel, time limit): this is no failure of the film. Nothing more is recorded, so
         // the run stays marked as unfinished and the next try carries on in its session. The spend is already written down.
         ctx.signal.throwIfAborted();
+        drawerLost.signal.throwIfAborted(); // the same way: not the film's fault, and Retry carries the session on
         const spent = meter.usd() - state.spentUsd;
         if (res.ok) return { ok: true, usd: res.usage.costUsdEquiv || spent, usage: res.usage, turns: res.turns };
         const used = { usd: spent, usage: res.usage, turns: res.turns };

@@ -4,6 +4,7 @@ import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import { ToolMessage, type McpContent, type McpTool } from "@/server/engine/mcp/protocol";
+import { RendererUnavailable } from "./blender-renderer";
 import { runChild, type ChildRegistry } from "@/server/render/child";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
@@ -52,6 +53,8 @@ export interface FilmToolDeps {
   three?: boolean;
   /** A browser cartoon film (film.js in the app's own 3D kit). */
   cartoon?: boolean;
+  /** Told when a tool finds the drawer gone: more AI work cannot fix that, so the app can stop the run. */
+  onDrawerLost?(e: RendererUnavailable): void;
   /** The narration the owner approved: nothing else is voiced. */
   approvedLines?: readonly FilmLine[];
   /** A 3D film's drawing steps only: draws film/obj_<name>.py alone. Absent = this step builds no objects. */
@@ -91,6 +94,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
       } catch (e) {
         if (e instanceof ToolMessage) throw e;
         if (!(e instanceof KnownFailure)) throw e;
+        if (e instanceof RendererUnavailable) d.onDrawerLost?.(e);
         const times = obj(args).times;
         throw new ToolMessage(`${Array.isArray(times) ? `At ${times.map((t) => `t=${String(t)}s`).join(", ")}: ` : ""}${e.message}`);
       }

@@ -26,6 +26,17 @@ process.stdin.on("end", () => {
       else if (job.endMs) setTimeout(done, job.endMs);
       else setInterval(() => {}, 1000);
       break;
+    case "call": {
+      // asks the app's tools server for one tool, as the real CLI does, then keeps going until it is stopped
+      mkdirSync("film", { recursive: true });
+      writeFileSync("film/film.js", "export const DUR = 3;");
+      const argv = process.argv.slice(2);
+      const { engine } = JSON.parse(readFileSync(argv[argv.indexOf("--mcp-config") + 1], "utf8")).mcpServers;
+      const relay = spawn(engine.command, engine.args, { env: engine.env, stdio: ["pipe", "ignore", "ignore"] });
+      relay.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: job.tool, arguments: job.arguments } }) + "\n");
+      setInterval(() => {}, 1000);
+      break;
+    }
     case "args":
       done({ result: JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2) }) });
       break;
