@@ -91,6 +91,12 @@ Check every item on your stills and contact sheets; fix before you stop:
 - No vehicle or large thing stands in front of a person: move the person aside before it arrives.
 - Water, soil and rock are not shown as beads, balls or marbles.
 - No stretch longer than about 6 seconds shows only pipe or machine.
+- A part moves only while something on screen drives it: hands, a motor, a pulled rope, a falling weight. When that stops, the part stops.
+- A hand that works a handle, lever, wheel or rope stays on it in every frame (`grab`, section 10).
+- A handle or lever keeps its length and turns about one pivot you can see.
+- A drum or pulley turns only while its rope moves, and the other way when the rope goes back.
+- No part of a machine passes through another part or between the bars of its frame. A broken, falling or loose thing never passes through a person.
+- A beam or lattice arm ends closed: its rails meet at the tip.
 
 ## 3. One timeline drives everything
 
@@ -122,7 +128,7 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 ## 8. Review loop
 
 1. Contact sheets over the whole film, then fix everything seen in one go.
-2. A few strips at 0.2 s for the key actions.
+2. Wherever a person works a part, or a machine part turns: a contact sheet of about 2 s at step 0.15 (at most 3 such sheets). In every one of its frames the hands are on the part, nothing moves by itself and nothing passes through.
 3. `events`, `readcheck` and `sound_check` together.
 4. The app then draws the whole film. Before that it compares a few frames drawn in two orders.
 
@@ -147,6 +153,7 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 - `mood`: `happy`, `worried`, `shocked`, `angry`, `tired`.
 - `look=(X, Y, Z)` turns the head and eyes to a point. `turn` is in degrees; 0 faces the camera.
 - `hold=thing`: puts it in his hands. Set the thing first (`thing.set()`), then the person. Only objects marked `held` in the catalogue.
+- `grab=(left_point, right_point)`: puts his palms on two points of a part you draw yourself (a lever, handle, wheel or rope); either may be `None`. Left is his own left: at `turn=0` it is toward +x. Work the points out from the same `t` as the part, so they move together. `grab_amount` 0 to 1 eases the hands on and off. Stand him near enough: from the shoulder an adult reaches about 0.55 m, a child 0.38 m; farther, the arm only points. Not together with `hold`.
 - Digging is never mimed over flat ground. The person holds the `shovel` (`hold=shovel`) and plays `dig`, and `d = kit.digging(at=..., turn=..., scale=...)` (made in `build` with the person's own place, turn and size) opens the pit, grows the heap and throws the earth: `d.set(t, start=..., stop=...)` with the seconds the move starts and stops. The pit is 0.85 m in front of the person; keep that spot clear.
 - A hand pump is the library's `hand-pump`, never your own shapes. The person stands 1.31 m from it on the handle side, with the pump's own `turn`: for `turn=-90` at (x, y), the person is at (x + 1.31, y) with `turn=-90`. They play `pump` and hold it: `pump.set()` then `p.set(t, moves=[(start, "pump")], hold=pump)`; the handle follows their hands. Water: `w = kit.pour(pump.spout(), floor=0.42, forward=(-1, 0))` in `build` (floor: the height it lands, a pot's mouth or the ground; forward: from the pump out through the spout), then `w.set(t, amount=kit.clamp(1.2 - kit.stroke(t - 0.3, start)))`, so it gushes with each down stroke. Use an adult, or give pump and person the same `scale`.
 - `sit`: put the `chair` 0.19 m (a `sofa` 0.16 m) behind the person. `climb`: stand 0.40 m before the `ladder`.

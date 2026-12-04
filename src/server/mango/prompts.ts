@@ -132,7 +132,7 @@ const build3d = (reviewed: boolean) => `${reviewed ? `The owner approved the fra
 ${firstDrawing3d()}
 Write the drawing code of the whole film in one go (film/film.py and any module beside it).
 Then, before the full review, look at 3 style frames with still (one of them the signature shot), compare them with ref/style/STYLE.md and ref/style/poster.jpg, fix any cropped, oversized or empty frame, and continue without stopping.`}
-Then write film/mix.py and film/CREDITS. Check every shot against "Before the owner sees it" in ref/guides/TECHNIQUE.md. Run the review loop of TECHNIQUE.md section 8 and the checks of DIRECTOR.md section 11 with your tools: contact sheets over the whole film, a few 0.2 s strips for the key actions that need them, events, readcheck, sound_check. Do the "not the demo again" comparison with ref/style/poster.jpg. Before you finish, one contact sheet over the whole film. ${BATCH}
+Then write film/mix.py and film/CREDITS. Check every shot against "Before the owner sees it" in ref/guides/TECHNIQUE.md. Run the review loop of TECHNIQUE.md section 8 and the checks of DIRECTOR.md section 11 with your tools: contact sheets over the whole film, the close-motion sheets of TECHNIQUE.md section 8, events, readcheck, sound_check. Do the "not the demo again" comparison with ref/style/poster.jpg. Before you finish, one contact sheet over the whole film. ${BATCH}
 input/durations.json holds the voice's real line lengths.`;
 
 /** A full-length ladder has to source a real event, a surprising fact and every number it says: four searches is too few. */

@@ -161,4 +161,8 @@ describe("what a 3D film's script is asked", () => {
     expect(cast).toContain("def reach_hands(self)");
     expect(read("kit/kit.py")).toContain("p.reach_hands()");
   });
+  it("tells the AI how real parts move, and to look at them close in time", () => {
+    const guide = read("guides/TECHNIQUE.md");
+    for (const s of ["grab=(left_point, right_point)", "grab_amount", "moves only while something on screen drives it", "passes through", "step 0.15"]) expect(guide).toContain(s);
+  });
 });
