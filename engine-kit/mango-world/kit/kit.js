@@ -1,0 +1,193 @@
+// The browser kit of the cartoon world: the names and meanings of engine-kit/blender/kit/kit.py. A page makes one Kit,
+// awaits what it needs, and in window.render(t) sets everything from t and calls kit.draw(t). Places are Blender's:
+// metres, Z up, front is -Y, turns in degrees.
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { Models, holder } from "./models.js";
+import { Thing } from "./thing.js";
+import { Person, readMoves } from "./person.js";
+import { Water } from "./water.js";
+import { Rain } from "./rain.js";
+import { sky } from "./sky.js";
+import { blurPass } from "./blur.js";
+import { pick, travel } from "./maths.js";
+
+export const W = 1080;
+export const H = 1920;
+export const FPS = 24;
+const LENS = 50;
+const SENSOR = 36;
+
+/** Blender's (x, y, z) as three's. */
+const toThree = ([x, y, z]) => new THREE.Vector3(x, z, -y);
+const json = async (url) => (await fetch(url)).json();
+
+export class Kit {
+  constructor() {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(W, H);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.localClippingEnabled = true;
+    document.body.append(this.renderer.domElement);
+    this.scene = new THREE.Scene();
+    this.world = new THREE.Group(); // everything in it stands in Blender's coordinates
+    this.world.rotation.x = -Math.PI / 2;
+    this.scene.add(this.world);
+    this.camera = new THREE.PerspectiveCamera((2 * Math.atan(SENSOR / 2 / LENS) * 180) / Math.PI, W / H, 0.1, 400);
+    this.models = new Models();
+    this.moving = [];
+    this.soft = []; // left out of contact shading and of the depth the blur reads
+
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(W, H, { samples: 4, type: THREE.HalfFloatType }));
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    const ao = new GTAOPass(this.scene, this.camera, W, H);
+    const hide = ao.overrideVisibility.bind(ao);
+    ao.overrideVisibility = () => {
+      hide(); // remembers what was visible; restoreVisibility puts it back
+      for (const o of this.soft) o.visible = false;
+    };
+    this.composer.addPass(ao);
+    this.blur = blurPass(this.camera, ao.depthTexture, W, H);
+    this.composer.addPass(this.blur);
+    this.composer.addPass(new OutputPass());
+  }
+
+  async catalog() {
+    this.list ??= await json("catalog.json");
+    return this.list;
+  }
+
+  /** A place from the library round a point, with its sky and light. size: your units for one metre of the place. */
+  async place(name, { light = "sunny", around = [0, 0, 0], size = 1 } = {}) {
+    const list = await this.catalog();
+    pick("place", name, list.places);
+    pick("light", light, list.lights);
+    const info = await json(`places/${name}.json`);
+    const L = info.lights[light];
+    this.info = info;
+    this.models.surfaces = info.surfaces;
+    this.models.glow = L.glow;
+    this.models.wet = L.wet > 0;
+    this.camera.far = Math.max(this.camera.far, 400 * size);
+    this.camera.updateProjectionMatrix();
+
+    const root = new THREE.Group();
+    root.position.set(...around);
+    root.scale.setScalar(size);
+    this.world.add(root);
+    this.root = root;
+    const base = this.models.finish((await this.models.load(`places/${name}.glb`)).scene.clone(true), null);
+    this.base = base;
+    root.add(holder(base));
+    for (const p of info.puts) {
+      const model = this.models.finish((await this.models.load(`models/${list.objects[p.name].file}`)).scene.clone(true), p.paint);
+      const thing = holder(model);
+      thing.position.set(...p.at);
+      thing.rotation.z = (p.turn * Math.PI) / 180;
+      thing.scale.set(p.flip ? -p.scale : p.scale, p.scale, p.scale);
+      root.add(thing);
+    }
+    this.lights(info, L, light, root, size);
+    this.clouds = sky(L, light === "night");
+    this.scene.add(this.clouds);
+    this.soft.push(this.clouds);
+    this.moving.push((t) => {
+      this.clouds.material.uniforms.time.value = t;
+    });
+    if (L.wet > 0) {
+      const rain = new Rain(info, root, around[2] + size * (info.low + 0.02));
+      this.soft.push(...rain.objects);
+      this.moving.push((t) => rain.at(t));
+    }
+  }
+
+  lights(info, L, light, root, size) {
+    const [power, tint, , , soft] = L.sun;
+    // the even light everything gets, from every side, so that wet ground and water have something to mirror
+    const fill = new THREE.Scene();
+    fill.background = new THREE.Color(`#${L.fill[0]}`);
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(fill).texture;
+    this.scene.environmentIntensity = L.fill[1];
+    pmrem.dispose();
+
+    const sun = new THREE.DirectionalLight(`#${tint}`, power);
+    const middle = [0, 8, 0];
+    sun.target.position.set(...middle);
+    sun.position.set(...middle.map((v, i) => v + L.toSun[i] * 50));
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(4096, 4096);
+    sun.shadow.bias = -0.0002;
+    sun.shadow.normalBias = 0.03;
+    sun.shadow.radius = 1 + soft / 3;
+    const reach = 28 * size;
+    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 140 * size });
+    root.add(sun, sun.target);
+    if (L.glow < 0.7) return;
+    for (const at of info.lamps) {
+      // Blender: a spot of 190 * glow watts; candela is watts over the whole sphere
+      const lamp = new THREE.SpotLight("#FFD59A", (190 * L.glow * size * size) / (4 * Math.PI), 0, (62.5 * Math.PI) / 180, 0.8, 2);
+      lamp.position.set(...at);
+      lamp.target.position.set(at[0], at[1], at[2] - 1);
+      root.add(lamp, lamp.target);
+    }
+  }
+
+  /** One more model into the last place (the look test's open ground). The place's front strip and apron go. */
+  async extra(url) {
+    this.base.traverse((o) => {
+      if (/^(front|apron)\d*$/.test(o.name)) o.visible = false;
+    });
+    this.root.add(holder(this.models.finish((await this.models.load(url)).scene.clone(true), null)));
+  }
+
+  async add(name, options) {
+    const list = await this.catalog();
+    pick("object", name, Object.keys(list.objects));
+    const thing = new Thing(this.models, await this.models.load(`models/${list.objects[name].file}`), options);
+    this.world.add(thing.root);
+    return thing;
+  }
+
+  async person(name, options) {
+    const list = await this.catalog();
+    pick("person", name, Object.keys(list.people));
+    this.moves ??= readMoves((await this.models.load(`models/${list.people.hero.file}`)).animations);
+    const gltf = await this.models.load(`models/${list.people[name].file}`);
+    const person = new Person(this.models, gltf, list.people[name], this.moves, list, name, options);
+    this.world.add(person.root);
+    return person;
+  }
+
+  /** Open water with waves. Call .set(t, {amount, rise}) before each draw. */
+  water(x0, x1, y0, y1, z, options) {
+    const water = new Water(this.info?.surfaces ?? {}, x0, x1, y0, y1, z, options);
+    this.world.add(water.mesh);
+    this.soft.push(water.mesh);
+    return water;
+  }
+
+  travel(path, t) {
+    return travel(path, t);
+  }
+
+  /** blur, 0 to 1, softens what lies behind the target. */
+  look(position, target, blur = 0) {
+    const from = toThree(position);
+    const to = toThree(target);
+    this.camera.position.copy(from);
+    this.camera.lookAt(to);
+    this.blur.aim(from.distanceTo(to), blur);
+  }
+
+  draw(t) {
+    for (const move of this.moving) move(t);
+    this.clouds?.position.copy(this.camera.position);
+    this.composer.render();
+  }
+}

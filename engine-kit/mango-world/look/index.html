@@ -1,0 +1,43 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// The street look test for the browser kit. film.py draws the same shot from the same shot.json.
+import { Kit } from './kit/kit.js';
+import { ease } from './kit/maths.js';
+
+const S = await (await fetch('shot.json')).json();
+const light = new URLSearchParams(location.search).get('light') ?? 'sunny';
+const kit = new Kit();
+await kit.place(S.place, { light });
+await kit.extra('ground.glb');
+const [x0, x1, y0, y1, z] = S.water.box;
+const water = kit.water(x0, x1, y0, y1, z, { waves: S.water.waves, deep: S.water.deep });
+const hero = await kit.person('hero');
+const auto = await kit.add('auto', { colour: S.auto.colour });
+
+function camera(t) {
+  const keys = S.camera;
+  let i = 0;
+  keys.forEach((k, n) => { if (k[0] <= t) i = n; });
+  const a = keys[i], b = keys[Math.min(i + 1, keys.length - 1)];
+  const w = b[0] > a[0] ? ease((t - a[0]) / (b[0] - a[0])) : 0;
+  const mix = (p, q) => p.map((x, n) => x + (q[n] - x) * w);
+  return [mix(a[1], b[1]), mix(a[2], b[2]), a[3] + (b[3] - a[3]) * w];
+}
+
+window.DUR = S.dur;
+window.render = (t) => {
+  const [position, target, blur] = camera(t);
+  kit.look(position, target, blur);
+  const h = S.hero;
+  const mood = h.moods.filter(([at]) => at <= t).pop()[1];
+  const looking = t >= h.looks[0] && t < h.looks[1];
+  hero.set(t, { path: h.path, moves: h.moves, mood, look: looking ? position : undefined });
+  const [at, rolled, turn] = kit.travel(S.auto.path, t);
+  auto.set({ at, rolled, turn });
+  water.set(t);
+  kit.draw(t);
+};
+window.render(0);
+window.READY = true;
+</script>
