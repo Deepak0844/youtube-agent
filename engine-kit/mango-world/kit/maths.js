@@ -433,3 +433,10 @@ export function seaWave(x, y, t) {
   const caps = 0.42 * clip((crest - 0.8) / 0.2) * clip(still) * calm;
   return { z, crest, sand, deep, foam: clip(Math.max(edge, 0.85 * breaking, caps)) };
 }
+
+/** Where car i of n is along the city's flyover (world.Traffic): they cross 84 m, one after the other, for ever. */
+export function trafficX(i, n, speed, flip, t) {
+  const far = 84;
+  const along = flip + (i * far) / n + 3.7 * (i % 2) + speed * t;
+  return (((along % far) + far) % far) - far / 2;
+}

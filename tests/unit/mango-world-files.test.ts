@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { checkPlace } from "../../engine-kit/mango-world/kit/maths.js";
+import { checkPlace, trafficX } from "../../engine-kit/mango-world/kit/maths.js";
 
 // What the exporter wrote for the browser (npx tsx scripts/mango-world.ts export <place>). CI has no Blender.
 
@@ -76,4 +76,11 @@ it("gives the home its lamps only when it is dark, and walls that cast no shadow
   for (const dark of ["rain", "evening", "night"]) expect(home.lights[dark]!.room).toHaveLength(4);
   expect(home.noShadow).toEqual(expect.arrayContaining(["floor", "ceiling", "side"]));
   expect(home.moving).toEqual([expect.objectContaining({ kind: "fan" })]);
+});
+
+it("drives the city's far traffic as the Blender kit does", () => {
+  // printed by world.Traffic's own sum
+  const at = (t: number) => [0, 1, 2, 3, 4].map((i) => trafficX(i, 5, 7, 5, t));
+  at(0).forEach((x, i) => expect(x).toBeCloseTo([-37, -16.5, -3.4, 17.1, 30.2][i]!, 4));
+  expect(at(13.5)[0]).toBeCloseTo(-26.5, 4);
 });

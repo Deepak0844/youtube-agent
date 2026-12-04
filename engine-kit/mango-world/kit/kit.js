@@ -13,6 +13,7 @@ import { Water } from "./water.js";
 import { Rain } from "./rain.js";
 import { Pond } from "./places/pond.js";
 import { Sea, afloat } from "./places/sea.js";
+import { drive, edge } from "./places/city.js";
 import { roomLights, turnFan } from "./places/home.js";
 import { Mirror } from "./mirror.js";
 import { sky } from "./sky.js";
@@ -172,6 +173,7 @@ export class Kit {
         this.moving.push((t) => pond.at(t));
       } else if (m.kind === "fan") this.moving.push(turnFan(things[m.put]));
       else if (m.kind === "afloat") this.moving.push(afloat(things[m.put], m));
+      else if (m.kind === "traffic") this.moving.push(drive(m.puts.map((i) => things[i]), m));
       else if (m.kind === "sea") {
         const sea = new Sea(cut > 0, info.ground.half);
         root.add(...sea.meshes);
@@ -179,6 +181,7 @@ export class Kit {
       }
     }
     this.last = { info, root, cut, around, size, face: [] };
+    if (cut && name === "city") root.add(edge(info.surfaces));
     if (cut) {
       base.traverse((o) => {
         if (/^(front|apron)\d*$/.test(o.name)) o.visible = false;
