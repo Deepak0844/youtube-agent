@@ -139,5 +139,17 @@ export const filmUsedInr = (liveUsd: number, spentUsd: number, rate: number): nu
  */
 export const nextFilmLimit = (limitInr: number, usedInr: number, addInr: number): number => Math.max(limitInr, usedInr) + addInr;
 
+/** Claude keeps a saved film session cheap to continue for one hour after its last reply. */
+const FILM_MEMORY_MS = 60 * 60_000;
+
+/** What the owner needs before spending: by when to act, or that the hour is over. Null before the film's first AI run. */
+export function memoryNote(lastRunEnd: Date | null, now: Date, act: string): string | null {
+  if (!lastRunEnd) return null;
+  const until = new Date(lastRunEnd.getTime() + FILM_MEMORY_MS);
+  const cost = "(it was about ₹100 late in one film)";
+  if (now >= until) return `The AI's one-hour memory of this film ended at ${istTime(until, now)} IST, so the next step will first cost more ${cost}.`;
+  return `${act} before ${istTime(until, now)} IST if you can: the AI keeps this film's work in memory for one hour. Later, the next step first costs more ${cost}.`;
+}
+
 /** True when this error is the stop of the limit the film has now. After "Allow more" the old stop no longer counts. */
 export const stoppedByLimit = (error: string | null, limitInr: number): boolean => error?.includes(`over its ₹${limitInr} limit`) === true;

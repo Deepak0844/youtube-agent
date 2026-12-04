@@ -54,6 +54,12 @@ export async function recordLiveSpend(db: Db, videoId: string, usd: number): Pro
   await db.query("update films set live_usd = greatest(live_usd, $2::numeric), updated_at = now() where video_id = $1", [videoId, usd]);
 }
 
+/** When the film's last AI run ended, or null. */
+export async function lastFilmRunEnd(db: Db, videoId: string): Promise<Date | null> {
+  const r = await db.query<{ at: Date | null }>("select max(ended_at) as at from engine_runs where video_id = $1", [videoId]);
+  return r.rows[0]?.at ?? null;
+}
+
 /** "Allow more": gives one film room for `addInr` more, once for the limit the owner saw (two clicks add once). */
 export async function raiseFilmLimit(db: pg.Pool, videoId: string, expectedInr: number, addInr: number, actor: GateActor): Promise<{ ok: boolean; message: string }> {
   if (actorProblem(actor)) return { ok: false, message: ACTOR_REASON };
