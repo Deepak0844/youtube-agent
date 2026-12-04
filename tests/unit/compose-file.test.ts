@@ -17,7 +17,7 @@ describe("docker-compose.yml", () => {
     for (const name of ["worker", "web", "init", "postgres", "redis", "searxng"]) expect(s[name]!.volumes ?? [], name).not.toContain(SOCK);
   });
   it("the render service joins the socket's group; nobody else does", () => {
-    expect(s["render-runner"]!.group_add).toEqual(["${DOCKER_GID}"]);
+    expect(s["render-runner"]!.group_add).toEqual(["${DOCKER_GID}", "${APP_GID}"]); // APP_GID: to pass through the attempt folders (0710)
     for (const name of ["worker", "web", "init"]) expect(s[name]!.group_add, name).toBeUndefined();
   });
   it("web publishes only loopback port 3000; nothing else publishes a port", () => {
