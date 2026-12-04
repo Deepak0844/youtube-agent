@@ -1,6 +1,6 @@
 import type { PaidCallPorts } from "@/server/core/paid-call";
 import { runStageWith, type StageJob, type StageOutcome, type StageRunnerDeps } from "@/server/core/stage-runner";
-import { hasLookGate } from "@/server/core/film-form";
+import { is3d } from "@/server/core/film-form";
 import { loadFilm } from "./films";
 import { createPgPaidCallPorts, type Warn } from "./paid-call-adapter";
 import { cancelStage, claimStage, commitStage, failStage, getStage, heartbeat, markStageNeedsDecision, timeoutStage, writeProgress, type Claim, type Db } from "./stages";
@@ -24,7 +24,7 @@ export function runStage(
         const row = await getStage(db, id);
         return row && { id: row.id, name: row.name, inputHash: row.inputHash, videoId: row.videoId };
       },
-      film3d: async (videoId) => hasLookGate((await loadFilm(db, videoId))?.brief),
+      film3d: async (videoId) => is3d((await loadFilm(db, videoId))?.brief.style), // the limit is about drawing time, not about test pictures
       commit: (claim, result) => commitStage(db, claim as Claim, result),
       markNeedsDecision: (claim, reason) => markStageNeedsDecision(db, claim as Claim, reason),
       fail: (claim, reason, errorClass) => failStage(db, claim as Claim, reason, errorClass),
