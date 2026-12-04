@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -66,6 +66,17 @@ describe("a 3D film's wiring", () => {
     await expect(filmDeps(await w.args(renderer("3D films need the Mac render helper with Blender: it does not answer.").r))).rejects.toThrow(/need the Mac render helper/);
     const wide = await world({ size: "1920x1080" });
     await expect(filmDeps(await wide.args(renderer(null).r))).rejects.toThrow(/tall/);
+  });
+
+  it("fixes the owner's kept objects for the film before any AI run, once", async () => {
+    const w = await world();
+    const { r } = renderer(null);
+    const deps = await filmDeps(await w.args(r));
+    const list = path.join(deps.filmDir, "kept3d", "catalog.json");
+    expect(JSON.parse(readFileSync(list, "utf8"))).toEqual({});
+    writeFileSync(list, '{"crane":{}}');
+    await filmDeps(await w.args(r));
+    expect(readFileSync(list, "utf8")).toBe('{"crane":{}}');
   });
 
   it("draws its sample frames with the 3D renderer", async () => {

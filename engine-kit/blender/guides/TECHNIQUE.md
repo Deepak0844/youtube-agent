@@ -56,12 +56,47 @@ Where things are (y runs away from the camera):
 - People: `p = kit.person("hero", outfit="everyday", at=(x, y, z), turn=0, scale=1.0)` in `build`; `p.set(t, ...)` on every `update` (section 10).
 - Objects: `thing = kit.add("auto", at=(x, y, z), turn=0, scale=1.0, colour="F2B21F")` in `build`; `thing.set(at=..., turn=..., rolled=..., show=..., open=..., reach=...)` in `update`.
 - `at, rolled, turn = kit.travel([(0.0, (x, y, z)), (6.0, (x2, y, z))], t)` moves a vehicle along a path; pass the three to `thing.set`.
+- A vehicle arrives and leaves from the side, along x. It never drives toward or away from the camera, and never appears from behind or through a building.
+- A drill rig stands side-on over its hole (`turn=90`, body to the right; `-90`, to the left) and backs in. In `build`: `stand = rig.over(hole_x, 0.45, turn=90)`. In `update`: `at, gone, _ = kit.travel([(8.0, (stand[0] + 9, stand[1], 0)), (9.4, stand)], t)`, then `rig.set(at=at, turn=90, rolled=-gone, open=..., reach=...)`. Do not measure the model yourself.
 - `w = kit.water(x0, x1, y0, y1, z, waves=0.1, deep=1.0)` and `w.set(t, amount=1.0, rise=0.0)`. `s = kit.smoke(at, colour="FFFFFF", size=1.0)` and `s.set(t, amount=1.0)`. Make them in `build`.
 - Water inside rock (a borehole, a well, groundwater): `c = kit.cracks(x0, x1, z0, z1, gap=0.4)` on the cut face and `c.set(t, amount=1.0)`; 0 is dry rock. Use it for water held in rock; do not draw loose drops, pellets or sticks for it, and never an underground river unless the facts say there is one.
 - Shapes for your own parts: `kit.box(name, x0,x1, y0,y1, z0,z1, material, group=None, bevel=0.03)`, `kit.ball(name, loc, scale, material, group=None, sub=3)`, `kit.cyl(name, loc, r, h, material, group=None, r2=None, seg=48, rot=(0,0,0))`, `kit.tube(name, points, radius, material, group=None)` with `kit.set_pts(tube, points)` (same number of points), `kit.from_bm(name, bm, material, group=None, smooth=False)`, `kit.link(object, group=None)`. `group` is a list the object is added to.
 - Materials: `kit.mat(name, "RRGGBB", rough=0.5, metal=0.0, alpha=1.0, glow=0.0)` and `kit.flat(name, "RRGGBB")` (no light changes it). `kit.lin("RRGGBB")` gives the linear colour for a node socket.
 - Helpers: `kit.clamp(x)`, `kit.ease(x)`, `kit.visible(objects, on)`.
 - Camera: the kit owns it. Call `kit.look(position, target, blur=0.0)` on every `update`. It is 50 mm on the tall axis: at distance d the picture is 0.72*d high and 0.405*d wide. An adult is about 1.7 m, so a third of the height is d of about 7 m. `blur` 0 to 1 softens what lies behind the target: about 0.5 for a small object close to the camera.
+
+### A borewell or narrow well
+
+When the film shows a hole drilled or dug into the ground for water, use these ready parts. Do not draw your own hole, plug, well water, pipe, bucket rig, pump or drill chips: parts drawn by hand come out floating, boxy or not fitting.
+
+`hole = kit.borewell(x=-0.7, deep=6.0, width=0.65, layers=[("soil", 0.9), ("clay", 1.3), ("rock", 5.0)])` in `build`, after `kit.place(..., cut=8)`. It draws the ground and its hole, so do not call `kit.ground`. Keep `kit.cracks` left and right of the hole, not across it. In `update`:
+- A part you do not call on an update is not there. Keep `width` from 0.4 to 0.9.
+- A scoop in wet sand or a dug well at the same place: add `well=(wide, deep)` to `kit.borewell`, for example `well=(1.6, 2.5)`, and call `hole.well(depth, water=None, mud=0, lined=True)` while it is there: metres dug so far, how far below ground its water stands, mud at its bottom, `lined=False` for a bare scoop. Without the call the ground there is whole again.
+- Water in the ground itself: `hole.groundwater(level)` while it is shown. Below `level` metres the sand and its stones turn darker and damp under a thin level line; give the well and the bore the same number as their `water`. Never lay a blue sheet, slab or colour over the ground: it looks like an underground lake. Never build well water from your own boxes.
+- `hole.set(depth, water=None)` every time: metres drilled so far (a shallow start such as 1.2 makes later drilling visible), and how far below ground the water stands.
+- `hole.bucket(down, show=)`: a pulley frame over the mouth with a bucket on its rope, `down` metres below ground. A person stands beside it; they do not need to hold the rope.
+- `hole.chips(t, depth, on=)`: rock blown up while drilling. Use it with the drill rig (`rig.over(x, hole.y)`, `reach=depth / rig_scale`).
+- `hole.casing(length, amount, show=)`: the casing pipe lowered on a cable; `amount` 0 to 1.
+- `hole.pump(depth, t, running=, flow=None, valve=, hot=0, show=)`: a submersible pump hung on its riser pipe and cable. `depth` is how deep its bottom is; lower it by raising `depth` over time. `flow` is how far below ground the water in the riser reaches (None: empty). `valve=True` shows the one-way flap. `hot` 0 to 1 is a motor running dry.
+
+## Before the owner sees it
+
+Check every item on your stills and contact sheets; fix before you stop:
+- The first shot shows the simplest, smallest version, so that each later fix visibly changes it.
+- The picture shows what the words say at that moment. When the words say water is gone, a tap is dry or something broke, that is what is seen: nothing on screen still shows it working.
+- The person's mood fits the line: worried or shocked on a problem, happy only on a fix or the payoff.
+- Nothing hangs or stands without something holding it, and nothing appears from the sky.
+- A label shows only while the thing it names is in view.
+- The whole of the part being named is inside the frame.
+- No vehicle or large thing stands in front of a person: move the person aside before it arrives.
+- Water, soil and rock are not shown as beads, balls or marbles.
+- No stretch longer than about 6 seconds shows only pipe or machine.
+- A part moves only while something on screen drives it: hands, a motor, a pulled rope, a falling weight. When that stops, the part stops.
+- A hand that works a handle, lever, wheel or rope stays on it in every frame (`grab`, section 10).
+- A handle or lever keeps its length and turns about one pivot you can see.
+- A drum or pulley turns only while its rope moves, and the other way when the rope goes back.
+- No part of a machine passes through another part or between the bars of its frame. A broken, falling or loose thing never passes through a person.
+- A beam or lattice arm ends closed: its rails meet at the tip.
 
 ## 3. One timeline drives everything
 
@@ -93,7 +128,7 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 ## 8. Review loop
 
 1. Contact sheets over the whole film, then fix everything seen in one go.
-2. A few strips at 0.2 s for the key actions.
+2. Wherever a person works a part, or a machine part turns: a contact sheet of about 2 s at step 0.15 (at most 3 such sheets). In every one of its frames the hands are on the part, nothing moves by itself and nothing passes through.
 3. `events`, `readcheck` and `sound_check` together.
 4. The app then draws the whole film. Before that it compares a few frames drawn in two orders.
 
@@ -113,11 +148,14 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 **People:** `hero` (outfits `everyday`, `work`, `rain`), `grandmother`, `worker`, `shopkeeper`, `child`, `farmer`. The others have one outfit. Use `rain` for the hero in rain.
 
 `p.set(t, at=None, turn=None, path=None, moves=None, mood="happy", look=None, show=True, hold=None)`, on every `update`:
-- `moves=[(0.0, "stand"), (3.2, "point"), (6.0, "shock")]`: the whole film's list; each starts at its second. Moves: `stand`, `walk`, `run`, `wave`, `point`, `think`, `shock`, `happy`, `carry`, `dig`, `hammer`, `sit`, `climb`, `slip`.
+- `moves=[(0.0, "stand"), (3.2, "point"), (6.0, "shock")]`: the whole film's list; each starts at its second. Moves: `stand`, `walk`, `run`, `wave`, `point`, `think`, `shock`, `happy`, `carry`, `dig`, `hammer`, `pump`, `sit`, `climb`, `slip`.
 - `path=[(0.0, (x, y, z)), (4.0, (x2, y, z))]`: walks or runs between the places, facing the way; his arms follow `moves`.
 - `mood`: `happy`, `worried`, `shocked`, `angry`, `tired`.
 - `look=(X, Y, Z)` turns the head and eyes to a point. `turn` is in degrees; 0 faces the camera.
 - `hold=thing`: puts it in his hands. Set the thing first (`thing.set()`), then the person. Only objects marked `held` in the catalogue.
+- `grab=(left_point, right_point)`: puts his palms on two points of a part you draw yourself (a lever, handle, wheel or rope); either may be `None`. Left is his own left: at `turn=0` it is toward +x. Work the points out from the same `t` as the part, so they move together. `grab_amount` 0 to 1 eases the hands on and off. Stand him near enough: from the shoulder an adult reaches about 0.55 m, a child 0.38 m; farther, the arm only points. Not together with `hold`.
+- Digging is never mimed over flat ground. The person holds the `shovel` (`hold=shovel`) and plays `dig`, and `d = kit.digging(at=..., turn=..., scale=...)` (made in `build` with the person's own place, turn and size) opens the pit, grows the heap and throws the earth: `d.set(t, start=..., stop=...)` with the seconds the move starts and stops. The pit is 0.85 m in front of the person; keep that spot clear.
+- A hand pump is the library's `hand-pump`, never your own shapes. The person stands 1.31 m from it on the handle side, with the pump's own `turn`: for `turn=-90` at (x, y), the person is at (x + 1.31, y) with `turn=-90`. They play `pump` and hold it: `pump.set()` then `p.set(t, moves=[(start, "pump")], hold=pump)`; the handle follows their hands. Water: `w = kit.pour(pump.spout(), floor=0.42, forward=(-1, 0))` in `build` (floor: the height it lands, a pot's mouth or the ground; forward: from the pump out through the spout), then `w.set(t, amount=kit.clamp(1.2 - kit.stroke(t - 0.3, start)))`, so it gushes with each down stroke. Use an adult, or give pump and person the same `scale`.
 - `sit`: put the `chair` 0.19 m (a `sofa` 0.16 m) behind the person. `climb`: stand 0.40 m before the `ladder`.
 
 **Objects** (`kit.add` names):
@@ -128,6 +166,23 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 
 - Wheels turn with `rolled` (metres). `open` (0 to 1): `house-a` and `house-c` swing the front open to show empty rooms (the catalogue's `rooms`: furnish them); `drill-lorry` raises its mast. `reach` (metres below ground, mast up first): `drill-lorry`.
 - `ceiling-fan` hangs from its z and spins with `turn` (about `t * 300`).
+
+### A thing we do not have
+
+Only when the story needs it and `ref/world/catalog.json` has nothing close, and only for a machine or a tool. Never an animal, a person or a whole place this way. At most 2 in a film. Objects of group `mine` in the catalogue are the owner's own: `kit.add` them like any other.
+
+Write `film/obj_<name>.py` (small letters, numbers, hyphens). It stands on z = 0, faces -Y, in metres, each side 0.05 to 30. Loading it makes nothing:
+
+```python
+INFO = {"colours": ["F2B21F"], "swing": None}  # or "swing": {"axis": "x", "closed": 0, "open": -35, "hinge": [x, y, z]}
+def make(kit):
+    return [every part you made with kit.box, cyl, ball, tube or from_bm]
+```
+
+- Colours from `kit.mat(name, colour, rough, metal)` only: no glow, nothing see-through, no pictures or patterns. A material named `main_...` takes `colour=`; a last word such as `_wood`, `_concrete` or `_rock` gives that surface.
+- A part named `wheel_...` turns with `rolled`: its axle runs along X and it touches z = 0. A part named `open_...` swings with `open` about `hinge`; give `swing` exactly when there are such parts. They all swing together, as one piece.
+- Solid, rounded, chunky and colourful, like the library. Under 20,000 triangles.
+- `object_check("<name>")` shows it beside the hero. Fix what is wrong once, then use `kit.add("<name>")` as any object.
 
 ## 11. Assets, credits and fonts
 

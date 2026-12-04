@@ -34,6 +34,71 @@ describe("blender kit", () => {
     expect(read("kit/kit.py")).toContain("def cracks(self, x0, x1, z0, z1");
     expect(read("guides/TECHNIQUE.md")).toContain("kit.cracks(");
   });
+  it("carries the ground on below the cut, so no camera sees under it", () => {
+    expect(read("kit/world.py")).toContain("floor = low - BELOW");
+  });
+
+  it("gives each crack patch its own pattern", () => {
+    expect(read("kit/world.py")).toContain('random.Random(f"{x0:.2f} {z0:.2f}")');
+  });
+
+  // A film that spread its cracks with a wide gap got water drawn as thick blue pipes.
+  it("never makes cracks thicker because they are farther apart", () => {
+    expect(read("kit/world.py")).toContain("rnd.uniform(0.012, 0.028) * min(gap, 0.4) / 0.4");
+  });
+  // A film that drew its own borewell came out with floating, boxy parts: the kit gives them ready and the guide says so.
+  it("gives the borewell and its parts ready, held by something, and the sandbox gets the file", () => {
+    const parts = read("kit/borewell.py");
+    for (const m of ["def set(self, depth", "def casing(", "def pump(", "def bucket(", "def chips("]) expect(parts).toContain(m);
+    expect(read("kit/kit.py")).toContain("def borewell(self");
+    expect(readFileSync("helper/blender/box.ts", "utf8")).toContain('"borewell.py"');
+    for (const m of ["kit.borewell(", "hole.casing(", "hole.pump(", "hole.bucket(", "hole.chips(", "Before the owner sees it"]) expect(read("guides/TECHNIQUE.md")).toContain(m);
+  });
+  // A film may build an object we do not have. The demo crane shows the contract of its file.
+  it("builds a film's own object, and the demo crane follows the contract", () => {
+    expect(readFileSync("helper/blender/box.ts", "utf8")).toContain('"objects.py"');
+    expect(read("kit/kit.py")).toContain("objects.exists(name)");
+    expect(read("kit/run.py")).toContain('mode == "object"');
+    const crane = readFileSync("engine-kit/cartoon-world/shows/obj_crane.py", "utf8");
+    for (const part of [/^INFO = \{/m, /^def make\(kit\):/m, /"wheel_/, /"open_arm"/, /kit\.tube\(/, /"main_paint"/]) expect(crane).toMatch(part);
+    expect(readFileSync("engine-kit/cartoon-world/shows/crane.py", "utf8")).toContain('kit.add("crane"');
+  });
+  it("exports an object's own parts only, in plain colours, before anybody is loaded", () => {
+    const run = read("kit/run.py");
+    for (const part of ["use_selection=True", "export_animations=False", "export_texcoords=False", "export_cameras=False", "export_lights=False"]) expect(run).toContain(part);
+    expect(run.indexOf("export_scene.gltf")).toBeLessThan(run.indexOf('kit.person("hero"'));
+    expect(run).not.toMatch(/export_extras=True/);
+  });
+  it("reads the owner's kept objects, ours winning on a name", () => {
+    expect(read("kit/cast.py")).toContain('os.path.join(WORLD, "mine", "catalog.json")');
+    expect(read("kit/cast.py")).toContain('self.catalog["objects"].setdefault(name, entry)');
+  });
+  // A film drew its own wet ground and dug well from flat slabs: an underground lake, and water in three blocks.
+  it("gives a dug well, damp ground and see-through water ready", () => {
+    const parts = read("kit/borewell.py");
+    for (const m of ["def well(self, depth", "def groundwater(self, level", "alpha=SEE_THROUGH"]) expect(parts, m).toContain(m);
+    expect(read("kit/kit.py")).toContain("well=None");
+    expect(read("kit/world.py")).toContain("def ground(self, layers=None, holes=(), walls=True)");
+    const guide = read("guides/TECHNIQUE.md");
+    for (const m of ["well=(", "hole.well(", "hole.groundwater(", "Never lay a blue sheet"]) expect(guide, m).toContain(m);
+  });
+  it("moves a word caption up when a face is behind it", () => {
+    expect(read("kit/kit.py")).toContain("WORD_Y_UP if self._face_at(");
+  });
+  it("digs a real pit and works a real hand pump: the kit has both and the guide says how", () => {
+    const c = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { moves: string[]; objects: Record<string, { held?: string; opens?: boolean; spout?: number[]; swing?: { rest?: number } }> };
+    expect(c.moves).toContain("pump");
+    expect(c.objects["hand-pump"]).toMatchObject({ held: "handle", opens: true, spout: expect.any(Array), swing: { rest: expect.any(Number) } });
+    for (const part of ["kit.digging(", "kit.pour(", "kit.stroke(", "hold=pump"]) expect(read("guides/TECHNIQUE.md"), part).toContain(part);
+    expect(read("kit/cast.py")).toContain('if how == "handle":');
+  });
+  // The first drilling shot drove the rig out of the house, straight at the camera.
+  it("places a drill rig over its hole, and brings vehicles in from the side", () => {
+    expect(read("kit/cast.py")).toContain("def over(self, x, y, turn=90)");
+    const guide = read("guides/TECHNIQUE.md");
+    expect(guide).toContain("rig.over(");
+    expect(guide).toContain("from the side, along x");
+  });
   it("renames a frame into place only when it is whole, so a stopped batch leaves no half picture", () => {
     expect(read("kit/run.py")).toContain("os.replace(");
   });
@@ -88,5 +153,16 @@ describe("what a 3D film's script is asked", () => {
   it("says a claim that holds only in some conditions with its condition", () => {
     expect(PROMPTS.treatment("blender-3d")).toContain("never state it as true everywhere");
     expect(PROMPTS.treatment("whiteboard")).not.toContain("never state it as true everywhere");
+  });
+  // A crank turned by itself while the man stood beside it: the kit puts hands on a film's own part.
+  it("puts a hand on a point of the film's own part, after the film's update", () => {
+    const cast = read("kit/cast.py");
+    expect(cast).toMatch(/def set\(self, t,.*grab=None, grab_amount=1\.0\)/);
+    expect(cast).toContain("def reach_hands(self)");
+    expect(read("kit/kit.py")).toContain("p.reach_hands()");
+  });
+  it("tells the AI how real parts move, and to look at them close in time", () => {
+    const guide = read("guides/TECHNIQUE.md");
+    for (const s of ["grab=(left_point, right_point)", "grab_amount", "moves only while something on screen drives it", "passes through", "step 0.15"]) expect(guide).toContain(s);
   });
 });

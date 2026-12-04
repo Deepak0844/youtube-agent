@@ -43,6 +43,17 @@ describe("syncFilm", () => {
     for (const kept of ["a.js", "c.js", "voice/l1.wav", "fonts/Jost.woff2", "video.mp4", "events.json", "stills/t_1.jpg"]) expect(existsSync(path.join(film, kept)), kept).toBe(true);
   });
 
+  // On a Mac disk OBJ_crane.py is found as obj_crane.py: it would be drawn without being checked or approved.
+  it.each(["OBJ_crane.py", "obj_Crane.py", "obj_crane.PY", "obj_crane_2.py"])("refuses an object file named %s", async (name) => {
+    put(name);
+    await expect(syncFilm(work, film)).rejects.toThrow(/object file/);
+  });
+
+  it("takes an object file with a plain name, and notes beside it", async () => {
+    put("obj_road-roller.py"); put("obj_notes.md");
+    expect(await syncFilm(work, film)).toMatchObject({ files: 2 });
+  });
+
   it("refuses a link, and copies nothing at all when anything is refused", async () => {
     put("a.js", "new");
     writeFileSync(path.join(film, "a.js"), "old");

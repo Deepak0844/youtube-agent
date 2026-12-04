@@ -23,6 +23,12 @@ describe("parseLimit", () => {
     expect(parseLimit("You've hit your limit · resets 6am (America/Los_Angeles)", NOW)).toEqual({ limit: true, resumeAt: new Date("2026-11-13T14:00:00Z") }); // it is 4:00 AM there: later today
     expect(parseLimit("You've hit your limit · resets 11pm", NOW)).toEqual({ limit: true, resumeAt: new Date("2026-11-13T17:30:00Z") });
   });
+  // The worker runs in UTC and Claude then writes "(UTC)", which has no slash: read as IST it came out 18 hours late.
+  it("honours a zone without a slash, such as UTC", () => {
+    const at = new Date("2026-12-03T16:51:50Z"); // 10:21 PM IST
+    expect(parseLimit("You've hit your 5-hour limit · resets 5:10pm (UTC)", at)).toEqual({ limit: true, resumeAt: new Date("2026-12-03T17:10:00Z") });
+    expect(istTime(new Date("2026-12-03T17:10:00Z"), at)).toBe("10:40 PM");
+  });
   it("unknown_429_is_a_limit_without_time", () => {
     expect(parseLimit("API Error: 429 {\"type\":\"rate_limit_error\"}", NOW)).toEqual({ limit: true, resumeAt: null });
     expect(parseLimit("API Error: Rate limit reached", NOW)).toEqual({ limit: true, resumeAt: null });

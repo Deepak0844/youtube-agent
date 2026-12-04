@@ -63,9 +63,11 @@ def hand_pump():
     b.loft(m, [(0, -0.10, 0.88), (0, -0.28, 0.87), (0, -0.40, 0.83), (0, -0.44, 0.74)], [0.048, 0.046, 0.045, 0.047], 16)
     b.rod(mat("inside_dark", "20262B", 0.8), (0, -0.4395, 0.742), (0, -0.441, 0.7385), 0.038)
     b.rod(steel, (-0.11, 0.06, 1.20), (0.11, 0.06, 1.20), 0.022)
+    b.done("pump")
+    # the handle swings about its pin (catalogue: swing)
     b.loft(steel, [(0, -0.12, 1.24), (0, 0.06, 1.20), (0, 0.50, 1.10), (0, 1.02, 0.92)], [0.020, 0.024, 0.021, 0.021], 12)
     b.rod(mat("grip", "24282C", 0.7), (0, 0.86, 0.977), (0, 1.06, 0.906), 0.028)
-    b.done("pump")
+    b.done("open_handle", (0, 0.06, 1.20))
     save("hand-pump")
 
 
@@ -407,7 +409,7 @@ MAKERS = {"bucket": bucket, "pot": pot, "hand-pump": hand_pump, "tap": tap, "pip
           "table": table, "chair": chair, "sofa": sofa, "shelf": shelf, "bed": bed, "stove": stove, "fridge": fridge, "ceiling-fan": ceiling_fan, "lamp": lamp, "window-frame": window_frame}
 # held: how people hold it (cast.py); grip: metres from its z = 0 to the hand
 INFO = {n: {"group": "things", "colours": c.split(), **more} for n, c, more in (
-    ("bucket", "2F7FC1 D8432F 2E8B57", {"held": "hang", "grip": 0.456}), ("pot", "D3D8DC DBA445 C4703A", {"held": "arms", "grip": 0.17}), ("hand-pump", "2E7DB5 2E8B57 C9402F", {}), ("tap", "C9402F 2F7FC1", {}),
+    ("bucket", "2F7FC1 D8432F 2E8B57", {"held": "hang", "grip": 0.456}), ("pot", "D3D8DC DBA445 C4703A", {"held": "arms", "grip": 0.17}), ("hand-pump", "2E7DB5 2E8B57 C9402F", {"swing": {"axis": "x", "closed": -9, "open": 21, "hinge": [0, 0.06, 1.2], "rest": -16.1}, "held": "handle", "spout": [0, -0.44, 0.74]}), ("tap", "C9402F 2F7FC1", {}),
     ("pipe", "2F7FC1 F4F1EA 8F979E", {"held": "arms", "grip": 0.065}), ("pipe-bend", "2F7FC1 F4F1EA 8F979E", {"held": "arms", "grip": 0.10}), ("water-tank", "", {}), ("ladder", "C9974F 9AA3AB D8432F", {}),
     ("shovel", "C9402F 2F7FC1 F2B21F", {"held": "pole", "grip": 1.13}), ("hammer", "C9402F 2F7FC1 F2B21F", {"held": "tool", "grip": 0.055}), ("barrel", "2F7FC1 C9402F 2E8B57", {}), ("cone", "F26A21", {}), ("sign-board", "F7F3E8 2E8B57 F7C531", {}),
     ("table", "C48A4E F4F1EA 8A5A34", {}), ("chair", "C9402F 2F7FC1 F4F1EA", {}), ("sofa", "3F8F8A D8734A 5B6FA8", {}), ("shelf", "B5763F F4F1EA 5B4636", {}), ("bed", "3E8EC4 D8734A 7BAF6A", {}), ("stove", "C9402F 20262B", {}),

@@ -8,7 +8,7 @@ import random
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector, noise
+from mathutils import Matrix, Vector, noise
 
 from cast import FilmError, dress, lin, pick
 
@@ -57,6 +57,10 @@ def colour(name, hex_colour, rough=0.85, metal=0.0):
     b.inputs["Base Color"].default_value = (*lin(hex_colour), 1)
     b.inputs["Roughness"].default_value, b.inputs["Metallic"].default_value = rough, metal
     return dress(m)
+
+
+# the lowest layer goes on this far past the cut, so a camera standing back never sees under the ground
+BELOW = 30.0
 
 
 # ---------------- the world ----------------
@@ -119,9 +123,9 @@ class World:
         verts = [(x, y, float(self.height(x, y))) for y in ys for x in xs]
         return mesh(self, name, verts, [(j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i) for j in range(len(ys) - 1) for i in range(n - 1)], material, True)
 
-    def ground(self, layers=None, holes=()):
+    def ground(self, layers=None, holes=(), walls=True):
         """The open face at the front. layers: [(kind, metres thick), ...] from the top. holes: [(x0, x1, z0, z1), ...],
-        rooms cut into it, such as a borehole or a tunnel."""
+        rooms cut into it, such as a borehole or a tunnel. walls=False: the caller draws the rooms' walls."""
         for o in self.face:
             bpy.data.objects.remove(o)
         self.face = []
@@ -139,11 +143,14 @@ class World:
         for k, (kind, thick) in enumerate(layers):
             last = k == len(layers) - 1
             top, low = -depth, -(depth + thick) - (self.sink if last else 0)
+            thick += 4.0 if last else 0.0  # stones go on a little way into the extra ground
+            low -= 4.0 if last else 0.0
             c, vary, size, stretch, stones, stone_colours = LAYERS[kind]
             verts, faces = [], []
+            floor = low - BELOW + 4.0 if last else low
             for a, b in zip(cuts, cuts[1:]):
                 m = (a + b) / 2
-                spans = [(low + (0 if last else edge(m, k + 1)), top + edge(m, k))]
+                spans = [(floor + (0 if last else edge(m, k + 1)), top + edge(m, k))]
                 for hx0, hx1, hz0, hz1 in holes:
                     if hx0 <= m <= hx1:
                         spans = [s for lo, hi in spans for s in ((lo, min(hi, hz0)), (max(lo, hz1), hi)) if s[1] - s[0] > 1e-3]
@@ -183,7 +190,7 @@ class World:
                 o.parent = self.root
                 self.face.append(o)
             depth += thick
-        for hx0, hx1, hz0, hz1 in holes:  # the walls of a room in the ground
+        for hx0, hx1, hz0, hz1 in holes if walls else ():  # the walls of a room in the ground
             inside, d = colour("hole_soil", "4A372A", 0.95), HOLE
             v = [(hx0, 0, hz0), (hx1, 0, hz0), (hx1, 0, hz1), (hx0, 0, hz1), (hx0, d, hz0), (hx1, d, hz0), (hx1, d, hz1), (hx0, d, hz1)]
             self.face.append(mesh(self, "hole", v, [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (0, 4, 7, 3)] + ([(3, 7, 6, 2)] if hz1 < -0.05 else []), inside))
@@ -428,7 +435,7 @@ class Cracks:
     """Water held in rock: one connected web of thin cracks on the cut face, filled from the bottom up."""
 
     def __init__(self, kit, x0, x1, z0, z1, gap):
-        rnd = random.Random(5)
+        rnd = random.Random(f"{x0:.2f} {z0:.2f}")  # its own pattern for each place, so two patches never look copied
         self.z0, self.z1, self.wet = z0, z1, []
         rim, water = kit.mat("crack_rim", "262C35", rough=0.95), kit.mat("crack_water", "3A9FD0", rough=0.2, glow=0.08)
         nx, nz = max(2, round((x1 - x0) / gap) + 1), max(2, round((z1 - z0) / gap) + 1)
@@ -455,7 +462,7 @@ class Cracks:
             # every node joins one below it or beside it, so no piece of water hangs alone; some join a second
             to = [j for j in ((i + 1, k), (i, k + 1), (i + 1, k + 1), (i - 1, k + 1)) if j in node]
             rnd.shuffle(to)
-            r = rnd.uniform(0.012, 0.028) * gap / 0.4
+            r = rnd.uniform(0.012, 0.028) * min(gap, 0.4) / 0.4
             for j in to[:2 if rnd.random() < 0.3 else 1]:
                 crack((x, z), node[j], r)
             if rnd.random() < 0.5:  # a short dead end, as rock breaks
@@ -470,6 +477,96 @@ class Cracks:
         level = self.z0 + (self.z1 - self.z0 + 0.5) * amount
         for top, o in self.wet:
             o.hide_render = amount <= 0 or top > level
+
+
+class Dig:
+    """The ground where somebody digs: a pit that opens, a heap that grows, and earth thrown with every scoop of the
+    "dig" move (1.75 s a scoop). at and turn are the digger's."""
+
+    ROUND = 1.75
+
+    def __init__(self, kit, at, turn, scale):
+        rnd = random.Random(9)
+        self.scale, spin = scale, Matrix.Rotation(math.radians(turn), 3, "Z")
+        place = lambda x, y, z=0.0: Vector(at) + spin @ Vector((x, y, z)) * scale
+        self.pit, self.heap, self.scoop = place(0.12, -0.84), place(0.84, -0.36), place(0.1, -0.84, 0.12)
+        dark, earth = kit.mat("pit_soil", "241710", rough=1.0), kit.mat("dug_soil", "8A5A36", rough=1.0)
+        lump = lambda name, r, material: kit.ball(name, (0, 0, 0), (r * rnd.uniform(0.8, 1.3), r * rnd.uniform(0.8, 1.3), r * rnd.uniform(0.55, 0.9)), material, sub=1)
+        self.mouth = kit.ball("pit", self.pit + Vector((0, 0, 0.004)), (1, 1, 0.012), dark)
+        self.rim = [(k * math.tau / 18 + rnd.uniform(-0.12, 0.12), rnd.uniform(0.9, 1.15), lump("pit_rim", 0.075 * scale, earth)) for k in range(18)]
+        self.mound = kit.ball("heap_core", self.heap, (1, 1, 1), earth)
+        self.pile = []
+        for k in range(70):  # laid from the middle and bottom outwards, so the heap grows as it fills
+            r, a = math.sqrt(k / 70) * 0.34, rnd.uniform(0, math.tau)
+            o = lump("heap", rnd.uniform(0.07, 0.11) * scale, earth)
+            self.pile.append((Vector((r * math.cos(a), r * math.sin(a), max(0.0, 0.43 - r * 1.25) * rnd.uniform(0.75, 1.0) + 0.03)) * scale, o))
+        rnd.shuffle(self.pile)
+        self.pile.sort(key=lambda p: p[0].z)
+        self.flying = [(Vector((rnd.uniform(-0.12, 0.12), rnd.uniform(-0.12, 0.12), rnd.uniform(-0.06, 0.1))), rnd.uniform(0, 0.07), lump("clod", rnd.uniform(0.03, 0.065) * scale, earth)) for _ in range(14)]
+
+    def set(self, t, start=0.0, stop=None, scoops=6, show=True):
+        """start and stop are the seconds of the "dig" move; after `scoops` scoops the pit is full size."""
+        end = t if stop is None else min(t, stop)
+        done = max(0.0, (end - start) / self.ROUND - 0.55)  # earth lands a little after the blade lifts
+        part = min(1.0, done / scoops)
+        wide = (0.16 + 0.26 * math.sqrt(part)) * self.scale
+        self.mouth.scale = (wide, wide * 0.8, 0.012)
+        self.mouth.hide_render = not (show and done > 0)
+        for a, out, o in self.rim:
+            o.location = self.pit + Vector((math.cos(a) * wide * out, math.sin(a) * wide * 0.8 * out, 0.025 * self.scale))
+            o.hide_render = self.mouth.hide_render
+        grow = math.sqrt(part) * self.scale
+        self.mound.scale = (0.3 * grow, 0.3 * grow, 0.36 * grow)
+        self.mound.hide_render = not (show and part > 0)
+        for k, (offset, o) in enumerate(self.pile):
+            o.location = self.heap + offset
+            o.hide_render = not (show and k < part * len(self.pile))
+        u = ((t - start) / self.ROUND) % 1.0
+        busy = show and t >= start and (stop is None or t < stop)
+        for spread, late, o in self.flying:
+            k = (u - 0.56 - late) / 0.26
+            o.hide_render = not (busy and 0.0 <= k <= 1.0)
+            if not o.hide_render:
+                a, b = self.scoop + spread * self.scale, self.heap + spread * 2.0 * self.scale
+                o.location = a.lerp(b, k) + Vector((0, 0, (0.35 + 0.75 * math.sin(math.pi * k)) * self.scale * (1 - k * k * 0.5)))
+                o.rotation_euler = (7 * k + spread.x * 20, 5 * k, spread.y * 30)
+
+
+class Pour:
+    """Water falling from a spout: a stream, drops and a splash that spreads where it lands."""
+
+    def __init__(self, kit, at, floor, forward):
+        rnd = random.Random(13)
+        self.at, self.floor = Vector(at), floor
+        self.out = Vector((forward[0], forward[1], 0)).normalized() * 0.16
+        water = kit.mat("pour_water", "7FCBEA", rough=0.08, glow=0.12)
+        self.stream = kit.tube("pour", [tuple(self.at)] * 10, 0.028, water)
+        self.drops = [(rnd.random(), rnd.uniform(0, math.tau), rnd.uniform(0.03, 0.11), kit.ball("drop", at, (0.016, 0.016, 0.022), water, sub=1)) for _ in range(18)]
+        self.pool = kit.ball("splash", (0, 0, 0), (1, 1, 0.012), water)
+        self.set(0.0, 0.0)
+
+    def set(self, t, amount=1.0):
+        """amount 0 to 1: how strongly it runs."""
+        high = self.at.z - self.floor
+
+        def fall(k):
+            return self.at + self.out * k + Vector((0, 0, -high * k * k))
+
+        on = amount > 0.03
+        for i, p in enumerate(self.stream.data.splines[0].points):
+            k = i / 9
+            w = 0.006 * math.sin(t * 21 - k * 13)
+            p.co = (*(fall(k) + Vector((w, -w, 0))), 1)
+            p.radius = amount * (1.0 - 0.45 * k) * (1 + 0.18 * math.sin(t * 17 - k * 19))
+        self.stream.hide_render = self.pool.hide_render = not on
+        land = fall(1.0)
+        for phase, a, far, o in self.drops:
+            k = (t * 2.2 + phase) % 1.0
+            o.location = land + Vector((math.cos(a) * far * k, math.sin(a) * far * k, 0.1 * math.sin(math.pi * k) * amount))
+            o.hide_render = not on
+        self.pool.location = land + Vector((0, 0, 0.005))
+        wide = 0.04 + 0.05 * amount * (1 + 0.08 * math.sin(t * 9))
+        self.pool.scale = (wide, wide, 0.012)
 
 
 class Smoke:

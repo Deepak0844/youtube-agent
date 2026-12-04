@@ -10,7 +10,9 @@ import bmesh
 import bpy
 from mathutils import Vector
 
+import borewell
 import cast
+import objects
 import overlay
 import world
 from cast import FilmError
@@ -19,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 W, H, FPS = 1080, 1920, 24
 LENS, SENSOR = 50, 36
 WORD_Y = 0.60  # where the app's own word captions sit
+WORD_Y_UP = 0.84  # where they go when a face is there
 
 
 class Card:
@@ -56,6 +59,7 @@ class Kit:
         self._shown = []
         self._library = None
         self._places = []
+        self._wells = []
         self._people = []
         self._lead = "FFFFFF"  # pointer lines; dark on the light paper (set by stage)
 
@@ -174,9 +178,19 @@ class Kit:
         self._people.append(cast.Person(self.library, name, outfit, at, turn, scale))
         return self._people[-1]
 
+    def borewell(self, x=-0.7, deep=6.0, width=0.6, layers=None, well=None):
+        """A borewell cut open at the front of the last place's ground (call after kit.place; it draws the ground, so
+        do not call kit.ground). Its parts: .set(depth, water=), .casing(), .pump(), .bucket(), .chips(), .groundwater().
+        well=(wide, deep) leaves room for a wide dug well at the same place: .well()."""
+        self._wells.append(borewell.Borewell(self, x, deep, width, layers, well))
+        return self._wells[-1]
+
     def add(self, name, at=(0, 0, 0), turn=0.0, scale=1.0, colour=None):
         """An object from the library. Move it with .set(at=..., turn=..., rolled=..., show=...) in update; some also
-        open (0 to 1) or reach (metres). To put it in somebody's hands: person.set(t, ..., hold=thing)."""
+        open (0 to 1) or reach (metres). To put it in somebody's hands: person.set(t, ..., hold=thing).
+        A name the library does not have is built from the film's obj_<name>.py."""
+        if name not in self.library.catalog["objects"] and objects.exists(name):
+            self.library.adopt(name, *objects.load(self, name))
         return cast.Thing(self.library, name, at, turn, scale, colour)
 
     def travel(self, path, t):
@@ -214,6 +228,21 @@ class Kit:
         """Water in rock, on the cut face: a connected web of cracks. gap is metres between joins.
         Call .set(t, amount=1.0) in update; amount 0 is dry rock."""
         return world.Cracks(self, x0, x1, z0, z1, gap)
+
+    def digging(self, at=(0, 0, 0), turn=0, scale=1.0):
+        """The pit, heap and thrown earth where a person plays "dig": give the person's own at, turn and scale.
+        Call .set(t, start=0.0, stop=None) in update, with the seconds the move starts and stops."""
+        return world.Dig(self, at, turn, scale)
+
+    def pour(self, at, floor=0.0, forward=(0, -1)):
+        """Water falling from at (a thing's .spout()) to the height floor, leaving it towards forward.
+        Call .set(t, amount=1.0) in update; amount 0 stops it."""
+        return world.Pour(self, at, floor, forward)
+
+    @staticmethod
+    def stroke(t, start=0.0):
+        """A hand pump's handle at t, 1 up and 0 down, in step with the "pump" move that begins at start."""
+        return 0.5 + 0.5 * math.cos(math.tau * max(0.0, t - start) / 1.5)
 
     def smoke(self, at, colour="FFFFFF", size=1.0):
         """Puffs that rise from a point. Call .set(t, amount=1.0) in update."""
@@ -382,11 +411,15 @@ class Kit:
         """Called after the film's update(t): moves the places, and notes the texts of this moment and where they point."""
         for w in self._places:
             w.update(t)
+        for well in self._wells:
+            well.finish()
         bpy.context.view_layer.update()
         if any(p.held for p in self._people):
             for p in self._people:
                 p.hand_over()
             bpy.context.view_layer.update()
+        for p in self._people:
+            p.reach_hands()
         self._shown = []
         tall = SENSOR / 2 / LENS  # half the picture's height at distance 1
         for card in self.cards.values():
@@ -402,7 +435,24 @@ class Kit:
         for word in self._words:
             if word["t0"] <= t < word["t1"]:
                 info = self._picture(word["id"])
-                self._shown.append((Card(word, os.path.join(HERE, "captions3d", info["file"]), 0.0, WORD_Y, info["h"] / H, None), None))
+                y = WORD_Y_UP if self._face_at(info["w"] / W, info["h"] / H, WORD_Y) else WORD_Y
+                self._shown.append((Card(word, os.path.join(HERE, "captions3d", info["file"]), 0.0, y, info["h"] / H, None), None))
+
+    def _face_at(self, w, h, y):
+        """True when somebody's face is behind a card of these half sizes in the middle of the picture at height y."""
+        tall = SENSOR / 2 / LENS
+        for p in self._people:
+            if all(o.hide_render for o in p.root.children_recursive if o.type == "MESH"):
+                continue
+            at, size = p.root.matrix_world.translation, p.root.matrix_world.to_scale().z  # the root carries the person's scale
+            local = self.camera.matrix_world.inverted() @ (at + Vector((0, 0, 1.55 * size)))
+            if local.z >= -1e-3:
+                continue
+            fx, fy = local.x / -local.z / (tall * W / H), local.y / -local.z / tall
+            reach = 0.22 * size / -local.z / tall  # half a head, as a part of half the picture
+            if abs(fx) < w + reach * H / W and abs(fy - y) < h + reach:
+                return True
+        return False
 
     def draw_cards(self, path):
         """Lays the texts of this moment over the drawn picture, so no blur, light or object of the scene touches them."""

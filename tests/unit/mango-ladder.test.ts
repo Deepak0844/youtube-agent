@@ -8,6 +8,27 @@ const turns = (n: number): Turns => ({ turns: Array.from({ length: n }, (_, i) =
 // The given opening lines, padded so every turn of the longest ladder here has a line to point at.
 const lines = (...t: string[]) => [...t, ...Array.from({ length: 8 }, (_, i) => `filler ${i}`)].map((text, i) => ({ id: `n${i + 1}`, text }));
 
+// The owner sent scripts back for a joke that hid what happened and a last line with a new comparison.
+describe("the ladder script's own check", () => {
+  it("asks for plain problem lines and a payoff with nothing new in it", async () => {
+    const { LADDER_RULES } = await import("@/server/mango/ladder-packs");
+    expect(LADDER_RULES).toContain("says plainly what physically happened");
+    expect(LADDER_RULES).toContain("brings in no new comparison");
+    expect(LADDER_RULES).toContain("A real documented event is optional");
+    expect(LADDER_RULES).toContain("A line holds one idea");
+    expect(LADDER_RULES).toContain("share words that mean different things");
+  });
+});
+
+// The rules once dictated "That really happened.", and every film ended its real event on that flat sentence.
+describe("the ladder's real-event line", () => {
+  it("is asked what the event meant for people, not a sentence vouching for it", () => {
+    const rules = PROMPTS.treatment("blender-3d", { shape: "ladder", niche: "objects" });
+    expect(rules).not.toContain('and say "That really happened."');
+    expect(rules).toContain("what it meant for people");
+  });
+});
+
 describe("ladder structure check", () => {
   it("passes a valid 5-turn ladder with a named payoff", () => {
     expect(ladderProblems({ turns: turns(5), lines: lines("If you wedge a door, you have a lock.", "But it slips.") })).toEqual([]);

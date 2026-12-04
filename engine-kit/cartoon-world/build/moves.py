@@ -121,6 +121,14 @@ def dig(u):
             "hand_l": l, "hand_r": r, "palm_l": (-0.6, -0.7, -0.3), "palm_r": (0.6, -0.6, -0.5)}
 
 
+def pump(u):
+    """Both hands on a hand pump's handle, in step with kit.stroke: high at u = 0, low half way."""
+    s = 0.5 + 0.5 * C(TAU * u)
+    h = lambda side: (side * 0.045, -0.36 + 0.02 * (1 - s), 0.86 + 0.40 * s)
+    return {"hips": (0, 0.02 * (1 - s), -0.02 - 0.09 * (1 - s)), "lean": 3 + 9 * (1 - s), "bend": 2 + 6 * (1 - s), "head": (6, 0, 0), "foot_l": (0.11, -0.06, 0, 0), "foot_r": (-0.11, 0.12, 0, 0),
+            "hand_l": h(1), "hand_r": h(-1), "elbow_l": (0.8, 0.3, -0.5), "elbow_r": (-0.8, 0.3, -0.5), "palm_l": (-0.5, -0.85, -0.1), "palm_r": (0.5, -0.85, -0.1)}
+
+
 def hammer(u):
     k = keyed(u, [(0, (1,)), (0.2, (1,)), (0.36, (0,)), (0.5, (0,)), (1, (1,))])[0]  # 1 raised, 0 struck
     return {"hips": (0, 0, -0.05), "lean": 10 - 6 * k, "bend": 10 - 12 * k, "head": (4, 0, 0), "foot_l": (0.11, -0.1, 0, 0), "foot_r": (-0.1, 0.1, 0, 0),
@@ -155,4 +163,4 @@ def slip(u):
 
 # name: (pose function, seconds, whether it repeats)
 MOVES = {"stand": (stand, 4.0, True), "walk": (walk, 1.0, True), "run": (run, 2 / 3, True), "wave": (wave, 1.0, True), "point": (point, 0.75, False), "think": (think, 4.0, True), "shock": (shock, 1.0, False), "happy": (happy, 1.25, False),
-         "carry": (carry, 3.0, True), "dig": (dig, 1.75, True), "hammer": (hammer, 1.0, True), "sit": (sit, 0.75, False), "climb": (climb, 1.0, True), "slip": (slip, 1.25, False)}
+         "carry": (carry, 3.0, True), "dig": (dig, 1.75, True), "hammer": (hammer, 1.0, True), "pump": (pump, 1.5, True), "sit": (sit, 0.75, False), "climb": (climb, 1.0, True), "slip": (slip, 1.25, False)}

@@ -12,10 +12,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WORLD = os.path.join(HERE, "world")
 MOVE_FPS = 24
 FADE = 0.25                                     # seconds from one movement into the next
-LOOPS = {"stand", "walk", "run", "wave", "think", "carry", "dig", "hammer", "climb"}
+LOOPS = {"stand", "walk", "run", "wave", "think", "carry", "dig", "hammer", "pump", "climb"}
 STRIDE = {"walk": 1.2, "run": 2.4}              # metres for one round of the movement
 RUN_FROM = 2.2                                  # metres a second: faster than this is running
 UPPER = ("spine", "chest", "neck", "head", "shoulder", "upperarm", "forearm", "hand")
+PALM = 0.6  # how far along the hand bone the middle of the palm is
 
 
 class FilmError(Exception):
@@ -79,8 +80,23 @@ class Library:
     def __init__(self):
         with open(os.path.join(WORLD, "catalog.json"), encoding="utf-8") as f:
             self.catalog = json.load(f)
+        # The owner's kept objects, when this film has some. Ours wins on a name clash.
+        mine = os.path.join(WORLD, "mine", "catalog.json")
+        if os.path.isfile(mine):
+            with open(mine, encoding="utf-8") as f:
+                for name, entry in json.load(f).items():
+                    self.catalog["objects"].setdefault(name, entry)
         self._moves = None
         self._once = {}
+
+    def adopt(self, name, parts, entry):
+        """Takes in an object the film built itself: from now on it is copied like one of the library's."""
+        file = f"built:{name}"
+        for o in parts:
+            for c in o.users_collection:
+                c.objects.unlink(o)
+        self._once[file] = parts
+        self.catalog["objects"][name] = {**entry, "group": "built", "file": file}
 
     def load(self, file):
         """The new objects a model file brings, with its actions removed again."""
@@ -216,6 +232,38 @@ class Thing:
             can = [n for n, e in self.lib.catalog["objects"].items() if e[key]]
             raise FilmError(f'"{self.name}" cannot {what}. Objects that can: {", ".join(can)}.')
 
+    def _swing(self, degrees, down=0.0):
+        """Turns the moving parts about their hinge."""
+        swing = self.entry["swing"]
+        spin, hinge = Matrix.Rotation(math.radians(degrees), 4, swing["axis"].upper()), Vector(swing["hinge"])
+        for o, rest in self.moving:
+            low = Vector((0, 0, -down)) if o.name.startswith("reach_bit") else Vector()
+            o.matrix_local = Matrix.Translation(hinge) @ spin @ Matrix.Translation(rest + low - hinge)
+            if o.name.startswith("reach_rod"):  # its top stays at the drill's head and it grows down
+                o.scale.z = 1 + down / o.data["long"]
+
+    def follow(self, point):
+        """Turns a handle (catalogue: held "handle") so that it goes through the hands at `point`, in the world."""
+        swing = self.entry["swing"]
+        at = self.root.matrix_world.inverted() @ point - Vector(swing["hinge"])
+        self._swing(max(-22.0, min(32.0, math.degrees(math.atan2(at.z, at.y)) - swing["rest"])))
+
+    def over(self, x, y, turn=90):
+        """Where to set a drill (at=) so that its rod comes down at (x, y) with this turn. Call it in build."""
+        self._able("reach")
+        self.set(at=(0, 0, 0), turn=turn, open=1.0, reach=0.0)
+        bpy.context.view_layer.update()
+        bit = next(o for o in self.parts if o.name.startswith("reach_bit"))
+        centre = sum((bit.matrix_world @ Vector(c) for c in bit.bound_box), Vector()) / 8
+        return (x - centre.x, y - centre.y, 0.0)
+
+    def spout(self):
+        """Where water comes out, for kit.pour: a point in the world, for things the catalogue gives a spout."""
+        if "spout" not in self.entry:
+            can = [n for n, e in self.lib.catalog["objects"].items() if "spout" in e]
+            raise FilmError(f'"{self.name}" has no spout. Objects that have one: {", ".join(can)}.')
+        return tuple(self.root.location + Matrix.Rotation(self.root.rotation_euler.z, 3, "Z") @ (Vector(self.entry["spout"]) * self.scale))
+
     def set(self, at=None, turn=None, rolled=None, show=True, open=None, reach=None):
         """rolled: metres driven, turns the wheels. open: 0 to 1, a house's front or a drill's mast. reach: metres, a drill's rod."""
         if open is not None:
@@ -224,14 +272,7 @@ class Thing:
             self._able("reach")
         if self.moving:
             swing = self.entry["swing"]
-            angle = math.radians(swing["closed"] + (swing["open"] - swing["closed"]) * max(0.0, min(1.0, open or 0.0)))
-            spin, down = Matrix.Rotation(angle, 4, swing["axis"].upper()), max(0.0, reach or 0.0)
-            hinge = Vector(swing["hinge"])
-            for o, rest in self.moving:
-                low = Vector((0, 0, -down)) if o.name.startswith("reach_bit") else Vector()
-                o.matrix_local = Matrix.Translation(hinge) @ spin @ Matrix.Translation(rest + low - hinge)
-                if o.name.startswith("reach_rod"):  # its top stays at the drill's head and it grows down
-                    o.scale.z = 1 + down / o.data["long"]
+            self._swing(swing["closed"] + (swing["open"] - swing["closed"]) * max(0.0, min(1.0, open or 0.0)), max(0.0, reach or 0.0))
         self.root.location = self._at if at is None else at
         self.root.rotation_euler = (0, 0, math.radians(self._turn if turn is None else turn))
         self.root.scale = (self.scale,) * 3
@@ -301,12 +342,20 @@ class Person:
                 w = max(w, min(ease((t - a) / FADE), ease((b - t) / FADE + 0.2)) if a <= t <= b + FADE else 0.0)
         return w
 
-    def set(self, t, at=None, turn=None, path=None, moves=None, mood="happy", look=None, show=True, hold=None):
+    def set(self, t, at=None, turn=None, path=None, moves=None, mood="happy", look=None, show=True, hold=None, grab=None, grab_amount=1.0):
         """The person at the moment t.
 
         path: [(seconds, (x, y, z)), ...] for the whole film; he walks or runs between the places and faces the way he goes.
         moves: [(seconds, "wave"), ...] for the whole film. While he is on his way his arms do this and his legs walk.
-        hold: an object from kit.add that is in his hands at this moment. Set the object first, then him."""
+        hold: an object from kit.add that is in his hands at this moment. Set the object first, then him.
+        grab: (left_point, right_point) on a part the film draws itself; each palm goes there. Either may be None.
+        grab_amount: 0 to 1, to ease the hands on and off."""
+        if grab is not None:
+            if hold is not None:
+                raise FilmError("Give a person hold or grab, not both.")
+            if len(grab) != 2 or any(p is not None and not hasattr(p, "__len__") for p in grab):
+                raise FilmError("grab is two points, (left_point, right_point); either may be None.")
+        self.grab, self.grab_amount = grab, max(0.0, min(1.0, grab_amount))
         if hold is not None and "held" not in hold.entry:
             can = [n for n, e in self.lib.catalog["objects"].items() if "held" in e]
             raise FilmError(f'"{hold.name}" cannot be held. Objects that can: {", ".join(can)}.')
@@ -351,10 +400,13 @@ class Person:
         if self.held is None:
             return
         how, size = self.held.entry["held"], self.held.scale
-        at, deep = {}, 0.45 if how in ("tool", "pole") else 0.75  # in the palm, or on the fingers
+        at, deep = {}, 0.45 if how in ("tool", "pole", "handle") else 0.75  # in the palm, or on the fingers
         for s in "LR":
             b = self.rig.pose.bones[f"hand.{s}"]
             at[s] = self.rig.matrix_world @ b.head.lerp(b.tail, deep)
+        if how == "handle":  # the thing stays where it stands; only its handle moves, with the hands
+            self.held.follow((at["L"] + at["R"]) / 2)
+            return
         front = self.root.matrix_world.to_3x3().normalized()
         if how == "pole":  # along both hands: the right one near the top, the blade below the left one
             up = (at["R"] - at["L"]).normalized()
@@ -370,6 +422,43 @@ class Person:
         else:  # "arms": between both hands
             turn, place = front, (at["L"] + at["R"]) / 2 - Vector((0, 0, self.held.entry["grip"] * size))
         self.held.root.matrix_world = Matrix.Translation(place) @ turn.to_4x4() @ Matrix.Scale(size, 4)
+
+    def reach_hands(self):
+        """Bends the arms so each palm lands on its point. Called by the kit after everybody and everything has moved.
+        Worked out in one pass from this moment alone, so frames can be drawn in any order."""
+        if self.grab is None or self.grab_amount <= 0:
+            return
+        for s, point in zip("LR", self.grab):
+            if point is not None:
+                self._reach(s, self.rig.matrix_world.inverted() @ Vector(point))
+
+    def _reach(self, s, target):
+        upper, fore, hand = (self.rig.pose.bones[f"{n}.{s}"] for n in ("upperarm", "forearm", "hand"))
+        old = [b.rotation_quaternion.copy() for b in (upper, fore)]
+        shoulder, elbow, palm = upper.head.copy(), fore.head.copy(), hand.head.lerp(hand.tail, PALM)
+        a, c, to = (elbow - shoulder).length, (palm - elbow).length, target - shoulder
+        far = max(abs(a - c) + 1e-4, min(a + c - 1e-4, to.length))  # out of reach: the arm points there, never stretches
+        way = to.normalized()
+        cos = max(-1.0, min(1.0, (a * a + far * far - c * c) / (2 * a * far)))
+        # The elbow goes down, out and a little back. Taken from this and not from the movement's pose, so a nearly
+        # straight arm cannot flip it from one frame to the next.
+        pole = Vector((0.6 if s == "L" else -0.6, 0.35, -1.0))
+        side = pole - way * pole.dot(way)
+        if side.length < 1e-4:
+            side = Vector((0, 1, 0)) - way * way.y
+        bent = shoulder + way * (a * cos) + side.normalized() * (a * math.sqrt(1 - cos * cos))
+        self._swing_bone(upper, elbow - shoulder, bent - shoulder)
+        self._swing_bone(fore, hand.head.lerp(hand.tail, PALM) - fore.head, target - fore.head)
+        for b, was in zip((upper, fore), old):
+            b.rotation_quaternion = was.slerp(b.rotation_quaternion, self.grab_amount)
+
+    def _swing_bone(self, bone, now, wanted):
+        """Turns a bone about its own start, so that the direction `now` becomes `wanted` (both in the rig's space)."""
+        at = Matrix.Translation(bone.head)
+        keep = bone.location.copy(), bone.scale.copy()
+        bone.matrix = at @ now.rotation_difference(wanted).to_matrix().to_4x4() @ at.inverted() @ bone.matrix
+        bone.location, bone.scale = keep  # only the turn: rounding left in these would depend on the frames drawn before
+        bpy.context.view_layer.update()
 
     def _eye_scale(self, bone, high):
         """Makes the eye `high` times as tall, whichever way the bone's own axes lie."""

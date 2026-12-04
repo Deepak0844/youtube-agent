@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
@@ -8,7 +8,9 @@ import { runChild, type ChildRegistry } from "@/server/render/child";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { MangoJob, MangoRequest, MangoSize } from "./jobs";
+import { OBJECT_NAME } from "./model-file";
 import type { Drawn } from "./renderer";
+import type { AiStep } from "./steps";
 import { syncFilm } from "./sync";
 import { approvedProblem, parseLines, type FilmLine, type Voiced } from "./voice";
 
@@ -50,7 +52,14 @@ export interface FilmToolDeps {
   three?: boolean;
   /** The narration the owner approved: nothing else is voiced. */
   approvedLines?: readonly FilmLine[];
+  /** A 3D film's drawing steps only: draws film/obj_<name>.py alone. Absent = this step builds no objects. */
+  object?(name: string): Promise<void>;
 }
+
+/** The 3D steps that write the film's drawing code: the test pictures are already the whole film's code. */
+export const buildsObjects = (three: boolean, step: AiStep): boolean => three && step !== "treatment";
+const MAX_OBJECTS = 2;
+const MAX_CHECKS = 2;
 
 const MAX_PICTURE_BYTES = 8 * 1024 * 1024;
 const obj = (a: unknown): Record<string, unknown> => (typeof a === "object" && a !== null ? (a as Record<string, unknown>) : {});
@@ -141,8 +150,41 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
       }]
     : [];
 
+  const checked = new Map<string, number>();
+  const objectTools: McpTool[] = d.object
+    ? [{
+        name: "object_check",
+        description: "Build film/obj_<name>.py alone and look at it: turned three ways in a row, our main person beside it for size. At most twice for one object.",
+        inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false },
+        run: guarded(async (a) => {
+          const name = a.name;
+          if (typeof name !== "string" || !OBJECT_NAME.test(name)) throw new ToolMessage("name is small letters, numbers and hyphens, such as road-roller.");
+          const files = (await readdir(path.join(d.workDir, "film")).catch(() => [])).filter((f) => /^obj_.*\.py$/i.test(f));
+          if (!files.includes(`obj_${name}.py`)) throw new ToolMessage(`Write film/obj_${name}.py first.`);
+          if (files.length > MAX_OBJECTS) throw new ToolMessage(`A film builds at most ${MAX_OBJECTS} new objects: remove ${files.length - MAX_OBJECTS} of ${files.join(", ")}.`);
+          const mine = await readFile(path.join(d.filmDir, "kept3d", "catalog.json"), "utf8").then((t) => JSON.parse(t) as object, () => ({}));
+          if (Object.hasOwn(mine, name)) throw new ToolMessage(`"${name}" is already one of the owner's objects: use kit.add("${name}"), or give your new one another name.`);
+          const before = checked.get(name) ?? 0;
+          if (before >= MAX_CHECKS) throw new ToolMessage(`"${name}" has been checked twice. Use it as it is, or leave it out.`);
+          needs(1);
+          checked.set(name, before + 1);
+          await syncFilm(d.workDir, d.filmDir);
+          await d.object!(name);
+          pictures += 1;
+          const made = path.join(d.filmDir, "objects3d", name);
+          const { size } = JSON.parse(await readFile(`${made}.json`, "utf8")) as { size: number[] };
+          return scratch(async (dir) => {
+            const small = path.join(dir, "object.jpg");
+            await d.ffmpeg(["-y", "-v", "error", "-i", `${made}.jpg`, "-vf", "scale=810:-2", "-q:v", "4", small]);
+            return [...say(`${name}: ${size.join(" x ")} m (wide x deep x high). Left to right: from the front, from its side, and turned 35 degrees; the person is 1.7 m. Pictures left in this run: ${left()}.`), await picture(small)];
+          });
+        }),
+      }]
+    : [];
+
   return [
     ...voiceTools,
+    ...objectTools,
     {
       name: "copy_from_ref",
       description: "Copy a file of the style's demo or the library (ref/style/demo/... or ref/core/...) into film/ as it is. from is relative to ref/, to is relative to film/.",

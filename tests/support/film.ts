@@ -31,14 +31,14 @@ export async function filmAtPlanGate(db: pg.Pool, o: { topic?: string; facts?: s
 }
 
 /** A 3D film whose test pictures wait for the owner, as the worker leaves it. `pictures` are the stored file names. */
-export async function filmAtLookGate(db: pg.Pool, o: { topic?: string; pictures?: string[] } = {}): Promise<{ videoId: string; topic: string }> {
+export async function filmAtLookGate(db: pg.Pool, o: { topic?: string; pictures?: string[]; objects?: unknown } = {}): Promise<{ videoId: string; topic: string }> {
   const f = await filmAtPlanGate(db, { ...(o.topic && { topic: o.topic }), style: "blender-3d" });
   await approvePlan(db, f.videoId);
   await advanceVideo(db, { enqueue: async (id) => `job.${id}` }, f.videoId, approvalReaders);
   const run = (await db.query<{ id: string }>("select id from stage_runs where video_id = $1 and name = 'look'", [f.videoId])).rows[0]!;
   const claim = (await claimStage(db, { id: run.id, inputHash: (await getStage(db, run.id))!.inputHash, workerId: "seed", ttlMs: 60_000 }))!;
   const files = o.pictures ?? ["look-0123abcd-1.jpg", "look-0123abcd-2.jpg", "look-0123abcd-3.jpg"];
-  await addContent(db, f.videoId, "look_frames", { body: { files, filmSha: "f".repeat(64), back: null }, sha256: "e".repeat(64), producedBy: run.id });
+  await addContent(db, f.videoId, "look_frames", { body: { files, filmSha: "f".repeat(64), back: null, ...(o.objects !== undefined && { objects: o.objects }) }, sha256: "e".repeat(64), producedBy: run.id });
   await commitStage(db, claim, { ok: true });
   await advanceVideo(db, { enqueue: async (id) => `job.${id}` }, f.videoId, approvalReaders);
   return f;
@@ -63,9 +63,9 @@ export async function filmBeingMade(db: pg.Pool, videoId: string, percent: numbe
 }
 
 /** The film step finished, with the files it keeps, as a worker leaves it. */
-export async function filmMade(db: pg.Pool, videoId: string): Promise<void> {
+export async function filmMade(db: pg.Pool, videoId: string, o: { objects?: unknown } = {}): Promise<void> {
   const claim = await filmBeingMade(db, videoId, 99);
-  await commitStage(db, claim, { files: ["final.mp4", "poster.jpg", "subtitles.srt", "CREDITS.txt"], warnings: [] });
+  await commitStage(db, claim, { files: ["final.mp4", "poster.jpg", "subtitles.srt", "CREDITS.txt"], warnings: [], ...(o.objects !== undefined && { objects: o.objects }) });
   // as long as a real film takes: this step's time is what later films' "time left" is worked out from
   await db.query("update stage_runs set created_at = updated_at - interval '21 minutes' where id = $1", [claim.stageRunId]);
 }

@@ -42,7 +42,7 @@ export function parseLimit(text: string, now: Date): { limit: boolean; resumeAt:
     const at = new Date(Number(epoch[1]) * 1000);
     return { limit: true, resumeAt: at > now ? at : null };
   }
-  const m = /resets\s+(?:(sun|mon|tue|wed|thu|fri|sat)\w*\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?:\s*\(([A-Za-z_]+\/[A-Za-z_]+)\))?/i.exec(s);
+  const m = /resets\s+(?:(sun|mon|tue|wed|thu|fri|sat)\w*\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?:\s*\(([A-Za-z_]+\/[A-Za-z_]+|UTC)\))?/i.exec(s);
   if (!m) return { limit: true, resumeAt: null };
   let h = Number(m[2]);
   const min = Number(m[3] ?? 0);

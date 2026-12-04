@@ -25,8 +25,8 @@ export interface AiRequest {
 }
 export type AiOutcome =
   | { ok: true; usd: number; usage: EngineUsage; turns: number }
-  | { ok: false; limit: true; resumeAt: Date; usd: number }
-  | { ok: false; limit: false; message: string; noSession?: boolean; usd: number };
+  | { ok: false; limit: true; resumeAt: Date; usd: number; usage?: EngineUsage; turns?: number }
+  | { ok: false; limit: false; message: string; noSession?: boolean; usd: number; usage?: EngineUsage; turns?: number };
 
 export interface FilmDeps {
   ai(r: AiRequest): Promise<AiOutcome>;
@@ -113,8 +113,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     const asked = !resume && step !== "treatment" ? `${PROMPTS.here(s.brief.style)}\n\n${PROMPTS.reread}\n\n${task}` : task;
     const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: step === "treatment", inputs: inputs(), keepWork: resume });
     s.spentUsd += r.usd;
-    const u = r.ok ? r.usage : null;
-    s.rows.push({ step, minutes: (deps.now() - from) / 60_000, turns: r.ok ? r.turns : 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
+    const u = r.usage; // a stopped run reports what it used too
+    s.rows.push({ step, minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
     if (!r.ok) {
       if (!r.limit) {
         s.open = null;
