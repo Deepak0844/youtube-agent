@@ -1,8 +1,10 @@
 import type pg from "pg";
 import { actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
+import { filmUsedInr, nextFilmLimit } from "@/server/core/film-view";
 import { LeaseLostError } from "@/server/core/paid-call";
 import { recordAudit } from "@/server/db/audit";
 import { atomic, type Claim, type Db } from "@/server/db/stages";
+import { loadInrRate } from "@/server/db/system-settings";
 import type { FilmBrief } from "@/server/mango/prompts";
 import { newFilmState, type FilmState } from "@/server/mango/steps";
 
@@ -52,14 +54,20 @@ export async function recordLiveSpend(db: Db, videoId: string, usd: number): Pro
   await db.query("update films set live_usd = greatest(live_usd, $2::numeric), updated_at = now() where video_id = $1", [videoId, usd]);
 }
 
-/** "Allow more": raises one film's limit, once for the limit the owner saw (two clicks add once). */
+/** "Allow more": gives one film room for `addInr` more, once for the limit the owner saw (two clicks add once). */
 export async function raiseFilmLimit(db: pg.Pool, videoId: string, expectedInr: number, addInr: number, actor: GateActor): Promise<{ ok: boolean; message: string }> {
   if (actorProblem(actor)) return { ok: false, message: ACTOR_REASON };
-  if (!Number.isInteger(addInr) || addInr <= 0 || !Number.isInteger(expectedInr) || expectedInr + addInr > 5000) return { ok: false, message: "A film's limit can be at most ₹5000." };
+  const tooHigh = { ok: false, message: "A film's limit can be at most ₹5000." };
+  if (!Number.isInteger(addInr) || addInr <= 0 || !Number.isInteger(expectedInr) || expectedInr + addInr > 5000) return tooHigh;
+  const rate = await loadInrRate(db);
   return atomic(db, async (q) => {
-    const r = await q.query("update films set limit_inr = limit_inr + $3, updated_at = now() where video_id = $1 and limit_inr = $2", [videoId, expectedInr, addInr]);
-    if (r.rowCount !== 1) return { ok: false, message: "The limit changed while you were looking. Reload the page." };
-    await recordAudit(q as pg.PoolClient, "film.limit_raised", { videoId, from: expectedInr, to: expectedInr + addInr, sessionId: actor.sessionId });
-    return { ok: true, message: `This film may now use up to about ₹${expectedInr + addInr}.` };
+    const film = await q.query<{ live_usd: string; spent_usd: string | null }>("select live_usd, state->>'spentUsd' as spent_usd from films where video_id = $1 and limit_inr = $2 for update", [videoId, expectedInr]);
+    const row = film.rows[0];
+    if (!row) return { ok: false, message: "The limit changed while you were looking. Reload the page." };
+    const to = nextFilmLimit(expectedInr, filmUsedInr(Number(row.live_usd), Number(row.spent_usd ?? 0), rate), addInr);
+    if (to > 5000) return tooHigh;
+    await q.query("update films set limit_inr = $2, updated_at = now() where video_id = $1", [videoId, to]);
+    await recordAudit(q as pg.PoolClient, "film.limit_raised", { videoId, from: expectedInr, to, sessionId: actor.sessionId });
+    return { ok: true, message: `This film may now use up to about ₹${to}.` };
   });
 }

@@ -40,14 +40,14 @@ export function ForceRerunForm({ videoId, stage, label, hint, changed }: { video
 }
 
 
-/** Raises a film's rupee limit by ₹100. It runs nothing: "Run again" stays its own button. */
-export function AllowMoreForm({ videoId, limitInr }: { videoId: string; limitInr: number }) {
+/** Gives a film ₹100 more room. It runs nothing: "Run again" stays its own button. */
+export function AllowMoreForm({ videoId, limitInr, nextInr }: { videoId: string; limitInr: number; nextInr: number }) {
   const [state, run, pending] = useActionState<RerunState, FormData>(allowFilmMoreAction, {});
   return (
     <form action={run} className="flex min-w-0 flex-col gap-2">
       <input type="hidden" name="videoId" value={videoId} />
       <input type="hidden" name="limit" value={limitInr} />
-      <p className="m-0 max-w-prose text-small text-muted">The film stopped at its ₹{limitInr} limit. Allowing more raises it to ₹{limitInr + 100}. Then press the step&rsquo;s Run again button.</p>
+      <p className="m-0 max-w-prose text-small text-muted">The film stopped at its ₹{limitInr} limit. Allowing more raises it to ₹{nextInr}, at least ₹100 above what is already used. Then press the step&rsquo;s Run again button.</p>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" variant="secondary" loading={pending}>Allow ₹100 more</Button>
         {state.message ? <p role={state.ok ? "status" : "alert"} className={state.ok ? "m-0 text-body text-pill-positive-ink" : "m-0 text-body text-pill-negative-ink"}>{state.message}</p> : null}

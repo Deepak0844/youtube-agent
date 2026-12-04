@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createFilm, loadFilm, raiseFilmLimit, recordLiveSpend, saveFilmState } from "@/server/db/films";
 import { getSetting, setSetting } from "@/server/db/settings";
 import { createVideoRow } from "@/server/db/videos";
+import { loadInrRate } from "@/server/db/system-settings";
 import { claimStage, insertQueuedStage } from "@/server/db/stages";
 import type { FilmBrief } from "@/server/mango/prompts";
 import { withTestDb, type TestDb } from "../support/db";
@@ -89,6 +90,14 @@ describe("raising a film's limit", () => {
     expect((await loadFilm(db.pool, v))!.limitInr).toBe(500);
     expect(await audits()).toHaveLength(1);
     expect(await audits()).toMatchObject([{ detail: { videoId: v, from: 400, to: 500 } }]);
+  });
+
+  it("adds on top of what is used when the last reply went over the limit", async () => {
+    const v = await film();
+    await recordLiveSpend(db.pool, v, 503 / (await loadInrRate(db.pool)));
+    expect(await raiseFilmLimit(db.pool, v, 400, 100, OWNER)).toEqual({ ok: true, message: "This film may now use up to about ₹603." });
+    expect((await loadFilm(db.pool, v))!.limitInr).toBe(603);
+    expect(await audits()).toMatchObject([{ detail: { from: 400, to: 603 } }]);
   });
 
   it("refuses anyone but the signed-in owner", async () => {
