@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { NotProcessedError } from "@/server/core/error-class";
+import { KnownFailure } from "@/server/core/paid-call";
 import { createElevenLabsStt } from "@/server/providers/stt/elevenlabs-stt";
 
 const stt = (res: Response, seen: { url?: string; init?: RequestInit } = {}) =>
@@ -20,6 +22,10 @@ describe("ElevenLabs speech-to-text", () => {
     expect(new Headers(seen.init!.headers).get("xi-api-key")).toBe("sk_test");
     const form = seen.init!.body as unknown as { get(k: string): unknown };
     expect([form.get("model_id"), form.get("language_code")]).toEqual(["scribe_v2", "ta"]);
+  });
+  it("marks a refusal as not charged, and leaves anything else unknown", async () => {
+    await expect(run(stt(new Response("", { status: 429 })))).rejects.toBeInstanceOf(NotProcessedError);
+    await expect(run(stt(new Response("", { status: 500 })))).rejects.not.toBeInstanceOf(KnownFailure);
   });
   it("says what to check when the key is refused, and fails on an answer with no words", async () => {
     await expect(run(stt(new Response("secret body", { status: 401 })))).rejects.toThrow("ElevenLabs speech-to-text answered 401. Check that the saved key is right and has the Speech to Text permission.");

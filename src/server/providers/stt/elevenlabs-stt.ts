@@ -1,4 +1,5 @@
 import { FormData } from "undici"; // safeFetch sends with undici, which does not understand the global FormData
+import { NotProcessedError } from "@/server/core/error-class";
 import type { SafeFetch } from "../voice/eleven-types";
 import { readCapped } from "../voice/elevenlabs";
 import type { Transcriber } from "./voicestudio-stt";
@@ -21,7 +22,10 @@ export function createElevenLabsStt(cfg: { fetch: SafeFetch; getKey: () => Promi
       if (!res.ok) {
         await res.body?.cancel().catch(() => undefined);
         const hint = res.status === 401 ? " Check that the saved key is right and has the Speech to Text permission." : "";
-        throw new Error(`ElevenLabs speech-to-text answered ${res.status}.${hint}`); // the body is never shown
+        const message = `ElevenLabs speech-to-text answered ${res.status}.${hint}`; // the body is never shown
+        // A 4xx (not 408) is refused before any work: not charged. Anything else stays unknown.
+        if (res.status >= 400 && res.status <= 499 && res.status !== 408) throw new NotProcessedError(message, { status: res.status });
+        throw new Error(message);
       }
       const body = JSON.parse((await readCapped(res)).toString("utf8")) as { words?: unknown } | null;
       if (!Array.isArray(body?.words)) throw new Error("ElevenLabs speech-to-text answer had no words.");

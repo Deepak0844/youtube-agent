@@ -29,6 +29,8 @@ export interface PaidStep {
   budgetScopes: string[];
   kind: "paid" | "cheap_text";
   toolCallIndex?: number;
+  /** A fixed step number for a call keyed by what it sends, so it does not shift the counted steps. Use 1,000,000 or more. */
+  stepIndex?: number;
   timeoutMs?: number;
 }
 
@@ -126,7 +128,7 @@ export function createStageContext(args: {
     async paid<T>(s: PaidStep, call: (key: string, signal: AbortSignal) => Promise<PaidCallOutput<T>>): Promise<T> {
       if (signal.aborted) throw signal.reason instanceof Error ? signal.reason : new StageAbort("cancel");
       if (timedOut) throw new StageAbort("provider_timeout");
-      const stepIndex = ctx.nextStep();
+      const stepIndex = s.stepIndex ?? ctx.nextStep();
       const timeoutMs = s.timeoutMs ?? config.timeoutStageS * 1000;
       const callCtl = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
