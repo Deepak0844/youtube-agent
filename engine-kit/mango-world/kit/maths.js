@@ -278,3 +278,49 @@ export function faceQuads(layers, holes, half, top = () => 0, sink = 0) {
     return { kind, top: upper, low, thick, last, edge: (x) => upper + edge(x, k), quads };
   });
 }
+
+// ---------------- the borewell (borewell.py) ----------------
+export function checkBorewell(place, { deep, width, layers, well }) {
+  need(place?.cut, "kit.borewell needs a kit.place(..., { cut: metres }) before it.");
+  const { cut, size, around } = place;
+  need(deep >= 1 && deep <= cut - 0.2, `kit.borewell: deep must be from 1 to ${(cut - 0.2).toFixed(1)} here (the cut shows ${cut} m).`);
+  need(around.every((v) => v === 0) && size === 1, "kit.borewell works in a place with the default around and size.");
+  need(width >= 0.4 && width <= 0.9, "kit.borewell: width must be from 0.4 to 0.9.");
+  need(layers.reduce((sum, [, thick]) => sum + thick, 0) >= deep, "kit.borewell: the layers together must be at least as thick as deep.");
+  if (!well) return;
+  const [wide, dug] = well;
+  const most = Math.min(3.5, deep - 0.2);
+  need(
+    width + 0.3 <= wide && wide <= 2.4 && dug >= 0.3 && dug <= most,
+    `kit.borewell: well is [wide, deep]: wide from ${(width + 0.3).toFixed(1)} to 2.4, deep from 0.3 to ${most.toFixed(1)}.`,
+  );
+}
+
+export function needDugWell(dug) {
+  need(dug, "hole.well needs kit.borewell({ well: [wide, deep] }).");
+}
+
+/** Which of a borewell's parts this update asked for; the others are put away. */
+export class Parts {
+  used = new Set();
+  use(key) {
+    this.used.add(key);
+  }
+  settle(keys, hide) {
+    for (const key of keys) if (!this.used.has(key)) hide(key);
+    this.used.clear();
+  }
+}
+
+/**
+ * Where water stands, in metres below ground: [in the dug well, in the narrow hole], each {top, bottom, surface} or null.
+ * depth: drilled so far; dug: how deep the dug well is now; water and wellLevel: where each was asked to stand, or null.
+ */
+export function wellWater({ depth, water, dug, wellLevel }) {
+  const inWell = wellLevel === null || wellLevel === undefined || wellLevel >= dug - 0.02 ? null : Math.max(0, wellLevel);
+  const level = water === null || water === undefined || water >= depth - 0.02 ? null : Math.max(0, water);
+  // under the dug well the narrow hole holds its own water
+  const low = level === null || (dug && depth <= dug + 0.02) ? null : Math.max(level, dug);
+  const span = (top, bottom, surface) => (top === null || bottom - top < 0.02 ? null : { top, bottom, surface });
+  return [span(inWell, dug, inWell), span(low, depth, low !== null && (!dug || level > dug) ? level : null)];
+}

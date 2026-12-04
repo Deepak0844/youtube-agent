@@ -26,3 +26,14 @@ export function faceQuads(
   top?: (x: number) => number,
   sink?: number,
 ): { kind: string; top: number; low: number; thick: number; last: boolean; edge(x: number): number; quads: [number, number][][] }[];
+export function checkBorewell(
+  place: { cut: number; size: number; around: Place } | null,
+  ask: { deep: number; width: number; layers: [string, number][]; well?: number[] },
+): void;
+export function needDugWell(dug: number): void;
+export class Parts {
+  use(key: string): void;
+  settle(keys: string[], hide: (key: string) => void): void;
+}
+type Water = { top: number; bottom: number; surface: number | null } | null;
+export function wellWater(at: { depth: number; water: number | null; dug: number; wellLevel: number | null }): [Water, Water];

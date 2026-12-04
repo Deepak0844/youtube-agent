@@ -17,7 +17,8 @@ import { blurPass } from "./blur.js";
 import * as shapes from "./shapes.js";
 import { buildGround } from "./ground.js";
 import { Cracks } from "./cracks.js";
-import { FilmError, ease, hex, needGround, pick, travel } from "./maths.js";
+import { Borewell } from "./borewell.js";
+import { FilmError, checkBorewell, ease, groundLayers, hex, needGround, pick, travel } from "./maths.js";
 
 export const W = 1080;
 export const H = 1920;
@@ -63,6 +64,7 @@ export class Kit {
     this.models = new Models();
     this.moving = [];
     this.soft = []; // left out of contact shading and of the depth the blur reads
+    this.wells = [];
 
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(W, H, { samples: 4, type: THREE.HalfFloatType }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -185,6 +187,19 @@ export class Kit {
     root.add(...this.last.face);
   }
 
+  /**
+   * A borewell cut open at the front of the last place's ground (it draws the ground, so do not call kit.ground). Its
+   * parts: .set(depth, {water}), .well(), .groundwater(), .casing(), .pump(), .bucket(), .chips().
+   */
+  async borewell({ x = -0.7, deep = 6, width = 0.6, layers, well } = {}) {
+    const place = this.last;
+    checkBorewell(place?.cut ? place : null, { deep, width, well, layers: layers ?? (place?.cut ? groundLayers(place.info.ground, place.cut) : []) });
+    const used = groundLayers(place.info.ground, place.cut, layers);
+    const pail = await this.add("bucket", { at: [x, width / 2, 0], scale: Math.min(1, (width - 0.08) / 0.34) });
+    this.wells.push(new Borewell(this, place, pail, { x, deep, width, layers: used, well }));
+    return this.wells.at(-1);
+  }
+
   /** Water in rock, on the cut face. Call .set(t, {amount}) before each draw; amount 0 is dry rock. */
   cracks(x0, x1, z0, z1, { gap = 0.4 } = {}) {
     return new Cracks(this, x0, x1, z0, z1, gap);
@@ -291,6 +306,7 @@ export class Kit {
 
   draw(t) {
     for (const move of this.moving) move(t);
+    for (const well of this.wells) well.finish();
     this.clouds?.position.copy(this.camera.position);
     this.mirror?.render(this.renderer, this.scene, this.camera);
     this.composer.render();
