@@ -1,6 +1,6 @@
-// The browser kit of the cartoon world: the names and meanings of engine-kit/blender/kit/kit.py. A page makes one Kit,
-// awaits what it needs, and in window.render(t) sets everything from t and calls kit.draw(t). Places are Blender's:
-// metres, Z up, front is -Y, turns in degrees.
+// The browser kit of the cartoon world: the names and meanings of engine-kit/blender/kit/kit.py. page.js makes one Kit,
+// gives it to film.js's build(kit) and update(t, kit), then calls kit.draw(t). Places are Blender's: metres, Z up,
+// front is -Y, turns in degrees.
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -14,7 +14,8 @@ import { Rain } from "./rain.js";
 import { Mirror } from "./mirror.js";
 import { sky } from "./sky.js";
 import { blurPass } from "./blur.js";
-import { pick, travel } from "./maths.js";
+import * as shapes from "./shapes.js";
+import { ease, hex, pick, travel } from "./maths.js";
 
 export const W = 1080;
 export const H = 1920;
@@ -22,9 +23,13 @@ export const FPS = 24;
 const LENS = 50;
 const SENSOR = 36;
 
+/** The folder that holds the kit's places, models and catalogue: world3d/ in a film. */
+const BASE = new URL("../", import.meta.url);
+const asset = (url) => new URL(url, BASE).href;
+
 /** Blender's (x, y, z) as three's. */
 const toThree = ([x, y, z]) => new THREE.Vector3(x, z, -y);
-const json = async (url) => (await fetch(url)).json();
+const json = async (url) => (await fetch(asset(url))).json();
 
 /** Runs make() with chance that is the same every time. GTAOPass draws its noise from Math.random as it is built, and
  * the film is drawn by several pages: each would get its own grain. */
@@ -94,11 +99,11 @@ export class Kit {
     root.scale.setScalar(size);
     this.world.add(root);
     this.root = root;
-    const base = this.models.finish((await this.models.load(`places/${name}.glb`)).scene.clone(true), null);
+    const base = this.models.finish((await this.models.load(asset(`places/${name}.glb`))).scene.clone(true), null);
     this.base = base;
     root.add(holder(base));
     for (const p of info.puts) {
-      const model = this.models.finish((await this.models.load(`models/${list.objects[p.name].file}`)).scene.clone(true), p.paint, L.glow);
+      const model = this.models.finish((await this.models.load(asset(`models/${list.objects[p.name].file}`))).scene.clone(true), p.paint, L.glow);
       const thing = holder(model);
       thing.position.set(...p.at);
       thing.rotation.z = (p.turn * Math.PI) / 180;
@@ -161,13 +166,73 @@ export class Kit {
     this.base.traverse((o) => {
       if (/^(front|apron)\d*$/.test(o.name)) o.visible = false;
     });
-    this.root.add(holder(this.models.finish((await this.models.load(url)).scene.clone(true), null)));
+    this.root.add(holder(this.models.finish((await this.models.load(asset(url))).scene.clone(true), null)));
   }
 
+  // ---------------- small maths ----------------
+  clamp(x) {
+    return Math.max(0, Math.min(1, x));
+  }
+
+  ease(x) {
+    return ease(x);
+  }
+
+  /** "RRGGBB" as linear [r, g, b], for a shader. */
+  lin(colour) {
+    return new THREE.Color(hex(colour)).toArray();
+  }
+
+  // ---------------- materials and shapes (shapes.js) ----------------
+  mat(name, colour, options) {
+    return shapes.mat(name, colour, options);
+  }
+
+  flat(name, colour) {
+    return shapes.flat(name, colour);
+  }
+
+  link(object, group) {
+    this.world.add(object);
+    group?.push(object);
+    return object;
+  }
+
+  box(name, x0, x1, y0, y1, z0, z1, material, { group, bevel } = {}) {
+    return this.link(shapes.box(name, x0, x1, y0, y1, z0, z1, material, bevel), group);
+  }
+
+  ball(name, loc, scale, material, { group, sub } = {}) {
+    return this.link(shapes.ball(name, loc, scale, material, sub), group);
+  }
+
+  /** rot is [x, y, z] in radians, as in the Blender kit. */
+  cyl(name, loc, r, h, material, { group, ...options } = {}) {
+    return this.link(shapes.cyl(name, loc, r, h, material, options), group);
+  }
+
+  tube(name, points, radius, material, { group } = {}) {
+    return this.link(shapes.tube(name, points, radius, material), group);
+  }
+
+  setPts(tube, points) {
+    shapes.setPts(tube, points);
+  }
+
+  /** A shape of your own: points [[x, y, z], ...] and faces as lists of point numbers. */
+  mesh(name, points, faces, material, { group, smooth } = {}) {
+    return this.link(shapes.mesh(name, points, faces, material, smooth), group);
+  }
+
+  visible(objects, on) {
+    for (const o of objects) o.visible = on;
+  }
+
+  // ---------------- people and objects ----------------
   async add(name, options) {
     const list = await this.catalog();
     pick("object", name, Object.keys(list.objects));
-    const thing = new Thing(this.models, await this.models.load(`models/${list.objects[name].file}`), options);
+    const thing = new Thing(this.models, await this.models.load(asset(`models/${list.objects[name].file}`)), options);
     this.world.add(thing.root);
     return thing;
   }
@@ -175,8 +240,8 @@ export class Kit {
   async person(name, options) {
     const list = await this.catalog();
     pick("person", name, Object.keys(list.people));
-    this.moves ??= readMoves((await this.models.load(`models/${list.people.hero.file}`)).animations);
-    const gltf = await this.models.load(`models/${list.people[name].file}`);
+    this.moves ??= readMoves((await this.models.load(asset(`models/${list.people.hero.file}`))).animations);
+    const gltf = await this.models.load(asset(`models/${list.people[name].file}`));
     const person = new Person(this.models, gltf, list.people[name], this.moves, list, name, options);
     this.world.add(person.root);
     return person;

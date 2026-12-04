@@ -1,12 +1,12 @@
 // An object from the library (cast.Thing). hold, open, reach and spout come later.
 import { holder } from "./models.js";
-import { FilmError } from "./maths.js";
+import { hex } from "./maths.js";
 
 const RAD = Math.PI / 180;
 
 export class Thing {
   constructor(models, gltf, { at = [0, 0, 0], turn = 0, scale = 1, colour = null } = {}) {
-    if (colour !== null && !/^[0-9a-fA-F]{6}$/.test(colour)) throw new FilmError(`colour is six letters and digits, such as "E8472F", not "${colour}".`);
+    if (colour !== null) hex(colour);
     const model = models.finish(gltf.scene.clone(true), colour);
     this.root = holder(model);
     this.at = at;

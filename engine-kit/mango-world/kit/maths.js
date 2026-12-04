@@ -121,3 +121,75 @@ export function lookAngles(target, place, facingDeg, scale) {
   const z = dz / scale - 1.45;
   return { side: clamp(Math.atan2(x, -y) * DEG, -85, 85) + 0, up: clamp(Math.atan2(z, Math.hypot(x, y)) * DEG, -40, 40) + 0 };
 }
+
+// ---------------- what the film page does with film.js ----------------
+const define = Object.defineProperty; // kept before any film code can swap it
+
+/** Properties a film cannot write or redefine; each reads the page's own value. */
+export function locked(target, values) {
+  for (const [name, get] of Object.entries(values)) define(target, name, { get, configurable: false, enumerable: true });
+}
+
+const number = (x) => typeof x === "number" && Number.isFinite(x);
+const need = (ok, message) => {
+  if (!ok) throw new FilmError(message);
+};
+
+/** film.js's exports, checked; DUR, LINES, EV and TEXTS come back as plain copies. */
+export function checkFilm(film) {
+  for (const name of ["DUR", "LINES", "EV", "TEXTS", "build", "update"]) need(name in film, `film.js must export ${name}`);
+  for (const name of ["build", "update"]) need(typeof film[name] === "function", `film.js must export ${name} as a function`);
+  const [DUR, LINES, EV, TEXTS] = JSON.parse(JSON.stringify([film.DUR, film.LINES, film.EV, film.TEXTS]));
+  need(number(DUR) && DUR > 0 && DUR <= 120, "DUR is the film's seconds: more than 0 and at most 120.");
+  need(LINES && typeof LINES === "object" && Object.values(LINES).every(number), "LINES says the second each voice line starts: { n01: 0.4 }.");
+  need(Array.isArray(EV) && EV.every((e) => number(e?.t) && typeof e.type === "string"), 'Every EV item needs a number t and a type, such as { t: 3.2, type: "pop" }.');
+  need(Array.isArray(TEXTS) && TEXTS.every((x) => typeof x?.id === "string" && typeof x.text === "string" && number(x.t0) && number(x.t1)), "Every TEXTS item needs id, text, t0 and t1.");
+  return { DUR, LINES, EV, TEXTS };
+}
+
+/** The film's one list of moments: its sounds, when each voice line starts, and when each text shows. */
+export function filmEvents({ EV, LINES, TEXTS }) {
+  return [
+    ...EV,
+    ...Object.entries(LINES).map(([id, t]) => ({ t, type: "line", id })),
+    ...TEXTS.map(({ id, text, style, t0, t1 }) => ({ t: t0, t1, type: "text", id, text, style })),
+  ].sort((a, b) => a.t - b.t);
+}
+
+/** "RRGGBB", or an error that says the form. */
+export function hex(colour) {
+  need(/^[0-9a-fA-F]{6}$/.test(colour), `colour is six letters and digits, such as "E8472F", not "${colour}".`);
+  return `#${colour}`;
+}
+
+// ---------------- tubes ----------------
+const plus = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a, otherwise) => {
+  const l = Math.hypot(...a);
+  return l > 1e-9 ? [a[0] / l, a[1] / l, a[2] / l] : otherwise;
+};
+
+/** The rings of points round a line, one at each of its points, mitred at the corners: [[{point, normal}]]. */
+export function tubeRings(points, radius, sides) {
+  const ways = []; // of each stretch; two points in one place keep the way before
+  for (let i = 1; i < points.length; i++) ways.push(unit(minus(points[i], points[i - 1]), ways[i - 2] ?? [0, 0, 1]));
+  let side = unit(cross(ways[0], Math.abs(ways[0][2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]), [1, 0, 0]);
+  return points.map((p, i) => {
+    const way = ways[Math.max(0, i - 1)];
+    const next = ways[Math.min(i, ways.length - 1)];
+    const normals = Array.from({ length: sides }, (_, j) => {
+      const a = (j / sides) * Math.PI * 2;
+      return plus(plus([0, 0, 0], side, Math.cos(a)), cross(way, side), Math.sin(a));
+    });
+    const cut = unit(plus(way, next), way); // the plane that halves the corner
+    const slope = Math.max(0.25, dot(way, cut)); // a corner that nearly doubles back does not run away
+    const ring = normals.map((normal) => ({ point: plus(plus(p, normal, radius), way, -(radius * dot(normal, cut)) / slope), normal }));
+    // carried round the corner: mirrored in the plane across the two ways, so the tube does not twist
+    const turn = unit(minus(next, way), null);
+    if (turn) side = unit(plus(side, turn, -2 * dot(side, turn)), side);
+    side = unit(plus(side, next, -dot(side, next)), side);
+    return ring;
+  });
+}

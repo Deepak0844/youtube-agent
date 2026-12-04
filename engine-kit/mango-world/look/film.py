@@ -1,4 +1,4 @@
-"""The street look test for the Blender kit. index.html draws the same shot from the same shot.json."""
+"""The street look test for the Blender kit. film.js draws the same shot from the same shot.json."""
 import json
 import os
 

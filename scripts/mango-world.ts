@@ -4,6 +4,8 @@
 //   npx tsx scripts/mango-world.ts check [light] [blur]   one picture of people and autos, to look at
 //   npx tsx scripts/mango-world.ts look [--stills] [--browser] [--lights sunny,night]
 //                                                         the same shot in both looks, side by side, with times
+//   npx tsx scripts/mango-world.ts pair <name> <film.py> <film.js> <t...> [--browser]
+//                                                         moments of any film in both looks, side by side
 //
 // Blender and the drawing wait until no other Blender is running.
 import { execFileSync, spawn } from "node:child_process";
@@ -54,13 +56,16 @@ async function blender(script: string, args: string[], cwd: string): Promise<str
 }
 
 /** The folder a page is drawn from: the film server serves only this one, and follows no links out of it. */
-async function filmFolder(page: "index" | "check"): Promise<string> {
+async function filmFolder(page: "film" | "check", film = path.join(WORLD, "look", "film.js")): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), "mango-world-"));
-  await cp(path.join(WORLD, "look", `${page}.html`), path.join(dir, "index.html"));
-  await cp(path.join(WORLD, "kit"), path.join(dir, "kit"), { recursive: true });
-  await cp(path.join(WORLD, "places"), path.join(dir, "places"), { recursive: true });
-  await cp(path.join(LIBRARY, "models"), path.join(dir, "models"), { recursive: true });
-  await cp(path.join(LIBRARY, "catalog.json"), path.join(dir, "catalog.json"));
+  // the layout a film of the app has: the page and film.js, and the kit with its library under world3d/
+  const world = path.join(dir, "world3d");
+  await cp(page === "film" ? path.join(WORLD, "film.html") : path.join(WORLD, "look", "check.html"), path.join(dir, "index.html"));
+  await cp(path.join(WORLD, "kit"), path.join(world, "kit"), { recursive: true });
+  await cp(path.join(WORLD, "places"), path.join(world, "places"), { recursive: true });
+  await cp(path.join(LIBRARY, "models"), path.join(world, "models"), { recursive: true });
+  await cp(path.join(LIBRARY, "catalog.json"), path.join(world, "catalog.json"));
+  await cp(film, path.join(dir, "film.js"));
   await cp(path.join(WORLD, "look", "shot.json"), path.join(dir, "shot.json"));
   return dir;
 }
@@ -99,6 +104,41 @@ async function check(light: string, blur: string): Promise<void> {
   await rm(dir, { recursive: true, force: true });
 }
 
+/** A folder in which run.py draws film.py with the Blender kit and the library. */
+async function blenderBox(film: string): Promise<string> {
+  const box = await mkdtemp(path.join(tmpdir(), "mango-blender-"));
+  await cp(path.resolve("engine-kit/blender/kit"), box, { recursive: true });
+  await mkdir(path.join(box, "world"));
+  await cp(path.join(LIBRARY, "models"), path.join(box, "world", "models"), { recursive: true });
+  await cp(path.join(LIBRARY, "catalog.json"), path.join(box, "world", "catalog.json"));
+  await cp(film, path.join(box, "film.py"));
+  return box;
+}
+
+async function pair(args: string[]): Promise<void> {
+  const browserOnly = args.includes("--browser");
+  const [name, py, js, ...times] = args.filter((a) => a !== "--browser");
+  if (!name || !py || !js || !times.length) throw new Error("pair <name> <film.py> <film.js> <t...>");
+  const out = path.join(OUT, name);
+  await mkdir(out, { recursive: true });
+  const dir = await filmFolder("film", path.resolve(js));
+  await free();
+  const { page, browser } = await open(dir, "");
+  const started = Date.now();
+  for (const t of times) await writeFile(path.join(out, `mango_${t}.png`), await draw(page, Number(t)));
+  console.log(`Mango: ${((Date.now() - started) / 1000 / times.length).toFixed(2)} s a still`);
+  await browser.close();
+  await closeServer();
+  await rm(dir, { recursive: true, force: true });
+  if (browserOnly) return;
+  const box = await blenderBox(path.resolve(py));
+  const printed = await blender(path.join(box, "run.py"), ["stills", ...times], box);
+  console.log(printed.split("\n").filter((l) => /FILM ERROR|Error|Warning|@@/.test(l)).join("\n"));
+  for (const t of times) ffmpeg(["-i", path.join(box, "out", "stills", `t_${t}.png`), "-i", path.join(out, `mango_${t}.png`), "-filter_complex", "hstack", path.join(out, `${t}.png`)]);
+  await rm(box, { recursive: true, force: true });
+  console.log(out);
+}
+
 async function look(args: string[]): Promise<void> {
   const stillsOnly = args.includes("--stills");
   const browserOnly = args.includes("--browser");
@@ -109,8 +149,8 @@ async function look(args: string[]): Promise<void> {
   const frames = shot.dur * 24;
   // both sides from the same code: the street is written out again, with this shot's open ground
   await exportPlace("street");
-  const film = await filmFolder("index");
-  await blender(path.join(WORLD, "export", "place.py"), ["ground", path.join(film, "shot.json"), film], WORLD);
+  const film = await filmFolder("film");
+  await blender(path.join(WORLD, "export", "place.py"), ["ground", path.join(film, "shot.json"), path.join(film, "world3d")], WORLD);
 
   const times: string[] = [];
   for (const light of lights) {
@@ -185,8 +225,9 @@ async function main(): Promise<void> {
   if (command === "export" && rest[0]) await exportPlace(rest[0]);
   else if (command === "check") await check(rest[0] ?? "sunny", rest[1] ?? "0");
   else if (command === "look") await look(rest);
+  else if (command === "pair") await pair(rest);
   else {
-    console.error("usage: mango-world.ts export <place> | check [light] [blur] | look [--stills] [--browser] [--lights a,b]");
+    console.error("usage: mango-world.ts export <place> | check [light] [blur] | look [--stills] [--browser] [--lights a,b] | pair <name> <film.py> <film.js> <t...>");
     process.exitCode = 2;
   }
 }
