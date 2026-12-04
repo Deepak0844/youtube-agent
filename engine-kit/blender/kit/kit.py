@@ -418,6 +418,8 @@ class Kit:
             for p in self._people:
                 p.hand_over()
             bpy.context.view_layer.update()
+        for p in self._people:
+            p.reach_hands()
         self._shown = []
         tall = SENSOR / 2 / LENS  # half the picture's height at distance 1
         for card in self.cards.values():
