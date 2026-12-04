@@ -81,9 +81,15 @@ When the film shows a hole drilled or dug into the ground for water, use these r
 - `hole.casing(length, { amount, show })`: the casing pipe lowered on a cable; `amount` 0 to 1.
 - `hole.pump(depth, t, { running, flow: null, valve, hot: 0, show })`: a submersible pump hung on its riser pipe and cable. `depth` is how deep its bottom is; lower it by raising `depth` over time. `flow` is how far below ground the water in the riser reaches (null: empty). `valve: true` shows the one-way flap. `hot` 0 to 1 is a motor running dry.
 
+### Ready cut-open pieces
+
+When the topic is one of these, show it with the ready piece, never with your own drawing of it or of any of its parts.
+- Home water (ground sump, pump, roof tank, kitchen tap, sink, drain): use `kit.waterHome`; read `ref/guides/pieces/water-home.md` first.
+
 ## Before the owner sees it
 
 Check every item on your stills and contact sheets; fix before you stop:
+- A ready cut-open piece is used where one fits; none of its parts is drawn again.
 - The first shot shows the simplest, smallest version, so that each later fix visibly changes it.
 - The picture shows what the words say at that moment. When the words say water is gone, a tap is dry or something broke, that is what is seen: nothing on screen still shows it working.
 - The person's mood fits the line: worried or shocked on a problem, happy only on a fix or the payoff.

@@ -30,12 +30,14 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
   // of the library. The two 3D renderers share the style, the poster and the world's lists.
   const own = web ? KIT_WEB : KIT_3D;
   await cp(path.join(own, "guides", "TECHNIQUE.md"), path.join(guides, "TECHNIQUE.md"));
+  await cp(path.join(own, "guides", "pieces"), path.join(guides, "pieces"), { recursive: true });
   await cp(path.join(own, "style", "DEMO.md"), path.join(styleDir, "DEMO.md"));
   await cp(path.join(KIT_3D, "style", "poster.jpg"), path.join(styleDir, "poster.jpg"));
   await cp(path.join(own, "demo"), path.join(styleDir, "demo"), { recursive: true });
   // What the world holds: its names and pictures, never the model files (the helper puts those in the box itself).
   const world = path.join(scratch, "world");
   await cp(path.join(WORLD, "catalog.json"), path.join(world, "catalog.json"));
+  await trimPieces(path.join(world, "catalog.json"));
   await cp(path.join(WORLD, "sheets"), path.join(world, "sheets"), { recursive: true });
   if (filmDir) await addKept(world, path.join(filmDir, "kept3d"));
   const core = path.join(scratch, "core");
@@ -47,6 +49,14 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
     await cp(path.join(KIT_WEB, "kit"), kit, { recursive: true, filter: (from) => path.relative(path.join(KIT_WEB, "kit"), from) !== "fonts" });
   }
   return { refDirs: [...refDirs, { from: kit, to: "kit" }, ...(web ? [] : [{ from: path.join(KIT_3D, "skills"), to: "skills" }]), { from: world, to: "world" }, { from: core, to: "core" }] };
+}
+
+/** Every 3D film reads the catalogue in full: of each ready piece it keeps only what, the kit method and the guide. */
+async function trimPieces(file: string): Promise<void> {
+  const catalog = JSON.parse(await readFile(file, "utf8")) as { pieces?: Record<string, { what: string; kit: string; guide: string }> };
+  if (!catalog.pieces) return;
+  catalog.pieces = Object.fromEntries(Object.entries(catalog.pieces).map(([n, { what, kit, guide }]) => [n, { what, kit, guide }]));
+  await writeFile(file, JSON.stringify(catalog));
 }
 
 /** The owner's kept objects, as this film's copy holds them: listed with ours (ours wins on a name), each with its picture. */
