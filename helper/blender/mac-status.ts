@@ -16,7 +16,8 @@ export const macStatusDeps: StatusDeps = {
   // Blender's own version print: no script runs, so no sandbox is needed.
   version: () => exec(BLENDER, ["--factory-startup", "--version"], { timeout: 60_000 }).then((r) => /^Blender (\d+\.\d+\.\d+)/m.exec(r.stdout)?.[1] ?? null, () => null),
   async identity() {
-    const files = [RULES, path.join(import.meta.dirname, "probe.py"), path.join(import.meta.dirname, "selftest.ts"), path.join(import.meta.dirname, "sandbox.ts")];
+    // Also what takes a model file out of a box and checks it: the self-test covers that way out too.
+    const files = [RULES, ...["probe.py", "obj_escape.py", "selftest.ts", "sandbox.ts", "jobs.ts", "box.ts", "../../src/server/mango/model-file.ts", "../../engine-kit/blender/kit/run.py", "../../engine-kit/blender/kit/objects.py"].map((f) => path.join(import.meta.dirname, f))];
     const hash = createHash("sha256").update(release()).update(String((await stat(BLENDER)).mtimeMs));
     for (const f of files) hash.update(await readFile(f));
     return hash.digest("hex");

@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runBlenderJob, LIMITS, type BlenderDeps } from "../../helper/blender/jobs";
 import { blenderRequestSchema, type BlenderJob } from "@/server/mango/blender-jobs";
+import { syncFilm } from "@/server/mango/sync";
 
 // SECURITY CONTROL: what the helper lets into a Blender box and out of it, and when it stops a job. A stand-in program
 // plays Blender; the sandbox itself is proven on the Mac by its self-test.
@@ -23,7 +24,7 @@ beforeEach(() => {
   mkdirSync(path.join(film, "voice"), { recursive: true });
   mkdirSync(path.join(root, "kit"));
   writeFileSync(path.join(root, "kit", "run.py"), "KIT RUN");
-  for (const f of ["kit.py", "cast.py", "world.py", "overlay.py", "borewell.py"]) writeFileSync(path.join(root, "kit", f), "KIT");
+  for (const f of ["kit.py", "cast.py", "world.py", "overlay.py", "borewell.py", "objects.py"]) writeFileSync(path.join(root, "kit", f), "KIT");
   mkdirSync(path.join(root, "world", "models"), { recursive: true });
   writeFileSync(path.join(root, "world", "catalog.json"), "{}");
   writeFileSync(path.join(root, "world", "models", "auto.glb"), "AUTO");
@@ -58,7 +59,7 @@ const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catc
 
 describe("blender job shapes", () => {
   const ok = (j: unknown, size = "1080x1920") => blenderRequestSchema.safeParse({ videoId: ID, size, job: j }).success;
-  it("accepts the six jobs and nothing else", () => {
+  it("accepts the seven jobs and nothing else", () => {
     for (const j of [{ kind: "b_meta" }, { kind: "b_stills", times: [0, 1.5] }, { kind: "b_same", times: [1] }, { kind: "b_frames", from: 1, to: 120, total: 300 }, { kind: "b_encode", total: 300 }, { kind: "b_clean" }]) expect(ok(j), j.kind).toBe(true);
     for (const j of [
       { kind: "b_shell" }, { kind: "b_meta", extra: 1 }, { kind: "b_stills", times: [] }, { kind: "b_stills", times: [121] }, { kind: "b_same", times: [1, 2, 3, 4, 5] },
@@ -68,6 +69,10 @@ describe("blender job shapes", () => {
     expect(ok({ kind: "b_meta" }, "1920x1080")).toBe(false);
     expect(ok({ kind: "b_meta" }, "720x1280")).toBe(true);
     expect(ok({ kind: "b_meta" }, "1280x720")).toBe(false);
+  });
+  it("takes an object by a plain name and nothing more", () => {
+    expect(ok({ kind: "b_object", name: "crane" })).toBe(true);
+    for (const j of [{ kind: "b_object", name: "../x" }, { kind: "b_object", name: "Crane" }, { kind: "b_object", name: "a" }, { kind: "b_object" }, { kind: "b_object", name: "crane", extra: 1 }]) expect(ok(j), JSON.stringify(j)).toBe(false);
   });
 });
 
@@ -95,8 +100,13 @@ describe("the box", () => {
     return seen;
   };
   it("holds every file of the kit, over any of the film's own", async () => {
-    for (const f of ["run.py", "kit.py", "cast.py", "world.py", "overlay.py", "borewell.py"]) writeFileSync(path.join(film, f), "THE FILM'S");
-    expect(await look((box) => ["run.py", "kit.py", "cast.py", "world.py", "overlay.py", "borewell.py"].map((f) => readFileSync(path.join(box, f), "utf8")))).toEqual(["KIT RUN", "KIT", "KIT", "KIT", "KIT", "KIT"]);
+    const kit = ["run.py", "kit.py", "cast.py", "world.py", "overlay.py", "borewell.py", "objects.py"];
+    for (const f of kit) writeFileSync(path.join(film, f), "THE FILM'S");
+    expect(await look((box) => kit.map((f) => readFileSync(path.join(box, f), "utf8")))).toEqual(["KIT RUN", "KIT", "KIT", "KIT", "KIT", "KIT", "KIT"]);
+  });
+  it("holds the film's own object files", async () => {
+    writeFileSync(path.join(film, "obj_crane.py"), "THE CRANE");
+    expect(await look((box) => readFileSync(path.join(box, "obj_crane.py"), "utf8"))).toBe("THE CRANE");
   });
   it("holds the model library", async () => {
     writeFileSync(path.join(root, "world", "models", "notes.txt"), "not a model");
@@ -336,5 +346,124 @@ describe("limits", () => {
   });
   it("stops a job whose box grows too big", async () => {
     expect((await stopped({ boxBytes: 2 * 1024 * 1024 }, { fill: 4 * 1024 * 1024 })).error).toMatch(/disk space/);
+  });
+});
+
+describe("building one object", () => {
+  // A real export of our own library: small, and it passes the check.
+  const GOOD = readFileSync("engine-kit/cartoon-world/models/cone.glb");
+  const INFO = { size: [0.4, 0.4, 0.6], colours: [], wheels: false, swing: null };
+  const good = { glb: GOOD.toString("base64"), info: INFO };
+  const CRANE: BlenderJob = { kind: "b_object", name: "crane" };
+  const made = () => (existsSync(path.join(film, "objects3d")) ? readdirSync(path.join(film, "objects3d")).sort() : []);
+  const linked = () => {
+    const file = path.join(root, "private.glb");
+    writeFileSync(file, GOOD);
+    return file;
+  };
+
+  beforeEach(() => writeFileSync(path.join(film, "obj_crane.py"), "THE CRANE"));
+
+  it("does not fail when the same object is asked for twice at once", async () => {
+    plan({ object: good });
+    expect((await Promise.all([job(CRANE), job(CRANE)])).map((r) => r.code)).toEqual([0, 0]);
+    expect(made()).toEqual(["crane.glb", "crane.jpg", "crane.json"]);
+  });
+
+  it("brings out the checked model file, the picture and what is known, and removes its boxes", async () => {
+    plan({ object: good });
+    expect(await job(CRANE)).toMatchObject({ code: 0 });
+    expect(runs().map((r) => [r.mode, ...r.rest])).toEqual([["object", "crane"]]);
+    expect(made()).toEqual(["crane.glb", "crane.jpg", "crane.json"]);
+    expect(readFileSync(path.join(film, "objects3d", "crane.glb"))).toEqual(GOOD);
+    expect(JSON.parse(readFileSync(path.join(film, "objects3d", "crane.json"), "utf8"))).toEqual(INFO);
+    expect(boxes()).toEqual([]);
+  });
+
+  const outside = Buffer.from('{"asset":{"version":"2.0"},"buffers":[{"uri":"http://example.com/x"}]}'.padEnd(72));
+  const withUri = Buffer.concat([Buffer.from("676c5446020000000000000048000000" + "4a534f4e", "hex"), outside, Buffer.from("0000000042494e00", "hex")]);
+  withUri.writeUInt32LE(withUri.length, 8);
+
+  it.each([
+    ["a link", () => ({ ...good, glb: undefined, link: linked() })],
+    ["a folder", () => ({ ...good, glb: undefined, folder: true })],
+    ["over 1 MB", () => ({ ...good, glb: Buffer.concat([GOOD, Buffer.alloc(1_048_577)]).toString("base64") })],
+    ["a link outside itself", () => ({ ...good, glb: withUri.toString("base64") })],
+    ["not there", () => ({ info: INFO })],
+    ["described out of range", () => ({ ...good, info: { ...INFO, size: [99, 1, 1] } })],
+    ["described with more than we know", () => ({ ...good, info: { ...INFO, run: "x" } })],
+    ["described in words that are not JSON", () => ({ ...good, info: "{" })],
+    ["without a picture", () => ({ ...good, noPicture: true })],
+  ])("takes nothing when the model is %s, and says why", async (_, object) => {
+    plan({ object: object() });
+    expect(await job(CRANE)).toMatchObject({ code: 1, timedOut: false });
+    expect(made()).toEqual([]);
+    expect(lines.filter((l) => l.startsWith("FILM ERROR:"))).toHaveLength(1);
+    expect(boxes()).toEqual([]);
+  });
+
+  it("leaves nothing of an earlier try after a failed one", async () => {
+    plan({ object: good });
+    await job(CRANE);
+    plan({ object: good, exit: 3 });
+    expect(await job(CRANE)).toMatchObject({ code: 3 });
+    expect(made()).toEqual([]);
+  });
+
+  it("never removes through a linked objects3d folder", async () => {
+    const dir = path.join(root, "private");
+    mkdirSync(dir);
+    writeFileSync(path.join(dir, "crane.glb"), "mine");
+    symlinkSync(dir, path.join(film, "objects3d"));
+    plan({ object: good });
+    await job(CRANE);
+    expect(readFileSync(path.join(dir, "crane.glb"), "utf8")).toBe("mine"); // the link went, not what it pointed at
+    expect(readdirSync(dir)).toEqual(["crane.glb"]);
+  });
+
+  it.each([CRANE, { kind: "b_stills", times: [1] }, { kind: "b_frames", from: 1, to: 1, total: 1 }] as BlenderJob[])("refuses a third object file ($kind)", async (j) => {
+    writeFileSync(path.join(film, "obj_roller.py"), "x");
+    writeFileSync(path.join(film, "obj_digger.py"), "x");
+    plan({ object: good });
+    expect((await job(j)).error).toMatch(/at most 2 new objects/);
+    expect(runs()).toEqual([]);
+  });
+});
+
+describe("kept objects in the box", () => {
+  const kept = (files: Record<string, string>) => {
+    mkdirSync(path.join(film, "kept3d"), { recursive: true });
+    for (const [name, body] of Object.entries(files)) writeFileSync(path.join(film, "kept3d", name), body);
+  };
+  const inBox = async () => {
+    let seen: string[] = [];
+    const base = deps();
+    await job({ kind: "b_stills", times: [1] }, { deps: deps({ command: (box, script, args) => { seen = (readdirSync(path.join(box, "world"), { recursive: true }) as string[]).filter((f) => f.startsWith("mine")).sort(); return base.command(box, script, args); } }) });
+    return seen;
+  };
+  const key = async () => {
+    await job({ kind: "b_frames", from: 1, to: 1, total: 1 });
+    return keys();
+  };
+
+  it("puts the film's copy of the kept objects under world/mine", async () => {
+    kept({ "catalog.json": '{"crane":{}}', "crane.glb": "CRANE", "notes.txt": "no", "Bad_Name.glb": "no" });
+    expect(await inBox()).toEqual(["mine", path.join("mine", "catalog.json"), path.join("mine", "crane.glb")]);
+  });
+  it("adds nothing, and keeps the same frames, for a film with no kept objects", async () => {
+    const before = await key();
+    kept({ "catalog.json": "{}" });
+    expect(await inBox()).toEqual([]);
+    expect(await key()).toEqual(before);
+  });
+});
+
+describe("what the AI cannot write", () => {
+  // The data folder is on a Mac disk, where Kept3d and kept3d are one folder.
+  it.each(["kept3d", "objects3d", "Kept3d", "OBJECTS3D", "Frames3d"])("refuses a %s folder in the AI's film", async (name) => {
+    const work = path.join(root, "work");
+    mkdirSync(path.join(work, "film", name), { recursive: true });
+    writeFileSync(path.join(work, "film", name, "catalog.json"), "{}");
+    await expect(syncFilm(work, film)).rejects.toThrow(/made by the app/);
   });
 });

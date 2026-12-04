@@ -144,6 +144,9 @@ export const AUDIT_EVENTS = {
   // Phase 4 sound tab (detail: video id, session id, library item id or stage run id; never a file path)
   "sound.bed_chosen": "The owner picked the music bed for a video (or removed it)",
   "sound.ear_ok": "The owner listened and ticked that the sound is OK",
+  // 3D films' own objects (detail: video id, object name, session id)
+  "object.kept": "The owner kept an object a film built, for later films to use",
+  "object.removed": "The owner removed a kept object",
   // Phase 6.3 ideas (detail: idea id, video id, session id, counts; never idea text or source links)
   "idea.added": "The owner added an idea to the backlog (detail: idea id, source count, session id)",
   "ideas.researched": "The idea researcher ran one capped model call and added proposed ideas; nothing was drafted or approved (detail: who asked, ideas added, model cost in micro-USD)",

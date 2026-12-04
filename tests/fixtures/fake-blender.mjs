@@ -21,6 +21,16 @@ if (mode === "frames") {
     console.log(`@@ frame ${n} 0.1s`);
   }
 }
+if (mode === "object") {
+  const o = plan.object ?? {};
+  console.log(`object ${rest[0]}`);
+  const glb = path.join(out, "object.glb");
+  if (o.link) symlinkSync(o.link, glb);
+  else if (o.folder) mkdirSync(glb);
+  else if (o.glb !== undefined) writeFileSync(glb, Buffer.from(o.glb, "base64"));
+  if (o.info !== undefined) writeFileSync(path.join(out, "object.json"), typeof o.info === "string" ? o.info : JSON.stringify(o.info));
+  if (!o.noPicture) png("object.png");
+}
 if (plan.evil) {
   png("frames/f_9999.png");
   png("frames/evil.sh", Buffer.from("#!/bin/sh"));

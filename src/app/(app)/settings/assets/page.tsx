@@ -3,7 +3,11 @@ import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { loadAssetSettings } from "@/server/db/asset-settings";
 import { getPool } from "@/server/db/pool";
+import { mediaSigner } from "@/server/db/queue-data";
+import { listKept } from "@/server/storage/model-library";
+import { storageRoot } from "@/server/storage/paths";
 import { AssetSettingsForm } from "./asset-settings-form";
+import { KeptObjects } from "./kept-objects";
 import { RetentionPanel } from "./retention-panel";
 
 export const metadata = { title: "Asset settings" };
@@ -20,6 +24,8 @@ export default function AssetSettings() {
 async function Owned() {
   await requireOwner();
   const view = await loadAssetSettings(getPool());
+  const sign = await mediaSigner(getPool());
+  const objects = (await listKept(storageRoot())).map((k) => ({ name: k.name, size: k.info.size, src: sign?.(`assets/library3d/${k.name}.jpg`) ?? null }));
   return (
     <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
       <h1 className="text-page-title font-semibold tracking-tight xl:col-span-2">Asset settings</h1>
@@ -43,6 +49,13 @@ async function Owned() {
           worker also does this on its own every few hours. Look first, then delete.
         </p>
         <RetentionPanel />
+      </section>
+      <section aria-labelledby="objects-h" className="flex flex-col gap-3 rounded-card border border-border bg-surface p-pad xl:col-span-2">
+        <h2 id="objects-h" className="text-title font-semibold">Kept 3D objects</h2>
+        <p className="m-0 max-w-[60ch] text-body text-muted">
+          Machines and tools that a 3D film built and you kept. New films can use them. A film that has already started keeps its own copy.
+        </p>
+        <KeptObjects objects={objects} />
       </section>
     </div>
   );

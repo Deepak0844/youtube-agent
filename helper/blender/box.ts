@@ -10,8 +10,11 @@ const MAX_INPUT = 20 * 1024 * 1024;
 const FILM_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(py|json|txt)$/;
 const VOICE_FILES = ["dur.json", "words.json"];
 const CARD_FILE = /^([a-z0-9_-]{1,40}\.png|index\.json)$/;
-const KIT_FILES = ["run.py", "kit.py", "cast.py", "world.py", "overlay.py", "borewell.py"];
+const KIT_FILES = ["run.py", "kit.py", "cast.py", "world.py", "overlay.py", "borewell.py", "objects.py"];
 const MODEL_FILE = /^[a-z0-9-]{1,60}\.glb$/;
+const OBJECT_FILE = /^obj_.*\.py$/i;
+const MAX_OBJECT_FILES = 2;
+const MAX_KEPT_LIST = 256 * 1024;
 /** The film's own files that never change a picture, or that the app makes from the film. */
 const NOT_STAGED = new Set(["mix.py", "events.json", "texts3d.json", ".synced.json"]);
 const NOT_IN_KEY = new Set(["cues.json", "lines.json", "FRAMES.json"]);
@@ -36,7 +39,9 @@ const isDir = async (d: string) => (await lstat(d).catch(() => null))?.isDirecto
 export async function stageBox(box: string, filmDir: string, kitDir: string, worldDir: string): Promise<void> {
   await noLinks(filmDir);
   for (const d of [".home", ".tmp", "out"]) await mkdir(path.join(box, d), { recursive: true });
-  for (const e of await readdir(filmDir, { withFileTypes: true })) {
+  const entries = await readdir(filmDir, { withFileTypes: true });
+  if (entries.filter((e) => OBJECT_FILE.test(e.name)).length > MAX_OBJECT_FILES) throw new Error(`A film may build at most ${MAX_OBJECT_FILES} new objects: it has more obj_*.py object files than that.`);
+  for (const e of entries) {
     if (e.isFile() && FILM_FILE.test(e.name) && !NOT_STAGED.has(e.name)) await copyInto(path.join(filmDir, e.name), path.join(box, e.name));
   }
   for (const f of VOICE_FILES) {
@@ -50,6 +55,27 @@ export async function stageBox(box: string, filmDir: string, kitDir: string, wor
   // The whole library, not a list the film gives. Nothing of the film is ever put in world/.
   await copyInto(path.join(worldDir, "catalog.json"), path.join(box, "world", "catalog.json"));
   for (const f of await readdir(path.join(worldDir, "models"))) if (MODEL_FILE.test(f)) await copyInto(path.join(worldDir, "models", f), path.join(box, "world", "models", f));
+  await stageKept(box, path.join(filmDir, "kept3d"));
+}
+
+/**
+ * The owner's kept objects, as the copy the app made for this film. Nothing is added when there are none: even an empty
+ * file would change pictureKey, and a film made before would draw its finished frames again.
+ */
+async function stageKept(box: string, kept: string): Promise<void> {
+  const list = path.join(kept, "catalog.json");
+  if (!(await lstat(list).catch(() => null))?.isFile()) return;
+  const fh = await openRegular(list);
+  let names: string[] = [];
+  try {
+    if ((await fh.stat()).size <= MAX_KEPT_LIST) names = Object.keys(JSON.parse(await fh.readFile("utf8")) as object);
+  } finally {
+    await fh.close();
+  }
+  if (!names.length) return;
+  const to = path.join(box, "world", "mine");
+  await copyInto(list, path.join(to, "catalog.json"));
+  for (const f of await readdir(kept)) if (MODEL_FILE.test(f)) await copyInto(path.join(kept, f), path.join(to, f));
 }
 
 /** Names the version of everything that decides how a frame looks. Frames drawn under another key are not reused. */
@@ -101,6 +127,23 @@ export async function takePng(box: string, from: string, to: string, maxBytes: n
     return true;
   } catch {
     return false;
+  }
+}
+
+/** One file out of the box as bytes. Null when it is missing, a link, not a plain file or over the size. */
+export async function readFromBox(box: string, file: string, maxBytes: number): Promise<Buffer | null> {
+  try {
+    if (!(await reallyInBox(box, file))) return null;
+    const fh = await openRegular(file);
+    try {
+      if ((await fh.stat()).size > maxBytes) return null;
+      const bytes = await fh.readFile();
+      return bytes.length <= maxBytes ? bytes : null;
+    } finally {
+      await fh.close();
+    }
+  } catch {
+    return null;
   }
 }
 

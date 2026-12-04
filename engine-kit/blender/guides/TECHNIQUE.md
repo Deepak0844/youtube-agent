@@ -158,6 +158,23 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 - Wheels turn with `rolled` (metres). `open` (0 to 1): `house-a` and `house-c` swing the front open to show empty rooms (the catalogue's `rooms`: furnish them); `drill-lorry` raises its mast. `reach` (metres below ground, mast up first): `drill-lorry`.
 - `ceiling-fan` hangs from its z and spins with `turn` (about `t * 300`).
 
+### A thing we do not have
+
+Only when the story needs it and `ref/world/catalog.json` has nothing close, and only for a machine or a tool. Never an animal, a person or a whole place this way. At most 2 in a film. Objects of group `mine` in the catalogue are the owner's own: `kit.add` them like any other.
+
+Write `film/obj_<name>.py` (small letters, numbers, hyphens). It stands on z = 0, faces -Y, in metres, each side 0.05 to 30. Loading it makes nothing:
+
+```python
+INFO = {"colours": ["F2B21F"], "swing": None}  # or "swing": {"axis": "x", "closed": 0, "open": -35, "hinge": [x, y, z]}
+def make(kit):
+    return [every part you made with kit.box, cyl, ball, tube or from_bm]
+```
+
+- Colours from `kit.mat(name, colour, rough, metal)` only: no glow, nothing see-through, no pictures or patterns. A material named `main_...` takes `colour=`; a last word such as `_wood`, `_concrete` or `_rock` gives that surface.
+- A part named `wheel_...` turns with `rolled`: its axle runs along X and it touches z = 0. A part named `open_...` swings with `open` about `hinge`; give `swing` exactly when there are such parts. They all swing together, as one piece.
+- Solid, rounded, chunky and colourful, like the library. Under 20,000 triangles.
+- `object_check("<name>")` shows it beside the hero. Fix what is wrong once, then use `kit.add("<name>")` as any object.
+
 ## 11. Assets, credits and fonts
 
 Everything comes from the app's library or is made in code, so `film/CREDITS` lists only what you used that is not yours. Fonts belong to the app.

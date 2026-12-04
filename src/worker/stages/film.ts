@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { copyFile, lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type pg from "pg";
 import { KnownFailure } from "@/server/core/paid-call";
@@ -9,9 +9,11 @@ import { loadFilm, type FilmRow } from "@/server/db/films";
 import { approvedLook, approvedScript } from "@/server/db/stage-content";
 import { EngineLimitError } from "@/server/engine/limit";
 import { safeWorkPath } from "@/server/engine/mcp/work-paths";
+import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import type { ChildRegistry } from "@/server/render/child";
 import { filmScript } from "@/server/mango/content";
 import { filmDeps, type FilmWiring, type FilmWiringArgs } from "@/server/mango/deps";
+import { OBJECT_NAME } from "@/server/mango/model-file";
 import { isBlender } from "@/server/mango/prompts";
 import { runFilm, type FilmDeps, type FilmOutcome } from "@/server/mango/steps";
 import { parseLines, type FilmLine } from "@/server/mango/voice";
@@ -124,6 +126,48 @@ async function onApprovedPlan(deps: FilmStageDeps, ctx: StageContext, film: Film
   return wired;
 }
 
+/** The objects this film builds itself: its obj_<name>.py files, as the film was last drawn. */
+async function filmObjects(filmDir: string): Promise<string[]> {
+  const entries = await readdir(filmDir, { withFileTypes: true });
+  return entries.flatMap((e) => {
+    const name = /^obj_(.+)\.py$/.exec(e.name)?.[1];
+    return e.isFile() && name && OBJECT_NAME.test(name) ? [name] : [];
+  }).sort();
+}
+
+async function fileBytes(file: string): Promise<Buffer> {
+  const fh = await openRegular(file);
+  try {
+    return await fh.readFile();
+  } finally {
+    await fh.close();
+  }
+}
+
+/**
+ * Each new object's model file, picture and facts, made again from the finished film's own files, so that what the owner
+ * can keep is what the film shows. An object that cannot be made into a file is left out; the film stands without it.
+ */
+async function objectFiles(wiring: FilmWiring, ctx: StageContext): Promise<{ files: string[]; objects: string[] }> {
+  const files: string[] = [];
+  const objects: string[] = [];
+  for (const name of await filmObjects(wiring.filmDir)) {
+    if (!wiring.object) break;
+    try {
+      await wiring.object(name);
+      const made = ["glb", "jpg", "json"].map((ext) => ({ from: path.join(wiring.filmDir, "objects3d", `${name}.${ext}`), to: `object-${name}.${ext}` }));
+      for (const m of made) await copyRegular(m.from, path.join(ctx.attemptDir, m.to), 4 * 1024 * 1024);
+      files.push(...made.map((m) => m.to));
+      objects.push(name);
+    } catch (e) {
+      ctx.signal.throwIfAborted();
+      if (!(e instanceof KnownFailure)) throw e;
+      ctx.log(`the object ${name} cannot be kept: ${e.message}`);
+    }
+  }
+  return { files, objects };
+}
+
 /** A 3D film's test pictures: voice, then the drawing code and 1 to 6 frames of it, which the owner approves before the long render. */
 export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
   return async (ctx) => {
@@ -154,7 +198,10 @@ export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
     // Each picture's name carries the fingerprint of what the owner will see, so new pictures never pass for old ones.
     const pictures = await Promise.all(outcome.files.map((f) => readFile(path.join(wiring.outDir, f))));
     const code = (await wiring.readWork("film/film.py")) ?? "";
-    const filmSha = pictures.reduce((h, p) => h.update(p), createHash("sha256").update(code)).digest("hex");
+    const objects = await filmObjects(wiring.filmDir);
+    const hash = createHash("sha256").update(code);
+    for (const name of objects) hash.update(`\0obj_${name}.py\0`).update(await fileBytes(path.join(wiring.filmDir, `obj_${name}.py`)));
+    const filmSha = pictures.reduce((h, p) => h.update(p), hash).digest("hex");
     if (pictures.length === 0) throw new KnownFailure("No test picture could be drawn. Press Run again.");
     const files: string[] = [];
     for (const [i, from] of outcome.files.entries()) {
@@ -162,7 +209,7 @@ export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
       await copyFile(path.join(wiring.outDir, from), path.join(ctx.attemptDir, name));
       files.push(name);
     }
-    return { files, content: [{ kind: "look_frames", body: { files, filmSha, back: state.appliedLookSendBack ?? null } }], result: { pictures: files.length } };
+    return { files, content: [{ kind: "look_frames", body: { files, filmSha, objects, back: state.appliedLookSendBack ?? null } }], result: { pictures: files.length } };
   };
 }
 
@@ -200,6 +247,7 @@ export function filmRenderAttempt(deps: FilmStageDeps): AttemptHandler {
       await copyFile(source, path.join(ctx.attemptDir, to));
       files.push(to);
     }
-    return { files, result: { warnings: outcome.failures } };
+    const made = await objectFiles(wiring, ctx);
+    return { files: [...files, ...made.files], result: { warnings: outcome.failures, objects: made.objects } };
   };
 }

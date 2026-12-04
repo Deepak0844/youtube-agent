@@ -79,8 +79,23 @@ class Library:
     def __init__(self):
         with open(os.path.join(WORLD, "catalog.json"), encoding="utf-8") as f:
             self.catalog = json.load(f)
+        # The owner's kept objects, when this film has some. Ours wins on a name clash.
+        mine = os.path.join(WORLD, "mine", "catalog.json")
+        if os.path.isfile(mine):
+            with open(mine, encoding="utf-8") as f:
+                for name, entry in json.load(f).items():
+                    self.catalog["objects"].setdefault(name, entry)
         self._moves = None
         self._once = {}
+
+    def adopt(self, name, parts, entry):
+        """Takes in an object the film built itself: from now on it is copied like one of the library's."""
+        file = f"built:{name}"
+        for o in parts:
+            for c in o.users_collection:
+                c.objects.unlink(o)
+        self._once[file] = parts
+        self.catalog["objects"][name] = {**entry, "group": "built", "file": file}
 
     def load(self, file):
         """The new objects a model file brings, with its actions removed again."""

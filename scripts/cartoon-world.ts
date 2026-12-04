@@ -5,14 +5,16 @@
 //   npm run cartoon-world -- places <place> <light>  the same in one light, for a quick look (.data/cartoon-world/place-<place>.jpg)
 //   npm run cartoon-world -- places          puts the wide views drawn last together (sheets/places.jpg)
 //   npm run cartoon-world -- clip <show>     draws a short video (.data/cartoon-world/<show>.mp4)
+//   npm run cartoon-world -- object <name>   builds shows/obj_<name>.py as a film would (.data/cartoon-world/object-<name>.*)
 // The shows are films like any other: drawn by the helper's own jobs, inside the sandbox.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { drawCaptions } from "../helper/blender/captions";
 import { LIMITS, runBlenderJob, type BlenderDeps } from "../helper/blender/jobs";
 import { BLENDER, RULES, sandboxCommand } from "../helper/blender/sandbox";
 import { BATCH_FRAMES, BLENDER_FPS, type BlenderJob } from "../src/server/mango/blender-jobs";
+import { modelProblem } from "../src/server/mango/model-file";
 
 const WORLD = path.resolve("engine-kit/cartoon-world");
 const OUT = ".data/cartoon-world";
@@ -33,6 +35,9 @@ async function open(show: string, setting = "") {
   // "hero" holds the ground the other shows stand on.
   copyFileSync(path.join(WORLD, "shows", "hero.py"), path.join(film, "hero.py"));
   writeFileSync(path.join(film, "film.py"), setting + readFileSync(path.join(WORLD, "shows", `${show}.py`), "utf8"));
+  // A show that builds its own object brings the object's file, as a film does.
+  const own = path.join(WORLD, "shows", `obj_${show}.py`);
+  if (existsSync(own)) copyFileSync(own, path.join(film, `obj_${show}.py`));
   const deps: BlenderDeps = {
     command: (box, script, args) => sandboxCommand({ blender: BLENDER, rules: RULES, box, script, args }),
     kitDir: path.resolve("engine-kit/blender/kit"), worldDir: WORLD, limits: LIMITS,
@@ -48,6 +53,17 @@ async function open(show: string, setting = "") {
   await run({ kind: "b_meta" });
   const { dur } = JSON.parse(readFileSync(path.join(film, "events.json"), "utf8")) as { dur: number };
   return { film, run, dur };
+}
+
+/** The object job on its own: what comes out of the box, and what the checker says of it. */
+async function object(name: string) {
+  const { film, run } = await open(name);
+  await run({ kind: "b_object", name });
+  for (const ext of ["glb", "jpg", "json"]) copyFileSync(path.join(film, "objects3d", `${name}.${ext}`), path.join(OUT, `object-${name}.${ext}`));
+  const glb = readFileSync(path.join(OUT, `object-${name}.glb`));
+  console.log(`model file ${Math.round(glb.length / 1024)} KB, checker: ${modelProblem(glb) ?? "safe"}`);
+  console.log(readFileSync(path.join(OUT, `object-${name}.json`), "utf8"));
+  console.log(path.resolve(OUT, `object-${name}.jpg`));
 }
 
 /** One still for each second of the show, as one picture. */
@@ -115,7 +131,8 @@ const go = async () => {
   if (what === "sheet" && name) return sheet(name);
   if (what === "places") return places(name, light);
   if (what === "clip" && name) return clip(name);
-  throw new Error("npm run cartoon-world -- build [name] | sheet <show> | places [place] [light] | clip <show>");
+  if (what === "object" && name) return object(name);
+  throw new Error("npm run cartoon-world -- build [name] | sheet <show> | places [place] [light] | clip <show> | object <name>");
 };
 go().catch((e: unknown) => {
   console.error(e instanceof Error ? e.message : e);

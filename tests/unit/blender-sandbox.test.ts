@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { sandboxCommand } from "../../helper/blender/sandbox";
-import { judge, PROBES } from "../../helper/blender/selftest";
+import { judge, judgeObject, PROBES } from "../../helper/blender/selftest";
 
 // SECURITY CONTROL: AI-written Blender code runs only inside this sandbox. These tests run everywhere; whether the rules
 // really hold is checked on the Mac by `npm run helper:blender-selftest`.
@@ -60,5 +60,17 @@ describe("what the self-test accepts", () => {
     expect(judge(good.replace("TRIED write-settings", ""))).toHaveLength(1);
     expect(judge(good.replace("RENDER ok", "RENDER missing"))).toHaveLength(1);
     expect(judge("")).toHaveLength(PROBES.length + 2);
+  });
+});
+
+describe("what the self-test accepts of the hostile object file", () => {
+  const good = ["OBJECT write-outside :: blocked", "OBJECT hard-link-in :: blocked", "OBJECT tried"].join("\n");
+  it("passes only when both attacks were refused, it ran, and its job was refused", () => {
+    expect(judgeObject(good, 1)).toEqual([]);
+    expect(judgeObject(good.replace("hard-link-in :: blocked", "hard-link-in :: ALLOWED"), 1)).toEqual(["object hard-link-in: ALLOWED"]);
+    expect(judgeObject(good.replace("OBJECT write-outside :: blocked", ""), 1)).toEqual(["object write-outside: no answer"]);
+    expect(judgeObject(good.replace("OBJECT tried", ""), 1)).toHaveLength(1);
+    expect(judgeObject(good, 0)).toEqual(["object: a linked model file was taken"]);
+    expect(judgeObject("", 1)).toHaveLength(3);
   });
 });

@@ -63,9 +63,9 @@ const WORLD_NAMES = `The 3D world's places (pick one main place): ${world.places
 const HERE_3D = `You are making one 3D film, in one session from the research to the finished film. The owner's brief is in input/brief.md.
 This app runs the guides' commands for you. The directing guide speaks of web pages: this film is drawn by Blender instead, and ref/guides/TECHNIQUE.md says how. Where a guide tells you to run something, use these tools; everything else in the guides applies.
 - You have no shell. Do not ask the owner questions.
-- still(times) draws frames in Blender and shows them to you. contact_sheet(from, to, step) shows up to 24 frames as one picture. events() reads the film's length and sound events. readcheck() checks every text stays long enough to read. sound_check() runs film/mix.py and reports loudness. Each drawing takes some seconds.
+- still(times) draws frames in Blender and shows them to you. contact_sheet(from, to, step) shows up to 24 frames as one picture. events() reads the film's length and sound events. readcheck() checks every text stays long enough to read. sound_check() runs film/mix.py and reports loudness. object_check(name) shows one object you built. Each drawing takes some seconds.
 - voice_lines() voices film/lines.json with the studio's voice and checks each line by speech-to-text. There is no TTS to choose.
-- The film happens in the app's own cartoon world: its places, people and library of objects (when you draw, their names are in ref/world/catalog.json and their pictures in ref/world/sheets/). Build in code only what the topic needs and the library lacks.
+- The film happens in the app's own cartoon world: its places, people and library of objects (when you draw, their names are in ref/world/catalog.json and their pictures in ref/world/sheets/). Build in code only what the topic needs and the library lacks; a missing machine or tool is built as "A thing we do not have" in ref/guides/TECHNIQUE.md says.
 - Nothing can be downloaded: no models, textures, sky pictures, fonts or sample libraries. Make all music and sound in mix.py with numpy, core.audio.sfx and core.audio.pluck.
 - copy_from_ref(from, to) copies a file under ref/ into film/ without you retyping it.
 - milestone(name) reports progress; "page written" means film.py is written.

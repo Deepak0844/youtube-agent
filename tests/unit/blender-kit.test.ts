@@ -54,6 +54,25 @@ describe("blender kit", () => {
     expect(readFileSync("helper/blender/box.ts", "utf8")).toContain('"borewell.py"');
     for (const m of ["kit.borewell(", "hole.casing(", "hole.pump(", "hole.bucket(", "hole.chips(", "Before the owner sees it"]) expect(read("guides/TECHNIQUE.md")).toContain(m);
   });
+  // A film may build an object we do not have. The demo crane shows the contract of its file.
+  it("builds a film's own object, and the demo crane follows the contract", () => {
+    expect(readFileSync("helper/blender/box.ts", "utf8")).toContain('"objects.py"');
+    expect(read("kit/kit.py")).toContain("objects.exists(name)");
+    expect(read("kit/run.py")).toContain('mode == "object"');
+    const crane = readFileSync("engine-kit/cartoon-world/shows/obj_crane.py", "utf8");
+    for (const part of [/^INFO = \{/m, /^def make\(kit\):/m, /"wheel_/, /"open_arm"/, /kit\.tube\(/, /"main_paint"/]) expect(crane).toMatch(part);
+    expect(readFileSync("engine-kit/cartoon-world/shows/crane.py", "utf8")).toContain('kit.add("crane"');
+  });
+  it("exports an object's own parts only, in plain colours, before anybody is loaded", () => {
+    const run = read("kit/run.py");
+    for (const part of ["use_selection=True", "export_animations=False", "export_texcoords=False", "export_cameras=False", "export_lights=False"]) expect(run).toContain(part);
+    expect(run.indexOf("export_scene.gltf")).toBeLessThan(run.indexOf('kit.person("hero"'));
+    expect(run).not.toMatch(/export_extras=True/);
+  });
+  it("reads the owner's kept objects, ours winning on a name", () => {
+    expect(read("kit/cast.py")).toContain('os.path.join(WORLD, "mine", "catalog.json")');
+    expect(read("kit/cast.py")).toContain('self.catalog["objects"].setdefault(name, entry)');
+  });
   it("moves a word caption up when a face is behind it", () => {
     expect(read("kit/kit.py")).toContain("WORD_Y_UP if self._face_at(");
   });

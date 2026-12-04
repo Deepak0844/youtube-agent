@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildEngineConfig } from "@/server/core/engine-config";
+import { KnownFailure } from "@/server/core/paid-call";
 import { scriptSchema } from "@/server/core/script-contract";
 import { createStageContext } from "@/server/core/stage-handler";
 import { approvalReaders } from "@/server/db/approval-readers";
@@ -66,7 +67,7 @@ async function world(plan: Action[], o: { three?: boolean } = {}) {
     return { finalPath: path.join(out, "final.mp4"), failures: [] };
   };
   /** A stand-in for the Mac's 3D renderer: `why` is what the helper says when it cannot draw. */
-  const mac = { why: null as string | null, drawn: 0 };
+  const mac = { why: null as string | null, drawn: 0, exported: [] as string[], objectFails: null as Error | null };
   const three = {
     ready: async () => mac.why,
     clean: async () => undefined,
@@ -78,6 +79,16 @@ async function world(plan: Action[], o: { three?: boolean } = {}) {
       return { where: "gpu", files, code: 0, lines: [] };
     },
     finish: async () => ({ finalPath: "", mixPath: "" }),
+    /** As the helper does: the model of film/obj_<name>.py as it is now; the old one goes first. */
+    object: async (_ctx: unknown, _videoId: string, name: string) => {
+      mac.exported.push(name);
+      const film = path.join(root, "videos", videoId, "mango");
+      rmSync(path.join(film, "objects3d"), { recursive: true, force: true });
+      if (mac.objectFails) throw mac.objectFails;
+      mkdirSync(path.join(film, "objects3d"), { recursive: true });
+      const code = readFileSync(path.join(film, `obj_${name}.py`), "utf8");
+      for (const ext of ["glb", "jpg", "json"]) writeFileSync(path.join(film, "objects3d", `${name}.${ext}`), `${ext} of ${code}`);
+    },
   };
   const deps: FilmStageDeps = {
     ...(o.three && { renderer: three as unknown as FilmStageDeps["renderer"] }),
@@ -142,7 +153,9 @@ async function world(plan: Action[], o: { three?: boolean } = {}) {
     existsSync(path.join(bin, "log.jsonl")) ? readFileSync(path.join(bin, "log.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
   const film = async () => (await loadFilm(db.pool, videoId))!;
   const arg = (i: number, flag: string) => runs()[i]!.args[runs()[i]!.args.indexOf(flag) + 1];
-  return { session, mac, videoId, deps, say, engineRoot, voiced, seen, renders, queue, stopWorker, newWorker, next, again, approve, back, runs, film, arg };
+  /** What the AI would have left in the film's own folder. */
+  const filmFile = (name: string, text: string) => writeFileSync(path.join(root, "videos", videoId, "mango", name), text);
+  return { filmFile, session, mac, videoId, deps, say, engineRoot, voiced, seen, renders, queue, stopWorker, newWorker, next, again, approve, back, runs, film, arg };
 }
 
 describe("the plan stage", () => {
@@ -393,6 +406,74 @@ describe("a 3D film's test pictures", () => {
     await w.approve();
     await expect(w.again("look")).rejects.toThrow(/Only a 3D film/);
     expect(w.runs()).toHaveLength(1);
+  }, 60_000);
+});
+
+describe("a film's own new objects", () => {
+  const LOOK = { write: { "film/film.py": "DUR = 3", "film/FRAMES.json": "[1, 2]", "film/obj_crane.py": "crane one" } };
+  const body = async (videoId: string) => (await latestContent(db.pool, videoId, "look_frames"))!.body as { filmSha: string; objects: string[] };
+  const stored = (videoId: string, f: string) => path.join(root, "videos", videoId, f);
+  const FILES = ["object-crane.glb", "object-crane.jpg", "object-crane.json"];
+
+  async function atRender(o: { failing?: Error } = {}) {
+    const w = await world([PLAN, LOOK, BUILD], { three: true });
+    await w.next("draft");
+    await w.approve();
+    await w.next("look");
+    await w.approve("look");
+    w.mac.objectFails = o.failing ?? null;
+    return w;
+  }
+
+  it("are named on the test pictures, and none when there are none", async () => {
+    const w = await world([PLAN, LOOK], { three: true });
+    await w.next("draft");
+    await w.approve();
+    await w.next("look");
+    expect((await body(w.videoId)).objects).toEqual(["crane"]);
+  }, 60_000);
+
+  it("a changed object file changes the test pictures' fingerprint", async () => {
+    const shas: string[] = [];
+    for (const crane of ["crane one", "crane two"]) {
+      await db.reset();
+      rmSync(root, { recursive: true, force: true });
+      root = realpathSync(mkdtempSync(path.join(tmpdir(), "mstages-")));
+      const w = await world([PLAN, { write: { ...LOOK.write, "film/obj_crane.py": crane } }], { three: true });
+      await w.next("draft");
+      await w.approve();
+      await w.next("look");
+      shas.push((await body(w.videoId)).filmSha);
+    }
+    // the stand-in pictures are the same both times: only the object file differs
+    expect(shas[0]).not.toBe(shas[1]);
+  }, 120_000);
+
+  it("the film step keeps each one's model file, picture and facts, again on every try, from the file as it is then", async () => {
+    const w = await atRender();
+    const result = (await w.next("render")) as unknown as { files: string[]; objects: string[] };
+    expect(result.objects).toEqual(["crane"]);
+    expect(result.files).toEqual(expect.arrayContaining(["final.mp4", ...FILES]));
+    expect(readFileSync(stored(w.videoId, "object-crane.glb"), "utf8")).toBe("glb of crane one");
+    w.filmFile("obj_crane.py", "crane two");
+    const again = (await w.again("render")) as unknown as { files: string[]; objects: string[] };
+    expect(again.objects).toEqual(["crane"]);
+    expect(again.files).toEqual(expect.arrayContaining(FILES));
+    expect(readFileSync(stored(w.videoId, "object-crane.glb"), "utf8")).toBe("glb of crane two");
+    expect(w.mac.exported).toEqual(["crane", "crane"]);
+  }, 60_000);
+
+  it("one that cannot be made into a file does not stop the film, and is not listed", async () => {
+    const w = await atRender({ failing: new KnownFailure("FILM ERROR: obj_crane.py: too many triangles") });
+    const result = (await w.next("render")) as unknown as { files: string[]; objects: string[] };
+    expect(result.files).toContain("final.mp4");
+    expect(result.objects).toEqual([]);
+    expect(result.files.some((f) => f.startsWith("object-"))).toBe(false);
+  }, 60_000);
+
+  it("a stop while one is made stops the step", async () => {
+    const w = await atRender({ failing: new Error("cancelled") });
+    await expect(w.next("render")).rejects.toThrow("cancelled");
   }, 60_000);
 });
 

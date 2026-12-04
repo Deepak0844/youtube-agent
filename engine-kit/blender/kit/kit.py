@@ -12,6 +12,7 @@ from mathutils import Vector
 
 import borewell
 import cast
+import objects
 import overlay
 import world
 from cast import FilmError
@@ -185,7 +186,10 @@ class Kit:
 
     def add(self, name, at=(0, 0, 0), turn=0.0, scale=1.0, colour=None):
         """An object from the library. Move it with .set(at=..., turn=..., rolled=..., show=...) in update; some also
-        open (0 to 1) or reach (metres). To put it in somebody's hands: person.set(t, ..., hold=thing)."""
+        open (0 to 1) or reach (metres). To put it in somebody's hands: person.set(t, ..., hold=thing).
+        A name the library does not have is built from the film's obj_<name>.py."""
+        if name not in self.library.catalog["objects"] and objects.exists(name):
+            self.library.adopt(name, *objects.load(self, name))
         return cast.Thing(self.library, name, at, turn, scale, colour)
 
     def travel(self, path, t):

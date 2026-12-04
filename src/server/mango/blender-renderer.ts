@@ -144,6 +144,13 @@ export function blenderRenderer(deps: { root: string; helper: Helper | null; run
 
   return {
     ready,
+    /** One built object alone: its model file, picture and facts land in <film>/objects3d/. */
+    async object(ctx: StageContext, videoId: string, name: string): Promise<void> {
+      const why = await ready();
+      if (why) throw new RendererUnavailable(why);
+      await filmDirOf(deps.root, videoId);
+      await send(ctx, videoId, { kind: "b_object", name });
+    },
     async where() {
       const why = await ready();
       if (why) throw new RendererUnavailable(why);
