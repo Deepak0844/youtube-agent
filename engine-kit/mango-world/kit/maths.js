@@ -171,6 +171,51 @@ const unit = (a, otherwise) => {
   return l > 1e-9 ? [a[0] / l, a[1] / l, a[2] / l] : otherwise;
 };
 
+/**
+ * A pipe's line with its corners rounded into elbows. bend: how far before a corner the curve starts (less where a
+ * stretch is short). joints: [place, direction] at both ends and where each elbow starts and stops.
+ */
+export function elbows(points, bend) {
+  need(points.length >= 2, "A pipe needs at least two points.");
+  const way = (a, b) => unit(plus(b, a, -1), [0, 0, 1]);
+  const line = [points[0]];
+  const joints = [[points[0], way(points[0], points[1])]];
+  for (let i = 1; i < points.length - 1; i++) {
+    const [p, c, n] = [points[i - 1], points[i], points[i + 1]];
+    const [into, out] = [way(p, c), way(c, n)];
+    const k = Math.min(bend, Math.hypot(...plus(c, p, -1)) / 2, Math.hypot(...plus(n, c, -1)) / 2);
+    const [from, to] = [plus(c, into, -k), plus(c, out, k)];
+    for (let j = 0; j <= 8; j++) {
+      const u = j / 8;
+      line.push([0, 1, 2].map((a) => (1 - u) ** 2 * from[a] + 2 * u * (1 - u) * c[a] + u ** 2 * to[a]));
+    }
+    joints.push([from, into], [to, out]);
+  }
+  line.push(points.at(-1));
+  joints.push([points.at(-1), way(points.at(-2), points.at(-1))]);
+  return { line, joints };
+}
+
+/** How far along a line each of its points is. */
+export function lengths(line) {
+  const at = [0];
+  for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.hypot(...plus(line[i], line[i - 1], -1)));
+  return at;
+}
+
+/** The first amount (0 to 1) of a line, always as the same number of points, evenly spaced. */
+export function partOf(line, amount, count) {
+  const at = lengths(line);
+  const end = at.at(-1) * Math.max(0.001, Math.min(1, amount));
+  let i = 1;
+  return Array.from({ length: count }, (_, n) => {
+    const d = (end * n) / (count - 1);
+    while (i < line.length - 1 && at[i] < d) i++;
+    const u = Math.min(1, (d - at[i - 1]) / (at[i] - at[i - 1] || 1));
+    return plus(line[i - 1], plus(line[i], line[i - 1], -1), u);
+  });
+}
+
 /** The rings of points round a line, one at each of its points, mitred at the corners: [[{point, normal}]]. */
 export function tubeRings(points, radius, sides) {
   const ways = []; // of each stretch; two points in one place keep the way before

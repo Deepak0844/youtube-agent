@@ -54,3 +54,6 @@ export function shore(y: number): number;
 export function sandHeight(x: number, y: number): number;
 export function seaWave(x: number, y: number, t: number): { z: number; crest: number; sand: number; deep: number; foam: number };
 export function trafficX(i: number, n: number, speed: number, flip: number, t: number): number;
+export function elbows(points: Place[], bend: number): { line: Place[]; joints: [Place, Place][] };
+export function lengths(line: Place[]): number[];
+export function partOf(line: Place[], amount: number, count: number): Place[];
