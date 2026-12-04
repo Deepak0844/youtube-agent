@@ -154,4 +154,15 @@ describe("what a 3D film's script is asked", () => {
     expect(PROMPTS.treatment("blender-3d")).toContain("never state it as true everywhere");
     expect(PROMPTS.treatment("whiteboard")).not.toContain("never state it as true everywhere");
   });
+  // A crank turned by itself while the man stood beside it: the kit puts hands on a film's own part.
+  it("puts a hand on a point of the film's own part, after the film's update", () => {
+    const cast = read("kit/cast.py");
+    expect(cast).toMatch(/def set\(self, t,.*grab=None, grab_amount=1\.0\)/);
+    expect(cast).toContain("def reach_hands(self)");
+    expect(read("kit/kit.py")).toContain("p.reach_hands()");
+  });
+  it("tells the AI how real parts move, and to look at them close in time", () => {
+    const guide = read("guides/TECHNIQUE.md");
+    for (const s of ["grab=(left_point, right_point)", "grab_amount", "moves only while something on screen drives it", "passes through", "step 0.15"]) expect(guide).toContain(s);
+  });
 });

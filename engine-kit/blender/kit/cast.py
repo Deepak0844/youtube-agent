@@ -16,6 +16,7 @@ LOOPS = {"stand", "walk", "run", "wave", "think", "carry", "dig", "hammer", "pum
 STRIDE = {"walk": 1.2, "run": 2.4}              # metres for one round of the movement
 RUN_FROM = 2.2                                  # metres a second: faster than this is running
 UPPER = ("spine", "chest", "neck", "head", "shoulder", "upperarm", "forearm", "hand")
+PALM = 0.6  # how far along the hand bone the middle of the palm is
 
 
 class FilmError(Exception):
@@ -341,12 +342,20 @@ class Person:
                 w = max(w, min(ease((t - a) / FADE), ease((b - t) / FADE + 0.2)) if a <= t <= b + FADE else 0.0)
         return w
 
-    def set(self, t, at=None, turn=None, path=None, moves=None, mood="happy", look=None, show=True, hold=None):
+    def set(self, t, at=None, turn=None, path=None, moves=None, mood="happy", look=None, show=True, hold=None, grab=None, grab_amount=1.0):
         """The person at the moment t.
 
         path: [(seconds, (x, y, z)), ...] for the whole film; he walks or runs between the places and faces the way he goes.
         moves: [(seconds, "wave"), ...] for the whole film. While he is on his way his arms do this and his legs walk.
-        hold: an object from kit.add that is in his hands at this moment. Set the object first, then him."""
+        hold: an object from kit.add that is in his hands at this moment. Set the object first, then him.
+        grab: (left_point, right_point) on a part the film draws itself; each palm goes there. Either may be None.
+        grab_amount: 0 to 1, to ease the hands on and off."""
+        if grab is not None:
+            if hold is not None:
+                raise FilmError("Give a person hold or grab, not both.")
+            if len(grab) != 2 or any(p is not None and not hasattr(p, "__len__") for p in grab):
+                raise FilmError("grab is two points, (left_point, right_point); either may be None.")
+        self.grab, self.grab_amount = grab, max(0.0, min(1.0, grab_amount))
         if hold is not None and "held" not in hold.entry:
             can = [n for n, e in self.lib.catalog["objects"].items() if "held" in e]
             raise FilmError(f'"{hold.name}" cannot be held. Objects that can: {", ".join(can)}.')
@@ -413,6 +422,43 @@ class Person:
         else:  # "arms": between both hands
             turn, place = front, (at["L"] + at["R"]) / 2 - Vector((0, 0, self.held.entry["grip"] * size))
         self.held.root.matrix_world = Matrix.Translation(place) @ turn.to_4x4() @ Matrix.Scale(size, 4)
+
+    def reach_hands(self):
+        """Bends the arms so each palm lands on its point. Called by the kit after everybody and everything has moved.
+        Worked out in one pass from this moment alone, so frames can be drawn in any order."""
+        if self.grab is None or self.grab_amount <= 0:
+            return
+        for s, point in zip("LR", self.grab):
+            if point is not None:
+                self._reach(s, self.rig.matrix_world.inverted() @ Vector(point))
+
+    def _reach(self, s, target):
+        upper, fore, hand = (self.rig.pose.bones[f"{n}.{s}"] for n in ("upperarm", "forearm", "hand"))
+        old = [b.rotation_quaternion.copy() for b in (upper, fore)]
+        shoulder, elbow, palm = upper.head.copy(), fore.head.copy(), hand.head.lerp(hand.tail, PALM)
+        a, c, to = (elbow - shoulder).length, (palm - elbow).length, target - shoulder
+        far = max(abs(a - c) + 1e-4, min(a + c - 1e-4, to.length))  # out of reach: the arm points there, never stretches
+        way = to.normalized()
+        cos = max(-1.0, min(1.0, (a * a + far * far - c * c) / (2 * a * far)))
+        # The elbow goes down, out and a little back. Taken from this and not from the movement's pose, so a nearly
+        # straight arm cannot flip it from one frame to the next.
+        pole = Vector((0.6 if s == "L" else -0.6, 0.35, -1.0))
+        side = pole - way * pole.dot(way)
+        if side.length < 1e-4:
+            side = Vector((0, 1, 0)) - way * way.y
+        bent = shoulder + way * (a * cos) + side.normalized() * (a * math.sqrt(1 - cos * cos))
+        self._swing_bone(upper, elbow - shoulder, bent - shoulder)
+        self._swing_bone(fore, hand.head.lerp(hand.tail, PALM) - fore.head, target - fore.head)
+        for b, was in zip((upper, fore), old):
+            b.rotation_quaternion = was.slerp(b.rotation_quaternion, self.grab_amount)
+
+    def _swing_bone(self, bone, now, wanted):
+        """Turns a bone about its own start, so that the direction `now` becomes `wanted` (both in the rig's space)."""
+        at = Matrix.Translation(bone.head)
+        keep = bone.location.copy(), bone.scale.copy()
+        bone.matrix = at @ now.rotation_difference(wanted).to_matrix().to_4x4() @ at.inverted() @ bone.matrix
+        bone.location, bone.scale = keep  # only the turn: rounding left in these would depend on the frames drawn before
+        bpy.context.view_layer.update()
 
     def _eye_scale(self, bone, high):
         """Makes the eye `high` times as tall, whichever way the bone's own axes lie."""
