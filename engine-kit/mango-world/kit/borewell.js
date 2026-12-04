@@ -8,6 +8,7 @@ import { Parts, checkBorewell, needDugWell, random, wellWater } from "./maths.js
 const HOIST = 2.4; // how high the pump's hoist stands
 const STEP = 0.08; // the plug of undrilled ground is made of slices this tall
 const SEE_THROUGH = 0.55; // how solid water in a hole looks: less than 1, or it reads as a blue block
+const ROUND_PUMP = 0.16; // as SEE_THROUGH, for water with a pump standing in it
 const DAMP = 0.34; // how much the ground below the water level is darkened: its sand and stones stay in view
 const BELOW = 30;
 const HALF_TURN = [Math.PI / 2, 0, 0];
@@ -36,11 +37,15 @@ export class Borewell {
       kit.ground(layers, [[a, b, -deep, 0]]);
     }
     this.plug(place, layers);
-    const water = kit.mat("well_water", "1F6F9C", { rough: 0.06, alpha: SEE_THROUGH, glow: 0.03 });
+    // the dug well's water and the narrow hole's, each of its own material: the narrow one thins round a pump
+    const water = () => kit.mat("well_water", "1F6F9C", { rough: 0.06, alpha: SEE_THROUGH, glow: 0.03 });
+    this.narrow = water();
     const shine = kit.mat("well_shine", "9FD8F2", { rough: 0.1, glow: 0.15 });
-    // [the dug well's width, the narrow hole under it]: water and its surface line. In the narrow hole the water stays
-    // behind what stands in it, so the pump and its glow are never veiled.
-    this.water = [[left, right, 0.03], [a, b, width * 0.97]].map(([p, q, y]) => kit.box("well_water", p + 0.01, q - 0.01, y, place.info.ground.hole - 0.02, -1, 0, water, { bevel: 0 }));
+    // [the dug well's width, the narrow hole under it]: water and its surface line. Both start at the cut face, unlike
+    // the Blender kit: set back, the narrow hole's floor shows under the water and it seems to float (owner, 2026-12-04).
+    this.water = [[left, right, water()], [a, b, this.narrow]].map(([p, q, m]) =>
+      kit.box("well_water", p + 0.01, q - 0.01, 0.03, place.info.ground.hole - 0.02, -1, 0, m, { bevel: 0 }),
+    );
     this.top = [[left, right], [a, b]].map(([p, q]) => kit.box("well_surface", p + 0.01, q - 0.01, 0.02, 0.06, -0.012, 0.012, shine, { bevel: 0 }));
     this.buildDamp(place);
     [this.lining, this.mud] = well ? this.buildLining() : [[], []];
@@ -180,6 +185,7 @@ export class Borewell {
     const [depth, water] = this.at;
     const [dug, wellLevel, mud, lined] = this.wellNow ?? [0, null, 0, false];
     const opened = [dug, Math.max(depth, dug), dug]; // how far each column is open: left of the hole, the hole, right
+    this.narrow.opacity = this.parts.used.has("pump") ? ROUND_PUMP : SEE_THROUGH; // the pump and its glow stay clear
     for (const [column, top, slice] of this.slices) slice.visible = !(top + STEP / 2 < opened[column]);
     for (const [column, cap] of this.caps) cap.visible = !(opened[column] > 0.02);
     wellWater({ depth, water, dug, wellLevel }).forEach((span, i) => {
