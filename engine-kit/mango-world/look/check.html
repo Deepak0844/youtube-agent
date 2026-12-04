@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// Checks by eye: five moods, a blink, a look to the side and up, walking while waving, two autos of two colours,
+// and the blur (?blur=0.8).
+import { Kit } from './world3d/kit/kit.js';
+import { seedOf } from './world3d/kit/maths.js';
+
+const q = new URLSearchParams(location.search);
+const kit = new Kit();
+await kit.place('street', { light: q.get('light') ?? 'sunny' });
+const moods = ['happy', 'worried', 'shocked', 'angry', 'tired'];
+const row = [];
+for (const [i, mood] of moods.entries()) row.push([await kit.person('hero', { at: [-1.6 + i * 0.8, 0.6, 0] }), mood]);
+const blink = await kit.person('hero', { at: [-1.2, -0.4, 0] });
+const looker = await kit.person('hero', { at: [0, -0.4, 0] });
+const walker = await kit.person('grandmother');
+const autos = [await kit.add('auto', { at: [-2.5, 3.1, 0.02], turn: 90, colour: '1F8A4C' }), await kit.add('auto', { at: [2.0, 3.1, 0.02], turn: 90, colour: 'F2B21F' })];
+const shut = 3.4 * 3 - seedOf('hero') + 0.05; // inside a blink
+
+window.DUR = 1;
+window.render = () => {
+  kit.look([0, -9, 1.6], [0, 0.5, 0.9], Number(q.get('blur') ?? 0));
+  for (const [p, mood] of row) p.set(1, { mood });
+  blink.set(shut);
+  looker.set(1, { look: [3, -4, 4] });
+  walker.set(1.0, { path: [[0, [0.4, -0.4, 0]], [2, [2.4, -0.4, 0]]], moves: [[0, 'wave']] });
+  autos.forEach((a) => a.set());
+  kit.draw(1);
+};
+window.render();
+window.READY = true;
+</script>

@@ -172,7 +172,8 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
         } else r = await inContainer(ctx, req, filmDir);
         if (r.timedOut) throw new KnownFailure("The drawing step took too long and was stopped.");
         const answered = r.code === 0 || (req.job.kind === "readcheck" && (r.code === 1 || r.code === 2));
-        if (!answered) throw new KnownFailure(`The drawing step failed (exit ${r.code}). Last lines: ${r.lines.slice(-3).join(" | ")}`.slice(0, 600));
+        // all the kept lines go with it: the cause can be further back than the three in the message
+        if (!answered) throw Object.assign(new KnownFailure(`The drawing step failed (exit ${r.code}). Last lines: ${r.lines.slice(-3).join(" | ")}`.slice(0, 600)), { lines: r.lines });
         const files = await listed(filmDir, req.job);
         done = true;
         return { where: place, files, code: r.code!, lines: r.lines };

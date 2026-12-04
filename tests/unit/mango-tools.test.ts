@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { KnownFailure } from "@/server/core/paid-call";
+import { RendererUnavailable } from "@/server/mango/blender-renderer";
 import type { StageContext } from "@/server/core/stage-handler";
 import type { McpContent } from "@/server/engine/mcp/protocol";
 import { filmTools, ffmpegRunner, MILESTONES, type FilmToolDeps } from "@/server/mango/tools";
@@ -153,6 +154,16 @@ describe("film tools", () => {
 });
 
 // SAFETY: the owner approved the narration. The AI may edit film/lines.json, but it cannot get a different line voiced.
+describe("a browser cartoon film's tools", () => {
+  it("speak of film.js and its DUR, EV and TEXTS", () => {
+    const list = filmTools({ ctx: ctx(), renderer: {} as FilmToolDeps["renderer"], videoId: ID, filmDir: film, workDir: work, size: "1080x1920", ffmpeg: async () => "", cartoon: true });
+    const said = list.map((t) => t.description).join("\n");
+    expect(said).toContain("film/film.js");
+    expect(said).not.toMatch(/index\.html|window\.|film\.py|Blender/);
+    expect(list.map((t) => t.name)).not.toContain("object_check");
+  });
+});
+
 describe("voice_lines with approved lines", () => {
   const approved = [{ id: "n01", text: "No flame here." }, { id: "n02", text: "It runs at 12 cm.", say: "It runs at twelve centimetres." }];
   const voiced: string[][] = [];
@@ -177,5 +188,23 @@ describe("voice_lines with approved lines", () => {
     await expect(run(lines)).rejects.toThrow(why);
     await expect(run(lines)).rejects.toThrow(/approved/);
     expect(voiced).toEqual([]);
+  });
+});
+
+describe("the drawer stopping while the AI works", () => {
+  const down = new RendererUnavailable("The graphics chip stopped answering. Press retry.");
+  const dead: FilmToolDeps["renderer"] = { run: async () => { throw down; }, finish: async () => { throw down; } };
+  const still = (over: Partial<FilmToolDeps>) => tools({ renderer: dead, ...over })("still", { times: [1] });
+
+  it("is reported to the app, and the AI still gets the reason", async () => {
+    const lost: unknown[] = [];
+    await expect(still({ onDrawerLost: (e) => lost.push(e) })).rejects.toThrow("Press retry");
+    expect(lost).toEqual([down]);
+  });
+
+  it("an error in the film itself is not reported", async () => {
+    const lost: unknown[] = [];
+    await expect(tools({ onDrawerLost: (e) => lost.push(e) }, "bad film")("still", { times: [1] })).rejects.toThrow("bad film");
+    expect(lost).toEqual([]);
   });
 });

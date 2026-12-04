@@ -1,8 +1,7 @@
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { FilmStyle } from "@/server/core/film-form";
+import { is3d, isCartoonWorld, type FilmStyle } from "@/server/core/film-form";
 import type { WorkspaceSeeds } from "@/server/engine/workspace";
-import { isBlender } from "./prompts";
 import type { AiRequest } from "./steps";
 
 // The read-only files a film's AI run gets, laid out in a scratch folder. The treatment gets no demo: it is not there
@@ -11,9 +10,11 @@ import type { AiRequest } from "./steps";
 const KIT = path.resolve("engine-kit/mango");
 const KIT_3D = path.resolve("engine-kit/blender");
 const WORLD = path.resolve("engine-kit/cartoon-world");
+const KIT_WEB = path.resolve("engine-kit/mango-world");
 
 export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: FilmStyle, filmDir?: string): Promise<WorkspaceSeeds> {
-  const three = isBlender(style);
+  const three = is3d(style);
+  const web = isCartoonWorld(style);
   if (!three && seed === "film") {
     return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: path.join(KIT, "styles", style), to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };
   }
@@ -25,10 +26,13 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
   const refDirs = [{ from: guides, to: "guides" }, { from: styleDir, to: "style" }];
   if (!three || seed !== "film") return { refDirs };
 
-  // 3D drawing: its own technique guide, the demo, the kit it is given, the skills, and only the sound part of the library.
-  await cp(path.join(KIT_3D, "guides", "TECHNIQUE.md"), path.join(guides, "TECHNIQUE.md"));
-  for (const f of ["DEMO.md", "poster.jpg"]) await cp(path.join(KIT_3D, "style", f), path.join(styleDir, f));
-  await cp(path.join(KIT_3D, "demo"), path.join(styleDir, "demo"), { recursive: true });
+  // 3D drawing: its own technique guide, the demo, the kit it is given, the skills (Blender only), and only the sound part
+  // of the library. The two 3D renderers share the style, the poster and the world's lists.
+  const own = web ? KIT_WEB : KIT_3D;
+  await cp(path.join(own, "guides", "TECHNIQUE.md"), path.join(guides, "TECHNIQUE.md"));
+  await cp(path.join(own, "style", "DEMO.md"), path.join(styleDir, "DEMO.md"));
+  await cp(path.join(KIT_3D, "style", "poster.jpg"), path.join(styleDir, "poster.jpg"));
+  await cp(path.join(own, "demo"), path.join(styleDir, "demo"), { recursive: true });
   // What the world holds: its names and pictures, never the model files (the helper puts those in the box itself).
   const world = path.join(scratch, "world");
   await cp(path.join(WORLD, "catalog.json"), path.join(world, "catalog.json"));
@@ -36,7 +40,13 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
   if (filmDir) await addKept(world, path.join(filmDir, "kept3d"));
   const core = path.join(scratch, "core");
   await cp(path.join(KIT, "core", "audio"), path.join(core, "audio"), { recursive: true });
-  return { refDirs: [...refDirs, { from: path.join(KIT_3D, "kit"), to: "kit" }, { from: path.join(KIT_3D, "skills"), to: "skills" }, { from: world, to: "world" }, { from: core, to: "core" }] };
+  let kit = path.join(KIT_3D, "kit");
+  if (web) {
+    // The browser kit's fonts are the drawer's business: the AI has nothing to read in them.
+    kit = path.join(scratch, "kit");
+    await cp(path.join(KIT_WEB, "kit"), kit, { recursive: true, filter: (from) => path.relative(path.join(KIT_WEB, "kit"), from) !== "fonts" });
+  }
+  return { refDirs: [...refDirs, { from: kit, to: "kit" }, ...(web ? [] : [{ from: path.join(KIT_3D, "skills"), to: "skills" }]), { from: world, to: "world" }, { from: core, to: "core" }] };
 }
 
 /** The owner's kept objects, as this film's copy holds them: listed with ours (ours wins on a name), each with its picture. */

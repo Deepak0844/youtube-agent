@@ -64,3 +64,17 @@ describe("film form: quick hook length", () => {
     expect(parseFilmRequest({ ...asked, shape: "story", seconds: [12, 18] })).toEqual({ ok: false, message: "A 12 to 18 second film cannot be a kids story." });
   });
 });
+
+describe("film form: show me test pictures first", () => {
+  const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries({ topic: "T", size: "1080x1920", length: "60-90", lang: "en", requestId: asked.requestId, ...o })) f.set(k, v); return f; };
+  it("is read for the browser cartoon world", () => {
+    expect(parseFilmForm(form({ style: "cartoon-world", checkPictures: "on" }))).toMatchObject({ ok: true, value: { checkPictures: true } });
+    expect(parseFilmRequest({ ...asked, style: "cartoon-world", checkPictures: true })).toMatchObject({ ok: true, value: { checkPictures: true } });
+  });
+  it("is saved as nothing when the box is off, and for every other look", () => {
+    for (const r of [parseFilmForm(form({ style: "cartoon-world" })), parseFilmForm(form({ style: "whiteboard", checkPictures: "on" })), parseFilmRequest({ ...asked, style: "blender-3d", checkPictures: true }), parseFilmRequest({ ...asked, style: "cartoon-world", checkPictures: false })]) {
+      if (!r.ok) throw new Error(r.message);
+      expect("checkPictures" in r.value).toBe(false);
+    }
+  });
+});

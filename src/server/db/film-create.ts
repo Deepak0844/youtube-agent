@@ -1,9 +1,9 @@
 import type pg from "pg";
 import { actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
-import { filmStyle, isWide, parseFilmRequest, type FilmRequest } from "@/server/core/film-form";
+import { filmStyle, hasLookGate, isBlender, isWide, parseFilmRequest, type FilmRequest } from "@/server/core/film-form";
 import { KnownFailure } from "@/server/core/paid-call";
 import { approvalReaders } from "@/server/db/approval-readers";
-import { isBlender, type FilmBrief } from "@/server/mango/prompts";
+import type { FilmBrief } from "@/server/mango/prompts";
 import { recordAudit } from "@/server/db/audit";
 import { getClaudeCodeStatus } from "@/server/db/claude-code";
 import { createFilm } from "@/server/db/films";
@@ -62,7 +62,7 @@ type Made = { ok: true; videoId: string } | { ok: false; message: string };
 async function existing(db: pg.Pool, requestId: string, brief: FilmBrief): Promise<Made | null> {
   const row = (await db.query<{ video_id: string; brief: FilmBrief }>("select video_id, brief from films where request_id = $1", [requestId])).rows[0];
   if (!row) return null;
-  const asked = (b: FilmBrief) => JSON.stringify([b.topic, b.size, b.seconds, b.lang, b.notes ?? "", filmStyle(b.style)?.id, b.slowerPct ?? 0, b.shape ?? "", b.niche ?? "", b.theme ?? "", b.voice ?? "", b.hook ? [b.hook.text, b.hook.textEn ?? "", b.hook.formula] : ""]);
+  const asked = (b: FilmBrief) => JSON.stringify([b.topic, b.size, b.seconds, b.lang, b.notes ?? "", filmStyle(b.style)?.id, b.slowerPct ?? 0, b.shape ?? "", b.niche ?? "", b.theme ?? "", b.voice ?? "", b.hook ? [b.hook.text, b.hook.textEn ?? "", b.hook.formula] : "", b.checkPictures ?? false]);
   return asked(row.brief) === asked(brief) ? { ok: true, videoId: row.video_id } : { ok: false, message: "This form was already used for another film. Reload the page to start a new one." };
 }
 
@@ -74,9 +74,9 @@ export async function startFilm(db: pg.Pool, queue: EnqueueOnly, actor: GateActo
   const made = await existing(db, requestId, brief);
   if (made) return made;
   const format: VideoFormat = isWide(brief.size) ? "long" : "short";
-  const three = isBlender(brief.style);
-  // A 3D film is refused before anything is made or spent when this computer cannot draw it.
-  const blocked = (await filmBlocker(db)) ?? (three ? await film3dProblem(db) : null) ?? (await checks.voiceProblem(brief.lang, format)) ?? (brief.voice ? await checks.voiceChoiceProblem?.(brief.voice) ?? null : null);
+  // A Blender film is refused before anything is made or spent when this computer cannot draw it. A browser cartoon film
+  // is asked of its drawer as it starts, before anything is spent.
+  const blocked = (await filmBlocker(db)) ?? (isBlender(brief.style) ? await film3dProblem(db) : null) ?? (await checks.voiceProblem(brief.lang, format)) ?? (brief.voice ? await checks.voiceChoiceProblem?.(brief.voice) ?? null : null);
   if (blocked) return { ok: false, message: blocked };
   if (channelId !== null && !(await db.query("select 1 from youtube_channels where channel_id = $1 and status = 'connected'", [channelId])).rowCount) return { ok: false, message: "That channel is not connected." };
   const limit = await loadFilmStopInr(db);
@@ -87,7 +87,7 @@ export async function startFilm(db: pg.Pool, queue: EnqueueOnly, actor: GateActo
   try {
     await client.query("begin");
     videoId = (await createVideoRow(client, { format, kind: "mango", language: brief.lang, topic: brief.topic, notes: brief.notes ?? null, channelId })).id;
-    await createFilm(client, videoId, brief, limit, requestId, { reviewFrames: three });
+    await createFilm(client, videoId, brief, limit, requestId, { reviewFrames: hasLookGate(brief) });
     await recordAudit(client, "video.created", { videoId, language: brief.lang, kind: "mango", format, sessionId: actor.sessionId });
     await client.query("commit");
   } catch (e) {

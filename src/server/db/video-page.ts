@@ -7,8 +7,7 @@ import { engineRunView, engineTotals, usageLine } from "@/server/engine/usage";
 import { loadInrRate } from "@/server/db/system-settings";
 import { costByStep, FILM_STEP_LABELS, FILM_STEP_VERBS, filmEta, moneyLine, stoppedByLimit } from "@/server/core/film-view";
 import { isEnginePause, istTime } from "@/server/engine/limit";
-import { filmStyle, type FilmStyle } from "@/server/core/film-form";
-import { isBlender } from "@/server/mango/prompts";
+import { filmStyle, hasLookGate, is3d, isBlender } from "@/server/core/film-form";
 import { loadFilm, type FilmRow } from "@/server/db/films";
 import { redactLine } from "@/server/core/log-redact";
 import { STAGE_NAMES, stagePlan, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
@@ -152,11 +151,12 @@ async function engineSection(db: pg.Pool, videoId: string): Promise<{ engineRuns
 }
 
 /** How long this step took on earlier films, newest first. */
-async function pastFilmMs(db: pg.Pool, videoId: string, stage: string, film3d: boolean): Promise<number[]> {
+async function pastFilmMs(db: pg.Pool, videoId: string, stage: string, style: string | undefined): Promise<number[]> {
+  // Each 3D look is timed against its own films only; the web-page looks are timed together.
   const r = await db.query<{ ms: number }>(
     `select extract(epoch from (s.updated_at - s.created_at)) * 1000 as ms from stage_runs s join films f on f.video_id = s.video_id
-      where s.name = $2 and s.status = 'succeeded' and s.video_id <> $1 and (coalesce(f.brief->>'style', '') = 'blender-3d') = $3 order by s.created_at desc limit 20`,
-    [videoId, stage, film3d],
+      where s.name = $2 and s.status = 'succeeded' and s.video_id <> $1 and case when f.brief->>'style' in ('blender-3d', 'cartoon-world') then f.brief->>'style' else '' end = $3 order by s.created_at desc limit 20`,
+    [videoId, stage, is3d(style) ? style : ""],
   );
   return r.rows.map((x) => Number(x.ms));
 }
@@ -187,13 +187,12 @@ async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<Stage
   let running: FilmPanelData["running"] = null;
   let paused: string | null = null;
   let allowMore = false;
-  const film3d = isBlender(film.brief.style as FilmStyle | undefined);
   for (const step of ["draft", "look", "render"] as const) {
     const r = facts[step];
     if (!r || !live) continue;
     if (r.status === "running") {
       const note = asObj(results.get(step)).note;
-      running = { label: FILM_STEP_LABELS[step], percent: r.percent, eta: filmEta({ step, startedAt: r.createdAt, now: Date.now(), pastMs: await pastFilmMs(db, film.videoId, step, film3d), film3d }), note: typeof note === "string" ? note : null, heard: typeof note === "string" ? `${istTime(new Date(r.updatedAt), new Date())} IST` : null };
+      running = { label: FILM_STEP_LABELS[step], percent: r.percent, eta: filmEta({ step, startedAt: r.createdAt, now: Date.now(), pastMs: await pastFilmMs(db, film.videoId, step, film.brief.style), film3d: isBlender(film.brief.style) }), note: typeof note === "string" ? note : null, heard: typeof note === "string" ? `${istTime(new Date(r.updatedAt), new Date())} IST` : null };
     }
     if (r.status === "failed" && isEnginePause(results.get(step))) paused = r.error;
     if (r.status === "failed" && stoppedByLimit(r.error, film.limitInr)) allowMore = true;
@@ -244,7 +243,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
   const film = head.kind === "mango" ? await loadFilm(db, videoId) : null;
   let plan;
   try {
-    plan = stagePlan(head.kind, "short", { requireEvidence: false, paidGeneration: paid, ...(isBlender(film?.brief.style as FilmStyle | undefined) && { film3d: true }) });
+    plan = stagePlan(head.kind, "short", { requireEvidence: false, paidGeneration: paid, ...(hasLookGate(film?.brief) && { film3d: true }) });
   } catch {
     plan = stagePlan("collage", "short", { requireEvidence: false, paidGeneration: paid });
   }
