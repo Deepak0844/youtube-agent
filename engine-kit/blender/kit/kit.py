@@ -178,10 +178,11 @@ class Kit:
         self._people.append(cast.Person(self.library, name, outfit, at, turn, scale))
         return self._people[-1]
 
-    def borewell(self, x=-0.7, deep=6.0, width=0.6, layers=None):
+    def borewell(self, x=-0.7, deep=6.0, width=0.6, layers=None, well=None):
         """A borewell cut open at the front of the last place's ground (call after kit.place; it draws the ground, so
-        do not call kit.ground). Its parts: .set(depth, water=), .casing(), .pump(), .bucket(), .chips()."""
-        self._wells.append(borewell.Borewell(self, x, deep, width, layers))
+        do not call kit.ground). Its parts: .set(depth, water=), .casing(), .pump(), .bucket(), .chips(), .groundwater().
+        well=(wide, deep) leaves room for a wide dug well at the same place: .well()."""
+        self._wells.append(borewell.Borewell(self, x, deep, width, layers, well))
         return self._wells[-1]
 
     def add(self, name, at=(0, 0, 0), turn=0.0, scale=1.0, colour=None):

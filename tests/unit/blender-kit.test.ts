@@ -73,6 +73,15 @@ describe("blender kit", () => {
     expect(read("kit/cast.py")).toContain('os.path.join(WORLD, "mine", "catalog.json")');
     expect(read("kit/cast.py")).toContain('self.catalog["objects"].setdefault(name, entry)');
   });
+  // A film drew its own wet ground and dug well from flat slabs: an underground lake, and water in three blocks.
+  it("gives a dug well, damp ground and see-through water ready", () => {
+    const parts = read("kit/borewell.py");
+    for (const m of ["def well(self, depth", "def groundwater(self, level", "alpha=SEE_THROUGH"]) expect(parts, m).toContain(m);
+    expect(read("kit/kit.py")).toContain("well=None");
+    expect(read("kit/world.py")).toContain("def ground(self, layers=None, holes=(), walls=True)");
+    const guide = read("guides/TECHNIQUE.md");
+    for (const m of ["well=(", "hole.well(", "hole.groundwater(", "Never lay a blue sheet"]) expect(guide, m).toContain(m);
+  });
   it("moves a word caption up when a face is behind it", () => {
     expect(read("kit/kit.py")).toContain("WORD_Y_UP if self._face_at(");
   });

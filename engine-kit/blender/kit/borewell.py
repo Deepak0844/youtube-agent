@@ -7,13 +7,14 @@ import random
 
 import bmesh
 import bpy
-from mathutils import Vector
 
 from cast import FilmError
-from world import HOLE, LAYERS, colour, mesh
+from world import BELOW, HOLE, LAYERS, colour, mesh
 
 HOIST = 2.4  # how high the pump's hoist stands
 STEP = 0.08  # the plug of undrilled ground is made of slices this tall
+SEE_THROUGH = 0.55  # how solid water in a hole looks: less than 1, or it reads as a blue block
+DAMP = 0.34  # how much the ground below the water level is darkened: its sand and stones stay in view
 
 
 def _clamp(x, a=0.0, b=1.0):
@@ -21,7 +22,7 @@ def _clamp(x, a=0.0, b=1.0):
 
 
 class Borewell:
-    def __init__(self, kit, x, deep, width, layers):
+    def __init__(self, kit, x, deep, width, layers, well=None):
         if not kit._places or not kit._places[-1].cut:
             raise FilmError("kit.borewell needs a kit.place(..., cut=metres) before it.")
         w = kit._places[-1]
@@ -36,56 +37,167 @@ class Borewell:
             raise FilmError("kit.borewell: width must be from 0.4 to 0.9.")
         if sum(thick for _, thick in layers) < deep:
             raise FilmError("kit.borewell: the layers together must be at least as thick as deep.")
-        w.ground(layers, [(x - width / 2, x + width / 2, -deep, 0.0)])
+        a, b = x - width / 2, x + width / 2
+        self._wide, self._dug = well if well else (width, 0.0)
+        if well and not (width + 0.3 <= self._wide <= 2.4 and 0.3 <= self._dug <= min(3.5, deep - 0.2)):
+            raise FilmError(f"kit.borewell: well is (wide, deep): wide from {width + 0.3:.1f} to 2.4, deep from 0.3 to {min(3.5, deep - 0.2):.1f}.")
+        left, right = x - self._wide / 2, x + self._wide / 2
+        self._edges = (left, a, b, right)
+        if well:  # one room shaped like the dug well with the narrow hole under it
+            w.ground(layers, [(left, a, -self._dug, 0.0), (a, b, -deep, 0.0), (b, right, -self._dug, 0.0)], walls=False)
+            self._walls(w, [(left, 0.0), (left, -self._dug), (a, -self._dug), (a, -deep), (b, -deep), (b, -self._dug), (right, -self._dug), (right, 0.0)])
+        else:
+            w.ground(layers, [(a, b, -deep, 0.0)])
         self._plug(w, layers)
-        self._water = kit.box("well_water", x - width / 2 + 0.01, x + width / 2 - 0.01, width * 0.97, HOLE - 0.02, -1, 0, kit.mat("well_water", "2388C4", rough=0.15, glow=0.08), bevel=0)
-        self._top = kit.box("well_surface", x - width / 2 + 0.01, x + width / 2 - 0.01, 0.02, 0.06, -0.015, 0.015, kit.mat("well_shine", "9BE0FA", rough=0.1, glow=0.2), bevel=0)
+        water = kit.mat("well_water", "1F6F9C", rough=0.06, alpha=SEE_THROUGH, glow=0.03)
+        shine = kit.mat("well_shine", "9FD8F2", rough=0.1, glow=0.15)
+        # [the dug well's width, the narrow hole under it]: water and its surface line
+        # in the narrow hole the water stays behind what stands in it, so the pump and its glow are never veiled
+        self._water = [kit.box("well_water", p + 0.01, q - 0.01, y, HOLE - 0.02, -1, 0, water, bevel=0) for p, q, y in ((left, right, 0.03), (a, b, width * 0.97))]
+        self._top = [kit.box("well_surface", p + 0.01, q - 0.01, 0.02, 0.06, -0.012, 0.012, shine, bevel=0) for p, q in ((left, right), (a, b))]
+        self._build_damp(w)
+        self._lining, self._mud = self._build_lining() if well else ([], [])
+        self._at, self._wet, self._well = (0.0, None), None, None
         self._casings, self._used = {}, set()
         self._bucket, self._pump, self._chips = self._build_bucket(), self._build_pump(), self._build_chips()
-        self.set(0.0)
         self.finish()
 
     def _plug(self, w, layers):
         """The ground not yet drilled: thin slices in the colour of the layer at that depth."""
-        a, b = self.x - self.width / 2, self.x + self.width / 2
         tops = {kind: colour(f"ground_{kind}", LAYERS[kind][0], 0.95) for kind, _ in layers}
 
         def edge(x, k):  # the same wavy line between layers as World.ground draws
             return 0.0 if k == 0 else 0.15 * math.sin(x * 0.75 + k * 2.1) + 0.08 * math.sin(x * 1.9 + k) + 0.04 * math.sin(x * 4.3 + k * 1.7)
 
-        def kind_at(z):
+        def kind_at(z, x):
             depth = 0.0
             for k, (kind, thick) in enumerate(layers):
                 depth += thick
-                if z > -depth + edge(self.x, k + 1):
+                if z > -depth + edge(x, k + 1):
                     return kind
             return layers[-1][0]
 
-        self._slices = []
-        n = math.ceil(self.deep / STEP)
-        for i in range(n):
-            hi, lo = -i * STEP, -min(self.deep, (i + 1) * STEP)
-            o = mesh(w, "plug", [(a, -0.002, lo), (b, -0.002, lo), (b, -0.002, hi), (a, -0.002, hi)], [(0, 1, 2, 3)], tops[kind_at((hi + lo) / 2)])
-            self._slices.append((-hi, o))
-        self._cap = self.kit.box("well_cap_ground", a, b, 0.0, HOLE, -0.12, 0.001, w.front[1], bevel=0)
+        left, a, b, right = self._edges
+        self._slices, self._caps = [], []  # (column, its top below ground, object)
+        columns = [(1, a, b, self.deep)] + ([(0, left, a, self._dug), (2, b, right, self._dug)] if self._dug else [])
+        for column, p, q, deep in columns:
+            n = math.ceil((q - p) / 0.1)  # strips narrow enough to follow the wavy lines between the layers
+            xs = [p + (q - p) * j / n for j in range(n + 1)]
+            for i in range(math.ceil(deep / STEP)):
+                hi, lo = -i * STEP, -min(deep, (i + 1) * STEP)
+                kinds = [kind_at((hi + lo) / 2, (u + v) / 2) for u, v in zip(xs, xs[1:])]
+                used = sorted(set(kinds))
+                verts = [(x, -0.002, z) for z in (lo, hi) for x in xs]
+                o = mesh(w, "plug", verts, [(j, j + 1, n + 2 + j, n + 1 + j) for j in range(n)], tops[used[0]])
+                for kind in used[1:]:
+                    o.data.materials.append(tops[kind])
+                for face, kind in zip(o.data.polygons, kinds):
+                    face.material_index = used.index(kind)
+                self._slices.append((column, -hi, o))
+            self._caps.append((column, self.kit.box("well_cap_ground", p, q, 0.0, HOLE, -0.12, 0.001, w.front[1], bevel=0)))
+
+    def _walls(self, w, outline):
+        """The inside of the dug well and the hole under it: the back, and a face along every edge but the mouth."""
+        n = len(outline)
+        verts = [(x, y, z) for y in (0.0, HOLE) for x, z in outline]
+        faces = [tuple(range(n, 2 * n))] + [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)]
+        w.face.append(mesh(w, "hole", verts, faces, colour("hole_soil", "4A372A", 0.95)))
+
+    def _build_lining(self):
+        """Stones down both sides of the dug well and along its mouth, and the mud at its bottom."""
+        rnd, kit = random.Random(31), self.kit
+        stone = [kit.mat("lining_pale", "C9BFAE", rough=0.9), kit.mat("lining_dark", "A89C8B", rough=0.9)]
+        left, _, _, right = self._edges
+        lining = []  # (metres below ground, object)
+        for p, q in ((left, left + 0.14), (right - 0.14, right)):
+            z = 0.0
+            while z < self._dug - 0.01:
+                tall = min(rnd.uniform(0.17, 0.25), self._dug - z)
+                lining.append((z, kit.box("well_stone", p, q, -0.01, 0.16, -z - tall + 0.012, -z, stone[len(lining) % 2], bevel=0.02)))
+                z += tall
+            for i in range(3):  # the rim at the mouth
+                lining.append((0.0, kit.ball("well_rim", ((p + q) / 2 + (i - 1) * 0.13, 0.05 + 0.07 * i, 0.04), (0.1, 0.09, 0.06), stone[(i + 1) % 2], sub=2)))
+        wet = kit.mat("well_mud", "8A5A2C", rough=0.2)
+        mud = [kit.ball("well_mud", (rnd.uniform(left + 0.25, right - 0.25), rnd.uniform(0.15, 0.7), 0), (rnd.uniform(0.2, 0.34), 0.2, 0.1), wet, sub=2) for _ in range(9)]
+        return lining, mud
+
+    def _build_damp(self, w):
+        """The darkening of the ground below the water level, and the level's line: five spans across the cut, so that
+        neither runs over an open hole."""
+        damp = self.kit.mat("damp_ground", "14222E", rough=0.9, alpha=DAMP)
+        line = self.kit.mat("water_level", "CDEFFB", rough=0.2, glow=0.5)
+        self._floor, self._half = -(w.cut + BELOW), w.half
+        self._damp = [self.kit.box("damp", -0.5, 0.5, -0.084, -0.08, -0.5, 0.5, damp, bevel=0) for _ in range(5)]
+        self._level = [self.kit.box("water_level", -0.5, 0.5, -0.095, -0.088, -0.012, 0.012, line, bevel=0) for _ in range(5)]
+        for o in self._damp:
+            o.visible_shadow = False
 
     def set(self, depth, water=None):
         """depth: metres drilled so far (0 is untouched ground). water: how far below ground the water stands, or None."""
-        depth = _clamp(depth, 0.0, self.deep)
-        for top, o in self._slices:
-            o.hide_render = top + STEP / 2 < depth
-        self._cap.hide_render = depth > 0.02
-        wet = water is not None and water < depth - 0.02
-        self._water.hide_render = self._top.hide_render = not wet
-        if wet:
+        self._at = (_clamp(depth, 0.0, self.deep), water)
+
+    def well(self, depth, water=None, mud=0.0, lined=True):
+        """The dug well at this moment (needs kit.borewell(..., well=(wide, deep))): depth metres dug, water how far
+        below ground it stands, mud 0 to 1 at the bottom, lined=False for a bare scoop in the ground."""
+        if not self._dug:
+            raise FilmError("hole.well needs kit.borewell(..., well=(wide, deep)).")
+        self._well = (_clamp(depth, 0.0, self._dug), water, _clamp(mud), lined)
+
+    def groundwater(self, level):
+        """The water in the ground itself: below level metres the sand and stones are damp and darker, under a level line."""
+        self._wet = max(0.0, level)
+
+    def _lay(self):
+        """Draw what set, well and groundwater asked for. Done once all of them are known, whatever their order."""
+        depth, water = self._at
+        dug, well_water, mud, lined = self._well or (0.0, None, 0.0, False)
+        opened = (dug, max(depth, dug), dug)  # how far each column is open: left of the hole, the hole, right of it
+        for column, top, o in self._slices:
+            o.hide_render = top + STEP / 2 < opened[column]
+        for column, cap in self._caps:
+            cap.hide_render = opened[column] > 0.02
+        if well_water is None or well_water >= dug - 0.02:
+            well_water = None
+        else:
+            well_water = max(0.0, well_water)
+        if water is None or water >= depth - 0.02:
+            water = None
+        else:
             water = max(0.0, water)
-            self._water.location.z = -(water + depth) / 2
-            self._water.scale.z = depth - water
-            self._top.location.z = -water
+        # under the dug well the narrow hole holds its own water
+        low = None if water is None or (dug and depth <= dug + 0.02) else max(water, dug)
+        spans = ((well_water, dug, well_water), (low, depth, water if low is not None and (not dug or water > dug) else None))
+        for box, line, (hi, lo, surface) in zip(self._water, self._top, spans):
+            box.hide_render = hi is None or lo - hi < 0.02
+            line.hide_render = box.hide_render or surface is None
+            if not box.hide_render:
+                box.location.z, box.scale.z = -(hi + lo) / 2, lo - hi
+                line.location.z = -hi
+        for z, o in self._lining:
+            o.hide_render = not (lined and dug > z + 0.05)
+        for i, o in enumerate(self._mud):
+            o.hide_render = not (mud > 0.02 and dug > 0.3)
+            o.location.z, o.scale.z = -dug, 0.2 * mud * (0.6 + 0.4 * (i % 3) / 2)
+        self._lay_damp(depth, dug)
+
+    def _lay_damp(self, depth, dug):
+        left, a, b, right = self._edges
+        half = self._half
+        spans = ((-half, left, 0.0), (left, a, dug), (a, b, max(depth, dug)), (b, right, dug), (right, half, 0.0))
+        for box, line, (p, q, open_to) in zip(self._damp, self._level, spans):
+            level = self._wet
+            top = 0.0 if level is None else -max(level, open_to)
+            box.hide_render = level is None or q - p < 0.01
+            line.hide_render = box.hide_render or level < open_to
+            if not box.hide_render:
+                box.location, box.scale = ((p + q) / 2, box.location.y, (top + self._floor) / 2), (q - p, 1.0, top - self._floor)
+                line.location.x, line.location.z, line.scale.x = (p + q) / 2, top, q - p
 
     def finish(self):
         """Run by the kit after every update: a part the film did not ask for at this moment is not there. (Without this
         a part would keep the pose of whichever frame was drawn before.)"""
+        self._lay()
+        self._wet, self._well = None, None  # asked for again on every frame, like the parts below
         parts = {"bucket": self._bucket["all"], "pump": self._pump["all"], "chips": self._chips["all"]}
         parts.update({key: c["all"] for key, c in self._casings.items()})
         for key, objects in parts.items():
@@ -270,7 +382,7 @@ class Borewell:
     def _build_bucket(self):
         kit, x, y = self.kit, self.x, self.y
         wood = kit.mat("frame_wood", "8A5A33", rough=0.8)
-        half = self.width / 2 + 0.22
+        half = self._wide / 2 + 0.22
         frame = [kit.box("post", x + s * half - 0.05, x + s * half + 0.05, y - 0.05, y + 0.05, 0.0, 1.5, wood) for s in (-1, 1)]
         frame.append(kit.box("beam", x - half - 0.09, x + half + 0.09, y - 0.05, y + 0.05, 1.46, 1.58, wood))
         frame.append(kit.cyl("pulley", (x, y - 0.07, 1.4), 0.1, 0.05, kit.mat("pulley", "AEB9C2", rough=0.3, metal=0.6), rot=(math.pi / 2, 0, 0)))
