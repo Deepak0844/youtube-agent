@@ -21,6 +21,7 @@ interface Catalog {
   objects: Record<string, { file: string; size: [number, number, number]; colours: string[]; wheels: boolean; group: string; opens: boolean; reaches: boolean; swing?: { axis: string; closed: number; open: number }; held?: string }>;
   moves: string[];
   moods: string[];
+  pieces?: Record<string, { file: string }>;
 }
 
 const catalog = () => JSON.parse(readFileSync(`${DIR}/catalog.json`, "utf8")) as Catalog;
@@ -37,7 +38,7 @@ const bones = (g: Glb) => (g.skins?.[0]?.joints ?? []).map((i) => g.nodes![i]!.n
 describe("the cartoon world library", () => {
   it("has a file for every catalogue entry, and no model that is not in the catalogue", () => {
     const c = catalog();
-    const listed = [...Object.values(c.people), ...Object.values(c.objects)].map((e) => e.file).sort();
+    const listed = [...Object.values(c.people), ...Object.values(c.objects), ...Object.values(c.pieces ?? {})].map((e) => e.file).sort();
     expect(new Set(listed).size).toBe(listed.length);
     expect(models().sort()).toEqual(listed);
   });
