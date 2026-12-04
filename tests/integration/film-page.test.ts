@@ -71,7 +71,7 @@ describe("a film's video page", () => {
     expect((await loadVideoPage(db.pool, f.videoId))!.film!.allowMore).toBe(true);
     await raiseFilmLimit(db.pool, f.videoId, 400, 100, await owner());
     const p = (await loadVideoPage(db.pool, f.videoId))!;
-    expect(p.film).toMatchObject({ limitInr: 500, allowMore: false });
+    expect(p.film).toMatchObject({ limitInr: 518, nextLimitInr: 618, allowMore: false }); // ₹100 above the ₹418 already used
     expect(p.runStatus.render).toBe("failed"); // raising the limit does not run the step: Run again stays its own click
   });
 

@@ -1,4 +1,4 @@
-import { objectNames } from "@/server/core/film-view";
+import { objectNames, filmUsedInr, nextFilmLimit } from "@/server/core/film-view";
 import { listKept } from "@/server/storage/model-library";
 import { storageRoot } from "@/server/storage/paths";
 import type pg from "pg";
@@ -53,6 +53,8 @@ export interface FilmPanelData {
   paused: string | null;
   /** The film's present limit stopped it: raising it is offered. Running the step again stays its own button. */
   allowMore: boolean;
+  /** The limit "Allow ₹100 more" would give. */
+  nextLimitInr: number;
   /** The made film's papers, as signed links; empty before it is made or while the media key is locked. */
   downloads: Array<{ label: string; href: string }>;
   /** The made film's new objects. `kept`: this video's one is in the owner's library. */
@@ -181,7 +183,7 @@ async function filmNewObjects(videoId: string, render: { status?: RunStatus; res
 
 async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<StageName, RunFact>>, results: ReadonlyMap<string, unknown>, live: boolean): Promise<Omit<FilmPanelData, "downloads" | "objects">> {
   const rate = await loadInrRate(db);
-  const usedInr = Math.round(Math.max(film.liveUsd, film.state.spentUsd) * rate);
+  const usedInr = filmUsedInr(film.liveUsd, film.state.spentUsd, rate);
   let running: FilmPanelData["running"] = null;
   let paused: string | null = null;
   let allowMore = false;
@@ -196,7 +198,7 @@ async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<Stage
     if (r.status === "failed" && isEnginePause(results.get(step))) paused = r.error;
     if (r.status === "failed" && stoppedByLimit(r.error, film.limitInr)) allowMore = true;
   }
-  return { style: filmStyle(film.brief.style)?.label ?? "Unknown", limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), steps: costByStep(film.state.rows, rate), running, paused, allowMore };
+  return { style: filmStyle(film.brief.style)?.label ?? "Unknown", limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), nextLimitInr: nextFilmLimit(film.limitInr, usedInr, 100), steps: costByStep(film.state.rows, rate), running, paused, allowMore };
 }
 
 export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<VideoPage | null> {

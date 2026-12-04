@@ -130,5 +130,14 @@ export function costByStep(rows: readonly ReportRow[], rate: number): Array<{ la
   return [...by].map(([label, v]) => ({ label, inr: Math.round(v.usd * rate), minutes: Math.round(v.minutes) }));
 }
 
+/** A film's money used, in whole rupees: the live figure of a run, or the saved total if that is higher. */
+export const filmUsedInr = (liveUsd: number, spentUsd: number, rate: number): number => Math.round(Math.max(liveUsd, spentUsd) * rate);
+
+/**
+ * The limit "Allow more" gives. The step is added to what is already used when that is past the limit (the reply that hit
+ * the stop can go far over it), so there is always that much room.
+ */
+export const nextFilmLimit = (limitInr: number, usedInr: number, addInr: number): number => Math.max(limitInr, usedInr) + addInr;
+
 /** True when this error is the stop of the limit the film has now. After "Allow more" the old stop no longer counts. */
 export const stoppedByLimit = (error: string | null, limitInr: number): boolean => error?.includes(`over its ₹${limitInr} limit`) === true;
