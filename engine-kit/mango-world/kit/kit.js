@@ -24,6 +24,13 @@ import { Dig, Pour, Smoke } from "./effects.js";
 import { Overlay, loadFonts } from "./overlay.js";
 import { allPlaced, cardAt, checkBorewell, checkPlace, ease, faceBehind, groundLayers, hex, needGround, pick, stroke, travel } from "./maths.js";
 
+// Some library models have surfaces that point inwards (Blender does not mind). A shadow is looked up a little along the
+// surface's direction, so such a surface would stand in its own shadow: look towards the camera's side of it instead.
+THREE.ShaderChunk.shadowmap_vertex = THREE.ShaderChunk.shadowmap_vertex.replace(
+  "vec3 shadowWorldNormal = inverseTransformDirection( transformedNormal, viewMatrix );",
+  "vec3 shadowWorldNormal = inverseTransformDirection( dot( transformedNormal, mvPosition.xyz ) > 0.0 ? -transformedNormal : transformedNormal, viewMatrix );",
+);
+
 export const W = 1080;
 export const H = 1920;
 export const FPS = 24;
