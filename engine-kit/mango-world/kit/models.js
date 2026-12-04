@@ -11,7 +11,6 @@ export class Models {
     this.loaded = new Map();
     this.materials = new Map();
     this.surfaces = {};
-    this.wet = false;
   }
 
   load(url) {
@@ -19,9 +18,12 @@ export class Models {
     return this.loaded.get(url);
   }
 
-  /** One material for each source and colour; the loaded one is never changed. */
-  material(source, paint, glow = 0) {
-    const key = `${source.uuid}|${paint ?? ""}|${glow}|${this.wet}`;
+  /**
+   * One material for each source and colour; the loaded one is never changed. over: how a place's own material differs
+   * from the sunny one in this light ({rough, glow, shine}).
+   */
+  material(source, paint, glow = 0, over = null) {
+    const key = `${source.uuid}|${paint ?? ""}|${glow}|${over ? JSON.stringify(over) : ""}`;
     if (!this.materials.has(key)) {
       const m = source.clone();
       if (paint && m.name.startsWith("main")) m.color.set(`#${paint}`);
@@ -30,7 +32,11 @@ export class Models {
         m.emissive.set(lit[0]);
         m.emissiveIntensity = glow * lit[1];
       }
-      if (this.wet && m.name.split(".")[0] === "road_asphalt") m.roughness = 0.22;
+      if (over) {
+        m.roughness = over.rough;
+        m.emissive.setRGB(...over.shine);
+        m.emissiveIntensity = over.glow;
+      }
       // the walls of a hole and the cut face lie exactly where the top strip of ground does: the strip must win
       if (/^(hole|ground)_/.test(m.name)) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 });
       this.materials.set(key, dress(m, this.surfaces));
@@ -40,13 +46,14 @@ export class Models {
 
   /**
    * Gives every mesh under `object` its material, and shadows. `object` must be a copy. glow: how much its windows and
-   * lamps shine; only what is part of a place does, as in the Blender kit.
+   * lamps shine; only what is part of a place does, as in the Blender kit. over: material name -> what this light changes.
    */
-  finish(object, paint, glow = 0) {
+  finish(object, paint, glow = 0, over = {}) {
     object.traverse((o) => {
       if (!o.isMesh) return;
       o.userData.source ??= o.material;
-      o.material = this.material(o.userData.source, paint, glow);
+      // the loader takes the dots out of object names but not out of material names
+      o.material = this.material(o.userData.source, paint, glow, over[o.userData.source.name] ?? null);
       o.castShadow = o.receiveShadow = true;
       if (o.isSkinnedMesh) o.frustumCulled = false;
     });

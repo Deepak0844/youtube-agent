@@ -11,6 +11,7 @@ import { Thing } from "./thing.js";
 import { Person, readMoves } from "./person.js";
 import { Water } from "./water.js";
 import { Rain } from "./rain.js";
+import { Pond } from "./places/pond.js";
 import { Mirror } from "./mirror.js";
 import { sky } from "./sky.js";
 import { blurPass } from "./blur.js";
@@ -89,6 +90,7 @@ export class Kit {
     this.soft = []; // left out of contact shading and of the depth the blur reads
     this.wells = [];
     this.people = [];
+    this.suns = [];
 
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(this.width, this.height, { samples: 4, type: THREE.HalfFloatType }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -130,7 +132,6 @@ export class Kit {
     const info = await json(`places/${name}.json`);
     const L = info.lights[light];
     this.models.surfaces = info.surfaces;
-    this.models.wet = L.wet > 0;
     this.camera.far = Math.max(this.camera.far, 400 * size);
     this.camera.updateProjectionMatrix();
 
@@ -139,8 +140,12 @@ export class Kit {
     root.scale.setScalar(size);
     this.world.add(root);
     this.root = root;
-    const base = this.models.finish((await this.models.load(asset(`places/${name}.glb`))).scene.clone(true), null);
+    const base = this.models.finish((await this.models.load(asset(`places/${name}.glb`))).scene.clone(true), null, 0, L.materials);
     root.add(holder(base));
+    const bare = new Set((info.noShadow ?? []).map((n) => THREE.PropertyBinding.sanitizeNodeName(n)));
+    base.traverse((o) => {
+      if (bare.has(o.name)) o.castShadow = false;
+    });
     for (const p of info.puts) {
       const model = this.models.finish((await this.models.load(asset(`models/${list.objects[p.name].file}`))).scene.clone(true), p.paint, L.glow);
       const thing = holder(model);
@@ -148,6 +153,14 @@ export class Kit {
       thing.rotation.z = (p.turn * Math.PI) / 180;
       thing.scale.set(p.flip ? -p.scale : p.scale, p.scale, p.scale);
       root.add(thing);
+    }
+    // what the place moves, or makes for itself (world.World.moving)
+    for (const m of info.moving ?? []) {
+      if (m.kind === "pond") {
+        const pond = new Pond(info.surfaces, m);
+        root.add(pond.mesh);
+        this.moving.push((t) => pond.at(t));
+      }
     }
     this.last = { info, root, cut, around, size, face: [] };
     if (cut) {
@@ -186,9 +199,8 @@ export class Kit {
     pmrem.dispose();
 
     const sun = new THREE.DirectionalLight(`#${tint}`, power);
-    const middle = [0, 8, 0];
-    sun.target.position.set(...middle);
-    sun.position.set(...middle.map((v, i) => v + L.toSun[i] * 50));
+    this.suns.push({ sun, toSun: L.toSun, around: root.position.toArray(), size });
+    this.aimSun(this.suns.at(-1), [root.position.x, root.position.y]);
     sun.castShadow = true;
     sun.shadow.mapSize.set(4096, 4096);
     sun.shadow.bias = -0.0002;
@@ -205,6 +217,14 @@ export class Kit {
       lamp.target.position.set(at[0], at[1], at[2] - 1);
       root.add(lamp, lamp.target);
     }
+  }
+
+  /** Puts the sun's shadow area round what the camera looks at: [x, y] in the film's units. */
+  aimSun({ sun, toSun, around, size }, [x, y]) {
+    // in the place's own metres, in whole steps so that shadow edges do not crawl as the camera moves
+    const middle = [Math.round((x - around[0]) / size), Math.round((y - around[1]) / size) + 8, 0];
+    sun.target.position.set(...middle);
+    sun.position.set(...middle.map((v, i) => v + toSun[i] * 50));
   }
 
   /**
@@ -416,6 +436,7 @@ export class Kit {
     const to = toThree(target);
     this.camera.position.copy(from);
     this.camera.lookAt(to);
+    for (const sun of this.suns) this.aimSun(sun, target);
     this.blur.aim(from.distanceTo(to), blur);
   }
 

@@ -5,6 +5,7 @@
 The kit is read from engine-kit/blender/kit and not changed: in this program only, surfaces are left off (the browser
 adds them by material name), and the place's library objects and lamps are written down instead of made."""
 import json
+import math
 import os
 import sys
 
@@ -25,6 +26,7 @@ PUTS, LAMPS = [], []
 
 def put(self, name, x, y, turn=0.0, scale=1.0, z=0.0, paint=None, flip=False):
     PUTS.append({"name": name, "at": [x, y, z], "turn": turn, "scale": scale, "paint": paint, "flip": flip})
+    return len(PUTS) - 1  # what moves it holds this number in place of the object
 
 
 world.World.put = put
@@ -34,6 +36,8 @@ world.World.lamp = lambda self, at, reach=7.0: LAMPS.append(list(at))
 def empty():
     for o in list(bpy.data.objects):  # Blender starts with a cube
         bpy.data.objects.remove(o)
+    for m in list(bpy.data.materials):  # or the next light's copies would be named .001
+        bpy.data.materials.remove(m)
     PUTS.clear()
     LAMPS.clear()
 
@@ -52,6 +56,51 @@ def blender_xyz(v):
     return [round(float(c), 4) for c in v]
 
 
+def moved(w):
+    """What the browser kit has to move or make itself. Meshes it makes are taken out of the model file."""
+    out = []
+    for m in w.moving:
+        if isinstance(m, world.Fan):
+            out.append({"kind": "fan", "put": m.top})
+        elif isinstance(m, world.Pond):
+            out.append({"kind": "pond", "at": blender_xyz(m.o.location), "rx": m.rx, "ry": m.ry})
+            bpy.data.objects.remove(m.o)
+        elif isinstance(m, world.Sea):
+            out.append({"kind": "sea"})
+            for o in (m.o, m.side):
+                if o:
+                    bpy.data.objects.remove(o)
+        elif isinstance(m, world.Afloat):
+            out.append({"kind": "afloat", "put": m.top, "x": m.x, "y": m.y, "turn": round(math.degrees(m.turn), 3)})
+        elif isinstance(m, world.Traffic):
+            out.append({"kind": "traffic", "puts": m.tops, "speed": m.speed, "flip": m.flip})
+    return out
+
+
+def shading():
+    """name -> how rough each material is and how much it shines of itself."""
+    out = {}
+    for m in bpy.data.materials:
+        b = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if b:
+            out[m.name] = {"rough": round(b.inputs["Roughness"].default_value, 3), "glow": round(b.inputs["Emission Strength"].default_value, 3),
+                           "shine": blender_xyz(b.inputs["Emission Color"].default_value[:3])}
+    return out
+
+
+def room_lights():
+    """The lamps a place makes for itself (not its street lamps, not the sun): watts, as Blender has them."""
+    out = []
+    for o in bpy.data.objects:
+        if o.type == "LIGHT" and o.data.type != "SUN":
+            l = o.data
+            lamp = {"kind": l.type.lower(), "at": blender_xyz(o.location), "power": round(l.energy, 3), "colour": blender_xyz(l.color)}
+            if l.type == "SPOT":
+                lamp.update(angle=round(math.degrees(l.spot_size), 2), blend=round(l.spot_blend, 2), way=blender_xyz(o.rotation_euler.to_matrix() @ Vector((0, 0, -1))))
+            out.append(lamp)
+    return out
+
+
 def place(name, folder):
     info = {"surfaces": cast.SURFACES, "lights": {}}
     for light, values in world.LIGHTS.items():
@@ -62,8 +111,15 @@ def place(name, folder):
         bpy.context.view_layer.update()
         sun = next(o for o in bpy.data.objects if o.type == "LIGHT" and o.data.type == "SUN")
         to_sun = sun.matrix_world.to_quaternion() @ Vector((0, 0, 1))  # includes the fixed tilt World.sky adds
-        info["lights"][light] = {**values, "toSun": blender_xyz(to_sun)}
+        movers = moved(w)
+        here = shading()
         if light == "sunny":
+            sunny = here
+        changed = {n: s for n, s in here.items() if s != sunny.get(n)}
+        info["lights"][light] = {**values, "toSun": blender_xyz(to_sun), "materials": changed, "room": room_lights()}
+        if light == "sunny":
+            info["moving"] = movers
+            info["noShadow"] = [o.name for o in bpy.data.objects if o.type == "MESH" and not o.visible_shadow]
             info.update(puts=list(PUTS), lamps=list(LAMPS), rain=list(w.rain), low=w.low)
             if w.front:  # an outdoor place: what the browser needs to cut its ground open
                 back, earth = w.front

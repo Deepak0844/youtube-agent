@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// What the exporter wrote for the browser (npx tsx scripts/mango-world.ts export street). CI has no Blender.
+// What the exporter wrote for the browser (npx tsx scripts/mango-world.ts export <place>). CI has no Blender.
 
 const dir = "engine-kit/mango-world/places";
 const catalog = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { objects: Record<string, unknown>; lights: string[] };
@@ -13,33 +13,49 @@ function glb(file: string) {
   return { bytes: b.length, json: JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()) as { nodes: { name: string }[] } };
 }
 
-describe("the exported street", () => {
-  const info = JSON.parse(readFileSync(`${dir}/street.json`, "utf8")) as { puts: { name: string }[]; lamps: number[][]; drops: number[][]; rings: number[][]; lights: Record<string, { toSun: number[] }> };
+type Info = {
+  puts: { name: string }[];
+  lamps: number[][];
+  drops: number[][];
+  rings: number[][];
+  lights: Record<string, { toSun: number[]; materials: Record<string, { rough: number }> }>;
+  ground?: { half: number; layers: [string, number][]; front: { name: string; colour: number[] }; stones: Record<string, unknown> };
+};
+const places = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
+const info = (place: string) => JSON.parse(readFileSync(`${dir}/${place}.json`, "utf8")) as Info;
+
+it("has the street and the village", () => {
+  expect(places).toEqual(expect.arrayContaining(["street", "village"]));
+});
+
+describe.each(places)("the exported %s", (place) => {
+  const here = info(place);
   it("puts only things the library has", () => {
-    expect(info.puts.length).toBeGreaterThan(20);
-    for (const p of info.puts) expect(Object.keys(catalog.objects), p.name).toContain(p.name);
+    expect(here.puts.length).toBeGreaterThan(5);
+    for (const p of here.puts) expect(Object.keys(catalog.objects), p.name).toContain(p.name);
   });
-  it("has the four lights, each with its sun, three lamps and the rain", () => {
-    expect(Object.keys(info.lights)).toEqual(catalog.lights);
-    for (const l of Object.values(info.lights)) expect(l.toSun).toHaveLength(3);
-    expect(info.lamps).toHaveLength(3);
-    expect(info.drops.length).toBe(1500);
-    expect(info.rings.length).toBe(70);
+  it("has the four lights, each with its sun, and the rain", () => {
+    expect(Object.keys(here.lights)).toEqual(catalog.lights);
+    for (const l of Object.values(here.lights)) expect(l.toSun).toHaveLength(3);
+    expect(here.drops.length).toBe(1500);
+    expect(here.rings.length).toBe(70);
   });
-  it("says how its ground is cut open", () => {
-    const { ground } = info as unknown as { ground: { half: number; layers: [string, number][]; front: { name: string; colour: number[] }; stones: Record<string, unknown> } };
-    expect(ground.half).toBe(17);
-    expect(ground.layers.map((l) => l[0])).toEqual(["soil", "sand", "rock", "wetrock"]);
-    expect(ground.front.name).toBe("path_earth");
-    expect(ground.front.colour).toHaveLength(3);
-    expect(Object.keys(ground.stones)).toContain("clay");
+  it("says how its ground is cut open, if it is outdoors", () => {
+    if (place === "home") return expect(here.ground).toBeUndefined();
+    expect(here.ground!.half).toBe(17);
+    expect(here.ground!.front.colour).toHaveLength(3);
+    for (const [kind] of here.ground!.layers) expect(Object.keys(here.ground!.stones)).toContain(kind);
   });
-  it("is a small self-contained model with the front strip and apron named", () => {
-    const { bytes, json } = glb(`${dir}/street.glb`);
+  it("is a small self-contained model", () => {
+    const { bytes, json } = glb(`${dir}/${place}.glb`);
     expect(bytes).toBeLessThan(5 * 1024 * 1024);
     expect(JSON.stringify(json)).not.toContain('"uri"');
-    const names = json.nodes.map((n) => n.name);
-    expect(names).toContain("front");
-    expect(names).toContain("apron");
+    if (place !== "home" && place !== "beach") expect(json.nodes.map((n) => n.name)).toEqual(expect.arrayContaining(["front", "apron"]));
   });
+});
+
+it("makes the wet road darker only in rain", () => {
+  const { lights } = info("street");
+  expect(lights.rain!.materials.road_asphalt!.rough).toBe(0.22);
+  expect(lights.sunny!.materials).toEqual({});
 });
