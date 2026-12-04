@@ -51,7 +51,7 @@ describe.each(places)("the exported %s", (place) => {
     const { bytes, json } = glb(`${dir}/${place}.glb`);
     expect(bytes).toBeLessThan(5 * 1024 * 1024);
     expect(JSON.stringify(json)).not.toContain('"uri"');
-    if (place !== "home" && place !== "beach") expect(json.nodes.map((n) => n.name)).toEqual(expect.arrayContaining(["front", "apron"]));
+    if (place !== "home") expect(json.nodes.map((n) => n.name)).toEqual(expect.arrayContaining(["front", "apron"]));
   });
 });
 

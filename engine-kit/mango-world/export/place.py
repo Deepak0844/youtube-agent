@@ -128,6 +128,8 @@ def place(name, folder):
                     "half": w.half, "lip": w.lip, "layers": [list(l) for l in w.layers], "sink": w.sink, "hole": world.HOLE, "stones": world.LAYERS,
                     "front": {"back": back, "name": earth.name.split(".")[0], "colour": blender_xyz(b.inputs["Base Color"].default_value[:3]), "rough": round(b.inputs["Roughness"].default_value, 3)},
                 }
+            if name == "beach":  # its second sheet of sand stands in for the apron: it goes when the ground is cut open
+                bpy.data.objects["sand.001"].name = "apron"
             save(os.path.join(folder, f"{name}.glb"))
         for rain in (m for m in w.moving if isinstance(m, world.Rain)):
             v = rain.drops.data.vertices

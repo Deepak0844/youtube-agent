@@ -399,3 +399,37 @@ export function checkPlace(name, size, cut) {
   need(!(name === "home" && cut), '"home" is a room and has no open ground: leave out cut, or use street, village, beach or city.');
   need(size > 0 && cut >= 0, "kit.place needs a size above 0 and a cut of 0 or more.");
 }
+
+// ---------------- the sea (world.shore, sand_height and Sea) ----------------
+export const SEA = -0.25; // its level; the dry sand at the front is at 0
+const clip = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+
+/** How far along x the dry sand goes: the coast turns away to the left, so the sea fills the view behind. */
+export function shore(y) {
+  return 1.8 - 0.02 * Math.max(y, 0) ** 1.6;
+}
+
+export function sandHeight(x, y) {
+  const d = Math.max(x - shore(y) + 2.2, 0);
+  const dune = 0.5 * clip((shore(y) - x - 7) / 8) ** 2;
+  return dune - 3 * (1 - Math.exp(-((d / 4.5) ** 1.6)));
+}
+
+/** The water at (x, y) and time t: its height z, how far up its crest it is, and how deep it stands over the sand. */
+export function seaWave(x, y, t) {
+  const s = x - shore(y) + 1.2; // metres out from the edge of the water
+  const sand = sandHeight(x, y);
+  const still = Math.max(SEA - sand, 0);
+  const calm = Math.exp(-((Math.max(y, 0) / 26) ** 2)) * Math.exp(-((Math.max(x, 0) / 26) ** 2));
+  const turn = 1.6 * s + 1.7 * t + 0.5 * Math.sin(0.22 * y) + 0.25 * Math.sin(0.61 * y + 0.4 * t);
+  const crest = (0.5 + 0.5 * Math.sin(turn)) ** 3; // sharp tops, long flat valleys
+  const tall = 0.26 * clip(still / 0.5) * calm;
+  const swash = 0.055 * Math.sin(1.5 * t + 0.5 * Math.sin(0.22 * y) - 0.6) * Math.exp(-(Math.max(s, 0) / 2));
+  const small = 0.018 * calm * Math.sin(2.7 * y + 1.9 * t + 1.1 * s);
+  const z = SEA + tall * (crest - 0.31) + swash + small;
+  const deep = z - sand;
+  const edge = deep > -0.05 ? clip(1 - deep / 0.075) : 0;
+  const breaking = clip((crest - 0.62) / 0.3) * clip(still / 0.15) * clip((1.9 - still) / 0.8) * calm;
+  const caps = 0.42 * clip((crest - 0.8) / 0.2) * clip(still) * calm;
+  return { z, crest, sand, deep, foam: clip(Math.max(edge, 0.85 * breaking, caps)) };
+}

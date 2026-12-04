@@ -5,7 +5,7 @@ import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometr
 import { dress } from "./surfaces.js";
 import { noise } from "./noise.js";
 import { box } from "./shapes.js";
-import { faceQuads, groundLayers, random } from "./maths.js";
+import { faceQuads, groundLayers, random, sandHeight } from "./maths.js";
 
 /** A material of the place; the last word of its name says which surface it has. */
 export function colour(surfaces, name, tint, rough = 0.85) {
@@ -54,6 +54,24 @@ function heap(name, lumps, material) {
   return o;
 }
 
+/** Ground that follows the sand, from x = a to b and y = 0 to back, in steps of 0.2 m. */
+function slope(name, a, b, back, material) {
+  const steps = (p, q) => {
+    const n = Math.max(1, Math.ceil((q - p) / 0.2));
+    return Array.from({ length: n + 1 }, (_, i) => p + ((q - p) * i) / n);
+  };
+  const [xs, ys] = [steps(a, b), steps(0, back)];
+  const points = ys.flatMap((y) => xs.flatMap((x) => [x, y, sandHeight(x, y)]));
+  const index = [];
+  for (let j = 0; j < ys.length - 1; j++) {
+    for (let i = 0; i < xs.length - 1; i++) {
+      const n = j * xs.length + i;
+      index.push(n, n + 1, n + xs.length + 1, n, n + xs.length + 1, n + xs.length);
+    }
+  }
+  return mesh(name, points, index, material, true);
+}
+
 function front(spec, surfaces, holes) {
   const { back, name, colour: tint, rough } = spec.front;
   const material = colour(surfaces, name, tint, rough);
@@ -61,7 +79,7 @@ function front(spec, surfaces, holes) {
   const out = [];
   let x = -60;
   for (const [a, b] of [...open, [60, 60]]) {
-    if (a > x) out.push(box("front", x, a, 0, back, -0.12, 0, material, 0));
+    if (a > x) out.push(spec.sink ? slope("front", x, a, back, material) : box("front", x, a, 0, back, -0.12, 0, material, 0));
     x = Math.max(x, b);
   }
   return out;
@@ -76,7 +94,9 @@ export function buildGround(spec, surfaces, cut, layers, holes = [], { walls = t
   const rnd = random("ground");
   const half = spec.half;
   const out = front(spec, surfaces, holes);
-  for (const layer of faceQuads(used, holes, half)) {
+  // only the beach sinks: its ground's top follows the sand
+  const top = spec.sink ? (x) => sandHeight(x, 0) : () => 0;
+  for (const layer of faceQuads(used, holes, half, top, spec.sink)) {
     const { kind, low, thick, last, edge } = layer;
     const [tint, , , , stones, stoneColours] = spec.stones[kind];
     const points = layer.quads.flatMap((q) => q.flatMap(([x, z]) => [x, 0, z]));
@@ -86,13 +106,14 @@ export function buildGround(spec, surfaces, cut, layers, holes = [], { walls = t
     const count = Math.floor(stones * 2 * half * thick);
     for (let n = 0; n < count; n++) {
       const x = rnd.uniform(-half, half);
-      const z = rnd.uniform(low + 0.1, layer.top - 0.12);
+      const z = rnd.uniform(low + 0.1, layer.top - 0.12) + (last ? 0 : top(x));
+      if (spec.sink && z > edge(x) - 0.12) continue;
       const r = rnd.uniform(0.025, 0.085) * (kind === "rock" || kind === "wetrock" ? 1.4 : 1);
       if (holes.some(([x0, x1, z0, z1]) => x0 - r < x && x < x1 + r && z0 - r < z && z < z1 + r)) continue;
       const list = made.get(rnd.choice(stoneColours));
       const flat = rnd.uniform(0.6, 0.9);
       const wide = rnd.uniform(1, 1.4);
-      list.push(lump(r, [wide, 0.55, flat], 0.25, 1.3, [x * 7, 0, z * 7], [x, 0.005, z + (last ? 0 : edge(x) - layer.top)]));
+      list.push(lump(r, [wide, 0.55, flat], 0.25, 1.3, [x * 7, 0, z * 7], [x, 0.005, z]));
     }
     for (const [s, list] of made) if (list.length) out.push(heap("stones", list, colour(surfaces, "stones", s, 0.8)));
   }

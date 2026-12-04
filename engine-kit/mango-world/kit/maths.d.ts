@@ -49,3 +49,7 @@ export function allPlaced(texts: Texts, placed: Set<string>): void;
 export function wordPx(widthAt: (px: number) => number): number;
 export function faceBehind(heads: { x: number; y: number; reach: number }[], w: number, h: number, y: number): boolean;
 export function checkPlace(name: string, size: number, cut: number): void;
+export const SEA: number;
+export function shore(y: number): number;
+export function sandHeight(x: number, y: number): number;
+export function seaWave(x: number, y: number, t: number): { z: number; crest: number; sand: number; deep: number; foam: number };

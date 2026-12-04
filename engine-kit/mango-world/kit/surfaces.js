@@ -1,7 +1,7 @@
 // What a material's last name word gives it (cast.dress in the Blender kit): a patchy colour and small bumps, worked
 // out in the shader from the object's own coordinates.
 
-const NOISE = `
+export const NOISE = `
 float wh3(vec3 p){p=fract(p*0.3183099+vec3(0.1,0.2,0.3));p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float wn3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  return mix(mix(mix(wh3(i),wh3(i+vec3(1,0,0)),f.x),mix(wh3(i+vec3(0,1,0)),wh3(i+vec3(1,1,0)),f.x),f.y),
