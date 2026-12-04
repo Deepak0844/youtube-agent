@@ -32,3 +32,27 @@ def water_state(sump, tank, pump, tap, rising=None, falling=None, drain=None):
     tap = tap if tank > 0 and falling >= 1 else 0.0
     drain = 0.0 if tap == 0 else (drain if drain is not None else tap)
     return {"pump": on, "rising": rising, "falling": falling, "tap": tap, "drain": drain}
+
+
+def path_length(points):
+    return sum(sum((b[i] - a[i]) ** 2 for i in range(3)) ** 0.5 for a, b in zip(points, points[1:]))
+
+
+def at_distance(points, s):
+    """The point s metres along a path of straight runs, held at its ends."""
+    s = max(0.0, s)
+    for a, b in zip(points, points[1:]):
+        d = sum((b[i] - a[i]) ** 2 for i in range(3)) ** 0.5
+        if s <= d and d > 0:
+            return [a[i] + (b[i] - a[i]) * s / d for i in range(3)]
+        s -= d
+    return list(points[-1])
+
+
+def beads(points, t, amount, n):
+    """Where n bright drops are on a path at t: they move at amount * FLOW metres a second, from its start to its end."""
+    length = path_length(points)
+    return [at_distance(points, (t * FLOW * amount + k * length / n) % length) for k in range(n)]
+
+
+FLOW = 0.9  # metres a second at full flow

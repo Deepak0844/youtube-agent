@@ -24,7 +24,7 @@ beforeEach(() => {
   mkdirSync(path.join(film, "voice"), { recursive: true });
   mkdirSync(path.join(root, "kit"));
   writeFileSync(path.join(root, "kit", "run.py"), "KIT RUN");
-  for (const f of ["kit.py", "cast.py", "world.py", "overlay.py", "borewell.py", "objects.py"]) writeFileSync(path.join(root, "kit", f), "KIT");
+  for (const f of ["kit.py", "cast.py", "world.py", "overlay.py", "borewell.py", "objects.py", "piece_rules.py", "piece.py", "piece_water.py"]) writeFileSync(path.join(root, "kit", f), "KIT");
   mkdirSync(path.join(root, "world", "models"), { recursive: true });
   writeFileSync(path.join(root, "world", "catalog.json"), "{}");
   writeFileSync(path.join(root, "world", "models", "auto.glb"), "AUTO");
@@ -100,9 +100,9 @@ describe("the box", () => {
     return seen;
   };
   it("holds every file of the kit, over any of the film's own", async () => {
-    const kit = ["run.py", "kit.py", "cast.py", "world.py", "overlay.py", "borewell.py", "objects.py"];
+    const kit = ["run.py", "kit.py", "cast.py", "world.py", "overlay.py", "borewell.py", "objects.py", "piece_rules.py", "piece.py", "piece_water.py"];
     for (const f of kit) writeFileSync(path.join(film, f), "THE FILM'S");
-    expect(await look((box) => kit.map((f) => readFileSync(path.join(box, f), "utf8")))).toEqual(["KIT RUN", "KIT", "KIT", "KIT", "KIT", "KIT", "KIT"]);
+    expect(await look((box) => kit.map((f) => readFileSync(path.join(box, f), "utf8")))).toEqual(["KIT RUN", ...kit.slice(1).map(() => "KIT")]);
   });
   it("holds the film's own object files", async () => {
     writeFileSync(path.join(film, "obj_crane.py"), "THE CRANE");

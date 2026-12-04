@@ -29,3 +29,31 @@ export function waterState({ sump, tank, pump, tap, rising = null, falling = nul
   const d = t === 0 ? 0 : (drain ?? t);
   return { pump: on, rising: r, falling: f, tap: t, drain: d };
 }
+
+export const FLOW = 0.9; // metres a second at full flow
+
+const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+
+export function pathLength(points) {
+  let sum = 0;
+  for (let i = 1; i < points.length; i++) sum += dist(points[i - 1], points[i]);
+  return sum;
+}
+
+/** The point s metres along a path of straight runs, held at its ends. */
+export function atDistance(points, s) {
+  let left = Math.max(0, s);
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]];
+    const d = dist(a, b);
+    if (left <= d && d > 0) return a.map((v, k) => v + ((b[k] - v) * left) / d);
+    left -= d;
+  }
+  return [...points.at(-1)];
+}
+
+/** Where n bright drops are on a path at t: they move at amount * FLOW metres a second, from its start to its end. */
+export function beads(points, t, amount, n) {
+  const length = pathLength(points);
+  return Array.from({ length: n }, (_, k) => atDistance(points, (((t * FLOW * amount + (k * length) / n) % length) + length) % length));
+}

@@ -22,7 +22,7 @@ try:
     print(json.dumps({"ok": r}))
 except ValueError as e:
     print(json.dumps({"error": str(e)}))`;
-  return JSON.parse(execFileSync("python3", ["-I", "-c", code, JSON.stringify(args)], { encoding: "utf8" })) as { ok: unknown } | { error: string };
+  return JSON.parse(execFileSync("python3", ["-I", "-B", "-c", code, JSON.stringify(args)], { encoding: "utf8" })) as { ok: unknown } | { error: string };
 }
 
 function javascript(lib: Record<string, unknown>, fn: string, args: unknown[]): { ok: unknown } | { error: string } {

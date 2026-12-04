@@ -1,4 +1,6 @@
-import { describe, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { checkWaterHome, takeGround } from "../../engine-kit/mango-world/kit/maths.js";
 import * as rules from "../../engine-kit/mango-world/kit/piece-rules.js";
 import { hasPython, twoKits } from "./two-kits";
 
@@ -17,5 +19,43 @@ describe.skipIf(!hasPython)("the cut-open pieces' rules, the same in both looks"
     both("placed", [[1, 0, 2], [3, 0, 0], 2], [5, 0, 4]);
     bothThrow("known", ["water-home", ["sump", "tap"], "pipe"], '"pipe" is not a part of water-home. Parts: sump, tap.');
     both("known", ["water-home", ["sump", "tap"], "tap"], "tap");
+  });
+  it("finds points along a flow path", () => {
+    const path = [[0, 0, 0], [0, 0, 2], [3, 0, 2]];
+    both("path_length", [path], 5);
+    both("at_distance", [path, 3], [1, 0, 2]);
+    both("at_distance", [path, 9], [3, 0, 2]);
+    both("beads", [path, 0, 1, 2], [[0, 0, 0], [0.5, 0, 2]]);
+    both("beads", [path, 1, 1, 1], [[0, 0, 0.9]]);
+    both("beads", [path, 7, 0, 1], [[0, 0, 0]]);
+  });
+});
+
+describe("home water in both kits", () => {
+  const read = (f: string) => readFileSync(f, "utf8");
+  it("ships its files into the Blender box", () => {
+    for (const f of ["piece_rules.py", "piece.py", "piece_water.py"]) expect(read("helper/blender/box.ts")).toContain(`"${f}"`);
+    expect(read("engine-kit/blender/kit/kit.py")).toContain("def water_home(self");
+    expect(read("engine-kit/mango-world/kit/kit.js")).toContain("async waterHome(");
+  });
+  it("says what is wrong in both looks", () => {
+    const py = read("engine-kit/blender/kit/kit.py") + read("engine-kit/blender/kit/piece_water.py");
+    for (const m of ["kit.water_home needs a kit.place(..., cut=2) or more before it.", "kit.water_home works in a place with the default around and size.", "kit.water_home draws the ground itself: use no kit.borewell or kit.ground with it."]) expect(py).toContain(m);
+  });
+  it("refuses a place it cannot stand in", () => {
+    const place = (o: object) => ({ cut: 3, around: [0, 0, 0], size: 1, ...o });
+    expect(() => checkWaterHome(null)).toThrow("kit.waterHome needs a kit.place(..., { cut: 2 }) or more before it.");
+    expect(() => checkWaterHome(place({ cut: 0 }))).toThrow("or more before it.");
+    expect(() => checkWaterHome(place({ size: 2 }))).toThrow("kit.waterHome works in a place with the default around and size.");
+    expect(() => checkWaterHome(place({}))).not.toThrow();
+  });
+  it("shares the ground with nobody, in either order", () => {
+    const msg = "kit.waterHome draws the ground itself: use no kit.borewell or kit.ground with it.";
+    expect(() => takeGround("borewell", "water")).toThrow(msg);
+    expect(() => takeGround("ground", "water")).toThrow(msg);
+    expect(() => takeGround("water", "borewell")).toThrow(msg);
+    expect(() => takeGround("water", "ground")).toThrow(msg);
+    expect(takeGround(null, "water")).toBe("water");
+    expect(takeGround("borewell", "ground")).toBe("ground");
   });
 });

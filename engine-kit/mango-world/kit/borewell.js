@@ -31,10 +31,10 @@ export class Borewell {
     this.edges = [left, a, b, right];
     if (well) {
       // one room shaped like the dug well with the narrow hole under it
-      kit.ground(layers, [[left, a, -this.dug, 0], [a, b, -deep, 0], [b, right, -this.dug, 0]], { walls: false });
+      kit.face(layers, [[left, a, -this.dug, 0], [a, b, -deep, 0], [b, right, -this.dug, 0]], { walls: false });
       this.walls(place);
     } else {
-      kit.ground(layers, [[a, b, -deep, 0]]);
+      kit.face(layers, [[a, b, -deep, 0]]);
     }
     this.plug(place, layers);
     // the dug well's water and the narrow hole's, each of its own material: the narrow one thins round a pump
