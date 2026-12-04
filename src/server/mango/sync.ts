@@ -1,6 +1,7 @@
 import { lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
+import { OBJECT_NAME } from "@/server/mango/model-file";
 import { copyRegular } from "@/server/storage/regular-file";
 
 // SECURITY CONTROL: the only way a file the AI wrote reaches the folder the renderers read. Everything under work/film is
@@ -25,6 +26,8 @@ async function listed(root: string, rel: string, depth: number, out: Array<{ rel
     if (!SEGMENT.test(e.name)) throw refuse(`${r} has a name that is not allowed (letters, digits, . _ - only)`);
     // Whatever the capitals: on a Mac disk "Kept3d" and "kept3d" are one folder.
     if (!rel && APP_MADE.has(e.name.toLowerCase())) throw refuse(`${r} is made by the app; leave it out of film/`);
+    // On a Mac disk OBJ_crane.py is found as obj_crane.py: only the exact spelling is checked and approved.
+    if (!rel && /^obj_.*\.py$/i.test(e.name) && !(e.name.startsWith("obj_") && e.name.endsWith(".py") && OBJECT_NAME.test(e.name.slice(4, -3)))) throw refuse(`${r} is not a good object file name (obj_<name>.py: small letters, numbers and hyphens)`);
     if (e.isDirectory()) {
       if (depth >= MAX_DEPTH) throw refuse(`${r} is too deep`);
       await listed(root, r, depth + 1, out, max);

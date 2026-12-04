@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { modelProblem, OBJECT_NAME, objectInfoSchema } from "@/server/mango/model-file";
+import { cleanModel, modelProblem, OBJECT_NAME, objectInfoSchema } from "@/server/mango/model-file";
 
 // SECURITY CONTROL test: a model file comes from a program that ran an AI's code, so only exactly what we know passes.
 
@@ -76,9 +76,31 @@ describe("a good model file", () => {
       const bytes = readFileSync(`engine-kit/cartoon-world/models/${o.file}`);
       const why = modelProblem(bytes);
       // Our own are not held to the size limits of a built object; everything else must pass.
+      if (!why && modelProblem(cleanModel(bytes))) return [`${o.file}: our rewriting of it is refused`];
       return why && !/too big|too many triangles/.test(why) ? [`${o.file}: ${why}`] : [];
     });
     expect(refused).toEqual([]);
+  });
+});
+
+// Blender reads the JSON with another program than the check does: only our own rewriting of it is ever kept.
+describe("what is kept", () => {
+  const { json, bin } = triangle();
+  const withText = (change: (s: string) => string) => file([chunk(0x4e4f534a, Buffer.from(change(JSON.stringify(json))), 0x20), chunk(0x004e4942, bin, 0)]);
+
+  it("refuses a file whose JSON begins with a byte order mark", () => {
+    expect(modelProblem(withText((s) => `\uFEFF${s}`))).toMatch(/JSON/);
+  });
+
+  it("writes a whole number as a whole number, once for each key, and the data as it was", () => {
+    const odd = withText((s) => s.replace('"count":3', '"count":9,"count":3.0'));
+    expect(modelProblem(odd)).toBeNull();
+    const clean = cleanModel(odd);
+    expect(modelProblem(clean)).toBeNull();
+    const text = clean.subarray(20, 20 + clean.readUInt32LE(12)).toString("utf8");
+    expect(text).not.toMatch(/3\.0|"count":9/);
+    expect(JSON.parse(text)).toEqual(json);
+    expect(clean.subarray(clean.length - bin.length)).toEqual(bin);
   });
 });
 

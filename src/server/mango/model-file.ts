@@ -99,7 +99,7 @@ function check(bytes: Buffer): void {
   const { json, data } = chunks(bytes);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(json));
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(json));
   } catch {
     throw new Refused("its JSON chunk cannot be read as JSON");
   }
@@ -233,6 +233,28 @@ function check(bytes: Buffer): void {
   text(scene.name, "the scene's name");
   const roots = list(scene.nodes ?? [], "the scene's nodes", MAX_NODES).map((n) => whole(n, "a scene's node", 0, rawNodes.length - 1));
   need(new Set(roots).size === roots.length && roots.every((r) => !hasParent.has(r)), "the scene lists a node twice or a node that has a parent");
+}
+
+/**
+ * The same file with its JSON written again by us, which is what gets kept: Blender reads it with another program than
+ * this check, and the two must not disagree (3.0 for 3, a key written twice). Only for a file that passed modelProblem.
+ */
+export function cleanModel(bytes: Buffer): Buffer {
+  const { json, data } = chunks(bytes);
+  const text = Buffer.from(JSON.stringify(JSON.parse(json.toString("utf8"))));
+  const chunk = (type: number, body: Buffer, pad: number) => {
+    const full = Buffer.concat([body, Buffer.alloc((4 - (body.length % 4)) % 4, pad)]);
+    const head = Buffer.alloc(8);
+    head.writeUInt32LE(full.length, 0);
+    head.writeUInt32LE(type, 4);
+    return Buffer.concat([head, full]);
+  };
+  const parts = [chunk(JSON_CHUNK, text, 0x20), chunk(DATA_CHUNK, data, 0)];
+  const head = Buffer.alloc(12);
+  head.writeUInt32LE(MAGIC, 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(12 + parts[0]!.length + parts[1]!.length, 8);
+  return Buffer.concat([head, ...parts]);
 }
 
 /** Null when the file is safe to keep and load; otherwise a plain reason. */

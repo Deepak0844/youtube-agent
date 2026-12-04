@@ -26,9 +26,13 @@ export async function keepObjectAction(_prev: ObjectState, form: FormData): Prom
   const name = nameOf(form);
   if (!id.ok || !name) return { ok: false, message: BAD_FORM };
   const db = getPool();
-  const run = (await db.query<{ status: string; result: { objects?: unknown } | null }>("select status, result from stage_runs where video_id = $1 and name = 'render' order by created_at desc, id desc limit 1", [id.value])).rows[0];
+  const latest = async () => (await db.query<{ id: string; status: string; result: { objects?: unknown } | null }>("select id, status, result from stage_runs where video_id = $1 and name = 'render' order by created_at desc, id desc limit 1", [id.value])).rows[0];
+  const run = await latest();
   const made = run?.status === "succeeded" ? objectNames(run.result?.objects) : [];
-  const kept = await keepObject(storageRoot(), id.value, name, made).catch(() => ({ ok: false as const, error: "It could not be kept. Try again." }));
+  const kept = await keepObject(storageRoot(), id.value, name, made, async () => {
+    const now = await latest();
+    return now?.id === run?.id && now?.status === run?.status;
+  }).catch(() => ({ ok: false as const, error: "It could not be kept. Try again." }));
   if (!kept.ok) return { ok: false, message: kept.error };
   await recordAudit(db, "object.kept", { videoId: id.value, name, sessionId: owner.sessionId });
   refresh();

@@ -50,14 +50,22 @@ describe.each([["keep", keep], ["remove", remove]] as const)("%s", (_n, action) 
 describe("keeping", () => {
   it("passes the names the latest film step made, and writes it down", async () => {
     expect(await keep()).toMatchObject({ ok: true });
-    expect(t.keep).toHaveBeenCalledWith("/store", ID, "crane", ["crane"]);
+    expect(t.keep).toHaveBeenCalledWith("/store", ID, "crane", ["crane"], expect.any(Function));
     expect(t.audit).toHaveBeenCalledWith(expect.anything(), "object.kept", { videoId: ID, name: "crane", sessionId: "s1" });
     expect(t.refresh).toHaveBeenCalled();
   });
   it("passes no names while the latest film step has not succeeded", async () => {
     t.query.mockResolvedValue({ rows: [{ status: "failed", result: { objects: ["crane"] } }] });
     await keep();
-    expect(t.keep).toHaveBeenCalledWith("/store", ID, "crane", []);
+    expect(t.keep).toHaveBeenCalledWith("/store", ID, "crane", [], expect.any(Function));
+  });
+  it("can tell whether a newer film step has started since", async () => {
+    t.query.mockResolvedValue({ rows: [{ id: "r1", status: "succeeded", result: { objects: ["crane"] } }] });
+    await keep();
+    const unchanged = t.keep.mock.calls[0]![4] as () => Promise<boolean>;
+    expect(await unchanged()).toBe(true);
+    t.query.mockResolvedValue({ rows: [{ id: "r2", status: "running", result: null }] });
+    expect(await unchanged()).toBe(false);
   });
   it("says why when it is refused, and writes nothing down", async () => {
     t.keep.mockResolvedValue({ ok: false, error: "The name is taken." });

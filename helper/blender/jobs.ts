@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { lstat, mkdir, readdir, rename, rm, statfs, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { MAX_MODEL_BYTES, modelProblem, objectInfoSchema } from "../../src/server/mango/model-file";
+import { cleanModel, MAX_MODEL_BYTES, modelProblem, objectInfoSchema } from "../../src/server/mango/model-file";
 import { BLENDER_FPS, metaSchema, type BlenderJob, type BlenderSize, type CaptionPicture } from "../../src/server/mango/blender-jobs";
 import { openRegular } from "../../src/server/storage/regular-file";
 import { pictureKey, readFromBox, reallyInBox, stageBox, takePng } from "./box";
@@ -196,6 +196,8 @@ export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: Blende
         if (!model) return refuse("no model file of at most 1 MB was made. Make the object simpler.");
         const wrong = modelProblem(model);
         if (wrong) return refuse(wrong);
+        const clean = cleanModel(model);
+        if (clean.length > MAX_MODEL_BYTES) return refuse("no model file of at most 1 MB was made. Make the object simpler.");
         const about = await readFromBox(box, path.join(box, "out", "object.json"), MAX_META);
         let info: unknown;
         try {
@@ -209,8 +211,12 @@ export async function runBlenderJob(d: BlenderDeps, filmDir: string, job: Blende
         const drawn = await exec("ffmpeg", ["-nostdin", "-v", "error", "-y", "-f", "png_pipe", "-i", png, "-frames:v", "1", "-q:v", "3", jpg], { timeout: MINUTE }).then(() => true, () => false);
         if (!drawn) return refuse("no check picture was made.");
         await mkdir(dir, { recursive: true });
-        await writeFile(to("glb"), model, { flag: "wx" });
-        await writeFile(to("json"), about, { flag: "wx" });
+        // Beside the target and renamed over it: whole, never through a link, and the same object asked twice does not clash.
+        for (const [ext, bytes] of [["glb", clean], ["json", about]] as const) {
+          const tmp = `${to(ext)}.${randomBytes(6).toString("hex")}.tmp`;
+          await writeFile(tmp, bytes, { flag: "wx" });
+          await rename(tmp, to(ext));
+        }
         await rename(jpg, to("jpg"));
         return stoppedBy(r);
       }

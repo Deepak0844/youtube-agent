@@ -114,6 +114,12 @@ describe("keeping an object", () => {
     expect((await Promise.all([keep("crane"), keep("crane")])).map((r) => r.ok).sort()).toEqual([false, true]);
   });
 
+  it("refuses when the files may have been replaced while they were read", async () => {
+    built("crane");
+    expect(await keepObject(root, ID, "crane", ["crane"], async () => false)).toMatchObject({ ok: false, error: expect.stringMatching(/made again/) });
+    expect(await names()).toEqual([]);
+  });
+
   it("does not write over a list it cannot read", async () => {
     built("crane");
     mkdirSync(lib(), { recursive: true });
@@ -167,6 +173,14 @@ describe("the film's own copy", () => {
     await keep("crane");
     await snapshotKept(root, film());
     expect(list()).toEqual({});
+  });
+
+  it("is taken once even when two ask at the same moment", async () => {
+    built("crane");
+    await keep("crane");
+    await Promise.all([snapshotKept(root, film()), snapshotKept(root, film())]);
+    expect(Object.keys(list())).toEqual(["crane"]);
+    expect(readdirSync(film())).toEqual(["kept3d"]);
   });
 
   it("leaves out an entry whose files are gone", async () => {

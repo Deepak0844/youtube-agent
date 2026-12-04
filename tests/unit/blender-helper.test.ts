@@ -364,6 +364,12 @@ describe("building one object", () => {
 
   beforeEach(() => writeFileSync(path.join(film, "obj_crane.py"), "THE CRANE"));
 
+  it("does not fail when the same object is asked for twice at once", async () => {
+    plan({ object: good });
+    expect((await Promise.all([job(CRANE), job(CRANE)])).map((r) => r.code)).toEqual([0, 0]);
+    expect(made()).toEqual(["crane.glb", "crane.jpg", "crane.json"]);
+  });
+
   it("brings out the checked model file, the picture and what is known, and removes its boxes", async () => {
     plan({ object: good });
     expect(await job(CRANE)).toMatchObject({ code: 0 });

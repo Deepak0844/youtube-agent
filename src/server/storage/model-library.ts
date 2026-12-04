@@ -67,8 +67,11 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
 type Answer = { ok: true } | { ok: false; error: string };
 const no = (error: string): Answer => ({ ok: false, error });
 
-/** `made` is the names the video's latest render gave: older object files stay on disk and must not be kept. */
-export function keepObject(root: string, videoId: string, name: string, made: readonly string[]): Promise<Answer> {
+/**
+ * `made` is the names the video's latest render gave: older object files stay on disk and must not be kept.
+ * `unchanged` says, after the files are read, that no newer render has started to replace them.
+ */
+export function keepObject(root: string, videoId: string, name: string, made: readonly string[], unchanged: () => Promise<boolean> = async () => true): Promise<Answer> {
   return inTurn(async () => {
     if (!OBJECT_NAME.test(name)) return no("That is not an object's name.");
     if (Object.hasOwn(ours.objects, name) || Object.hasOwn(ours.people, name)) return no(`"${name}" is the name of one of our own objects.`);
@@ -91,6 +94,7 @@ export function keepObject(root: string, videoId: string, name: string, made: re
     } catch {
       return no("This object's files are missing or not usable.");
     }
+    if (!(await unchanged())) return no("The film is being made again. Wait for it to finish.");
     const wrong = modelProblem(model);
     if (wrong) return no(wrong);
     if (!picture.subarray(0, JPEG.length).equals(JPEG)) return no("This object's picture is not usable.");
@@ -144,7 +148,10 @@ export async function snapshotKept(root: string, filmDir: string): Promise<void>
       box[name] = { group: "mine", file: `../mine/${name}.glb`, size: info.size, colours: info.colours, wheels: info.wheels, opens: info.swing !== null, reaches: false, swing: info.swing };
     }
     await writeFile(path.join(tmp, "catalog.json"), JSON.stringify(box));
-    await rename(tmp, to);
+    await rename(tmp, to).catch((e: unknown) => {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code !== "ENOTEMPTY" && code !== "EEXIST") throw e; // another took the copy first: that one stands
+    });
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
