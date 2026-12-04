@@ -45,10 +45,13 @@ export function videoIdOf(ctx: StageContext): string {
   return ctx.stage.videoId;
 }
 
-/** Sets and creates this attempt's folder. Mode 0700: only the worker's user. */
+/**
+ * Sets and creates this attempt's folder (and, the first time, the video folders above it). Mode 0700: only the worker's user. Under compose
+ * (RENDER_RUNNER_URL set) it is 0711: the render service runs as another user and must pass through to check a job's folders, not list or write.
+ */
 export async function prepareAttempt(ctx: StageContext, root: string): Promise<string> {
   const dir = attemptDir(root, videoIdOf(ctx), ctx.claim.stageRunId, ctx.claim.fence);
-  await mkdir(dir, { recursive: true, mode: 0o700 });
+  await mkdir(dir, { recursive: true, mode: process.env.RENDER_RUNNER_URL ? 0o711 : 0o700 });
   ctx.attemptDir = dir;
   return dir;
 }
