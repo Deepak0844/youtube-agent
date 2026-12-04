@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { requireOwner } from "@/lib/auth/require-owner";
-import { SCOPE_LABELS, canRoute, priceLabel } from "@/server/core/media-catalog";
+import { ELEVEN_VOICE_MODELS, SCOPE_LABELS, canRoute, priceLabel } from "@/server/core/media-catalog";
 import { listProviders, listRoutes } from "@/server/db/media-registry";
 import { classifyAddress } from "@/server/core/net-policy";
 import { loadLocalServices, loadVoiceServers } from "@/server/db/system-settings";
@@ -48,7 +48,7 @@ async function Owned() {
   };
   const voiceItems: VoiceServerView[] = [
     { field: "voicestudio_url", label: "VoiceStudio address", placeholder: "http://127.0.0.1:3900", value: voice.voicestudio_url, missing: missing(voice.voicestudio_url),
-      help: "Same computer: use http://127.0.0.1:PORT, no key needed. Another computer needs https and a key. Leave empty to turn it off." },
+      help: "Same computer: use http://127.0.0.1:PORT, no key needed. Another computer needs https and a key. Leave empty to turn it off: spoken lines are then checked by ElevenLabs, paid by audio length, if ElevenLabs voice is switched on." },
     { field: "local_url", label: "Local OpenAI-compatible voice address", placeholder: "http://127.0.0.1:8880", value: voice.local_url, missing: missing(voice.local_url),
       help: "A voice server on this computer that speaks the OpenAI voice format. Same rules: this computer needs no key, another one needs https and a key." },
     { field: "azure_region", label: "Azure region", placeholder: "westeurope", value: voice.azure_region, missing: null,
@@ -112,7 +112,7 @@ async function Owned() {
                 <TableHead>Used for</TableHead>
                 <TableHead>Provider</TableHead>
                 <TableHead>Narration voice</TableHead>
-                <TableHead>AI video model</TableHead>
+                <TableHead>Model</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -131,7 +131,7 @@ async function Owned() {
         <RouteForm
           providers={providers.filter((p) => canRoute(p).ok).map((p) => ({ id: p.id, label: `${p.label} (${p.kind})` }))}
           scopes={Object.entries(SCOPE_LABELS).map(([id, l]) => ({ id, label: l }))}
-          videoModels={Object.entries(VIDEO_MODEL_IDS).map(([provider, models]) => ({ provider, label: label.get(provider) ?? provider, models: [...models] }))}
+          models={[...Object.entries(VIDEO_MODEL_IDS), ["elevenlabs", [...ELEVEN_VOICE_MODELS]] as const].map(([provider, models]) => ({ provider, label: label.get(provider) ?? provider, models: [...models] }))}
         />
       </section>
     </div>

@@ -1,4 +1,4 @@
-import type { PriceRule } from "@/server/core/media-catalog";
+import { ELEVEN_VOICE_MODELS, type PriceRule } from "@/server/core/media-catalog";
 
 /** safeFetch bound to the typed host api.elevenlabs.io; the per-call options (no redirects, 120 s) are passed by the adapter. */
 export type SafeFetch = (url: string, init: RequestInit, opts: { timeoutMs: number; maxRedirects: number }) => Promise<Response>;
@@ -19,7 +19,7 @@ export interface ElevenLabsDeps {
 }
 
 /** Both are billed $0.08 per 1,000 characters, the single registry rule. Flash/Turbo ($0.04) are not supported. */
-export const MODELS: ReadonlySet<string> = new Set(["eleven_multilingual_v2", "eleven_v3"]);
+export const MODELS = ELEVEN_VOICE_MODELS;
 
 export interface Alignment {
   characters: string[];
