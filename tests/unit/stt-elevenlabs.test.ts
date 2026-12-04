@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { createElevenLabsStt } from "@/server/providers/stt/elevenlabs-stt";
+
+const stt = (res: Response, seen: { url?: string; init?: RequestInit } = {}) =>
+  createElevenLabsStt({
+    getKey: async () => "sk_test",
+    fetch: async (url, init) => {
+      Object.assign(seen, { url, init });
+      return res;
+    },
+  });
+const run = (s: ReturnType<typeof stt>) => s.transcribe(new Uint8Array([1, 2]), "ta", new AbortController().signal);
+
+describe("ElevenLabs speech-to-text", () => {
+  it("sends the wav with the key and language, and keeps only the words", async () => {
+    const seen: { url?: string; init?: RequestInit } = {};
+    const words = [{ text: "one", type: "word", start: 0, end: 0.4 }, { text: " ", type: "spacing", start: 0.4, end: 0.5 }, { text: "two", type: "word", start: 0.5, end: 1 }];
+    expect(await run(stt(Response.json({ words }), seen))).toEqual([{ word: "one", startS: 0, endS: 0.4 }, { word: "two", startS: 0.5, endS: 1 }]);
+    expect(seen.url).toBe("https://api.elevenlabs.io/v1/speech-to-text");
+    expect(new Headers(seen.init!.headers).get("xi-api-key")).toBe("sk_test");
+    const form = seen.init!.body as unknown as { get(k: string): unknown };
+    expect([form.get("model_id"), form.get("language_code")]).toEqual(["scribe_v2", "ta"]);
+  });
+  it("says what to check when the key is refused, and fails on an answer with no words", async () => {
+    await expect(run(stt(new Response("secret body", { status: 401 })))).rejects.toThrow("ElevenLabs speech-to-text answered 401. Check that the saved key is right and has the Speech to Text permission.");
+    await expect(run(stt(Response.json({})))).rejects.toThrow("had no words");
+  });
+});
