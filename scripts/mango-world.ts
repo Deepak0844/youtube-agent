@@ -4,9 +4,11 @@
 //   npx tsx scripts/mango-world.ts check [light] [blur]   one picture of people and autos, to look at
 //   npx tsx scripts/mango-world.ts look [--stills] [--browser] [--lights sunny,night]
 //                                                         the same shot in both looks, side by side, with times
-//   npx tsx scripts/mango-world.ts pair <name> <film.py> <film.js> <t...> [--browser|--small]
+//   npx tsx scripts/mango-world.ts pair <name> <film.py> <film.js> <t...> [--browser|--small] | clip <name> <film.py> <film.js> <from> <seconds>
 //                                                         moments of any film in both looks, side by side;
 //                                                         word captions are taken from <film>.words.json
+//   npx tsx scripts/mango-world.ts clip <name> <film.py> <film.js> <from> <seconds>
+//                                                         that stretch of the film in both looks, side by side, with times
 //
 // Blender and the drawing wait until no other Blender is running.
 import { execFileSync, spawn } from "node:child_process";
@@ -160,6 +162,52 @@ async function pair(args: string[]): Promise<void> {
   console.log(out);
 }
 
+async function clip(args: string[]): Promise<void> {
+  const [name, py, js, from, seconds] = args;
+  if (!name || !py || !js || !from || !seconds) throw new Error("clip <name> <film.py> <film.js> <from> <seconds>");
+  const first = Math.round(Number(from) * 24) + 1;
+  const last = first + Math.round(Number(seconds) * 24) - 1;
+  const out = path.join(OUT, name);
+  const ours = path.join(out, "frames");
+  await rm(ours, { recursive: true, force: true });
+  await mkdir(ours, { recursive: true });
+
+  const box = await blenderBox(path.resolve(py));
+  await blenderCaptions(box, path.resolve(py));
+  const started = Date.now();
+  const printed = await blender(path.join(box, "run.py"), ["frames", String(first), String(last)], box);
+  const theirWhole = (Date.now() - started) / 1000;
+  const each = [...printed.matchAll(/@@ frame \d+ ([\d.]+)s/g)].map((m) => Number(m[1]));
+
+  const dir = await filmFolder("film", path.resolve(js));
+  await free();
+  const opened = Date.now();
+  const { page, browser } = await open(dir, "");
+  const setup = (Date.now() - opened) / 1000;
+  const drawing = Date.now();
+  for (let n = first; n <= last; n++) await writeFile(path.join(ours, frameName(n)), await draw(page, (n - 1) / 24));
+  const ourEach = (Date.now() - drawing) / 1000 / (last - first + 1);
+  // the same moment after other frames must be the same picture
+  const t = (first - 1 + 12) / 24;
+  await draw(page, 0);
+  const afterStart = await draw(page, t);
+  await draw(page, (last - 1) / 24);
+  const same = afterStart.equals(await draw(page, t));
+  await browser.close();
+  await closeServer();
+
+  const input = (frames: string) => ["-framerate", "24", "-start_number", String(first), "-i", path.join(frames, "f_%04d.png")];
+  ffmpeg([...input(path.join(box, "out", "frames")), ...input(ours), "-filter_complex", "hstack", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", path.join(out, "clip.mp4")]);
+  const times = [
+    `Blender: ${(each.reduce((a, b) => a + b, 0) / each.length).toFixed(2)} s a frame (${each.length} frames, whole run ${theirWhole.toFixed(0)} s)`,
+    `Mango: ${ourEach.toFixed(2)} s a frame (opening the page ${setup.toFixed(1)} s)`,
+    `Mango same picture in any order: ${same ? "yes" : "NO"}`,
+  ].join("\n");
+  await writeFile(path.join(out, "times.txt"), times + "\n");
+  console.log(`${times}\n${path.join(out, "clip.mp4")}`);
+  await Promise.all([box, dir].map((d) => rm(d, { recursive: true, force: true })));
+}
+
 async function look(args: string[]): Promise<void> {
   const stillsOnly = args.includes("--stills");
   const browserOnly = args.includes("--browser");
@@ -246,6 +294,7 @@ async function main(): Promise<void> {
   else if (command === "check") await check(rest[0] ?? "sunny", rest[1] ?? "0");
   else if (command === "look") await look(rest);
   else if (command === "pair") await pair(rest);
+  else if (command === "clip") await clip(rest);
   else {
     console.error("usage: mango-world.ts export <place> | check [light] [blur] | look [--stills] [--browser] [--lights a,b] | pair <name> <film.py> <film.js> <t...>");
     process.exitCode = 2;
