@@ -1,3 +1,6 @@
+import { objectNames } from "@/server/core/film-view";
+import { listKept } from "@/server/storage/model-library";
+import { storageRoot } from "@/server/storage/paths";
 import type pg from "pg";
 import { engineRunsOfVideo, engineUsageByStage } from "@/server/db/engine-runs";
 import { engineRunView, engineTotals, usageLine } from "@/server/engine/usage";
@@ -52,6 +55,8 @@ export interface FilmPanelData {
   allowMore: boolean;
   /** The made film's papers, as signed links; empty before it is made or while the media key is locked. */
   downloads: Array<{ label: string; href: string }>;
+  /** The made film's new objects. `kept`: this video's one is in the owner's library. */
+  objects: Array<{ name: string; src: string | null; kept: boolean }>;
 }
 
 export interface VideoPage {
@@ -166,7 +171,15 @@ function filmDownloads(videoId: string, render: { status?: RunStatus; result: un
   });
 }
 
-async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<StageName, RunFact>>, results: ReadonlyMap<string, unknown>, live: boolean): Promise<Omit<FilmPanelData, "downloads">> {
+/** What the finished film step can offer for keeping. */
+async function filmNewObjects(videoId: string, render: { status?: RunStatus; result: unknown }, sign: Awaited<ReturnType<typeof mediaSigner>>): Promise<FilmPanelData["objects"]> {
+  const names = render.status === "succeeded" ? objectNames(asObj(render.result).objects) : [];
+  if (names.length === 0) return [];
+  const kept = new Set((await listKept(storageRoot())).filter((k) => k.videoId === videoId).map((k) => k.name));
+  return names.map((name) => ({ name, src: sign?.(`videos/${videoId}/object-${name}.jpg`) ?? null, kept: kept.has(name) }));
+}
+
+async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<StageName, RunFact>>, results: ReadonlyMap<string, unknown>, live: boolean): Promise<Omit<FilmPanelData, "downloads" | "objects">> {
   const rate = await loadInrRate(db);
   const usedInr = Math.round(Math.max(film.liveUsd, film.state.spentUsd) * rate);
   let running: FilmPanelData["running"] = null;
@@ -259,7 +272,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
       return { ...s, detail, label: FILM_STEP_LABELS[step], ...(running && { detail: `${FILM_STEP_VERBS[step]}${s.percent !== null ? ` about ${s.percent}%` : ""}` }) };
     });
   }
-  const panel = film ? { ...(await filmPanel(db, film, facts, new Map([...newest].map(([name, r]) => [name, r.result])), live)), downloads: filmDownloads(film.videoId, { status: runStatus.render, result: newest.get("render")?.result }, sign) } : null;
+  const panel = film ? { ...(await filmPanel(db, film, facts, new Map([...newest].map(([name, r]) => [name, r.result])), live)), downloads: filmDownloads(film.videoId, { status: runStatus.render, result: newest.get("render")?.result }, sign), objects: await filmNewObjects(film.videoId, { status: runStatus.render, result: newest.get("render")?.result }, sign) } : null;
 
   // Content. The script shown is the one the owner approved, else the newest draft.
   const body = async (kind: ContentKind) => latestContent(db, videoId, kind);

@@ -63,6 +63,8 @@ export interface FilmWiringArgs {
 }
 
 export interface FilmWiring extends FilmDeps {
+  /** A 3D film only: makes the model file of film/obj_<name>.py into <filmDir>/objects3d. */
+  object?(name: string): Promise<void>;
   filmDir: string;
   workDir: string;
   /** Where the finished film and its papers are put. */
@@ -162,6 +164,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     outDir,
     restoreWork,
     readWork,
+    ...(three && { object: (name: string) => extras!.object(ctx, videoId, name) }),
     save,
     voice: speak,
     async frames(times) {

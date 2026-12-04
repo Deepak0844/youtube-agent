@@ -1,8 +1,12 @@
+import { OBJECT_NAME } from "@/server/mango/model-file";
 import { fmtDuration } from "@/server/core/video-page-view";
 import { istTime } from "@/server/engine/limit";
 import type { ReportRow } from "@/server/mango/steps";
 
 // What a Mango film shows while it is made: step names, progress, time left (IST) and money. Pure: no IO.
+
+/** The object names in a stored body. Only names our own steps make: they go into file paths and onto the page. */
+export const objectNames = (v: unknown): string[] => (Array.isArray(v) ? v.filter((n): n is string => typeof n === "string" && OBJECT_NAME.test(n)) : []);
 
 export const FILM_STEP_LABELS = { draft: "Research and plan", look: "Test pictures", render: "Make the film", qa: "Check" } as const;
 export const FILM_STEP_VERBS = { draft: "Researching and planning", look: "Making test pictures", render: "Making the film", qa: "Checking quality" } as const;

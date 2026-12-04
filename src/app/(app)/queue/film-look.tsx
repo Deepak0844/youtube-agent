@@ -22,6 +22,7 @@ export function FilmLook({ c }: { c: Look }) {
           ))}
         </ul>
       )}
+      {c.objects.length > 0 ? <p data-testid="film-new-objects" className="m-0 text-body [overflow-wrap:anywhere]">New in this film: {c.objects.join(", ")}</p> : null}
       <p className="m-0 text-small text-muted tabular-nums">₹{c.usedInr} of ₹{c.limitInr} used so far (list price; your subscription, nothing is billed).</p>
     </div>
   );

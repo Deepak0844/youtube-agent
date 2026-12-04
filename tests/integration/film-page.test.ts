@@ -1,4 +1,7 @@
 import { randomBytes } from "node:crypto";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { raiseFilmLimit } from "@/server/db/films";
 import { advanceVideo } from "@/server/db/pipeline";
@@ -79,6 +82,24 @@ describe("a film's video page", () => {
     const links = (await loadVideoPage(db.pool, f.videoId))!.film!.downloads;
     expect(links.map((l) => l.label)).toEqual(["Captions (subtitles.srt)", "Credits (CREDITS.txt)"]);
     for (const [i, name] of ["subtitles.srt", "CREDITS.txt"].entries()) expect(links[i]!.href).toMatch(new RegExp(`^/api/media/videos/${f.videoId}/${name.replace(".", "\\.")}\\?e=\\d+&s=`));
+  });
+
+  it("a made film lists its new objects with their picture, and says which are kept; a bad stored name is left out", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "fpage-")));
+    vi.stubEnv("STORAGE_ROOT", root);
+    try {
+      const f = await filmAtPlanGate(db.pool);
+      await filmMade(db.pool, f.videoId, { objects: ["crane", "../x", 7, "roller"] });
+      mkdirSync(path.join(root, "assets", "library3d"), { recursive: true });
+      writeFileSync(path.join(root, "assets", "library3d", "catalog.json"), JSON.stringify([{ name: "roller", info: { size: [1, 1, 1], colours: [], wheels: false, swing: null }, videoId: f.videoId, at: "2026-12-04T00:00:00.000Z" }]));
+      const { objects } = (await loadVideoPage(db.pool, f.videoId))!.film!;
+      expect(objects.map((o) => [o.name, o.kept])).toEqual([["crane", false], ["roller", true]]);
+      expect(objects[0]!.src).toMatch(new RegExp(`^/api/media/videos/${f.videoId}/object-crane\\.jpg\\?e=\\d+&s=`));
+    } finally {
+      vi.unstubAllEnvs();
+      vi.stubEnv("VAULT_MASTER_KEY", randomBytes(32).toString("base64"));
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("another kind of video has no film panel", async () => {

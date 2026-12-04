@@ -1,3 +1,4 @@
+import { objectNames } from "@/server/core/film-view";
 import { takesSendBack } from "@/server/core/approvals";
 import { claimsOf as evidenceClaims } from "@/server/core/evidence-edit";
 import { outlineEstimate, outlineSchema } from "@/server/core/long-form";
@@ -43,6 +44,8 @@ export type GateContent =
   | {
       /** A 3D film's test pictures: what the owner approves before the long render. */
       kind: "film_look";
+      /** The objects this film builds itself, by name. */
+      objects: string[];
       /** Signed links; empty when the media key is locked. */
       pictures: string[];
       limitInr: number;
@@ -216,7 +219,7 @@ async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<Re
   if (gate === "look") {
     const files = asObj(c.look_frames?.body).files;
     const pictures = (Array.isArray(files) ? files : []).flatMap((f) => (typeof f === "string" && LOOK_PICTURE.test(f) ? (src(`videos/${videoId}/${f}`) ?? []) : []));
-    return { kind: "film_look", pictures, ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
+    return { kind: "film_look", pictures, objects: objectNames(asObj(c.look_frames?.body).objects), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
   }
   if (gate === "cost") return costGateContent(c.cost_plan?.body);
   if (gate === "video") {

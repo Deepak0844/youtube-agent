@@ -84,6 +84,13 @@ describe("the test pictures on the queue", () => {
     expect((await db.pool.query("select name from stage_runs where video_id = $1 and status = 'queued'", [f.videoId])).rows).toEqual([{ name: "look" }]);
   });
 
+  it("names the film's new objects, leaving out a bad stored name", async () => {
+    const named = await card((await filmAtLookGate(db.pool, { objects: ["crane", "<b>", 3, "../x", "road-roller"] })).videoId);
+    expect(named.content).toMatchObject({ objects: ["crane", "road-roller"] });
+    await db.reset();
+    expect((await card((await filmAtLookGate(db.pool)).videoId)).content).toMatchObject({ objects: [] });
+  });
+
   it("refuses to approve pictures that were replaced", async () => {
     const f = await filmAtLookGate(db.pool);
     const seen = await card(f.videoId);
