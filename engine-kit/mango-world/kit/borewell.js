@@ -236,7 +236,7 @@ export class Borewell {
     this.wet = null; // asked for again on every frame, like the parts below
     this.wellNow = null;
     this.pumpAt = null;
-    const all = new Map([["bucket", this.bucketParts.all], ["pump", this.pumpParts.all], ["chips", this.chipParts.all]]);
+    const all = new Map([["bucket", this.bucketParts.all], ["pump", this.pumpParts.all], ["chips", this.chipParts.all], ["head", this.headParts ?? []]]);
     for (const [key, casing] of this.casings) all.set(key, casing.all);
     this.parts.settle([...all.keys()], (key) => this.kit.visible(all.get(key), false));
   }
@@ -264,6 +264,27 @@ export class Borewell {
     for (let j = 0; j < 4; j++) for (let i = 0; i < n; i++) faces.push([at(j, i), at(j, i + 1), at(j + 1, i + 1), at(j + 1, i)]);
     if (half) for (const i of [0, n]) faces.push([0, 1, 2, 3].map((j) => at(j, i))); // the two cut edges
     return this.kit.mesh(name, points, faces, material, { group });
+  }
+
+  /**
+   * The cap that closes the casing's mouth, with the pipe coming out of it: what the pipe to the house starts from.
+   * Returns that point.
+   */
+  head({ show = true } = {}) {
+    if (!this.headParts) {
+      const { kit, x, y, width } = this;
+      const steel = kit.mat("wellhead", "8D9AA5", { rough: 0.4, metal: 0.5 });
+      const rim = kit.mat("wellhead_rim", "56606A", { rough: 0.4, metal: 0.5 });
+      this.headParts = [
+        kit.cyl("head_flange", [x, y, 0.06], width * 0.52, 0.06, rim),
+        kit.cyl("head_cap", [x, y, 0.13], width * 0.44, 0.09, steel),
+        kit.cyl("head_stub", [x, y, 0.23], 0.065, 0.12, rim),
+        ...[0, 1, 2, 3].map((i) => kit.ball("head_bolt", [x + width * 0.36 * Math.cos(i * 1.57 + 0.78), y + width * 0.36 * Math.sin(i * 1.57 + 0.78), 0.18], [0.03, 0.03, 0.025], rim)),
+      ];
+    }
+    this.parts.use("head");
+    this.kit.visible(this.headParts, show);
+    return [this.x, this.y, 0.26];
   }
 
   /** The casing pipe, length metres, lowered on a cable from a hoist: amount 0 it hangs above the mouth, 1 it is in. */

@@ -22,7 +22,7 @@ import * as shapes from "./shapes.js";
 import { buildGround } from "./ground.js";
 import { Cracks } from "./cracks.js";
 import { Borewell } from "./borewell.js";
-import { Dig, Pour, Smoke } from "./effects.js";
+import { Dig, Pour, Smoke, Pipeline } from "./effects.js";
 import { Overlay, loadFonts } from "./overlay.js";
 import { allPlaced, cardAt, checkBorewell, checkPlace, ease, faceBehind, groundLayers, hex, needGround, pick, stroke, travel } from "./maths.js";
 
@@ -370,8 +370,13 @@ export class Kit {
 
   // ---------------- what moves with them (effects.js) ----------------
   /** The pit, heap and thrown earth where a person plays "dig": give the person's own at, turn and scale. */
-  digging({ at = [0, 0, 0], turn = 0, scale = 1 } = {}) {
-    return new Dig(this, at, turn, scale);
+  digging({ at = [0, 0, 0], turn = 0, scale = 1, heap = null } = {}) {
+    return new Dig(this, at, turn, scale, heap);
+  }
+
+  /** A run of water pipe through points [[x, y, z], ...], with elbows and collars. Call .set(amount, {show}). */
+  pipeline(points, options) {
+    return new Pipeline(this, points, options);
   }
 
   /** Water falling from at (a thing's .spout()) to the height floor, leaving it towards forward. */

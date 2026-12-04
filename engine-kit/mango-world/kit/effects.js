@@ -1,16 +1,17 @@
 // What a film adds round people and things (world.Dig, world.Pour, world.Smoke). Everything is worked out from t.
 import * as THREE from "three";
-import { random } from "./maths.js";
+import { elbows, lengths, partOf, random } from "./maths.js";
 
 const RAD = Math.PI / 180;
 const ROUND = 1.75; // seconds a scoop of the "dig" move
 
 /**
  * The ground where somebody digs: a pit that opens, a heap that grows, and earth thrown with every scoop. at, turn and
- * scale are the digger's.
+ * scale are the digger's. heap ([x, y, z]): the digger stands inside an open hole, so no pit is drawn and the earth is
+ * thrown up to that place.
  */
 export class Dig {
-  constructor(kit, at, turn, scale) {
+  constructor(kit, at, turn, scale, heap = null) {
     const rnd = random("dig");
     this.scale = scale;
     const place = (x, y, z = 0) => {
@@ -19,7 +20,8 @@ export class Dig {
       return new THREE.Vector3(at[0] + (x * c - y * s) * scale, at[1] + (x * s + y * c) * scale, at[2] + z * scale);
     };
     this.pit = place(0.12, -0.84);
-    this.heap = place(0.84, -0.36);
+    this.inHole = heap !== null;
+    this.heap = heap ? new THREE.Vector3(...heap) : place(0.84, -0.36);
     this.scoop = place(0.1, -0.84, 0.12);
     const dark = kit.mat("pit_soil", "241710", { rough: 1 });
     const earth = kit.mat("dug_soil", "8A5A36", { rough: 1 });
@@ -37,6 +39,7 @@ export class Dig {
       return [new THREE.Vector3(r * Math.cos(a), r * Math.sin(a), high).multiplyScalar(scale), o];
     });
     this.pile = rnd.shuffle(pile).sort((a, b) => a[0].z - b[0].z);
+    this.sizes = this.pile.map(([, o]) => o.scale.clone());
     this.flying = Array.from({ length: 14 }, () => [
       new THREE.Vector3(rnd.uniform(-0.12, 0.12), rnd.uniform(-0.12, 0.12), rnd.uniform(-0.06, 0.1)),
       rnd.uniform(0, 0.07),
@@ -45,23 +48,28 @@ export class Dig {
     this.set(0);
   }
 
-  /** start and stop are the seconds of the "dig" move; after `scoops` scoops the pit is full size. */
-  set(t, { start = 0, stop = null, scoops = 6, show = true } = {}) {
+  /**
+   * start and stop are the seconds of the "dig" move; after `scoops` scoops the pit is full size. depth: how far the
+   * digger has gone below `at` (in a hole). before: seconds already dug in earlier turns, so that the heap keeps them.
+   */
+  set(t, { start = 0, stop = null, scoops = 6, depth = 0, before = 0, show = true } = {}) {
     const end = stop === null ? t : Math.min(t, stop);
-    const done = Math.max(0, (end - start) / ROUND - 0.55); // earth lands a little after the blade lifts
+    const done = Math.max(0, (before + Math.max(0, end - start)) / ROUND - 0.55); // earth lands a little after the blade lifts
     const part = Math.min(1, done / scoops);
     const wide = (0.16 + 0.26 * Math.sqrt(part)) * this.scale;
     this.mouth.scale.set(wide, wide * 0.8, 0.012);
-    this.mouth.visible = show && done > 0;
+    this.mouth.visible = show && done > 0 && !this.inHole;
     for (const [a, out, o] of this.rim) {
       o.position.set(this.pit.x + Math.cos(a) * wide * out, this.pit.y + Math.sin(a) * wide * 0.8 * out, this.pit.z + 0.025 * this.scale);
       o.visible = this.mouth.visible;
     }
-    const grow = Math.sqrt(part) * this.scale;
+    const big = this.inHole ? 1.5 : 1; // seen from further away than a pit beside somebody
+    const grow = Math.sqrt(part) * this.scale * big;
     this.mound.scale.set(0.3 * grow, 0.3 * grow, 0.36 * grow);
     this.mound.visible = show && part > 0;
     this.pile.forEach(([offset, o], k) => {
-      o.position.copy(this.heap).add(offset);
+      o.position.copy(this.heap).addScaledVector(offset, big);
+      o.scale.copy(this.sizes[k]).multiplyScalar(big);
       o.visible = show && k < part * this.pile.length;
     });
     const u = ((((t - start) / ROUND) % 1) + 1) % 1;
@@ -71,11 +79,42 @@ export class Dig {
       o.visible = busy && k >= 0 && k <= 1;
       if (!o.visible) continue;
       const from = this.scoop.clone().addScaledVector(spread, this.scale);
+      from.z -= depth;
       const to = this.heap.clone().addScaledVector(spread, 2 * this.scale);
       o.position.copy(from).lerp(to, k);
       o.position.z += (0.35 + 0.75 * Math.sin(Math.PI * k)) * this.scale * (1 - k * k * 0.5);
+      o.position.z += 0.8 * depth * Math.sin(Math.PI * k); // high enough to clear the rim
       o.rotation.set(7 * k + spread.x * 20, 5 * k, spread.y * 30);
     }
+  }
+}
+
+/** A run of water pipe: one line with rounded elbows, and a collar at each end and each side of every elbow. */
+export class Pipeline {
+  constructor(kit, points, { radius = 0.05, colour = "2F7FC1", bend = 0.18 } = {}) {
+    const { line, joints } = elbows(points, bend);
+    const total = lengths(line).at(-1);
+    this.kit = kit;
+    this.line = line;
+    this.count = Math.max(24, Math.min(400, Math.ceil(total / 0.03)));
+    this.pipe = kit.tube("pipeline", partOf(line, 1, this.count), radius, kit.mat("pipeline", colour, { rough: 0.35 }));
+    this.pipe.frustumCulled = false; // it is drawn anew while it grows
+    const rim = kit.mat("pipe_collar", "C3CDD4", { rough: 0.4, metal: 0.3 });
+    const at = lengths(line);
+    this.collars = joints.map(([p, d]) => {
+      const near = line.reduce((best, q, i) => (Math.hypot(...q.map((v, a) => v - p[a])) < Math.hypot(...line[best].map((v, a) => v - p[a])) ? i : best), 0);
+      const ends = [-1, 1].map((s) => p.map((v, a) => v + s * d[a] * radius * 0.7));
+      return [at[near] / total, kit.tube("pipe_collar", ends, radius * 1.4, rim)];
+    });
+    this.set(1);
+  }
+
+  /** amount 0 to 1: how much of the run is laid. */
+  set(amount = 1, { show = true } = {}) {
+    const on = show && amount > 0.001;
+    this.pipe.visible = on;
+    if (on) this.kit.setPts(this.pipe, partOf(this.line, amount, this.count));
+    for (const [where, collar] of this.collars) collar.visible = on && where <= amount + 1e-6;
   }
 }
 
