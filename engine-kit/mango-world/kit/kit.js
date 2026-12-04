@@ -11,6 +11,7 @@ import { Thing } from "./thing.js";
 import { Person, readMoves } from "./person.js";
 import { Water } from "./water.js";
 import { Rain } from "./rain.js";
+import { Mirror } from "./mirror.js";
 import { sky } from "./sky.js";
 import { blurPass } from "./blur.js";
 import { pick, travel } from "./maths.js";
@@ -115,6 +116,11 @@ export class Kit {
       const rain = new Rain(info, root, around[2] + size * (info.low + 0.02));
       this.soft.push(...rain.objects);
       this.moving.push((t) => rain.at(t));
+      const road = [];
+      base.traverse((o) => {
+        if (o.isMesh && o.material.name.split(".")[0] === "road_asphalt") road.push(o);
+      });
+      if (road.length) this.mirror = new Mirror(road, W, H, rain.objects);
     }
   }
 
@@ -179,8 +185,8 @@ export class Kit {
   /** Open water with waves. Call .set(t, {amount, rise}) before each draw. */
   water(x0, x1, y0, y1, z, options) {
     const water = new Water(this.info?.surfaces ?? {}, x0, x1, y0, y1, z, options);
+    // not soft: left out, contact shading of the walls behind it would be drawn over the water
     this.world.add(water.mesh);
-    this.soft.push(water.mesh);
     return water;
   }
 
@@ -200,6 +206,7 @@ export class Kit {
   draw(t) {
     for (const move of this.moving) move(t);
     this.clouds?.position.copy(this.camera.position);
+    this.mirror?.render(this.renderer, this.scene, this.camera);
     this.composer.render();
   }
 }
