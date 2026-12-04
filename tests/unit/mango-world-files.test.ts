@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { checkPlace } from "../../engine-kit/mango-world/kit/maths.js";
 
 // What the exporter wrote for the browser (npx tsx scripts/mango-world.ts export <place>). CI has no Blender.
 
@@ -58,4 +59,21 @@ it("makes the wet road darker only in rain", () => {
   const { lights } = info("street");
   expect(lights.rain!.materials.road_asphalt!.rough).toBe(0.22);
   expect(lights.sunny!.materials).toEqual({});
+});
+
+describe("a place asked for wrongly", () => {
+  // the words are the Blender kit's own (world.make)
+  it("is refused as the Blender kit refuses it", () => {
+    expect(() => checkPlace("home", 1, 8)).toThrow('"home" is a room and has no open ground: leave out cut, or use street, village, beach or city.');
+    expect(() => checkPlace("street", 0, 0)).toThrow("kit.place needs a size above 0 and a cut of 0 or more.");
+    expect(() => checkPlace("home", 1, 0)).not.toThrow();
+  });
+});
+
+it("gives the home its lamps only when it is dark, and walls that cast no shadow", () => {
+  const home = JSON.parse(readFileSync(`${dir}/home.json`, "utf8")) as { noShadow: string[]; moving: { kind: string }[]; lights: Record<string, { room: unknown[] }> };
+  expect(home.lights.sunny!.room).toHaveLength(0);
+  for (const dark of ["rain", "evening", "night"]) expect(home.lights[dark]!.room).toHaveLength(4);
+  expect(home.noShadow).toEqual(expect.arrayContaining(["floor", "ceiling", "side"]));
+  expect(home.moving).toEqual([expect.objectContaining({ kind: "fan" })]);
 });

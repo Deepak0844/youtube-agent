@@ -392,3 +392,10 @@ export function wordPx(widthAt) {
 export function faceBehind(heads, w, h, y) {
   return heads.some((f) => Math.abs(f.x) < w + (f.reach * 1920) / 1080 && Math.abs(f.y - y) < h + f.reach);
 }
+
+// ---------------- places ----------------
+/** What kit.place refuses, in the words of the Blender kit (world.make). */
+export function checkPlace(name, size, cut) {
+  need(!(name === "home" && cut), '"home" is a room and has no open ground: leave out cut, or use street, village, beach or city.');
+  need(size > 0 && cut >= 0, "kit.place needs a size above 0 and a cut of 0 or more.");
+}

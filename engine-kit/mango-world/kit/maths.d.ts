@@ -48,3 +48,4 @@ export function cardTall(id: string, h: number): void;
 export function allPlaced(texts: Texts, placed: Set<string>): void;
 export function wordPx(widthAt: (px: number) => number): number;
 export function faceBehind(heads: { x: number; y: number; reach: number }[], w: number, h: number, y: number): boolean;
+export function checkPlace(name: string, size: number, cut: number): void;

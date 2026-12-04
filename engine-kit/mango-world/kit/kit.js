@@ -12,6 +12,7 @@ import { Person, readMoves } from "./person.js";
 import { Water } from "./water.js";
 import { Rain } from "./rain.js";
 import { Pond } from "./places/pond.js";
+import { roomLights, turnFan } from "./places/home.js";
 import { Mirror } from "./mirror.js";
 import { sky } from "./sky.js";
 import { blurPass } from "./blur.js";
@@ -21,7 +22,7 @@ import { Cracks } from "./cracks.js";
 import { Borewell } from "./borewell.js";
 import { Dig, Pour, Smoke } from "./effects.js";
 import { Overlay, loadFonts } from "./overlay.js";
-import { FilmError, allPlaced, cardAt, checkBorewell, ease, faceBehind, groundLayers, hex, needGround, pick, stroke, travel } from "./maths.js";
+import { allPlaced, cardAt, checkBorewell, checkPlace, ease, faceBehind, groundLayers, hex, needGround, pick, stroke, travel } from "./maths.js";
 
 export const W = 1080;
 export const H = 1920;
@@ -127,8 +128,7 @@ export class Kit {
     const list = await this.catalog();
     pick("place", name, list.places);
     pick("light", light, list.lights);
-    if (name === "home" && cut) throw new FilmError('"home" is a room and has no open ground: leave out cut, or use street, village, beach or city.');
-    if (!(size > 0) || !(cut >= 0)) throw new FilmError("kit.place needs a size above 0 and a cut of 0 or more.");
+    checkPlace(name, size, cut);
     const info = await json(`places/${name}.json`);
     const L = info.lights[light];
     this.models.surfaces = info.surfaces;
@@ -146,6 +146,7 @@ export class Kit {
     base.traverse((o) => {
       if (bare.has(o.name)) o.castShadow = false;
     });
+    const things = []; // in the order of info.puts: what moves one names it by its number
     for (const p of info.puts) {
       const model = this.models.finish((await this.models.load(asset(`models/${list.objects[p.name].file}`))).scene.clone(true), p.paint, L.glow);
       const thing = holder(model);
@@ -153,6 +154,7 @@ export class Kit {
       thing.rotation.z = (p.turn * Math.PI) / 180;
       thing.scale.set(p.flip ? -p.scale : p.scale, p.scale, p.scale);
       root.add(thing);
+      things.push(thing);
     }
     // what the place moves, or makes for itself (world.World.moving)
     for (const m of info.moving ?? []) {
@@ -160,7 +162,7 @@ export class Kit {
         const pond = new Pond(info.surfaces, m);
         root.add(pond.mesh);
         this.moving.push((t) => pond.at(t));
-      }
+      } else if (m.kind === "fan") this.moving.push(turnFan(things[m.put]));
     }
     this.last = { info, root, cut, around, size, face: [] };
     if (cut) {
@@ -170,6 +172,7 @@ export class Kit {
       this.ground();
     }
     this.lights(info, L, light, root, size);
+    roomLights(L.room ?? [], root, size);
     this.clouds = sky(L, light === "night");
     this.scene.add(this.clouds);
     this.soft.push(this.clouds);
