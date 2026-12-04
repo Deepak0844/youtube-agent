@@ -20,6 +20,14 @@ const set = (key: string, value: unknown) => setSetting(db.pool, key, value, { a
 const pick = () => createVoiceFor(db.pool, () => { throw new Error("no ring"); })(args).catch((e) => { throw new Error(String((e as Error).message)); });
 
 describe("voice settings for Azure, local and VoiceStudio", () => {
+  it("ElevenLabs speaks with v3 unless the route names a model", async () => {
+    await route("elevenlabs", '{"unit":"per_1k_chars","microUsd":80000}');
+    const ring = makeKeyring(randomBytes(32).toString("base64"));
+    await putSecret(db.pool, ring, "provider.elevenlabs.api_key", "a".repeat(32));
+    expect((await createVoiceFor(db.pool, () => ring)(args)).model).toBe("eleven_v3");
+    await db.ownerPool.query("update media_routes set model = 'eleven_multilingual_v2' where provider = 'elevenlabs'");
+    expect((await createVoiceFor(db.pool, () => ring)(args)).model).toBe("eleven_multilingual_v2");
+  });
   it("a local server with no address is refused, and with one it is built", async () => {
     await route("local_openai", '{"unit":"free","microUsd":0}');
     await expect(pick()).rejects.toThrow(/address/);

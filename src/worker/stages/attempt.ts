@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { copyFile, lstat, mkdir } from "node:fs/promises";
+import { chmod, copyFile, lstat, mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type pg from "pg";
 import { KnownFailure, LeaseLostError } from "@/server/core/paid-call";
@@ -45,10 +45,19 @@ export function videoIdOf(ctx: StageContext): string {
   return ctx.stage.videoId;
 }
 
-/** Sets and creates this attempt's folder. Mode 0700: only the worker's user. */
+/**
+ * Sets and creates this attempt's folder (and, the first time, the video folders above it). Mode 0700: only the worker's user. Under compose
+ * (RENDER_RUNNER_URL set) it is 0710: the render service is another user in the app's group (docker-compose group_add) and must pass through
+ * to check a job's folders, not list or write. Others get nothing.
+ */
 export async function prepareAttempt(ctx: StageContext, root: string): Promise<string> {
   const dir = attemptDir(root, videoIdOf(ctx), ctx.claim.stageRunId, ctx.claim.fence);
   await mkdir(dir, { recursive: true, mode: 0o700 });
+  if (process.env.RENDER_RUNNER_URL) {
+    // chmod, not mkdir's mode: folders made earlier stay 0700 otherwise, and the umask cannot take the bit away.
+    // A folder owned by someone else cannot be changed; the render service then refuses the job as before.
+    for (const p of [path.dirname(path.dirname(dir)), path.dirname(dir), dir]) await stat(p).then((s) => chmod(p, (s.mode & 0o7777) | 0o010)).catch(() => undefined);
+  }
   ctx.attemptDir = dir;
   return dir;
 }

@@ -120,7 +120,7 @@ services:
     image: ytstudio-render-runner:dev
     restart: unless-stopped
     networks: [render]
-    group_add: ["${DOCKER_GID}"] # the docker socket's group, so the non-root user may use it
+    group_add: ["${DOCKER_GID}", "${APP_GID}"] # the docker socket's group, so the non-root user may use it; the app's group, to pass through its attempt folders
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     read_only: true

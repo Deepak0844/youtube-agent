@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { StageContext } from "@/server/core/stage-handler";
 import { runChild, type ChildSpec } from "@/server/render/child";
+import { BudgetRefusedError, CancelRequestedError, LeaseLostError, NeedsDecisionError } from "@/server/core/paid-call";
 import { checkLine } from "@/worker/stages/line-check";
 import { assertFfprobeAvailable } from "../support/tools";
 
@@ -26,6 +27,12 @@ beforeAll(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("checkLine", () => {
+  it("a stop from the money gate is passed on as it is, not reworded as a hearing fault", async () => {
+    for (const stop of [new BudgetRefusedError("k"), new CancelRequestedError("k"), new LeaseLostError("k"), new NeedsDecisionError("s", "k", 1)]) {
+      const stopped = { transcribe: async () => Promise.reject(stop) };
+      await expect(checkLine({ mix, ctx: ctx(), file: path.join(dir, "tone.wav"), expected: ["x"], lang: "en", transcriber: stopped })).rejects.toBe(stop);
+    }
+  });
   it("passes a line at normal level with the right words, long or under a second", async () => {
     expect(await check("tone.wav", "You have built it.")).toEqual({ problem: null, warning: null });
     expect(await check("short.wav", "You have built it.")).toEqual({ problem: null, warning: null });

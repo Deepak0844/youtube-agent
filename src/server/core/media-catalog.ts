@@ -3,6 +3,9 @@ import { microToDollars } from "@/server/core/spend";
 
 export type PriceRule = { unit: "per_1k_chars" | "per_second" | "per_image" | "per_call" | "free"; microUsd: number };
 
+/** The ElevenLabs voice models the app can use. Both are billed by the one per-1k-characters rule. */
+export const ELEVEN_VOICE_MODELS: ReadonlySet<string> = new Set(["eleven_multilingual_v2", "eleven_v3"]);
+
 const UNITS = ["per_1k_chars", "per_second", "per_image", "per_call", "free"];
 
 /** A missing or malformed rule is "unpriced" and refused before anything is reserved. */

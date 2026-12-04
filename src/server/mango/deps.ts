@@ -127,7 +127,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     if (blender) extras = both;
   }
   const renderer = filmRenderer(drawer, progress) as NonNullable<FilmWiringArgs["renderer"]>;
-  const transcriber = async () => a.transcriber ?? (await createTranscriberFor(db, () => loadKeyring())());
+  const transcriber = async () => a.transcriber ?? (await createTranscriberFor(db, () => loadKeyring())({ ctx, root, budgetScopes: async () => videoMoneyScopes(db, await loadVideo(db, ctx)) }));
   const speak = async (lines: FilmLine[]) => {
     const video = await loadVideo(db, ctx);
     const choice = await a.stage.voiceFor({ lang: brief.lang, format: video.format, kind: "mango", budgetScopes: await videoMoneyScopes(db, video), ...(brief.voice && { override: { provider: "voicestudio", voice: brief.voice } }) });

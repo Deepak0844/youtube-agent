@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { KnownFailure } from "@/server/core/paid-call";
+import { BudgetRefusedError, CancelRequestedError, KnownFailure, LeaseLostError, NeedsDecisionError } from "@/server/core/paid-call";
 import { StageAbort, type StageContext } from "@/server/core/stage-handler";
 import { loudnessProblem, wordProblem } from "@/server/core/voice-check";
 import type { VideoLanguage } from "@/server/db/videos";
@@ -18,7 +18,7 @@ export async function checkLine(a: { mix: MixDeps; ctx: StageContext; file: stri
   const loud = loudnessProblem(await loudnessDb(a.mix, a.ctx, out, seconds));
   if (loud) return { problem: loud, warning: null };
   const heard = await a.transcriber.transcribe(await readFile(out), a.lang, a.ctx.signal).catch((e: unknown) => {
-    if (e instanceof StageAbort) throw e;
+    if ([StageAbort, BudgetRefusedError, CancelRequestedError, LeaseLostError, NeedsDecisionError].some((stop) => e instanceof stop)) throw e;
     throw new KnownFailure(`The voice could not be checked: ${e instanceof Error ? e.message : "speech-to-text failed."}`);
   });
   const words = wordProblem(a.expected, heard.map((w) => w.word.trim()).join(" "));

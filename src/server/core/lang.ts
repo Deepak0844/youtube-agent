@@ -42,8 +42,17 @@ export const SPOKEN_TAMIL =
   "Use simple everyday Tamil words (உதவி, not ஹெல்ப்). Use an English word, in Tamil script, only where people really say it instead of the Tamil one (வெயிட், ஜாலி, ஆஃப் பண்ணு). " +
   "This applies to the narration, the captions and the moral.";
 
+/** The same for English: without it the AI writes essay sentences, which sound read out rather than told. */
+export const SPOKEN_ENGLISH =
+  "Write English as a person tells it aloud to a friend, never as an essay. " +
+  "Use contractions (it's, don't, they'd) and short everyday words (so, not therefore; use, not utilize). " +
+  "Keep sentences short and mix their lengths, with one idea in each. " +
+  "Put a comma or a full stop where a speaker would breathe, and \"...\" only for a real pause before a turn. " +
+  "In a story, let the characters speak a short line or two in quotes. " +
+  "Read every line aloud in your head: if nobody would say it, rewrite it.";
+
 export function draftInstruction(lang: Lang): string {
-  if (lang === "en") return "";
+  if (lang === "en") return SPOKEN_ENGLISH;
   const { name, script } = INFO[lang];
   const { min, max } = wordRange(lang);
   const target = Math.round((SHORT_TARGET_WORDS * INFO[lang].wps) / EN_WPS);

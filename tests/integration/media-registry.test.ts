@@ -19,6 +19,15 @@ const key = () => ({ stageRunId: uuidv7(), step: 0 });
 const artifact: MediaArtifact = { path: "a.mp3", bytes: 1, sha256: "x", provenance: { provider: "edge", params: {}, priceMicroUsd: 0, quoted: true } };
 
 describe("media registry", () => {
+  it("an ElevenLabs voice route may name its voice model, and nothing else may", async () => {
+    await db.ownerPool.query(`insert into media_providers (id, kind, label, enabled, price) select id, 'voice', id, true, '{"unit":"per_1k_chars","microUsd":80000}' from unnest(array['elevenlabs', 'google_tts']) as id on conflict (id) do update set enabled = true, price = excluded.price`);
+    const set = (provider: string, model: string) => setMediaRoute(db.pool, { scope: "default", provider, voice: "v1", model }, "session");
+    await set("elevenlabs", "eleven_multilingual_v2");
+    expect(await resolveRoute(db.pool, "voice", { format: "short", videoKind: "mango" })).toMatchObject({ model: "eleven_multilingual_v2" });
+    await expect(set("elevenlabs", "eleven_turbo")).rejects.toThrow(RegistryError);
+    await expect(set("google_tts", "eleven_v3")).rejects.toThrow(RegistryError);
+  });
+
   it("unpriced_provider_is_refused_before_reserve", async () => {
     await db.pool.query("insert into media_providers (id, kind, label, enabled) values ('p', 'voice', 'P', true)");
     expect(await getPriceRule(db.pool, "p")).toBeNull();

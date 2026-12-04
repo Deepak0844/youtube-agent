@@ -49,7 +49,7 @@ export function createVoiceFor(db: pg.Pool, loader: () => Keyring, fetchFn: type
       case "elevenlabs": {
         await needKey();
         if (!route.voice) throw new KnownFailure(`${PICK_VOICE} (choose an ElevenLabs voice).`);
-        const model = route.model ?? "eleven_multilingual_v2";
+        const model = route.model ?? "eleven_v3"; // v2 sounds flat in spoken Tamil
         return { provider: createElevenLabsVoice({ fetch: fetchFn, getKey, model, voiceId: route.voice, price, budgetScopes }), providerId: "elevenlabs", voice: route.voice, model };
       }
       case "google_tts": {
