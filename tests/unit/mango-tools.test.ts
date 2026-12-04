@@ -153,6 +153,16 @@ describe("film tools", () => {
 });
 
 // SAFETY: the owner approved the narration. The AI may edit film/lines.json, but it cannot get a different line voiced.
+describe("a browser cartoon film's tools", () => {
+  it("speak of film.js and its DUR, EV and TEXTS", () => {
+    const list = filmTools({ ctx: ctx(), renderer: {} as FilmToolDeps["renderer"], videoId: ID, filmDir: film, workDir: work, size: "1080x1920", ffmpeg: async () => "", cartoon: true });
+    const said = list.map((t) => t.description).join("\n");
+    expect(said).toContain("film/film.js");
+    expect(said).not.toMatch(/index\.html|window\.|film\.py|Blender/);
+    expect(list.map((t) => t.name)).not.toContain("object_check");
+  });
+});
+
 describe("voice_lines with approved lines", () => {
   const approved = [{ id: "n01", text: "No flame here." }, { id: "n02", text: "It runs at 12 cm.", say: "It runs at twelve centimetres." }];
   const voiced: string[][] = [];

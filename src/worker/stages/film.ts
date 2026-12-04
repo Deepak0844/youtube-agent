@@ -4,7 +4,7 @@ import path from "node:path";
 import type pg from "pg";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
-import type { FilmStyle } from "@/server/core/film-form";
+import { hasLookGate, isCartoonWorld } from "@/server/core/film-form";
 import { loadFilm, type FilmRow } from "@/server/db/films";
 import { approvedLook, approvedScript } from "@/server/db/stage-content";
 import { EngineLimitError } from "@/server/engine/limit";
@@ -14,7 +14,6 @@ import type { ChildRegistry } from "@/server/render/child";
 import { filmScript } from "@/server/mango/content";
 import { filmDeps, type FilmWiring, type FilmWiringArgs } from "@/server/mango/deps";
 import { OBJECT_NAME } from "@/server/mango/model-file";
-import { isBlender } from "@/server/mango/prompts";
 import { runFilm, type FilmDeps, type FilmOutcome } from "@/server/mango/steps";
 import { parseLines, type FilmLine } from "@/server/mango/voice";
 import { videoIdOf, type AttemptHandler, type StageOutput } from "./attempt";
@@ -168,6 +167,13 @@ async function objectFiles(wiring: FilmWiring, ctx: StageContext): Promise<{ fil
   return { files, objects };
 }
 
+/** The code behind the test pictures: film.py as the AI left it, or every .js file of a browser cartoon film. */
+async function lookCode(wiring: FilmWiring, cartoon: boolean): Promise<Array<string | Buffer>> {
+  if (!cartoon) return [(await wiring.readWork("film/film.py")) ?? ""];
+  const names = (await readdir(wiring.filmDir, { withFileTypes: true })).filter((e) => e.isFile() && e.name.endsWith(".js")).map((e) => e.name).sort();
+  return (await Promise.all(names.map(async (n) => [`\0${n}\0`, await fileBytes(path.join(wiring.filmDir, n))]))).flat();
+}
+
 /** A 3D film's test pictures: voice, then the drawing code and 1 to 6 frames of it, which the owner approves before the long render. */
 export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
   return async (ctx) => {
@@ -176,7 +182,7 @@ export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
     if (!approved.ok) throw new KnownFailure(approved.reason);
     const film = await filmOf(deps, ctx);
     const { state } = film;
-    if (!isBlender(film.brief.style as FilmStyle | undefined)) throw new KnownFailure("Only a 3D film has test pictures.");
+    if (!hasLookGate(film.brief)) throw new KnownFailure("Only a 3D film has test pictures.");
     if (state.done.includes("look")) throw new KnownFailure("This film's test pictures are already approved and cannot be redone.");
     const waiting = state.gate?.id === "treatment";
     if (!waiting && !state.done.includes("treatment")) throw new KnownFailure("The film's plan is not finished.");
@@ -197,9 +203,9 @@ export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
 
     // Each picture's name carries the fingerprint of what the owner will see, so new pictures never pass for old ones.
     const pictures = await Promise.all(outcome.files.map((f) => readFile(path.join(wiring.outDir, f))));
-    const code = (await wiring.readWork("film/film.py")) ?? "";
     const objects = await filmObjects(wiring.filmDir);
-    const hash = createHash("sha256").update(code);
+    const hash = createHash("sha256");
+    for (const part of await lookCode(wiring, isCartoonWorld(film.brief.style))) hash.update(part);
     for (const name of objects) hash.update(`\0obj_${name}.py\0`).update(await fileBytes(path.join(wiring.filmDir, `obj_${name}.py`)));
     const filmSha = pictures.reduce((h, p) => h.update(p), hash).digest("hex");
     if (pictures.length === 0) throw new KnownFailure("No test picture could be drawn. Press Run again.");
@@ -220,11 +226,11 @@ export function filmRenderAttempt(deps: FilmStageDeps): AttemptHandler {
     if (!approved.ok) throw new KnownFailure(approved.reason);
     const film = await filmOf(deps, ctx);
     const { state } = film;
-    const three = isBlender(film.brief.style as FilmStyle | undefined);
-    // SAFETY: a 3D film is built and rendered only after the owner approved its newest test pictures.
-    if (three && (!(await approvedLook(deps.db, videoId)) || !(state.gate?.id === "look" || state.done.includes("look")))) throw new KnownFailure("The test pictures are not approved, or they changed after you approved them.");
-    const waiting = state.gate?.id === (three ? "look" : "treatment");
-    if (!three && !waiting && !state.done.includes("treatment")) throw new KnownFailure("The film's plan is not finished.");
+    const gated = hasLookGate(film.brief);
+    // SAFETY: a film with test pictures is built and rendered only after the owner approved its newest test pictures.
+    if (gated && (!(await approvedLook(deps.db, videoId)) || !(state.gate?.id === "look" || state.done.includes("look")))) throw new KnownFailure("The test pictures are not approved, or they changed after you approved them.");
+    const waiting = state.gate?.id === (gated ? "look" : "treatment");
+    if (!gated && !waiting && !state.done.includes("treatment")) throw new KnownFailure("The film's plan is not finished.");
 
     const { wiring, steps } = await onApprovedPlan(deps, ctx, film, approved.script);
     const outcome = await runFilm(steps, state, waiting ? { approve: true } : undefined);

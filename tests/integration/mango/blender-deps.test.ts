@@ -133,3 +133,24 @@ describe("what each run may read", () => {
     for (const f of ["guides/TECHNIQUE.md", "style/demo/engine/wb.js", "core/lib.js"]) expect(files).toContain(f);
   });
 });
+
+describe("a browser cartoon film's wiring", () => {
+  it("is drawn by the browser drawer: without the helper's graphics chip nothing starts", async () => {
+    const w = await world({ style: "cartoon-world" });
+    await expect(filmDeps(await w.args(undefined))).rejects.toThrow(/graphics chip/);
+  });
+
+  it("draws sample frames, makes no model files and clears nothing", async () => {
+    const w = await world({ style: "cartoon-world" });
+    const { r, seen } = renderer(null);
+    const deps = await filmDeps(await w.args(r));
+    expect(deps.object).toBeUndefined();
+    mkdirSync(path.join(deps.workDir, "film"), { recursive: true });
+    writeFileSync(path.join(deps.workDir, "film", "film.js"), "x");
+    expect(await deps.frames([1])).toEqual(["review/t_1.jpg"]);
+    const film = (await loadFilm(db.pool, w.videoId))!;
+    await deps.save({ ...film.state, done: ["render"], finalPath: "final.mp4" });
+    expect(seen.cleaned).toEqual([]);
+    expect(readFileSync(path.join(deps.filmDir, "kept3d", "catalog.json"), "utf8")).toBe("{}");
+  });
+});

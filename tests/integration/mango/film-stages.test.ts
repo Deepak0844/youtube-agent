@@ -51,9 +51,9 @@ beforeEach(async () => {
 type Action = { write?: Record<string, string>; then?: "ok" | "limit" | "nosession" | "hang" | "spend" };
 interface Rendered { finalPath: string; failures: string[] }
 
-async function world(plan: Action[], o: { three?: boolean } = {}) {
+async function world(plan: Action[], o: { three?: boolean; cartoon?: { checkPictures?: true } } = {}) {
   const videoId = (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: brief.topic })).id;
-  await createFilm(db.pool, videoId, o.three ? { ...brief, style: "blender-3d" } : brief, 400, crypto.randomUUID(), { reviewFrames: !!o.three });
+  await createFilm(db.pool, videoId, o.three ? { ...brief, style: "blender-3d" } : o.cartoon ? { ...brief, style: "cartoon-world", ...o.cartoon } : brief, 400, crypto.randomUUID(), { reviewFrames: !!(o.three || o.cartoon?.checkPictures) });
   const bin = path.join(root, "bin");
   mkdirSync(bin, { recursive: true });
   const say = (p: Action[]) => writeFileSync(path.join(bin, "plan.json"), JSON.stringify(p));
@@ -67,10 +67,10 @@ async function world(plan: Action[], o: { three?: boolean } = {}) {
     return { finalPath: path.join(out, "final.mp4"), failures: [] };
   };
   /** A stand-in for the Mac's 3D renderer: `why` is what the helper says when it cannot draw. */
-  const mac = { why: null as string | null, drawn: 0, exported: [] as string[], objectFails: null as Error | null };
+  const mac = { why: null as string | null, drawn: 0, cleaned: 0, exported: [] as string[], objectFails: null as Error | null };
   const three = {
     ready: async () => mac.why,
-    clean: async () => undefined,
+    clean: async () => void mac.cleaned++,
     run: async (_ctx: unknown, req: { job: { kind: string; times?: number[] } }) => {
       const dir = path.join(root, "videos", videoId, "mango", "stills");
       mkdirSync(dir, { recursive: true });
@@ -91,7 +91,7 @@ async function world(plan: Action[], o: { three?: boolean } = {}) {
     },
   };
   const deps: FilmStageDeps = {
-    ...(o.three && { renderer: three as unknown as FilmStageDeps["renderer"] }),
+    ...((o.three || o.cartoon) && { renderer: three as unknown as FilmStageDeps["renderer"] }),
     db: db.pool, root, stage: {} as StageDeps,
     engine: { root: engineRoot, command: { cmd: process.execPath, prefix: [FAKE, bin] }, killGraceMs: 200 },
     override: (wiring) => ({
@@ -406,6 +406,55 @@ describe("a 3D film's test pictures", () => {
     await w.approve();
     await expect(w.again("look")).rejects.toThrow(/Only a 3D film/);
     expect(w.runs()).toHaveLength(1);
+  }, 60_000);
+});
+
+describe("a browser cartoon film", () => {
+  const LOOK = { write: { "film/film.js": "export const DUR = 3;", "film/FRAMES.json": "[1, 2]" } };
+  const DRAWN = { write: { "film/TIMING.md": "shot 1: 0 to 3", "film/film.js": "export const DUR = 3;", "film/index.html": "<p>film</p>", "film/mix.py": "x" } };
+  const shown = async (videoId: string) => (await latestContent(db.pool, videoId, "look_frames"))!.body as { files: string[]; filmSha: string };
+
+  it("spends nothing when this computer cannot draw it", async () => {
+    const w = await world([PLAN], { cartoon: {} });
+    w.mac.why = "The browser cartoon world needs the render helper with a graphics chip: the render helper does not answer.";
+    await expect(w.next("draft")).rejects.toThrow(/graphics chip/);
+    expect(w.runs()).toHaveLength(0);
+    expect(w.voiced).toEqual([]);
+  }, 60_000);
+
+  it("goes from the plan to the film with no test pictures when the box is off", async () => {
+    const w = await world([PLAN, DRAWN], { cartoon: {} });
+    await w.next("draft");
+    await w.approve();
+    expect((await w.next("render")).files).toContain("final.mp4");
+    expect(w.runs()).toHaveLength(2);
+    expect(w.mac.cleaned).toBe(0); // it has no drawn frames of its own to clear
+    await expect(w.again("look")).rejects.toThrow(/test pictures/);
+  }, 60_000);
+
+  it("stops at test pictures when the box is ticked, and renders only once they are approved", async () => {
+    const w = await world([PLAN, LOOK, DRAWN], { cartoon: { checkPictures: true } });
+    await w.next("draft");
+    await w.approve();
+    await expect(w.again("render")).rejects.toThrow(/test pictures/);
+    await w.next("look");
+    expect((await shown(w.videoId)).files).toHaveLength(2);
+    await expect(w.again("render")).rejects.toThrow(/test pictures/);
+    await w.approve("look");
+    expect((await w.next("render")).files).toContain("final.mp4");
+  }, 60_000);
+
+  it("a changed .js file changes the test pictures' fingerprint", async () => {
+    const code = (extra: string) => ({ write: { ...LOOK.write, "film/shapes.js": extra } });
+    const w = await world([PLAN, code("// one"), code("// two")], { cartoon: { checkPictures: true } });
+    await w.next("draft");
+    await w.approve();
+    await w.next("look");
+    const first = (await shown(w.videoId)).filmSha;
+    w.mac.drawn = 0; // the same pictures again, so only the code differs
+    await w.back("again", "look");
+    await w.next("look");
+    expect((await shown(w.videoId)).filmSha).not.toBe(first);
   }, 60_000);
 });
 

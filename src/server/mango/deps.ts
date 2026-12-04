@@ -2,7 +2,7 @@ import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promi
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type pg from "pg";
-import { filmStyle, frameOf, isWide } from "@/server/core/film-form";
+import { filmStyle, frameOf, is3d, isBlender, isCartoonWorld, isWide } from "@/server/core/film-form";
 import { createFilmProgress, filmRenderer } from "@/server/core/film-view";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
@@ -23,10 +23,10 @@ import { loadVideo, videoMoneyScopes, type StageDeps } from "@/worker/stages/dep
 import { mangoBlocking } from "@/worker/stages/qa";
 import { createTranscriberFor } from "@/worker/stages/stt-for";
 import { blenderRenderer } from "./blender-renderer";
+import { cartoonRenderer } from "./cartoon-renderer";
 import { createMeter } from "./budget";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
-import { isBlender } from "./prompts";
 import { helperFromEnv, mangoRenderer } from "./renderer";
 import { seedsFor } from "./seeds";
 import type { FilmDeps, FilmState } from "./steps";
@@ -42,7 +42,7 @@ const MODELS = { sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" } as const
 /** How often a running film's spend is written down. A crash can lose at most this much of it. */
 const SPEND_EVERY_MS = 2000;
 
-/** What only the 3D renderer has: whether the Mac can draw now, clearing the drawn frames, and drawing one object. */
+/** What only the Blender renderer has beyond drawing: clearing the drawn frames and drawing one object. Both 3D renderers can say whether they can draw now. */
 type ThreeDExtras = Pick<ReturnType<typeof blenderRenderer>, "ready" | "clean" | "object">;
 
 export interface FilmWiringArgs {
@@ -80,7 +80,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   // The id names a folder of the kit: only a listed one is ever used, checked before anything is spent.
   const style = filmStyle(brief.style)?.id;
   if (!style) throw new KnownFailure("This film's style is not one the app has.");
-  const three = isBlender(style);
+  const blender = isBlender(style);
+  const cartoon = isCartoonWorld(style);
+  const three = is3d(style);
   if (three && isWide(brief.size)) throw new KnownFailure("A 3D film is tall (1080x1920 or 720x1280).");
   const save = async (s: FilmState) => {
     const wasDone = cleared;
@@ -114,16 +116,17 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   // Only the long "make the film" step has a bar; research and plan cannot be measured, so it shows none.
   const progress = createFilmProgress((percent, note) => (ctx.stage.name === "render" || ctx.stage.name === "look" ? ctx.progress?.(percent, note) : undefined));
   const pieces = () => ({ root, helper: helperFromEnv(process.env), runner: selectRunner(process.env, { storageRoot: root, docker: { runChild: run } }) });
-  const drawer = a.renderer ?? (three ? blenderRenderer(pieces()) : mangoRenderer(pieces()));
+  const ffmpeg = ffmpegRunner(ctx);
+  const drawer = a.renderer ?? (blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : mangoRenderer(pieces()));
   if (three) {
     const both = drawer as unknown as ThreeDExtras;
     // Asked before anything: a film that cannot be drawn must not use the AI or the voice first.
     const why = await both.ready();
     if (why) throw new KnownFailure(why);
-    extras = both;
+    // The browser world keeps no drawn frames to clear and makes no model files.
+    if (blender) extras = both;
   }
   const renderer = filmRenderer(drawer, progress) as NonNullable<FilmWiringArgs["renderer"]>;
-  const ffmpeg = ffmpegRunner(ctx);
   const transcriber = async () => a.transcriber ?? (await createTranscriberFor(db, () => loadKeyring())());
   const speak = async (lines: FilmLine[]) => {
     const video = await loadVideo(db, ctx);
@@ -164,7 +167,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     outDir,
     restoreWork,
     readWork,
-    ...(three && { object: (name: string) => extras!.object(ctx, videoId, name) }),
+    ...(blender && { object: (name: string) => extras!.object(ctx, videoId, name) }),
     save,
     voice: speak,
     async frames(times) {
@@ -206,7 +209,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
             ctx.log(m);
             progress.milestone(m);
-          }, ...(three && { three }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(three, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }) });
+          }, ...(blender && { three: blender }), ...(cartoon && { cartoon }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }) });
           // A 3D film has no web fonts: its captions are drawn by the app.
           const offered = r.step === "treatment" ? all.filter((t) => t.name === "milestone") : three ? all : [...all, fontTool({ filmDir })];
           // The bar follows the tools the AI really uses, not only what it chooses to report.
