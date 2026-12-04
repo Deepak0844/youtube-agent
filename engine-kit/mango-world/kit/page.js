@@ -15,9 +15,11 @@ function seed() {
 seed();
 const module = await import(new URL("../../film.js", import.meta.url).href);
 const film = checkFilm(module);
-const kit = new Kit();
+const kit = new Kit(film.TEXTS);
+await kit.ready();
 seed();
 await module.build(kit);
+kit.checkAllPlaced();
 
 page.DUR = film.DUR;
 page.EV = filmEvents(film);

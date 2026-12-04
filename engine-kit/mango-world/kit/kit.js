@@ -19,13 +19,16 @@ import { buildGround } from "./ground.js";
 import { Cracks } from "./cracks.js";
 import { Borewell } from "./borewell.js";
 import { Dig, Pour, Smoke } from "./effects.js";
-import { FilmError, checkBorewell, ease, groundLayers, hex, needGround, pick, stroke, travel } from "./maths.js";
+import { Overlay, loadFonts } from "./overlay.js";
+import { FilmError, allPlaced, cardAt, checkBorewell, ease, faceBehind, groundLayers, hex, needGround, pick, stroke, travel } from "./maths.js";
 
 export const W = 1080;
 export const H = 1920;
 export const FPS = 24;
 const LENS = 50;
 const SENSOR = 36;
+const WORD_Y = 0.6; // where the app's own word captions sit
+const WORD_Y_UP = 0.84; // where they go when a face is there
 
 /** The folder that holds the kit's places, models and catalogue: world3d/ in a film. */
 const BASE = new URL("../", import.meta.url);
@@ -48,11 +51,30 @@ function seeded(make) {
   }
 }
 
+/** A placed caption or label. */
+class Card {
+  constructor(text, size, x, y, point) {
+    Object.assign(this, { text, size, x, y, point });
+  }
+
+  /** Moves what the pointer line shows; call it in update for something that moves. */
+  pointAt(point) {
+    this.point = point;
+  }
+}
+
 export class Kit {
-  constructor() {
+  constructor(texts = []) {
+    Object.assign(this, { W, H, FPS });
+    this.texts = texts;
+    this.cards = new Map();
+    this.words = []; // the app's word captions: not the film's to place, and not counted among its TEXTS
+    // the picture is drawn at the window's size; the film's places and the cards are laid out in 1080x1920
+    this.width = innerWidth;
+    this.height = innerHeight;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(1);
-    this.renderer.setSize(W, H);
+    this.renderer.setSize(this.width, this.height);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.localClippingEnabled = true;
@@ -68,18 +90,26 @@ export class Kit {
     this.wells = [];
     this.people = [];
 
-    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(W, H, { samples: 4, type: THREE.HalfFloatType }));
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(this.width, this.height, { samples: 4, type: THREE.HalfFloatType }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    const ao = seeded(() => new GTAOPass(this.scene, this.camera, W, H));
+    const ao = seeded(() => new GTAOPass(this.scene, this.camera, this.width, this.height));
     const hide = ao.overrideVisibility.bind(ao);
     ao.overrideVisibility = () => {
       hide(); // remembers what was visible; restoreVisibility puts it back
       for (const o of this.soft) o.visible = false;
     };
     this.composer.addPass(ao);
-    this.blur = blurPass(this.camera, ao.depthTexture, W, H);
+    this.blur = blurPass(this.camera, ao.depthTexture, this.width, this.height);
     this.composer.addPass(this.blur);
     this.composer.addPass(new OutputPass());
+    this.overlay = new Overlay();
+  }
+
+  /** Before build(): the fonts, and words3d.json beside film.js when the app has made it. */
+  async ready() {
+    await loadFonts();
+    const made = await fetch(asset("../words3d.json"));
+    for (const w of made.ok ? await made.json() : []) this.words.push({ ...w, size: this.overlay.card(w.id, w.text, "word") });
   }
 
   async catalog() {
@@ -141,7 +171,7 @@ export class Kit {
       base.traverse((o) => {
         if (o.isMesh && o.material.name.split(".")[0] === "road_asphalt") road.push(o);
       });
-      if (road.length) this.mirror = new Mirror(road, W, H, rain.objects);
+      if (road.length) this.mirror = new Mirror(road, this.width, this.height, rain.objects);
     }
   }
 
@@ -318,6 +348,68 @@ export class Kit {
     return new Smoke(this, at, colour, size);
   }
 
+  // ---------------- captions and labels (overlay.js) ----------------
+  /** The big caption, centred; y is from -1 (bottom) to 1 (top). */
+  caption(id, { y = 0.66 } = {}) {
+    return this.pinCard(id, 0, y, null);
+  }
+
+  /** A small label at a fixed place on screen; with point ([x, y, z]), a line goes from it to that point. */
+  label(id, x, y, { point = null } = {}) {
+    return this.pinCard(id, x, y, point);
+  }
+
+  pinCard(id, x, y, point) {
+    const text = this.texts.find((t) => t.id === id);
+    const size = text && !this.cards.has(id) ? this.overlay.card(id, text.text, text.style) : { w: 0, h: 0 };
+    cardAt(this.texts, this.cards, id, size, x, y);
+    const card = new Card(text, size, x, y, point);
+    this.cards.set(id, card);
+    return card;
+  }
+
+  checkAllPlaced() {
+    allPlaced(this.texts, this.cards);
+  }
+
+  /** A point [x, y, z] on the screen, -1 to 1 across and up; null behind the camera. far: its distance along the view. */
+  seen(point) {
+    const local = toThree(point).applyMatrix4(this.camera.matrixWorldInverse);
+    if (local.z >= -1e-3) return null;
+    const tall = SENSOR / 2 / LENS; // half the picture's height at distance 1
+    return { x: local.x / -local.z / ((tall * W) / H), y: local.y / -local.z / tall, far: -local.z, tall };
+  }
+
+  /** The texts of this moment, over the drawn picture, so that no blur or light touches them. */
+  cardsAt(t) {
+    this.camera.updateMatrixWorld();
+    const shown = [];
+    for (const card of this.cards.values()) {
+      if (!(card.text.t0 <= t && t < card.text.t1)) continue;
+      const at = card.point && this.seen(card.point);
+      const end = at && Math.abs(at.x) <= 1 && Math.abs(at.y) <= 1 ? [at.x, at.y] : null; // out of view: no line to nowhere
+      shown.push({ card: card.size, x: card.x, y: card.y, end });
+    }
+    const now = this.words.filter((w) => w.t0 <= t && t < w.t1);
+    const heads = now.length ? this.heads() : [];
+    for (const w of now) {
+      const y = faceBehind(heads, w.size.w / W, w.size.h / H, WORD_Y) ? WORD_Y_UP : WORD_Y;
+      shown.push({ card: w.size, x: 0, y, end: null });
+    }
+    this.overlay.show(shown);
+  }
+
+  /** Where the heads of the people in view are: {x, y, reach: half a head}, in the screen's -1 to 1. */
+  heads() {
+    return this.people.flatMap((p) => {
+      if (!p.root.visible) return [];
+      const size = p.root.scale.z; // the root carries the person's scale
+      const { x, y, z } = p.root.position;
+      const at = this.seen([x, y, z + 1.55 * size]);
+      return at ? [{ x: at.x, y: at.y, reach: (0.22 * size) / at.far / at.tall }] : [];
+    });
+  }
+
   /** blur, 0 to 1, softens what lies behind the target. */
   look(position, target, blur = 0) {
     const from = toThree(position);
@@ -337,5 +429,6 @@ export class Kit {
     this.clouds?.position.copy(this.camera.position);
     this.mirror?.render(this.renderer, this.scene, this.camera);
     this.composer.render();
+    this.cardsAt(t);
   }
 }

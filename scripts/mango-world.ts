@@ -4,16 +4,20 @@
 //   npx tsx scripts/mango-world.ts check [light] [blur]   one picture of people and autos, to look at
 //   npx tsx scripts/mango-world.ts look [--stills] [--browser] [--lights sunny,night]
 //                                                         the same shot in both looks, side by side, with times
-//   npx tsx scripts/mango-world.ts pair <name> <film.py> <film.js> <t...> [--browser]
-//                                                         moments of any film in both looks, side by side
+//   npx tsx scripts/mango-world.ts pair <name> <film.py> <film.js> <t...> [--browser|--small]
+//                                                         moments of any film in both looks, side by side;
+//                                                         word captions are taken from <film>.words.json
 //
 // Blender and the drawing wait until no other Blender is running.
 import { execFileSync, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { drawCaptions } from "../helper/blender/captions";
+import type { CaptionPicture } from "../src/server/mango/blender-jobs";
 
 const BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender";
 const WORLD = path.resolve("engine-kit/mango-world");
@@ -55,6 +59,18 @@ async function blender(script: string, args: string[], cwd: string): Promise<str
   });
 }
 
+const wordsOf = (film: string) => film.replace(/\.(js|py)$/, ".words.json");
+
+/** What the app does for a film before Blender draws it: pictures of its texts and word captions. */
+async function blenderCaptions(box: string, py: string): Promise<void> {
+  await mkdir(path.join(box, "out"), { recursive: true });
+  await blender(path.join(box, "run.py"), ["meta"], box);
+  const { texts } = JSON.parse(await readFile(path.join(box, "out", "meta.json"), "utf8")) as { texts: CaptionPicture[] };
+  const words = existsSync(wordsOf(py)) ? (JSON.parse(await readFile(wordsOf(py), "utf8")) as { id: string; text: string }[]) : [];
+  if (words.length) await cp(wordsOf(py), path.join(box, "words3d.json"));
+  if (texts.length + words.length) await drawCaptions(path.resolve("engine-kit/mango"), [...texts, ...words.map((w) => ({ ...w, style: "word" as const }))], path.join(box, "captions3d"));
+}
+
 /** The folder a page is drawn from: the film server serves only this one, and follows no links out of it. */
 async function filmFolder(page: "film" | "check", film = path.join(WORLD, "look", "film.js")): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), "mango-world-"));
@@ -67,6 +83,8 @@ async function filmFolder(page: "film" | "check", film = path.join(WORLD, "look"
   await cp(path.join(LIBRARY, "catalog.json"), path.join(world, "catalog.json"));
   await cp(film, path.join(dir, "film.js"));
   await cp(path.join(WORLD, "look", "shot.json"), path.join(dir, "shot.json"));
+  const words = wordsOf(film);
+  if (existsSync(words)) await cp(words, path.join(dir, "words3d.json"));
   return dir;
 }
 
@@ -117,7 +135,9 @@ async function blenderBox(film: string): Promise<string> {
 
 async function pair(args: string[]): Promise<void> {
   const browserOnly = args.includes("--browser");
-  const [name, py, js, ...times] = args.filter((a) => a !== "--browser");
+  const small = args.includes("--small"); // 720x1280, browser only
+  if (small) Object.assign(SIZE, { w: 720, h: 1280 });
+  const [name, py, js, ...times] = args.filter((a) => a !== "--browser" && a !== "--small");
   if (!name || !py || !js || !times.length) throw new Error("pair <name> <film.py> <film.js> <t...>");
   const out = path.join(OUT, name);
   await mkdir(out, { recursive: true });
@@ -130,8 +150,9 @@ async function pair(args: string[]): Promise<void> {
   await browser.close();
   await closeServer();
   await rm(dir, { recursive: true, force: true });
-  if (browserOnly) return;
+  if (browserOnly || small) return;
   const box = await blenderBox(path.resolve(py));
+  await blenderCaptions(box, path.resolve(py));
   const printed = await blender(path.join(box, "run.py"), ["stills", ...times], box);
   console.log(printed.split("\n").filter((l) => /FILM ERROR|Error|Warning|@@/.test(l)).join("\n"));
   for (const t of times) ffmpeg(["-i", path.join(box, "out", "stills", `t_${t}.png`), "-i", path.join(out, `mango_${t}.png`), "-filter_complex", "hstack", path.join(out, `${t}.png`)]);

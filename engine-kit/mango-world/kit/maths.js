@@ -357,3 +357,38 @@ export function swingPoint(point, hinge, axis, degrees) {
   out[k] = d[j] * s + d[k] * c;
   return [hinge[0] + out[0], hinge[1] + out[1], hinge[2] + out[2]];
 }
+
+// ---------------- captions and labels (overlay.js draws them) ----------------
+// Sizes are pixels of the 1080x1920 layout; places run from -1 to 1 across and up, as in kit.caption and kit.label.
+
+/** A film card's half sizes, once it may stand at (x, y). */
+export function cardAt(texts, placed, id, { w, h }, x, y) {
+  need(texts.some((t) => t.id === id), `"${id}" is not in TEXTS: list every text there.`);
+  need(!placed.has(id), `"${id}" is placed twice: place each text once in build().`);
+  const half = { w: w / 1080, h: h / 1920 };
+  need(!(half.w > 0.94 || Math.abs(x) + half.w > 0.97 || Math.abs(y) + half.h > 0.97), `"${id}" does not fit the picture there: shorten it or move it towards the middle.`);
+  return half;
+}
+
+export function cardTall(id, h) {
+  need(h <= 400, `Caption "${id}" is too long: shorten it.`);
+}
+
+export function allPlaced(texts, placed) {
+  const missing = texts.map((t) => t.id).filter((id) => !placed.has(id));
+  need(!missing.length, `These TEXTS are never placed with kit.caption or kit.label: ${missing.slice(0, 8).join(", ")}.`);
+}
+
+/** The size of a word caption, which is one line: widthAt(px) says how wide its card is. As helper/blender/captions.ts. */
+export function wordPx(widthAt) {
+  const width = widthAt(84);
+  if (width <= 960) return 84;
+  const px = Math.max(60, Math.floor((84 * 960) / width));
+  const now = widthAt(px);
+  return now > 1000 ? Math.floor((px * 1000) / now) : px;
+}
+
+/** True when a head (its middle, and half its height) is behind a card of half sizes w, h in the middle at height y. */
+export function faceBehind(heads, w, h, y) {
+  return heads.some((f) => Math.abs(f.x) < w + (f.reach * 1920) / 1080 && Math.abs(f.y - y) < h + f.reach);
+}

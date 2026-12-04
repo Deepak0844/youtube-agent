@@ -19,6 +19,7 @@ describe("the browser kit's names", () => {
     expect(wanted).toContain("setPts");
     expect(wanted.length).toBeGreaterThan(20);
   });
-  // turned on when the last of them is ported (captions)
-  it.todo(`has them all; still missing: ${missing.join(", ")}`);
+  it("has them all", () => {
+    expect(missing).toEqual([]);
+  });
 });
