@@ -324,3 +324,36 @@ export function wellWater({ depth, water, dug, wellLevel }) {
   const span = (top, bottom, surface) => (top === null || bottom - top < 0.02 ? null : { top, bottom, surface });
   return [span(inWell, dug, inWell), span(low, depth, low !== null && (!dug || level > dug) ? level : null)];
 }
+
+// ---------------- what things can do (cast.Thing) ----------------
+const those = (objects, has) => Object.keys(objects).filter((name) => has(objects[name])).join(", ");
+
+export function needAble(objects, name, what) {
+  const key = { open: "opens", reach: "reaches" }[what];
+  need(objects[name][key], `"${name}" cannot ${what}. Objects that can: ${those(objects, (e) => e[key])}.`);
+}
+
+export function needHeld(objects, name) {
+  need("held" in objects[name], `"${name}" cannot be held. Objects that can: ${those(objects, (e) => "held" in e)}.`);
+}
+
+export function needSpout(objects, name) {
+  need("spout" in objects[name], `"${name}" has no spout. Objects that have one: ${those(objects, (e) => "spout" in e)}.`);
+}
+
+/** A hand pump's handle at t, 1 up and 0 down, in step with the "pump" move that begins at start. */
+export function stroke(t, start = 0) {
+  return 0.5 + 0.5 * Math.cos((Math.PI * 2 * Math.max(0, t - start)) / 1.5);
+}
+
+/** Where a point of a part goes when the part turns by degrees about the axis ("x", "y" or "z") through the hinge. */
+export function swingPoint(point, hinge, axis, degrees) {
+  const i = "xyz".indexOf(axis);
+  const [j, k] = [(i + 1) % 3, (i + 2) % 3];
+  const [c, s] = [Math.cos(degrees / DEG), Math.sin(degrees / DEG)];
+  const d = minus(point, hinge);
+  const out = [...d];
+  out[j] = d[j] * c - d[k] * s;
+  out[k] = d[j] * s + d[k] * c;
+  return [hinge[0] + out[0], hinge[1] + out[1], hinge[2] + out[2]];
+}

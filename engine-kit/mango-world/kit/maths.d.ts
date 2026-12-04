@@ -37,3 +37,8 @@ export class Parts {
 }
 type Water = { top: number; bottom: number; surface: number | null } | null;
 export function wellWater(at: { depth: number; water: number | null; dug: number; wellLevel: number | null }): [Water, Water];
+export function needAble(objects: Record<string, object>, name: string, what: "open" | "reach"): void;
+export function needHeld(objects: Record<string, object>, name: string): void;
+export function needSpout(objects: Record<string, object>, name: string): void;
+export function stroke(t: number, start?: number): number;
+export function swingPoint(point: Place, hinge: Place, axis: string, degrees: number): Place;

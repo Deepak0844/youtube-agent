@@ -18,7 +18,8 @@ import * as shapes from "./shapes.js";
 import { buildGround } from "./ground.js";
 import { Cracks } from "./cracks.js";
 import { Borewell } from "./borewell.js";
-import { FilmError, checkBorewell, ease, groundLayers, hex, needGround, pick, travel } from "./maths.js";
+import { Dig, Pour, Smoke } from "./effects.js";
+import { FilmError, checkBorewell, ease, groundLayers, hex, needGround, pick, stroke, travel } from "./maths.js";
 
 export const W = 1080;
 export const H = 1920;
@@ -65,6 +66,7 @@ export class Kit {
     this.moving = [];
     this.soft = []; // left out of contact shading and of the depth the blur reads
     this.wells = [];
+    this.people = [];
 
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(W, H, { samples: 4, type: THREE.HalfFloatType }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -268,7 +270,7 @@ export class Kit {
   async add(name, options) {
     const list = await this.catalog();
     pick("object", name, Object.keys(list.objects));
-    const thing = new Thing(this.models, await this.models.load(asset(`models/${list.objects[name].file}`)), options);
+    const thing = new Thing(this.models, await this.models.load(asset(`models/${list.objects[name].file}`)), list.objects, name, options);
     this.world.add(thing.root);
     return thing;
   }
@@ -280,6 +282,7 @@ export class Kit {
     const gltf = await this.models.load(asset(`models/${list.people[name].file}`));
     const person = new Person(this.models, gltf, list.people[name], this.moves, list, name, options);
     this.world.add(person.root);
+    this.people.push(person);
     return person;
   }
 
@@ -295,6 +298,26 @@ export class Kit {
     return travel(path, t);
   }
 
+  // ---------------- what moves with them (effects.js) ----------------
+  /** The pit, heap and thrown earth where a person plays "dig": give the person's own at, turn and scale. */
+  digging({ at = [0, 0, 0], turn = 0, scale = 1 } = {}) {
+    return new Dig(this, at, turn, scale);
+  }
+
+  /** Water falling from at (a thing's .spout()) to the height floor, leaving it towards forward. */
+  pour(at, { floor = 0, forward = [0, -1] } = {}) {
+    return new Pour(this, at, floor, forward);
+  }
+
+  stroke(t, start = 0) {
+    return stroke(t, start);
+  }
+
+  /** Puffs that rise from a point. */
+  smoke(at, { colour = "FFFFFF", size = 1 } = {}) {
+    return new Smoke(this, at, colour, size);
+  }
+
   /** blur, 0 to 1, softens what lies behind the target. */
   look(position, target, blur = 0) {
     const from = toThree(position);
@@ -307,6 +330,10 @@ export class Kit {
   draw(t) {
     for (const move of this.moving) move(t);
     for (const well of this.wells) well.finish();
+    if (this.people.some((p) => p.held)) {
+      this.scene.updateMatrixWorld(true);
+      for (const p of this.people) p.handOver(this.world);
+    }
     this.clouds?.position.copy(this.camera.position);
     this.mirror?.render(this.renderer, this.scene, this.camera);
     this.composer.render();
