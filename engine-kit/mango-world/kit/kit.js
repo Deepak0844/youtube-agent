@@ -71,7 +71,6 @@ export class Kit {
     const L = info.lights[light];
     this.info = info;
     this.models.surfaces = info.surfaces;
-    this.models.glow = L.glow;
     this.models.wet = L.wet > 0;
     this.camera.far = Math.max(this.camera.far, 400 * size);
     this.camera.updateProjectionMatrix();
@@ -85,7 +84,7 @@ export class Kit {
     this.base = base;
     root.add(holder(base));
     for (const p of info.puts) {
-      const model = this.models.finish((await this.models.load(`models/${list.objects[p.name].file}`)).scene.clone(true), p.paint);
+      const model = this.models.finish((await this.models.load(`models/${list.objects[p.name].file}`)).scene.clone(true), p.paint, L.glow);
       const thing = holder(model);
       thing.position.set(...p.at);
       thing.rotation.z = (p.turn * Math.PI) / 180;

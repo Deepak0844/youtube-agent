@@ -6,7 +6,7 @@ float wh3(vec3 p){p=fract(p*0.3183099+vec3(0.1,0.2,0.3));p*=17.0;return fract(p.
 float wn3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  return mix(mix(mix(wh3(i),wh3(i+vec3(1,0,0)),f.x),mix(wh3(i+vec3(0,1,0)),wh3(i+vec3(1,1,0)),f.x),f.y),
             mix(mix(wh3(i+vec3(0,0,1)),wh3(i+vec3(1,0,1)),f.x),mix(wh3(i+vec3(0,1,1)),wh3(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float wfbm(vec3 p){return 0.57*wn3(p)+0.29*wn3(p*2.1)+0.14*wn3(p*4.3);}
+float wfbm(vec3 p){float s=0.0,w=1.0,total=0.0;for(int k=0;k<5;k++){s+=w*wn3(p);total+=w;p=p*2.03+7.1;w*=0.62;}return s/total;}
 `;
 
 export const kindOf = (name) => name.split(".")[0].split("_").pop();

@@ -11,7 +11,6 @@ export class Models {
     this.loaded = new Map();
     this.materials = new Map();
     this.surfaces = {};
-    this.glow = 0;
     this.wet = false;
   }
 
@@ -21,28 +20,33 @@ export class Models {
   }
 
   /** One material for each source and colour; the loaded one is never changed. */
-  material(source, paint) {
-    const key = `${source.uuid}|${paint ?? ""}|${this.glow}|${this.wet}`;
+  material(source, paint, glow = 0) {
+    const key = `${source.uuid}|${paint ?? ""}|${glow}|${this.wet}`;
     if (!this.materials.has(key)) {
       const m = source.clone();
       if (paint && m.name.startsWith("main")) m.color.set(`#${paint}`);
       const lit = GLOWS[m.name.split(".")[0]];
-      if (lit && this.glow > 0) {
+      if (lit && glow > 0) {
         m.emissive.set(lit[0]);
-        m.emissiveIntensity = this.glow * lit[1];
+        m.emissiveIntensity = glow * lit[1];
       }
       if (this.wet && m.name.split(".")[0] === "road_asphalt") m.roughness = 0.22;
+      // the walls of a hole and the cut face lie exactly where the top strip of ground does: the strip must win
+      if (/^(hole|ground)_/.test(m.name)) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 });
       this.materials.set(key, dress(m, this.surfaces));
     }
     return this.materials.get(key);
   }
 
-  /** Gives every mesh under `object` its material, and shadows. `object` must be a copy. */
-  finish(object, paint) {
+  /**
+   * Gives every mesh under `object` its material, and shadows. `object` must be a copy. glow: how much its windows and
+   * lamps shine; only what is part of a place does, as in the Blender kit.
+   */
+  finish(object, paint, glow = 0) {
     object.traverse((o) => {
       if (!o.isMesh) return;
       o.userData.source ??= o.material;
-      o.material = this.material(o.userData.source, paint);
+      o.material = this.material(o.userData.source, paint, glow);
       o.castShadow = o.receiveShadow = true;
       if (o.isSkinnedMesh) o.frustumCulled = false;
     });

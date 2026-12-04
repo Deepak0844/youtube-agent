@@ -18,7 +18,7 @@ export class Water {
     this.geometry = new THREE.BufferGeometry();
     this.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3 * (top + 2 * (n + 1))), 3));
     this.geometry.setIndex(index);
-    const material = new THREE.MeshStandardMaterial({ name: "water", color: "#2C9FD6", roughness: 0.07, transparent: true, opacity: 0.6, depthWrite: false });
+    const material = new THREE.MeshStandardMaterial({ name: "water", color: "#2C9FD6", roughness: 0.07, transparent: true, opacity: 0.72, depthWrite: false });
     this.mesh = new THREE.Mesh(this.geometry, dress(material, surfaces, true));
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
