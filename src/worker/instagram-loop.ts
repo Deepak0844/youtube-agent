@@ -33,6 +33,23 @@ export interface PostDeps {
 
 /** A `posting` row not touched for this long belongs to a run that stopped (crash, restart). */
 const STALE_MS = 2 * 60_000;
+/** A running post touches its row this often, so a long upload never looks stopped. */
+const BEAT_MS = 30_000;
+/** Posts this process is running now. Crash recovery never takes one of these over. */
+const running = new Set<string>();
+
+/** Marks the post as running here and keeps its row fresh until `work` ends. */
+async function owned(deps: PostDeps, id: string, attemptId: string, work: () => Promise<void>): Promise<void> {
+  running.add(id);
+  const beat = setInterval(() => void touch(deps, id, attemptId).catch(() => undefined), BEAT_MS);
+  beat.unref?.();
+  try {
+    await work();
+  } finally {
+    clearInterval(beat);
+    running.delete(id);
+  }
+}
 
 interface PostRow {
   id: string; video_id: string; account_id: string; due_at: Date; state: string; caption: string; file_sha256: string; cover_path: string | null;
@@ -158,25 +175,33 @@ async function recoverStale(deps: PostDeps, p: PostRow): Promise<void> {
   const lateBy = deps.now().getTime() - p.updated_at.getTime();
   if (!p.container_id || lateBy > MISSED_AFTER_MS) return finish(deps, p, attemptId, "failed", "The app stopped while posting. Nothing was posted. Post again.");
   const acct: AcctRef = { igUserId: p.ig_user_id, way: p.way, token: "" };
-  try {
-    acct.token = await accountToken(deps.pool, deps.ring, p.account_id);
-    await publishAndFinish(deps, acct, p, attemptId, p.container_id, null);
-  } catch (e) {
-    await failFromError(deps, p, attemptId, e);
-  }
+  const containerId = p.container_id;
+  await owned(deps, p.id, attemptId, async () => {
+    try {
+      acct.token = await accountToken(deps.pool, deps.ring, p.account_id);
+      await publishAndFinish(deps, acct, p, attemptId, containerId, null);
+    } catch (e) {
+      await failFromError(deps, p, attemptId, e);
+    }
+  });
 }
 
-export async function runDuePosts(deps: PostDeps): Promise<void> {
+/**
+ * Runs every due post once. With `detach`, each post runs on its own and this returns after claiming them, so the minute
+ * loop keeps ticking while a slow upload goes on (a Post now clicked meanwhile is not held up, so it is never "missed").
+ */
+export async function runDuePosts(deps: PostDeps, opts: { detach?: (post: Promise<void>) => void } = {}): Promise<void> {
   const now = deps.now();
+  const start = (work: Promise<void>) => (opts.detach ? opts.detach(work.catch(() => undefined)) : work);
   const stale = await deps.pool.query<PostRow>(`${SELECT} where p.state = 'posting' and p.updated_at < $1`, [new Date(now.getTime() - STALE_MS)]);
-  for (const p of stale.rows) await recoverStale(deps, p);
+  for (const p of stale.rows) if (!running.has(p.id)) await start(recoverStale(deps, p));
   const due = await deps.pool.query<PostRow>(`${SELECT} where p.state = 'scheduled' and p.due_at <= $1 order by p.due_at`, [now]);
   for (const p of due.rows) {
     const d = dueDecision({ state: p.state, due_at: p.due_at }, { status: p.acct_status, token_expires_at: p.token_expires_at, username: p.username }, now);
     if (!d.run) continue; // missed and blocked are marked by markMissedAndBlocked
     const claim = await claimPost(deps.pool, p.id);
     if (!claim) continue;
-    await runOne(deps, { ...p, attempt_id: claim.attemptId }, claim.attemptId);
+    await start(owned(deps, p.id, claim.attemptId, () => runOne(deps, { ...p, attempt_id: claim.attemptId }, claim.attemptId)));
   }
 }
 
@@ -243,7 +268,10 @@ export function startInstagramLoop(o: {
         lastRefresh = now.getTime();
         await refreshLogins(o.pool, o.ring, o.http, now, o.notify);
       }
-      await runDuePosts({ pool: o.pool, ring: o.ring, client: o.client, openPublicFile: o.openPublicFile, readShort: o.readShort, root: o.root, notify: o.notify, now: () => new Date() });
+      await runDuePosts(
+        { pool: o.pool, ring: o.ring, client: o.client, openPublicFile: o.openPublicFile, readShort: o.readShort, root: o.root, notify: o.notify, now: () => new Date() },
+        { detach: (post) => void post },
+      );
     },
   });
 }

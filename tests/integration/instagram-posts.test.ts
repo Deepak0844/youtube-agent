@@ -232,4 +232,38 @@ describe("posting due Instagram Reels", () => {
     await runDuePosts(deps(createFakeInstagram(), fakeTunnel(true)));
     expect(await row(id)).toMatchObject({ state: "posted", reason: "Posted without the custom cover" });
   });
+  it("a slow upload is not taken over by crash recovery, even 3 minutes later", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("facebook"));
+    const ig = createFakeInstagram();
+    let release!: () => void;
+    let uploading!: () => void;
+    const started = new Promise<void>((r) => (uploading = r));
+    const gate = new Promise<void>((r) => (release = r));
+    const slow = { ...ig, uploadFile: async (...a: Parameters<typeof ig.uploadFile>) => { uploading(); await gate; return ig.uploadFile(...a); } };
+    const first = runDuePosts(deps(slow));
+    await started;
+    const before = (await row(id)).attempt_id;
+    await runDuePosts({ ...deps(slow), now: () => new Date(Date.now() + 3 * 60_000) });
+    expect(await row(id)).toMatchObject({ state: "posting", attempt_id: before });
+    release();
+    await first;
+    expect((await row(id)).state).toBe("posted");
+  });
+  it("detached: the run returns while a slow post is still going, so a new Post now is not held up", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("facebook"));
+    const ig = createFakeInstagram();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const slow = { ...ig, uploadFile: async (...a: Parameters<typeof ig.uploadFile>) => { await gate; return ig.uploadFile(...a); } };
+    const running: Promise<void>[] = [];
+    await runDuePosts(deps(slow), { detach: (p) => running.push(p) });
+    expect(running).toHaveLength(1);
+    expect((await row(id)).state).toBe("posting");
+    release();
+    await Promise.all(running);
+    expect((await row(id)).state).toBe("posted");
+  });
 });
+
