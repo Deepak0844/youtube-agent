@@ -9,6 +9,7 @@ sys.path.insert(0, HERE)
 import bpy  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
+import animal  # noqa: E402
 import buildings  # noqa: E402
 import globe  # noqa: E402
 import outfits  # noqa: E402
@@ -30,6 +31,7 @@ INFO = {n: i for m in OBJECTS for n, i in m.INFO.items()}
 PIECE_MODULES = [water, computer, engine]
 MAKERS.update({n: f for m in PIECE_MODULES for n, f in m.MAKERS.items()})
 MAKERS.update(outfits.MAKERS)
+MAKERS.update(animal.MAKERS)
 PIECES = {n: p for m in PIECE_MODULES for n, p in m.PIECES.items()}
 OUTFITS = {"hero": ["everyday", "work", "rain", "diver", "astronaut"]}
 
@@ -51,6 +53,9 @@ def note(name):
     c["people"] = {n: {"file": f"person-{n}.glb", "outfits": OUTFITS.get(n, ["everyday"]), **({"files": outfits.FILES[n]} if n in outfits.FILES else {}), **({"scale": people.SCALE[n]} if n in people.SCALE else {})} for n in PEOPLE if os.path.isfile(os.path.join(MODELS, f"person-{n}.glb"))}
     c["objects"] = {n: c["objects"][n] for n in MAKERS if n in c["objects"]}
     c["pieces"] = {n: p for n, p in PIECES.items() if os.path.isfile(os.path.join(MODELS, p["file"]))}
+    had = c.get("animals", {})
+    c["animals"] = {n: animal.INFO.get(n, had.get(n)) for n in animal.ANIMALS if os.path.isfile(os.path.join(MODELS, f"animal-{n}.glb")) and (n in animal.INFO or n in had)}
+    c.update(animal.LISTS)
     one = lambda v: json.dumps(v, ensure_ascii=False)
     rows = lambda d: "{\n" + ",\n".join(f"    {one(k)}: {one(v)}" for k, v in d.items()) + "\n  }"
     with open(CATALOG, "w", encoding="utf-8") as f:
