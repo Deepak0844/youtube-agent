@@ -89,6 +89,7 @@ export class Kit {
     Object.assign(this, { W, H, FPS });
     this.texts = texts;
     this.cards = new Map();
+    this.clean = false; // true: no captions or labels at all (page.js sets it for the Reel cover's pictures)
     this.words = []; // the app's word captions: not the film's to place, and not counted among its TEXTS
     // the picture is drawn at the window's size; the film's places and the cards are laid out in 1080x1920
     this.width = innerWidth;
@@ -554,6 +555,7 @@ export class Kit {
 
   /** The texts of this moment, over the drawn picture, so that no blur or light touches them. */
   cardsAt(t) {
+    if (this.clean) return this.overlay.show([]); // the Reel cover's pictures: the drawing only
     this.camera.updateMatrixWorld();
     const shown = [];
     for (const card of this.cards.values()) {

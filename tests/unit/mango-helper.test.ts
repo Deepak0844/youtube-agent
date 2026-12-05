@@ -60,6 +60,15 @@ describe("job shapes", () => {
     expect(toolRun("/kit", "/f", "/o", { size: "1080x1920", job: { kind: "stills", times: [0, 1.5] } })).toEqual({
       args: ["/kit/core/render/still.mjs", "/f", "0", "1.5", "--size", "1080x1920", "--out", "/o/stills"], timeoutMs: 5 * 60_000,
     });
+    expect(toolRun("/kit", "/f", "/o", { size: "1080x1920", job: { kind: "stills", times: [2], clean: true } }).args).toEqual(
+      ["/kit/core/render/still.mjs", "/f", "2", "--size", "1080x1920", "--q", "clean=1", "--out", "/o/stills"],
+    );
+  });
+  it("takes stills without captions only as clean: true", () => {
+    const body = (job: unknown) => ({ videoId: "01890f3e-1111-7222-8333-123456789abc", size: "1080x1920", job });
+    expect(mangoRequestSchema.safeParse(body({ kind: "stills", times: [1], clean: true })).success).toBe(true);
+    expect(mangoRequestSchema.safeParse(body({ kind: "stills", times: [1], clean: "1; rm" })).success).toBe(false);
+    expect(mangoRequestSchema.safeParse(body({ kind: "video", fps: 30, workers: 1, clean: true })).success).toBe(false);
   });
   it("turns the video tool's lines into percent", () => {
     const seen = new Map<string, [number, number]>();
