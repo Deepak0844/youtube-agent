@@ -111,10 +111,9 @@ class World:
             if k not in self.defaults:
                 raise FilmError(f'{self.name} sets {", ".join(self.defaults)}; not "{k}".')
             try:
-                place_rules.amount(k, v)
+                self.state[k] = place_rules.check_set(self.name, self.light_name, k, v)
             except ValueError as e:
                 raise FilmError(str(e)) from None
-            self.state[k] = v
 
     def point(self, name):
         """Where a named point of the place is, in the film's units: for labels and for what stands there."""

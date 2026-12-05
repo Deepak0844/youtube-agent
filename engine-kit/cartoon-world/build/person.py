@@ -472,8 +472,11 @@ def animate(rig):
 
 
 # ---------------- who they are ----------------
+HERO_LOOK = {"skin": "B06E42", "skin_dark": "8E5231", "hair": "1A1311", "lips": "7A3527"}
+
+
 def hero():
-    look = {"skin": "B06E42", "skin_dark": "8E5231", "hair": "1A1311", "lips": "7A3527"}
+    look = HERO_LOOK
     rig = skeleton()
     head_and_face(rig, look)
     hands(rig, look)

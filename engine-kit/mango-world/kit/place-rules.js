@@ -46,3 +46,47 @@ export function cablePoints() {
 export function rayQuads() {
   return RAYS.map(([x, y, w]) => [[x - w / 2, y, 0], [x + w / 2, y, 0], [x + w / 2 + SLANT[0], y + SLANT[1], SURFACE], [x - w / 2 + SLANT[0], y + SLANT[1], SURFACE]]);
 }
+
+const CABLE_LENGTH = 48; // the cable runs from x -24 to 24
+export const FISH = 12;
+export const BUBBLES = 18;
+const BUBBLE_FROM = [[-2.6, 4.2, 0.9], [2.4, 5.0, 0.3], [-0.8, 6.5, 0.2]]; // the rock, the kelp and a crack in the sand
+const RISE = 4; // how high a bubble goes before it is gone, metres
+
+/** How far along a cable of this length a signal is (0 to 1) after so many metres: it wraps round. */
+export function signalAt(distance, length) {
+  return frac(distance / length);
+}
+
+/** Where the signal's light is on the deep sea's cable after so many metres. */
+export function pulseAt(distance) {
+  const x = -CABLE_LENGTH / 2 + CABLE_LENGTH * signalAt(distance, CABLE_LENGTH);
+  return [x, 3, seabedHeight(x, 3) + 0.09];
+}
+
+/** Where fish number `index` is at t: each swims its own slow ring, some one way, some the other. */
+export function fishAt(t, index) {
+  const speed = 0.25 + (((index * 29 + 3) % 17) / 17) * 0.25;
+  const r = 1.5 + ((index * 13 + 5) % 7) * 0.4;
+  const [cx, cy, cz] = [-4 + ((index * 31 + 7) % 9), 4 + ((index * 17 + 2) % 7) * 1.1, 1 + ((index * 23 + 1) % 5) * 0.45];
+  const a = (t * speed + index * 1.7) * (index % 2 ? 1 : -1);
+  return [cx + r * Math.cos(a), cy + 0.5 * r * Math.sin(a), cz + 0.15 * Math.sin(t * 1.3 + index)];
+}
+
+/** Where bubble number `index` is at t: rising from one of three places, wobbling, gone at RISE metres up. */
+export function bubbleAt(t, index) {
+  const [x, y, z] = BUBBLE_FROM[index % 3];
+  const k = frac((t * 0.6) / RISE + index * 0.137);
+  return [x + 0.05 * Math.sin(t * 5 + index), y + 0.04 * Math.cos(t * 4 + index), z + RISE * k];
+}
+
+/** A value a film sets on a place, checked; what the place keeps. */
+export function checkSet(place, light, key, value) {
+  if (key === "signal") {
+    if (light !== "deep") throw new Error('only "deep" has a cable: leave out signal.');
+    if (value === null || value === undefined) return null;
+    if (typeof value !== "number") throw new Error("signal is metres along the cable: a number.");
+    return value;
+  }
+  return amount(key, value);
+}

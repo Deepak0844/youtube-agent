@@ -12,7 +12,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WORLD = os.path.join(HERE, "world")
 MOVE_FPS = 24
 FADE = 0.25                                     # seconds from one movement into the next
-LOOPS = {"stand", "walk", "run", "wave", "think", "carry", "dig", "hammer", "pump", "climb"}
+LOOPS = {"stand", "walk", "run", "wave", "think", "carry", "dig", "hammer", "pump", "climb", "swim", "float"}
+IN_WATER = {"swim", "float"}  # on a path these keep their own legs: a swimmer does not walk
 STRIDE = {"walk": 1.2, "run": 2.4}              # metres for one round of the movement
 RUN_FROM = 2.2                                  # metres a second: faster than this is running
 UPPER = ("spine", "chest", "neck", "head", "shoulder", "upperarm", "forearm", "hand")
@@ -289,7 +290,7 @@ class Person:
         self.lib, self.moves = lib, lib.moves()
         self._at, self._turn, self.scale = Vector(at), turn, scale * entry.get("scale", 1.0)  # a child is smaller
         had = set(bpy.data.actions)
-        parts = lib.load(entry["file"])
+        parts = lib.load(entry.get("files", {}).get(outfit, entry["file"]))  # some outfits are a file of their own
         for a in [a for a in bpy.data.actions if a not in had]:
             bpy.data.actions.remove(a)
         self.rig = next(o for o in parts if o.type == "ARMATURE")
@@ -370,11 +371,11 @@ class Person:
         if path:
             place, metres, speed, _ = along(path, t)
             going = self._going(path, t)
-            if going > 0:
+            now = next(m for a, m in reversed(moves) if a <= t or a == moves[0][0])
+            if going > 0 and now not in IN_WATER:
                 gait = "run" if speed > RUN_FROM or (speed == 0 and along(path, t - FADE)[2] > RUN_FROM) else "walk"
                 legs = self._pose(gait, metres=metres / self.scale)
-                act = next(m for a, m in reversed(moves) if a <= t or a == moves[0][0])
-                if act not in ("stand", "walk", "run"):
+                if now not in ("stand", "walk", "run"):
                     legs = {b: pose[b] if b.split(".")[0] in UPPER and b in pose else v for b, v in legs.items()}
                 pose = blend(pose, legs, going)
             facing = self._facing(path, t, rest_turn)

@@ -1,7 +1,9 @@
 """Under the sea: sand, rocks, coral and kelp, seen through the water. The seabed in front is at z = 0.
 
 Two lights: "shallow" (bright water, rays of sun from the surface) and "deep" (dark blue, with a cable lying on the
-seabed along x at y 3). The browser side is engine-kit/mango-world/kit/places/underwater.js."""
+seabed along x at y 3). Fish swim and bubbles rise; in the deep a signal's light runs along the cable. A film sets
+fish and bubbles (0 to 1, how many) and signal (metres travelled, deep only). The browser side is
+engine-kit/mango-world/kit/places/underwater.js."""
 import math
 import random
 
@@ -17,6 +19,8 @@ LIGHTS = {
     "deep": {"sun": (1.8, "7FB0E8", 72, -20, 10.0), "fill": ("2A5E92", 1.0), "sky": ("0A2643", "103A60", "2A6596"), "clouds": (1.0, 1.0, "FFFFFF"), "glow": 0.6, "wet": 0.0, "fog": ("0E3050", 0.05)},
 }
 CABLE = 0.08  # the cable's radius
+FISH_COLOURS = ("FF8A3D", "FFD23F", "3FA9F5", "F25F8C")
+FISH_BODY = (0.16, 0.05, 0.08)  # half its length, width and height; it faces +x
 
 
 def fog(w):
@@ -73,6 +77,7 @@ def make(w):
     deep = w.light_name == "deep"
     w.height, w.low, w.rain = R.seabed_height, 0.0, (-10, 10, 0.0)
     w.points = {"rock": (-2.6, 4.2, 0.6), "plants": (2.4, 5.0, 1.2), "cable": (0.0, 3.0, 0.15)}
+    w.defaults = {"fish": 1.0, "bubbles": 1.0, "signal": None}
     w.sky()
     fog(w)
     sand = W.colour("seabed_sand", "E2CB92", 0.9)
@@ -139,6 +144,7 @@ def make(w):
         cable(w)
     else:
         rays(w)
+    life(w, deep)
 
 
 def cable(w):
@@ -181,6 +187,49 @@ def rays(w):
     w.moving.append(Leave(shafts))
 
 
+def life(w, deep):
+    """The fish, the bubbles and, in the deep, the signal's light: one object each, moved every frame."""
+    import world as W
+    fish = []
+    looks = [W.colour(f"fish_{c}", c, 0.45) for c in FISH_COLOURS]
+    for i in range(R.FISH):
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
+        for v in bm.verts:
+            v.co = Vector((v.co.x * FISH_BODY[0], v.co.y * FISH_BODY[1], v.co.z * FISH_BODY[2]))
+        tail = bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=0.08, radius2=0.0, depth=0.14)["verts"]
+        for v in tail:  # its point at the body, its fan behind
+            v.co = Vector((-0.21 + v.co.z, v.co.y * 0.25, v.co.x))
+        me = bpy.data.meshes.new("fish")
+        bm.to_mesh(me)
+        bm.free()
+        for p in me.polygons:
+            p.use_smooth = True
+        me.materials.append(looks[i % len(looks)])
+        o = bpy.data.objects.new("fish", me)
+        bpy.context.scene.collection.objects.link(o)
+        o.parent = w.root
+        fish.append(o)
+    glass = W.colour("bubble_glass", "E8FBFF", 0.05)
+    b = next(n for n in glass.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Alpha"].default_value = 0.55
+    glass.surface_render_method = "BLENDED"
+    bubbles = []
+    for i in range(R.BUBBLES):
+        o = blob(w, "bubble", (0, 0, 0), 0.035 + 0.015 * (i % 3), 1.0, glass, i, 0.0, 2)
+        o.visible_shadow = False
+        bubbles.append(o)
+    pulse = None
+    if deep:
+        m = W.colour("signal_light", "7FF7FF", 0.3)
+        b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        b.inputs["Emission Color"].default_value, b.inputs["Emission Strength"].default_value = (*lin("7FF7FF"), 1), 8.0
+        pulse = blob(w, "signal", (0, 0, 0), 0.13, 1.0, m, 0, 0.0, 2)
+        pulse.scale = (2.5, 1.0, 1.0)
+        pulse.visible_shadow = False
+    w.moving.append(Life(w, fish, bubbles, pulse))
+
+
 class Leave:
     """Still; named so that the exporter leaves these out: the browser makes its own (fog, light rays)."""
 
@@ -189,3 +238,28 @@ class Leave:
 
     def at(self, t):
         pass
+
+
+class Life(Leave):
+    """Moved here; the browser makes its own from the same rules."""
+
+    def __init__(self, w, fish, bubbles, pulse):
+        super().__init__(fish + bubbles + ([pulse] if pulse else []))
+        self.w, self.fish, self.bubbles, self.pulse = w, fish, bubbles, pulse
+
+    def at(self, t):
+        s = self.w.state
+        shown = round(s["fish"] * len(self.fish))
+        for i, o in enumerate(self.fish):
+            o.hide_render = i >= shown
+            p, q = R.fish_at(t, i), R.fish_at(t + 0.1, i)
+            o.location = p
+            o.rotation_euler = (0, 0, math.atan2(q[1] - p[1], q[0] - p[0]))
+        shown = round(s["bubbles"] * len(self.bubbles))
+        for i, o in enumerate(self.bubbles):
+            o.hide_render = i >= shown
+            o.location = R.bubble_at(t, i)
+        if self.pulse:
+            self.pulse.hide_render = s["signal"] is None
+            if s["signal"] is not None:
+                self.pulse.location = R.pulse_at(s["signal"])

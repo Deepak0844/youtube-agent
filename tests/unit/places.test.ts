@@ -69,6 +69,23 @@ describe.skipIf(!hasPython)("underwater, the same in both looks", () => {
     expect(rules.cablePoints()).toHaveLength(49);
     expect(rules.seabedHeight(0, 1)).toBeLessThan(0.1); // the open water near the camera stays low
   });
+  it("moves the fish, the bubbles and the signal alike", () => {
+    expect([rules.signalAt(0, 20), rules.signalAt(25, 20), rules.signalAt(-5, 20)]).toEqual([0, 0.25, 0.75]);
+    both("signal_at", [25, 20], 0.25);
+    both("signal_at", [-5, 20], 0.75);
+    both("fish_at", [3.2, 4], rules.fishAt(3.2, 4));
+    for (const t of [0, 1.7, 9.25]) for (const i of [0, 5, 11]) both("fish_at", [t, i], rules.fishAt(t, i));
+    for (const t of [0, 2.3, 7.9]) for (const i of [0, 7, 17]) both("bubble_at", [t, i], rules.bubbleAt(t, i));
+    for (const d of [0, 13.5, -4, 100]) both("pulse_at", [d], rules.pulseAt(d));
+  });
+  it("lets only the deep sea carry a signal", () => {
+    both("check_set", ["underwater", "deep", "signal", 12], 12);
+    both("check_set", ["underwater", "deep", "signal", null], null);
+    both("check_set", ["underwater", "shallow", "fish", 0.5], 0.5);
+    bothThrow("check_set", ["underwater", "shallow", "signal", 3], 'only "deep" has a cable: leave out signal.');
+    bothThrow("check_set", ["underwater", "deep", "signal", "far"], "signal is metres along the cable: a number.");
+    bothThrow("check_set", ["underwater", "deep", "fish", 2], "fish must be from 0 to 1.");
+  });
 });
 
 describe("the browser's places", () => {

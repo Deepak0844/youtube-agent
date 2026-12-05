@@ -161,6 +161,25 @@ def slip(u):
             "elbow_l": (0.9, 0.5, 0), "elbow_r": (-0.9, 0.5, 0), "palm_l": mix((0.4, 0, 0.8), (0.3, 0.8, -0.3), land), "palm_r": mix((-0.4, 0, 0.8), (-0.3, 0.8, -0.3), land)}
 
 
+def swim(u):
+    """Lying along the water, face forwards: a slow breaststroke with the arms, the legs kicking with the fins."""
+    arms = [(0, (0.08, -0.12, 1.72)), (0.35, (0.50, -0.16, 1.45)), (0.6, (0.28, -0.06, 0.95)), (0.8, (0.12, -0.28, 1.25)), (1, (0.08, -0.12, 1.72))]
+    hx, hy, hz = keyed(u, arms)
+    kick = S(2 * TAU * u)
+    return {"hips": (0, 0, 0.02 * S(TAU * u)), "lean": 82, "head": (-62, 0, 0),
+            "foot_l": (0.09, 0.66, 0.80 + 0.09 * kick, 150), "foot_r": (-0.09, 0.66, 0.80 - 0.09 * kick, 150),
+            "hand_l": (hx, hy, hz), "hand_r": (-hx, hy, hz), "elbow_l": (0.6, 0.2, -0.3), "elbow_r": (-0.6, 0.2, -0.3), "palm_l": (0.2, -0.3, 1), "palm_r": (-0.2, -0.3, 1)}
+
+
+def float_(u):
+    """Upright in the water, treading: the body bobs, the feet kick slowly below, the hands scull at the sides."""
+    w = S(TAU * u)
+    return {"hips": (0, 0, 0.03 * w), "lean": 6, "head": (-3, 0, 0),
+            "foot_l": (0.11, 0.04 + 0.08 * w, 0.14 + 0.05 * C(TAU * u), 35), "foot_r": (-0.11, 0.04 - 0.08 * w, 0.14 - 0.05 * C(TAU * u), 35),
+            "hand_l": (0.40, -0.06 + 0.12 * w, 0.86), "hand_r": (-0.40, -0.06 - 0.12 * w, 0.86), "palm_l": (0.3, -0.2 * w, -1), "palm_r": (-0.3, 0.2 * w, -1)}
+
+
 # name: (pose function, seconds, whether it repeats)
 MOVES = {"stand": (stand, 4.0, True), "walk": (walk, 1.0, True), "run": (run, 2 / 3, True), "wave": (wave, 1.0, True), "point": (point, 0.75, False), "think": (think, 4.0, True), "shock": (shock, 1.0, False), "happy": (happy, 1.25, False),
-         "carry": (carry, 3.0, True), "dig": (dig, 1.75, True), "hammer": (hammer, 1.0, True), "pump": (pump, 1.5, True), "sit": (sit, 0.75, False), "climb": (climb, 1.0, True), "slip": (slip, 1.25, False)}
+         "carry": (carry, 3.0, True), "dig": (dig, 1.75, True), "hammer": (hammer, 1.0, True), "pump": (pump, 1.5, True), "sit": (sit, 0.75, False), "climb": (climb, 1.0, True), "slip": (slip, 1.25, False),
+         "swim": (swim, 1.6, True), "float": (float_, 2.4, True)}

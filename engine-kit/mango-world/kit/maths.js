@@ -3,7 +3,8 @@
 
 export const FADE = 0.25; // seconds from one movement into the next
 export const MOVE_FPS = 24;
-export const LOOPS = new Set(["stand", "walk", "run", "wave", "think", "carry", "dig", "hammer", "pump", "climb"]);
+export const LOOPS = new Set(["stand", "walk", "run", "wave", "think", "carry", "dig", "hammer", "pump", "climb", "swim", "float"]);
+export const IN_WATER = new Set(["swim", "float"]); // on a path these keep their own legs: a swimmer does not walk
 export const STRIDE = { walk: 1.2, run: 2.4 }; // metres for one round of the movement
 export const RUN_FROM = 2.2; // metres a second: faster than this is running
 const UPPER = ["spine", "chest", "neck", "head", "shoulder", "upperarm", "forearm", "hand"];

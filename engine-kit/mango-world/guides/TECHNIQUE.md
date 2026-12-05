@@ -35,7 +35,7 @@ export function update(t, kit) { }     // sets the whole scene for the moment t 
 `const place = await kit.place(name, { light, around: [0, 0, 0], size: 1, cut: 0 })`, once, first in `build`. It brings the sky, the light, the weather (`"rain"` rains by itself) and the far background. Make no world, room or main lights of your own; a small light where something glows is fine.
 
 - `name`: `street`, `home`, `village`, `beach`, `city`, `datacentre`, `underwater`. `light`: `sunny`, `rain`, `evening`, `night` for the first five; `bright`, `dim` for `datacentre`; `shallow`, `deep` for `underwater`. Leave it out for the place's first light.
-- `place.point(name)` is where a named point of the place is (for labels and for what stands there). `place.set(t, { ... })` changes what the place lets you change, on every `update` that wants it: `datacentre`: `busy: 0.5` (0 to 1, how many lamps are lit), `door: 0` (0 shut to 1 open, one rack's door). Read `ref/guides/places/datacentre.md` before using it. Points: `empty-bay` (stand `await kit.computer({ form: "server", at: place.point("empty-bay") })` here), `door-rack`, `cooling`, `door`.
+- `place.point(name)` is where a named point of the place is (for labels and for what stands there). `place.set(t, { ... })` changes what the place lets you change, on every `update` that wants it: `datacentre`: `busy: 0.5` (0 to 1, how many lamps are lit), `door: 0` (0 shut to 1 open, one rack's door). `underwater`: `fish: 1`, `bubbles: 1` (0 to 1, how many), `signal: null` (`deep` only: metres a message has travelled along the cable). Read `ref/guides/places/datacentre.md` or `ref/guides/places/underwater.md` before using them. Points: `empty-bay` (stand `await kit.computer({ form: "server", at: place.point("empty-bay") })` here), `door-rack`, `cooling`, `door`.
 - Metres; Z is up; the camera looks from negative y. In outdoor places the ground is z = 0 and its front edge is y = 0. A point is `[x, y, z]`.
 - `cut: 8` shows 8 m of open ground below the front edge (not in `home`, `datacentre` or `underwater`). `kit.ground(layers, holes)` changes its layers (`[["soil", 0.9], ["sand", 2.0], ["rock", 2.0]]`, from the top; kinds `soil sand clay gravel rock wetrock`) and cuts rooms into it (`holes`: `[[x0, x1, z0, z1]]`, about 1.1 m deep) for a pipe, a drain, a borehole or a tunnel.
 - `size` is how many of your units one metre takes, and `around` moves the place: use them to put a full-size room round a large model of a small thing.
@@ -50,7 +50,7 @@ Where things are (y runs away from the camera):
 | `beach` | dry sand where x is below 0, y 0.3 to 4 | sea to the right (x above 1), water level z -0.25; do not add water | huts and palms on the left |
 | `home` | floor z -0.75, round the table | table top z 0 at (0, 0); sofa near (-2.4, 2) | living room left, kitchen right (counter top z 0.11), back wall y 2.6 |
 | `datacentre` | floor z 0; the aisle x -1.2 to 1.2, y 0.3 to 9 | racks left and right of the aisle from y 1.5 to 9; the server bay at (1.75, 0.3) | cooling unit and door at the back wall, y 9.5 |
-| `underwater` | the seabed z 0; float in the open water y 0.3 to 2, z 0.5 to 2.5 | rocks, coral and kelp from y 2.5; in `deep`, a cable along x at y 3 | the water fades to blue; the surface is 8 m up |
+| `underwater` | the seabed z 0; float in the open water y 0.3 to 2, z 0.5 to 2.5 | rocks, coral and kelp from y 2.5; in `deep`, a cable along x at y 3; fish and bubbles | the water fades to blue; the surface is 8 m up |
 
 ### Two places
 
@@ -156,10 +156,10 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 
 ## 10. People and objects
 
-**People:** `hero` (outfits `everyday`, `work`, `rain`), `grandmother`, `worker`, `shopkeeper`, `child`, `farmer`. The others have one outfit. Use `rain` for the hero in rain.
+**People:** `hero` (outfits `everyday`, `work`, `rain`, `diver`), `grandmother`, `worker`, `shopkeeper`, `child`, `farmer`. The others have one outfit. Use `rain` for the hero in rain, `diver` under the sea.
 
 `p.set(t, { at, turn, path, moves, mood: "happy", look, show: true, hold: null })`, on every `update`:
-- `moves: [[0.0, "stand"], [3.2, "point"], [6.0, "shock"]]`: the whole film's list; each starts at its second. Moves: `stand`, `walk`, `run`, `wave`, `point`, `think`, `shock`, `happy`, `carry`, `dig`, `hammer`, `pump`, `sit`, `climb`, `slip`.
+- `moves: [[0.0, "stand"], [3.2, "point"], [6.0, "shock"]]`: the whole film's list; each starts at its second. Moves: `stand`, `walk`, `run`, `wave`, `point`, `think`, `shock`, `happy`, `carry`, `dig`, `hammer`, `pump`, `sit`, `climb`, `slip`, `swim`, `float` (`swim` and `float` are for the sea: on a path they keep their own legs).
 - `path: [[0.0, [x, y, z]], [4.0, [x2, y, z]]]`: walks or runs between the places, facing the way; his arms follow `moves`.
 - `mood`: `happy`, `worried`, `shocked`, `angry`, `tired`.
 - `look: [X, Y, Z]` turns the head and eyes to a point. `turn` is in degrees; 0 faces the camera.

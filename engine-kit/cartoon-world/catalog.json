@@ -1,6 +1,6 @@
 {
   "people": {
-    "hero": {"file": "person-hero.glb", "outfits": ["everyday", "work", "rain"]},
+    "hero": {"file": "person-hero.glb", "outfits": ["everyday", "work", "rain", "diver"], "files": {"diver": "person-hero-diver.glb"}},
     "grandmother": {"file": "person-grandmother.glb", "outfits": ["everyday"], "scale": 0.93},
     "worker": {"file": "person-worker.glb", "outfits": ["everyday"]},
     "shopkeeper": {"file": "person-shopkeeper.glb", "outfits": ["everyday"], "scale": 0.98},
@@ -61,7 +61,7 @@
     "traffic-light": {"group": "buildings", "file": "traffic-light.glb", "size": [0.38, 0.45, 3.65], "colours": ["2A2D31", "F2C230"], "wheels": false, "opens": false, "reaches": false},
     "tower": {"group": "buildings", "file": "tower.glb", "size": [9.24, 8.24, 43.6], "colours": ["8FB4CC", "E3C9A0", "C7CDD2"], "wheels": false, "opens": false, "reaches": false}
   },
-  "moves": ["stand", "walk", "run", "wave", "point", "think", "shock", "happy", "carry", "dig", "hammer", "pump", "sit", "climb", "slip"],
+  "moves": ["stand", "walk", "run", "wave", "point", "think", "shock", "happy", "carry", "dig", "hammer", "pump", "sit", "climb", "slip", "swim", "float"],
   "moods": ["happy", "worried", "shocked", "angry", "tired"],
   "places": ["street", "home", "village", "beach", "city", "datacentre", "underwater"],
   "lights": ["sunny", "rain", "evening", "night"],
