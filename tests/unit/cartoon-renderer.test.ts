@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -42,6 +42,8 @@ interface Fake {
   stillMs?: number;
   breakAt?: MangoJob["kind"];
   failAt?: { kind: MangoJob["kind"]; line: string; after?: string[] };
+  /** The clean (cover) stills job fails. */
+  failClean?: boolean;
 }
 function helper(f: Fake = {}): Helper {
   return {
@@ -54,6 +56,10 @@ function helper(f: Fake = {}): Helper {
       const job = (req as MangoRequest).job;
       asked.push(job);
       if (f.breakAt === job.kind) throw new Error("stream broke");
+      if (f.failClean && job.kind === "stills" && job.clean) {
+        on({ t: "line", s: "the WebGL context (x) was lost by t = 1 s" });
+        return { code: 1, timedOut: false };
+      }
       if (f.failAt?.kind === job.kind) {
         for (const s of [f.failAt.line, ...(f.failAt.after ?? [])]) on({ t: "line", s });
         return { code: 1, timedOut: false };
@@ -198,11 +204,34 @@ describe("pictures and the video", () => {
   it("draws the same three frames in two orders before the video", async () => {
     const r = await make(helper()).run(ctx(), video);
     expect(r.files).toEqual(["video.mp4"]);
-    expect(kinds()).toEqual(["events", "stills", "stills", "video"]);
+    expect(kinds()).toEqual(["events", "stills", "stills", "video", "stills"]);
     const [a, b] = asked.filter((j) => j.kind === "stills").map((j) => (j as { times: number[] }).times);
     expect(a).toEqual([1, 5, 9]);
     expect(b).toEqual([9, 5, 1]);
     expect(compared).toBe(3);
+  });
+
+  it("saves pictures without captions for the Reel cover after the video", async () => {
+    const r = await make(helper()).run(ctx(), video);
+    expect(r.files).toEqual(["video.mp4"]);
+    const last = asked.at(-1) as { kind: string; times: number[]; clean?: boolean };
+    expect(last).toEqual({ kind: "stills", times: [0.83, 2.5, 4.17, 5.83, 7.5, 9.17], clean: true });
+    expect(readdirSync(path.join(film, "cover-stills")).sort()).toEqual(last.times.map((t) => `t_${t}.jpg`).sort());
+  });
+
+  it("finishes the film when the cover pictures cannot be made", async () => {
+    const said: string[] = [];
+    const r = await make(helper({ failClean: true })).run({ ...ctx(), log: (l: string) => said.push(l) } as unknown as StageContext, video);
+    expect(r.files).toEqual(["video.mp4"]);
+    expect(existsSync(path.join(film, "cover-stills"))).toBe(false);
+    expect(said.join("\n")).toMatch(/Cover pictures not made/);
+  });
+
+  it("clears the cover pictures of an earlier drawing", async () => {
+    mkdirSync(path.join(film, "cover-stills"), { recursive: true });
+    writeFileSync(path.join(film, "cover-stills", "t_99.jpg"), "old");
+    await make(helper()).run(ctx(), video);
+    expect(existsSync(path.join(film, "cover-stills", "t_99.jpg"))).toBe(false);
   });
 
   it("fails the video when a frame comes out differently, and takes a very close one as the same", async () => {

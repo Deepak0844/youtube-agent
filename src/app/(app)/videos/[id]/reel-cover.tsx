@@ -27,13 +27,16 @@ export function wrapLines(text: string, fits: (s: string) => boolean, cap = 4): 
   return kept;
 }
 
-function draw(c: HTMLCanvasElement, v: HTMLVideoElement, text: string) {
+/** A frame of the film (the video, or one of its pictures without captions) and its size. */
+type Frame = { from: CanvasImageSource; w: number; h: number };
+
+function draw(c: HTMLCanvasElement, f: Frame, text: string) {
   const g = c.getContext("2d");
-  if (!g) return;
+  if (!g || !(f.w > 0 && f.h > 0)) return;
   // cover-fit the frame (a wide film is cropped to its middle)
-  const s = Math.max(W / v.videoWidth, H / v.videoHeight);
-  const dw = v.videoWidth * s, dh = v.videoHeight * s;
-  g.drawImage(v, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  const s = Math.max(W / f.w, H / f.h);
+  const dw = f.w * s, dh = f.h * s;
+  g.drawImage(f.from, (W - dw) / 2, (H - dh) / 2, dw, dh);
   if (!text.trim()) return;
   g.font = FONT;
   const lines = wrapLines(text, (l) => g.measureText(l).width <= W - 160);
@@ -48,7 +51,8 @@ function draw(c: HTMLCanvasElement, v: HTMLVideoElement, text: string) {
   lines.forEach((l, i) => g.fillText(l, W / 2, top + i * lh + 6));
 }
 
-export function ReelCover({ src, title, videoId, canPost = false }: { src: string; title: string; videoId: string; canPost?: boolean }) {
+/** `stills`: pictures of the film without captions (Mango world films). With them the owner picks one; without, a frame of the video. */
+export function ReelCover({ src, title, videoId, canPost = false, stills = [] }: { src: string; title: string; videoId: string; canPost?: boolean; stills?: string[] }) {
   const [saved, saveCover, saving] = useActionState<IgState, FormData>(saveReelCoverAction, {});
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -56,11 +60,25 @@ export function ReelCover({ src, title, videoId, canPost = false }: { src: strin
   const [at, setAt] = useState(0);
   const [length, setLength] = useState(0);
   const [ready, setReady] = useState(false);
+  const [pick, setPick] = useState(0);
+  const picture = useRef<HTMLImageElement | null>(null);
+  const clean = stills.length > 0;
+
+  // a picture without captions: loaded, then drawn like a frame
+  useEffect(() => {
+    if (!clean) return;
+    const img = new Image();
+    img.onload = () => { picture.current = img; setReady(true); };
+    img.src = stills[Math.min(pick, stills.length - 1)]!;
+    return () => { img.onload = null; };
+  }, [clean, stills, pick]);
 
   useEffect(() => {
-    const v = video.current;
-    if (v && canvas.current && ready) draw(canvas.current, v, text);
-  }, [text, ready]);
+    if (!canvas.current || !ready) return;
+    const img = picture.current, v = video.current;
+    if (clean && img) draw(canvas.current, { from: img, w: img.naturalWidth, h: img.naturalHeight }, text);
+    else if (!clean && v) draw(canvas.current, { from: v, w: v.videoWidth, h: v.videoHeight }, text);
+  }, [text, ready, clean]);
 
   const seek = (t: number) => {
     setAt(t);
@@ -78,15 +96,34 @@ export function ReelCover({ src, title, videoId, canPost = false }: { src: strin
 
   return (
     <div data-testid="reel-cover" className="relative flex min-w-0 flex-col gap-3">
-      <video
-        ref={video} src={src} preload="auto" muted playsInline aria-hidden className="pointer-events-none absolute h-px w-px opacity-0"
-        onLoadedMetadata={(e) => { setLength(e.currentTarget.duration || 0); seek(Math.min(1, (e.currentTarget.duration || 0) / 2)); }}
-        onSeeked={() => setReady(true)}
-      />
+      {clean ? null : (
+        <video
+          ref={video} src={src} preload="auto" muted playsInline aria-hidden className="pointer-events-none absolute h-px w-px opacity-0"
+          onLoadedMetadata={(e) => { setLength(e.currentTarget.duration || 0); seek(Math.min(1, (e.currentTarget.duration || 0) / 2)); }}
+          onSeeked={() => setReady(true)}
+        />
+      )}
       <canvas ref={canvas} width={W} height={H} aria-label="Reel cover preview" className="h-auto w-full max-w-[270px] rounded-card bg-raised" />
-      <label className="flex max-w-[40ch] flex-col gap-1 text-body">Frame
-        <input type="range" min={0} max={Math.max(0, length - 0.05)} step={0.1} value={at} onChange={(e) => seek(Number(e.target.value))} disabled={!length} aria-valuetext={`${at.toFixed(1)} seconds`} />
-      </label>
+      {clean ? (
+        <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
+          <legend className="text-body">Picture (from the film, without captions)</legend>
+          <div className="flex flex-wrap gap-2">
+            {stills.map((s, i) => (
+              <button
+                key={s} type="button" onClick={() => { if (i !== pick) { setReady(false); setPick(i); } }} aria-pressed={pick === i} aria-label={`Picture ${i + 1}`}
+                className={`min-h-11 overflow-hidden rounded-card border-2 p-0 ${pick === i ? "border-[var(--color-accent,currentColor)]" : "border-transparent"}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- a signed media link, not an optimisable asset */}
+                <img src={s} alt="" className="block h-20 w-auto" loading="lazy" />
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      ) : (
+        <label className="flex max-w-[40ch] flex-col gap-1 text-body">Frame
+          <input type="range" min={0} max={Math.max(0, length - 0.05)} step={0.1} value={at} onChange={(e) => seek(Number(e.target.value))} disabled={!length} aria-valuetext={`${at.toFixed(1)} seconds`} />
+        </label>
+      )}
       <label className="flex max-w-[60ch] flex-col gap-1 text-body">Text on the cover (empty: none)
         <Input value={text} maxLength={80} onChange={(e) => setText(e.target.value)} />
       </label>

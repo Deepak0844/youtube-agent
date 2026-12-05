@@ -61,7 +61,7 @@ export async function InstagramTabPanel({ p }: { p: VideoPage }) {
           {p.videoSrc ? (
             <>
               <H>Cover</H>
-              <ReelCover src={p.videoSrc} title={ig.title} videoId={p.head.id} canPost={accounts.length > 0} />
+              <ReelCover src={p.videoSrc} title={ig.title} videoId={p.head.id} canPost={accounts.length > 0} stills={p.coverStills} />
             </>
           ) : null}
         </>

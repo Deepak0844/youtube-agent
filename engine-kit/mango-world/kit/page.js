@@ -16,6 +16,7 @@ seed();
 const module = await import(new URL("../../film.js", import.meta.url).href);
 const film = checkFilm(module);
 const kit = new Kit(film.TEXTS);
+kit.clean = new URLSearchParams(location.search).get("clean") === "1"; // set by the app for the Reel cover's pictures: no captions or labels
 await kit.ready();
 seed();
 await module.build(kit);

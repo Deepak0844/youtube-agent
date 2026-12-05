@@ -8,7 +8,8 @@ export const MANGO_SIZES = ["1080x1920", "1920x1080", "720x1280", "1280x720"] as
 export type MangoSize = (typeof MANGO_SIZES)[number];
 
 export const mangoJobSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("stills"), times: z.array(z.number().finite().min(0).max(600)).min(1).max(24) }).strict(),
+  // clean: drawn without the captions and labels (the Reel cover's pictures)
+  z.object({ kind: z.literal("stills"), times: z.array(z.number().finite().min(0).max(600)).min(1).max(24), clean: z.literal(true).optional() }).strict(),
   z.object({ kind: z.literal("video"), fps: z.union([z.literal(24), z.literal(30)]), workers: z.union([z.literal(1), z.literal(2), z.literal(3)]) }).strict(),
   z.object({ kind: z.literal("events") }).strict(),
   z.object({ kind: z.literal("readcheck") }).strict(),
@@ -28,7 +29,7 @@ export function toolRun(kitDir: string, filmDir: string, outDir: string, r: Pick
   const size = ["--size", r.size];
   switch (job.kind) {
     case "stills":
-      return { args: [...head, ...job.times.map(String), ...size, "--out", path.join(outDir, "stills")], timeoutMs: 5 * MINUTE };
+      return { args: [...head, ...job.times.map(String), ...size, ...(job.clean ? ["--q", "clean=1"] : []), "--out", path.join(outDir, "stills")], timeoutMs: 5 * MINUTE };
     case "video":
       return { args: [...head, ...size, "--fps", String(job.fps), "--workers", String(job.workers), "--out", path.join(outDir, "video.mp4")], timeoutMs: 45 * MINUTE };
     case "events":

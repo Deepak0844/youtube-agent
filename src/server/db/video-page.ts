@@ -1,3 +1,6 @@
+import { readdir } from "node:fs/promises";
+import path from "node:path";
+import { coverStillFiles } from "@/server/mango/cover-stills";
 import { objectNames, filmUsedInr, nextFilmLimit, memoryNote } from "@/server/core/film-view";
 import { listKept } from "@/server/storage/model-library";
 import { storageRoot } from "@/server/storage/paths";
@@ -101,6 +104,8 @@ export interface VideoPage {
   spend: { totalMicroUsd: number; heldMicroUsd: number; rows: SpendRow[] };
   qa: { findings: QaFinding[]; stills: string[] } | null;
   videoSrc: string | null;
+  /** Pictures of the film without captions, for the Reel cover (Mango world films only; [] otherwise). */
+  coverStills: string[];
   posterSrc: string | null;
   audit: AuditItem[];
   log: LogRow[];
@@ -202,6 +207,12 @@ async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<Stage
     if (r.status === "failed" && stoppedByLimit(r.error, film.limitInr)) allowMore = true;
   }
   return { style: filmStyle(film.brief.style)?.label ?? "Unknown", limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), nextLimitInr: nextFilmLimit(film.limitInr, usedInr, 100), steps: costByStep(film.state.rows, rate), running, paused, allowMore, memory: allowMore ? memoryNote(await lastFilmRunEnd(db, film.videoId), new Date(), "Allow more and run again") : null };
+}
+
+/** Signed links to the film's cover pictures, in time order; none when the folder is missing. */
+async function coverStillUrls(videoId: string, sign: (rel: string) => string | null): Promise<string[]> {
+  const names = await readdir(path.join(storageRoot(), "videos", videoId, "mango", "cover-stills")).catch(() => []);
+  return coverStillFiles(names).flatMap((f) => sign(`videos/${videoId}/mango/cover-stills/${f}`) ?? []);
 }
 
 export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<VideoPage | null> {
@@ -336,6 +347,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
     spend: { totalMicroUsd: rows.reduce((a, r) => a + r.spentMicroUsd, 0), heldMicroUsd: rows.reduce((a, r) => a + r.heldMicroUsd, 0), rows },
     qa,
     videoSrc: video?.filePath ? (sign?.(video.filePath) ?? null) : null,
+    coverStills: sign ? await coverStillUrls(videoId, sign) : [],
     posterSrc: qa?.stills[0] ?? null,
     audit: auditR.rows.map((r): AuditItem => ({ id: r.id, at: (r.at as Date).toISOString(), event: r.event, detail: asObj(r.detail) })),
     log,
