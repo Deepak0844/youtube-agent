@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { uuidv7 } from "@/server/core/ids";
+import { makeKeyring } from "@/server/core/vault-crypto";
 import { STUDIO_FIRST_PREFIX } from "@/server/db/uploads";
+import { putSecret } from "@/server/db/vault";
 import { createVideoRow } from "@/server/db/videos";
 import { ensureChannel } from "../../support/channel-fixture";
 import { db, endQueuePool } from "../fixtures/queue";
@@ -51,10 +53,8 @@ test("an unclear upload with its session saved offers Continue upload", async ({
   const topic = `unclear ${stamp()}`;
   const id = await seedUpload(topic, `status = 'upload_failed', attempt = 1, started_at = clock_timestamp() - interval '20 minutes',
     finished_at = clock_timestamp() - interval '10 minutes', bytes_sent = 420000, failure_reason = '${STUDIO_FIRST_PREFIX}network'`);
-  await db().query(
-    "insert into secrets (name, ciphertext, nonce, key_id) values ($1, $2, $3, '00000000')",
-    [`youtube.upload.${id}.session`, Buffer.alloc(32), Buffer.alloc(12)],
-  );
+  // A real encrypted secret: an unreadable one would turn on the "Vault not ready" banner for the settings specs.
+  await putSecret(db(), makeKeyring(process.env.E2E_VAULT_MASTER_KEY!), `youtube.upload.${id}.session`, "https://example.test/session");
   await page.goto("/queue");
   const r = row(page, topic);
   await expect(r).toContainText("About 42% was sent.");
