@@ -25,8 +25,8 @@ describe("the cartoon world's animals", () => {
   it("lists the animals, their movements and moods", () => {
     const c = catalog();
     expect(Object.keys(c.animals).sort()).toEqual(["cow", "dog"]);
-    expect(c.animalMoves).toEqual(["stand", "walk"]);
-    expect(c.animalMoods).toEqual(["calm"]);
+    expect(c.animalMoves).toEqual(["stand", "walk", "run", "eat", "rest"]);
+    expect(c.animalMoods).toEqual(["calm", "happy", "alarmed"]);
   });
   it("gives every animal the same bones, and every movement and mood", () => {
     const c = catalog();
@@ -46,6 +46,7 @@ describe("the cartoon world's animals", () => {
       expect(Object.keys(a.coats).length, name).toBeLessThanOrEqual(3);
       for (const c of Object.values(a.coats)) for (const hex of c) expect(hex).toMatch(/^[0-9A-F]{6}$/);
       expect(a.stride.walk, name).toBeGreaterThan(0);
+      expect(a.stride.run, name).toBeGreaterThan(a.stride.walk);
       expect(a.headSize, name).toBeGreaterThan(0);
       expect(a.rest, name).toBe(name === "dog" ? "sit" : "lie");
     }

@@ -6,7 +6,7 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
-from animal_moves import MOODS, MOVES, bake, measure
+from animal_moves import MOODS, MOVES, RUN_DUTY, bake, measure, run
 from common import add_ball, add_capsule, add_loft, finish, mat, melt, save
 
 V = Vector
@@ -261,7 +261,8 @@ def make(name):
     at = [o.matrix_world @ v.co for o in bpy.data.objects if o.type == "MESH" for v in o.data.vertices]
     size = [round(max(p[i] for p in at) - min(p[i] for p in at), 2) for i in range(3)]
     walk = measure(a, list_)
-    INFO[name] = {"file": f"animal-{name}.glb", "size": size, "coats": a["coats"], "stride": {"walk": round(walk, 4)},
+    running = measure(a, list_, run, RUN_DUTY)
+    INFO[name] = {"file": f"animal-{name}.glb", "size": size, "coats": a["coats"], "stride": {"walk": round(walk, 4), "run": round(running, 4)},
                   "runFrom": round(1.5 * walk / a["period"], 3), "rest": a["rest"], "headSize": round(max(a["head_r"]) * 1.4, 3)}
     save(f"animal-{name}", animated=True)
 
