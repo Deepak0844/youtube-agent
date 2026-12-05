@@ -49,3 +49,11 @@ create table if not exists instagram_posts (
 -- One video can be waiting or posting to one account only once at a time.
 create unique index if not exists instagram_posts_one_live on instagram_posts (video_id, account_id) where state in ('scheduled', 'posting');
 create index if not exists instagram_posts_due on instagram_posts (due_at) where state = 'scheduled';
+
+-- Notification switches for the Instagram events (defaults: needs you and problems pop up; good news in-app only).
+-- Added only where missing, so an owner's own choices are kept.
+update settings set value = value || '{"instagram_missed":{"in_app":true,"desktop":true,"webhook":false}}'::jsonb where key = 'notify.events' and not value ? 'instagram_missed';
+update settings set value = value || '{"instagram_failed":{"in_app":true,"desktop":true,"webhook":false}}'::jsonb where key = 'notify.events' and not value ? 'instagram_failed';
+update settings set value = value || '{"instagram_check":{"in_app":true,"desktop":true,"webhook":false}}'::jsonb where key = 'notify.events' and not value ? 'instagram_check';
+update settings set value = value || '{"instagram_reconnect":{"in_app":true,"desktop":true,"webhook":false}}'::jsonb where key = 'notify.events' and not value ? 'instagram_reconnect';
+update settings set value = value || '{"instagram_posted":{"in_app":true,"desktop":false,"webhook":false}}'::jsonb where key = 'notify.events' and not value ? 'instagram_posted';
