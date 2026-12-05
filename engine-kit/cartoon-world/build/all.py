@@ -17,7 +17,7 @@ import plants  # noqa: E402
 import street  # noqa: E402
 import things  # noqa: E402
 import vehicles  # noqa: E402
-from pieces import computer, water  # noqa: E402
+from pieces import computer, engine, water  # noqa: E402
 from common import MODELS, clear  # noqa: E402
 
 CATALOG = os.path.join(HERE, "..", "catalog.json")
@@ -25,7 +25,7 @@ PEOPLE = {**person.PEOPLE, **people.PEOPLE}
 OBJECTS = [street, vehicles, plants, buildings, things, places]
 MAKERS = {**{f"person-{n}": f for n, f in PEOPLE.items()}, **{n: f for m in OBJECTS for n, f in m.MAKERS.items()}}
 INFO = {n: i for m in OBJECTS for n, i in m.INFO.items()}
-PIECE_MODULES = [water, computer]
+PIECE_MODULES = [water, computer, engine]
 MAKERS.update({n: f for m in PIECE_MODULES for n, f in m.MAKERS.items()})
 PIECES = {n: p for m in PIECE_MODULES for n, p in m.PIECES.items()}
 OUTFITS = {"hero": ["everyday", "work", "rain"]}

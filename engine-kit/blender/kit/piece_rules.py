@@ -1,6 +1,8 @@
 """Pure rules of the ready cut-open pieces: what may move and where it is. No bpy, so the tests run them without Blender.
 engine-kit/mango-world/kit/piece-rules.js holds the same rules; tests/unit/pieces-rules.test.ts holds the two equal.
 Errors are ValueError; the piece classes raise them again as the kit's film error."""
+import math
+
 
 
 def amount(name, value):
@@ -85,3 +87,27 @@ def computer_state(form, open=0.0, power=False, spun=0.0, data=None, heat=0.0, o
     if not power:
         return {"open": open, "fan": 0.0, "data": {}, "heat": 0.0, "out": out}
     return {"open": open, "fan": spun * 360 % 360, "data": data, "heat": heat, "out": out}
+
+
+ENGINE_OFFSETS = {1: 0, 2: 540, 3: 180, 4: 360}  # crank degrees each cylinder runs behind cylinder 1: fires 1, 3, 4, 2
+
+
+def piston(angle, r, l):
+    """How high the piston pin stands over the crank's middle, for a crank radius r and a rod l. 0 degrees: at the top."""
+    a = math.radians(angle)
+    return r * math.cos(a) + math.sqrt(l * l - (r * math.sin(a)) ** 2)
+
+
+def piston_of(angle, cylinder, r, l):
+    return piston(angle - ENGINE_OFFSETS[cylinder], r, l)
+
+
+def engine_state(angle, cylinder=1):
+    """The stroke of one cylinder and how far its valves are open and its plug sparks, 0 to 1. Angles wrap every 720:
+    0 is the piston at the top with intake starting; intake, compression, power and exhaust take 180 each."""
+    if cylinder not in ENGINE_OFFSETS:
+        raise ValueError("an engine has cylinders 1 to 4.")
+    a = (angle - ENGINE_OFFSETS[cylinder]) % 720
+    phase = ("intake", "compression", "power", "exhaust")[int(a // 180)]
+    return {"phase": phase, "intake": math.sin(math.pi * a / 180) if a < 180 else 0.0, "exhaust": math.sin(math.pi * (a - 540) / 180) if a >= 540 else 0.0,
+            "spark": 1 - (a - 360) / 30 if 360 <= a < 390 else 0.0}

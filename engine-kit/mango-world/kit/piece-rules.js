@@ -81,3 +81,26 @@ export function computerState({ form, open = 0, power = false, spun = 0, data = 
   if (!power) return { open, fan: 0, data: {}, heat: 0, out };
   return { open, fan: (((spun * 360) % 360) + 360) % 360, data: paths, heat, out };
 }
+
+export const ENGINE_OFFSETS = { 1: 0, 2: 540, 3: 180, 4: 360 }; // crank degrees each cylinder runs behind cylinder 1: fires 1, 3, 4, 2
+
+/** How high the piston pin stands over the crank's middle, for a crank radius r and a rod l. 0 degrees: at the top. */
+export function piston(angle, r, l) {
+  const a = (angle * Math.PI) / 180;
+  return r * Math.cos(a) + Math.sqrt(l * l - (r * Math.sin(a)) ** 2);
+}
+
+export function pistonOf(angle, cylinder, r, l) {
+  return piston(angle - ENGINE_OFFSETS[cylinder], r, l);
+}
+
+/**
+ * The stroke of one cylinder and how far its valves are open and its plug sparks, 0 to 1. Angles wrap every 720: 0 is
+ * the piston at the top with intake starting; intake, compression, power and exhaust take 180 each.
+ */
+export function engineState(angle, cylinder = 1) {
+  if (!(cylinder in ENGINE_OFFSETS)) throw new Error("an engine has cylinders 1 to 4.");
+  const a = ((((angle - ENGINE_OFFSETS[cylinder]) % 720) + 720) % 720);
+  const phase = ["intake", "compression", "power", "exhaust"][Math.floor(a / 180)];
+  return { phase, intake: a < 180 ? Math.sin((Math.PI * a) / 180) : 0, exhaust: a >= 540 ? Math.sin((Math.PI * (a - 540)) / 180) : 0, spark: a >= 360 && a < 390 ? 1 - (a - 360) / 30 : 0 };
+}

@@ -24,6 +24,7 @@ import { Cracks } from "./cracks.js";
 import { Borewell } from "./borewell.js";
 import { WaterHome } from "./piece-water.js";
 import { Computer } from "./piece-computer.js";
+import { Engine } from "./piece-engine.js";
 import { Dig, Pour, Smoke, Pipeline } from "./effects.js";
 import { Overlay, loadFonts } from "./overlay.js";
 import { allPlaced, cardAt, checkBorewell, checkPlace, checkWaterHome, ease, faceBehind, groundLayers, hex, needGround, pick, stroke, takeGround, travel } from "./maths.js";
@@ -305,6 +306,17 @@ export class Kit {
     const list = await this.catalog();
     const entry = list.pieces[form === "server" ? "server" : "desktop"];
     const piece = new Computer(this, form, entry, await this.models.load(asset(`models/${entry.file}`)), at, scale);
+    this.pieces.push(piece);
+    return piece;
+  }
+
+  /**
+   * A petrol engine cut open, 1 or 4 cylinders. Call .set(t, { angle, fuel, mark }) before each draw; .phase(angle,
+   * cylinder) says the stroke. Read ref/guides/pieces/engine.md.
+   */
+  async engine({ cylinders = 1, at = [0, 0, 0], scale = 1 } = {}) {
+    const entry = (await this.catalog()).pieces[cylinders === 4 ? "engine-4" : "engine-1"];
+    const piece = new Engine(this, cylinders, entry, await this.models.load(asset(`models/${entry.file}`)), at, scale);
     this.pieces.push(piece);
     return piece;
   }

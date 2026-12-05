@@ -9,3 +9,7 @@ export function atDistance(points: Point[], s: number): Point;
 export function beads(points: Point[], t: number, amount: number, n: number): [Point, Point][];
 export const COMPUTER_PATHS: string[];
 export function computerState(o: { form: string; open?: number; power?: boolean; spun?: number; data?: Record<string, number> | null; heat?: number; out?: number }): { open: number; fan: number; data: Record<string, number>; heat: number; out: number };
+export const ENGINE_OFFSETS: Record<number, number>;
+export function piston(angle: number, r: number, l: number): number;
+export function pistonOf(angle: number, cylinder: number, r: number, l: number): number;
+export function engineState(angle: number, cylinder?: number): { phase: "intake" | "compression" | "power" | "exhaust"; intake: number; exhaust: number; spark: number };

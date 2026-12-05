@@ -37,6 +37,10 @@ describe("home water in both kits", () => {
     for (const f of ["piece_rules.py", "piece.py", "piece_water.py", "piece_computer.py"]) expect(read("helper/blender/box.ts")).toContain(`"${f}"`);
     expect(read("engine-kit/blender/kit/kit.py")).toContain("def computer(self");
     expect(read("engine-kit/mango-world/kit/kit.js")).toContain("async computer(");
+    for (const f of ["piece_engine.py"]) expect(read("helper/blender/box.ts")).toContain(`"${f}"`);
+    expect(read("engine-kit/blender/kit/kit.py")).toContain("def engine(self");
+    expect(read("engine-kit/mango-world/kit/kit.js")).toContain("async engine(");
+    for (const f of ["engine-kit/blender/kit/piece_engine.py", "engine-kit/mango-world/kit/piece-engine.js"]) expect(read(f)).toContain("kit.engine has cylinders 1 or 4.");
     expect(read("engine-kit/blender/kit/kit.py")).toContain("def water_home(self");
     expect(read("engine-kit/mango-world/kit/kit.js")).toContain("async waterHome(");
   });
@@ -71,5 +75,31 @@ describe.skipIf(!hasPython)("the computer's rules, the same in both looks", () =
     bothThrow("computer_state", [{ form: "desktop", out: 1 }], "only a server slides out: leave out out=.");
     bothThrow("computer_state", [{ form: "laptop" }], 'computer form is "desktop" or "server", not "laptop".');
     bothThrow("computer_state", [{ form: "server", power: true, data: { wifi: 1 } }], '"wifi" is not a path of the computer. Paths: network-board, storage-memory, memory-processor, processor-network.');
+  });
+});
+
+describe.skipIf(!hasPython)("the engine's rules, the same in both looks", () => {
+  it("moves the piston on its crank", () => {
+    both("piston", [0, 0.3, 1.0], 1.3);
+    both("piston", [180, 0.3, 1.0], 0.7);
+    both("piston", [90, 0.3, 1.0], 0.953939);
+  });
+  it("knows the four strokes, the valves and the spark", () => {
+    both("engine_state", [90], { phase: "intake", intake: 1, exhaust: 0, spark: 0 });
+    both("engine_state", [360], { phase: "power", intake: 0, exhaust: 0, spark: 1 });
+    both("engine_state", [630], { phase: "exhaust", intake: 0, exhaust: 1, spark: 0 });
+    both("engine_state", [-90], { phase: "exhaust", intake: 0, exhaust: 1, spark: 0 });
+    both("engine_state", [1530], { phase: "intake", intake: 1, exhaust: 0, spark: 0 });
+    both("engine_state", [270], { phase: "compression", intake: 0, exhaust: 0, spark: 0 });
+  });
+  it("fires four cylinders in the order 1, 3, 4, 2", () => {
+    const fired = (angle: number) => [1, 2, 3, 4].filter((c) => (rules as unknown as { engineState: (a: number, c: number) => { spark: number } }).engineState(angle, c).spark === 1);
+    expect([360, 540, 720, 900].map(fired)).toEqual([[1], [3], [4], [2]]);
+    for (const a of [0, 45, 133, 400, 615]) {
+      both("piston_of", [a, 1, 0.22, 0.78], (rules as unknown as { pistonOf: (a: number, c: number, r: number, l: number) => number }).pistonOf(a, 4, 0.22, 0.78));
+      both("piston_of", [a, 2, 0.22, 0.78], (rules as unknown as { pistonOf: (a: number, c: number, r: number, l: number) => number }).pistonOf(a, 3, 0.22, 0.78));
+    }
+    both("engine_state", [360, 3], { phase: "compression", intake: 0, exhaust: 0, spark: 0 });
+    bothThrow("engine_state", [0, 5], "an engine has cylinders 1 to 4.");
   });
 });
