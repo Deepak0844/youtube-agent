@@ -17,7 +17,7 @@ create table if not exists events (
 );
 create index if not exists events_at on events (at);
 create index if not exists events_by_video on events (video_id, id);
-revoke update, delete, truncate on events from ytstudio_app;
+revoke update, delete, truncate on events from aistudio_app;
 
 create or replace function prune_events() returns bigint
 language plpgsql security definer set search_path = pg_catalog, public as $$
@@ -28,4 +28,4 @@ begin
   return n;
 end $$;
 revoke all on function prune_events() from public;
-grant execute on function prune_events() to ytstudio_app;
+grant execute on function prune_events() to aistudio_app;

@@ -32,7 +32,7 @@ create table if not exists media_jobs (
   updated_at timestamptz not null default now(),
   unique (stage_run_id, step)
 );
-revoke delete, truncate on media_jobs from ytstudio_app;
+revoke delete, truncate on media_jobs from aistudio_app;
 
 -- scope: 'default', 'format:<short|long>' or 'kind:<video kind>'. No fallback column: a missing route is an error, never a switch.
 create table if not exists media_routes (

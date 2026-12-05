@@ -31,11 +31,11 @@ end $$;
 revoke all on function approvals_force_order() from public;
 create trigger approvals_force_order before insert on approvals for each row execute function approvals_force_order();
 
-revoke update, delete, truncate on approvals from ytstudio_app;
+revoke update, delete, truncate on approvals from aistudio_app;
 -- The app cannot move the sequence (setval) either.
 do $$ begin
-  execute format('revoke all on sequence %s from ytstudio_app', pg_get_serial_sequence('public.approvals', 'seq'));
+  execute format('revoke all on sequence %s from aistudio_app', pg_get_serial_sequence('public.approvals', 'seq'));
 end $$;
 
 -- Content rows are what approvals bind to: the app role may add versions but never edit or delete one.
-revoke update, delete, truncate on video_content from ytstudio_app;
+revoke update, delete, truncate on video_content from aistudio_app;

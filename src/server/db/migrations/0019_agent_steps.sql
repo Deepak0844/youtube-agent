@@ -17,7 +17,7 @@ create table if not exists agent_steps (
   primary key (stage_run_id, step_index, call_index)
 );
 create index if not exists agent_steps_created on agent_steps (created_at);
-revoke update, delete, truncate on agent_steps from ytstudio_app;
+revoke update, delete, truncate on agent_steps from aistudio_app;
 
 create or replace function prune_agent_steps() returns bigint
 language plpgsql security definer set search_path = pg_catalog, public as $$
@@ -28,4 +28,4 @@ begin
   return n;
 end $$;
 revoke all on function prune_agent_steps() from public;
-grant execute on function prune_agent_steps() to ytstudio_app;
+grant execute on function prune_agent_steps() to aistudio_app;
