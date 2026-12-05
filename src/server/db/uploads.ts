@@ -131,7 +131,7 @@ async function guardedStart(
         const { rows: stat } = await q.query<{ n: string; last: Date | null; attempts: string; now: Date }>(
           `select count(*) filter (where started_at >= ${PACIFIC_DAY_START} and id <> $2) as n,
                   max(started_at) filter (where id <> $2) as last,
-                  coalesce(sum(greatest(attempt, 1)) filter (where started_at >= ${PACIFIC_DAY_START}), 0) as attempts,
+                  coalesce(sum(greatest(attempt - continue_attempts, 1)) filter (where started_at >= ${PACIFIC_DAY_START}), 0) as attempts,
                   clock_timestamp() as now
              from uploads
             where channel_id = $1 and started_at is not null`,
@@ -157,6 +157,7 @@ async function guardedStart(
           `update uploads
               set status = 'uploading', attempt = attempt + 1, started_at = clock_timestamp(),
                   last_progress_at = clock_timestamp(), bytes_sent = 0, finished_at = null, failure_reason = null,
+                  speed_from_bytes = 0, speed_from_at = clock_timestamp(), retry_until = null,
                   updated_at = clock_timestamp()
             where id = $1 and status = $2
         returning attempt`,
@@ -197,16 +198,26 @@ export async function manualRetry(db: Db, uploadId: string, ctx: RetryCtx, opts:
   return guardedStart(db, uploadId, { ...ctx, ...(ignore ? { ignoreLoggedYoutubeId: true as const } : { ignoreLoggedYoutubeId: undefined }) }, "upload_failed", opts.recheck, opts.capsFor);
 }
 
+/** Extra state an uploader may report: sending restarted from a byte (speed counts from here), or waiting after a drop. */
+export type ProgressNote = { sendingFrom: number } | { waitingUntil: Date };
+
 // Monotonic and bounded: a lower value than recorded, a value above bytes_total, or a stale attempt is ignored (false).
-export async function reportProgress(db: Db, uploadId: string, attempt: number, bytesSent: number): Promise<boolean> {
+export async function reportProgress(db: Db, uploadId: string, attempt: number, bytesSent: number, note?: ProgressNote): Promise<boolean> {
   assertId(uploadId);
   assertAttempt(attempt);
   if (!Number.isSafeInteger(bytesSent) || bytesSent < 0) throw new RangeError(`bytesSent must be a non-negative safe integer, got ${bytesSent}`);
+  const from = note && "sendingFrom" in note ? note.sendingFrom : null;
+  if (from !== null && (!Number.isSafeInteger(from) || from < 0)) throw new RangeError(`sendingFrom must be a non-negative safe integer, got ${from}`);
+  const until = note && "waitingUntil" in note ? note.waitingUntil : null;
+  if (until !== null && !(until instanceof Date && Number.isFinite(until.getTime()))) throw new RangeError("waitingUntil must be a valid Date");
   const res = await db.query(
-    `update uploads set bytes_sent = $3::bigint, last_progress_at = clock_timestamp(), updated_at = clock_timestamp()
+    `update uploads set bytes_sent = $3::bigint, last_progress_at = clock_timestamp(), updated_at = clock_timestamp(),
+            speed_from_bytes = case when $4::bigint is null then speed_from_bytes else $4::bigint end,
+            speed_from_at = case when $4::bigint is null then speed_from_at else clock_timestamp() end,
+            retry_until = case when $4::bigint is not null then null when $5::timestamptz is not null then $5::timestamptz else retry_until end
       where id = $1 and status = 'uploading' and attempt = $2
         and bytes_sent <= $3::bigint and (bytes_total is null or $3::bigint <= bytes_total)`,
-    [uploadId, attempt, String(bytesSent)],
+    [uploadId, attempt, String(bytesSent), from === null ? null : String(from), until === null ? null : until.toISOString()],
   );
   return res.rowCount === 1;
 }

@@ -902,3 +902,51 @@ describe("runUpload survives a failing database", () => {
     expect((await row(id)).status).toBe("uploading");
   });
 });
+
+describe("resume columns (upload resume)", () => {
+  it("progress_note_sending_from_sets_speed_start_and_clears_wait", async () => {
+    const id = await newUpload();
+    const s = await startUpload(db.pool, id, ctx());
+    if (!s.started) throw new Error("not started");
+    const until = new Date(Date.now() + 30 * 60_000);
+    expect(await reportProgress(db.pool, id, s.attempt, 1, { waitingUntil: until })).toBe(true);
+    expect((await row(id)).retry_until.getTime()).toBe(until.getTime());
+    expect(await reportProgress(db.pool, id, s.attempt, 500_000, { sendingFrom: 500_000 })).toBe(true);
+    const r = await row(id);
+    expect(Number(r.speed_from_bytes)).toBe(500_000);
+    expect(r.speed_from_at).not.toBeNull();
+    expect(r.retry_until).toBeNull();
+  });
+
+  it("progress_note_from_stale_attempt_is_refused", async () => {
+    const id = await newUpload();
+    await startUpload(db.pool, id, ctx());
+    await finishUpload(db.pool, id, 1, { kind: "failed", reason: "net" });
+    await manualRetry(db.pool, id, rctx());
+    const before = await row(id);
+    expect(await reportProgress(db.pool, id, 1, 10, { waitingUntil: new Date() })).toBe(false);
+    expect(await row(id)).toEqual(before);
+  });
+
+  it("start_resets_resume_columns", async () => {
+    const id = await newUpload();
+    await startUpload(db.pool, id, ctx());
+    await reportProgress(db.pool, id, 1, 10, { waitingUntil: new Date(Date.now() + 60_000) });
+    await finishUpload(db.pool, id, 1, { kind: "failed", reason: "net" });
+    await manualRetry(db.pool, id, rctx());
+    const r = await row(id);
+    expect(Number(r.speed_from_bytes)).toBe(0);
+    expect(Math.abs(r.speed_from_at.getTime() - r.started_at.getTime())).toBeLessThan(1000);
+    expect(r.retry_until).toBeNull();
+  });
+
+  it("continue_attempts_are_not_counted_as_quota", async () => {
+    const id = await newUpload();
+    await startUpload(db.pool, id, ctx());
+    await finishUpload(db.pool, id, 1, { kind: "failed", reason: "net" });
+    await db.pool.query("update uploads set attempt = 5, continue_attempts = 4 where id = $1", [id]);
+    const q2 = { ...CAPS, dailyQuotaUnits: 2, costUnits: 1 };
+    // 5 attempts, 4 of them continues: 1 counted + 1 new <= 2
+    expect(await manualRetry(db.pool, id, rctx({ caps: q2 }))).toEqual({ started: true, attempt: 6 });
+  });
+});
