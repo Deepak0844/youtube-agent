@@ -1,7 +1,6 @@
 import { mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type pg from "pg";
-import { DRY_RUN_NOTES } from "@/lib/dry-run";
 import { KnownFailure } from "@/server/core/paid-call";
 import { STAGE_NAMES, stagePlan, type StageName } from "@/server/core/pipeline-plan";
 import { createSemaphore } from "@/server/core/semaphore";
@@ -13,41 +12,31 @@ import { loadKeyring } from "@/server/db/master-key";
 import { createLlmClient } from "@/server/llm/client";
 import { defaultModelDeps } from "@/server/llm/default-deps";
 import { createImageFor } from "@/server/wiring/image-wire";
-import { createFakeImage } from "@/server/providers/media/fake";
-import { createFakeRenderer } from "@/server/providers/renderer/fake";
 import { selectRunner } from "@/server/providers/renderer/container-runner";
 import { sweepRenderContainers } from "@/server/providers/renderer/run-container";
 import { createStillThumbnails } from "@/server/render/still-thumbnail";
 import { isWorkerAlive } from "@/server/db/child-processes";
 import type { WorkerHooks } from "./runtime";
-import { createFakeVoice } from "@/server/providers/voice/fake";
 import { runChild, type ChildRegistry } from "@/server/render/child";
 import { scanVideo } from "@/server/render/qa-scan";
 import { ingestAudio, ingestImage, type IngestDeps } from "@/server/render/ingest";
 import { storageRoot } from "@/server/storage/paths";
 import { createVoiceFor, whisperAligner } from "./stages/voice-for";
 import { withAttempt } from "./stages/attempt";
-import { buildAttempt } from "./stages/build";
 import { thumbnailAttempt } from "./stages/thumbnail";
 import { replyDraftsAttempt } from "./stages/reply-drafts";
 import { fetchKeywords } from "@/server/providers/keywords";
 import { seoAttempt } from "./stages/seo";
 import type { StageDeps } from "./stages/deps";
-import { dryRunDraftHandler } from "./stages/draft";
 import { filmDraftAttempt, filmLookAttempt, filmRenderAttempt } from "./stages/film";
-import { generateAttempt } from "./stages/generate";
-import { outlineAttempt } from "./stages/outline";
 import { qaAttempt } from "./stages/qa";
-import { renderAttempt } from "./stages/render";
-import { sfxHandler } from "./stages/sfx";
-import { ttsAttempt } from "./stages/tts";
-import { voiceAttempt } from "./stages/voice";
 
 // Tasks 15/20 supply concrete handlers. There is deliberately no fake production fallback.
 export type StageHandlers = Partial<Record<StageName, StageHandler>>;
 export function createStageDispatcher(handlers: StageHandlers, concurrentRenders: number): StageHandler {
   const render = createSemaphore(concurrentRenders);
-  const resources = new Map([...stagePlan("collage", "short", { paidGeneration: true, requireEvidence: true }), ...stagePlan("tsx", "short", { paidGeneration: false, requireEvidence: false })].map((s) => [s.stage, s.resource]));
+  // From the full Mango route (3D look step included): the film's render step takes a render slot.
+  const resources = new Map(stagePlan("mango", "short", { requireEvidence: false, film3d: true }).map((s) => [s.stage, s.resource]));
   return async (ctx) => {
     const name = ctx.stage.name;
     if (!(STAGE_NAMES as readonly string[]).includes(name)) throw new KnownFailure("unknown stage");
@@ -61,46 +50,16 @@ export function createStageDispatcher(handlers: StageHandlers, concurrentRenders
   };
 }
 
-/** Fake providers on the real storage root: what the dry run (and its tests) wire in. Never used by the production worker. */
-export function defaultDryRunDeps(pool: pg.Pool, root: string = storageRoot()): StageDeps {
-  const voice = createFakeVoice();
-  return { db: pool, root, voiceFor: async (a) => ({ provider: voice.forScopes(a.budgetScopes), providerId: "fake", voice: "fake" }), image: createFakeImage(), renderer: createFakeRenderer() };
-}
-
-/**
- * Every stage on fake providers (Task 20). Draft is the real Draft handler on a scripted model; the other seven write
- * only into their attempt folder and return file names, and `withAttempt` promotes them (fenced) before the stage commits.
- * Deliberately separate from productionHandlers: there is no fake fallback in production.
- */
-export function dryRunHandlers(deps: StageDeps): StageHandlers {
-  const fin = { db: deps.db, root: deps.root };
-  return {
-    outline: withAttempt(fin, outlineAttempt(deps)),
-    draft: dryRunDraftHandler(deps.db),
-    pictures: async () => ({ beats: [], linked: 0, dryRun: true }), // dry run only: finds nothing, touches no network
-    build: withAttempt(fin, buildAttempt(deps)),
-    generate: withAttempt(fin, generateAttempt(deps)),
-    tts: withAttempt(fin, ttsAttempt(deps)),
-    render: withAttempt(fin, renderAttempt(deps)),
-    voice: withAttempt(fin, voiceAttempt(deps)),
-    sfx: sfxHandler(fin, deps),
-    qa: withAttempt(fin, qaAttempt(deps)),
-    thumbnail: withAttempt(fin, thumbnailAttempt(deps)),
-    seo: withAttempt(fin, seoAttempt(deps)),
-  };
-}
-
 /**
  * Worker hooks for the real worker: after taking its lock it removes render containers whose worker is dead (a live
- * sibling's renders are kept). The dry run gets none, so it never touches Docker containers.
+ * sibling's renders are kept).
  */
 export function workerHooksFor(pool: pg.Pool, env: Record<string, string | undefined>): Partial<WorkerHooks> {
-  if (env.ENGINE_DRY_RUN === "1") return {};
+  if (env.ENGINE_DRY_RUN === "1") return {}; // the e2e worker (fake uploader, no stages) never touches Docker
   const runner = selectRunner(env, { storageRoot: storageRoot(), docker: { runChild: (spec) => runChild(spec) } }); // only list and remove are used here
   return { sweepRenderContainers: () => sweepRenderContainers({ runner, isAlive: (id) => isWorkerAlive(pool, id) }) };
 }
 
-export const NO_ENGINE_MESSAGE = "No video engine yet. The new engine is being built.";
 const notWired = (): never => { throw new KnownFailure("This step is not wired in production yet."); };
 
 /**
@@ -126,15 +85,12 @@ export function productionStageDeps(pool: pg.Pool, env: { childRegistry?: ChildR
 }
 
 /**
- * The handlers the real worker runs: tts, voice (mux), sfx (mixer), qa, thumbnail, SEO and reply drafts.
- * draft and render make Mango films; for every other kind they refuse, as outline and build always do (NO_ENGINE_MESSAGE).
- * pictures and generate are absent.
+ * The handlers the real worker runs: the Mango film (draft, look, render), its check (qa), and the on-demand thumbnail, SEO and
+ * reply drafts.
  */
 export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRegistry; workerId?: string } = {}): StageHandlers {
   const deps = productionStageDeps(pool, env);
   const fin = { db: deps.db, root: deps.root };
-  // The old engines are removed and the new one is not built yet: their steps refuse before anything is reserved or spent.
-  const noEngine: StageHandler = async () => { throw new KnownFailure(NO_ENGINE_MESSAGE); };
   // On demand only: the 'titles' model route, same wiring and budget scopes as Build.
   const seo: StageHandler = async (ctx) => {
     const models = await defaultModelDeps(pool, () => loadKeyring());
@@ -145,36 +101,16 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
     const models = await defaultModelDeps(pool, () => loadKeyring());
     return withAttempt(fin, replyDraftsAttempt({ ...deps, makeLlm: (scopes) => createLlmClient({ db: pool, ...models, budgetScopes: () => scopes }) }))(ctx);
   };
-  // draft and render are the two stages of a Mango film (stages/film.ts). Every other kind of video has no engine.
+  // draft, look and render are the stages of a Mango film (stages/film.ts).
   const film = { db: pool, root: deps.root, stage: deps, ...(env.childRegistry && { childRegistry: env.childRegistry }) };
-  const mangoOnly = (mango: StageHandler): StageHandler => async (ctx) => {
-    const kind = (await pool.query<{ kind: string }>("select kind from videos where id = $1", [ctx.stage.videoId])).rows[0]?.kind;
-    return kind === "mango" ? mango(ctx) : noEngine(ctx);
-  };
   return {
-    outline: refuseDryRunVideos(pool, noEngine),
-    draft: refuseDryRunVideos(pool, mangoOnly(withAttempt(fin, filmDraftAttempt(film)))),
-    look: refuseDryRunVideos(pool, mangoOnly(withAttempt(fin, filmLookAttempt(film)))),
-    thumbnail: refuseDryRunVideos(pool, withAttempt(fin, thumbnailAttempt(deps))),
-    seo: refuseDryRunVideos(pool, seo),
-    reply_drafts: refuseDryRunVideos(pool, replyDrafts),
-    build: refuseDryRunVideos(pool, noEngine),
-    tts: refuseDryRunVideos(pool, withAttempt(fin, ttsAttempt(deps))),
-    render: refuseDryRunVideos(pool, mangoOnly(withAttempt(fin, filmRenderAttempt(film)))),
-    voice: refuseDryRunVideos(pool, withAttempt(fin, voiceAttempt(deps))),
-    sfx: refuseDryRunVideos(pool, sfxHandler(fin, deps)),
-    qa: refuseDryRunVideos(pool, withAttempt(fin, qaAttempt(deps))),
-  };
-}
-
-/** A video made by the dry-run button must never reach a real provider, even if the worker was started without the dry-run opt-in. */
-export function refuseDryRunVideos(pool: pg.Pool, inner: StageHandler): StageHandler {
-  return async (ctx) => {
-    if (ctx.stage.videoId) {
-      const r = await pool.query("select 1 from videos where id = $1 and notes = $2", [ctx.stage.videoId, DRY_RUN_NOTES]);
-      if (r.rowCount === 1) throw new KnownFailure("This is a dry-run video and this worker uses real providers. Start the worker with ENGINE_DRY_RUN=1 (throwaway database) to run it.");
-    }
-    return inner(ctx);
+    draft: withAttempt(fin, filmDraftAttempt(film)),
+    look: withAttempt(fin, filmLookAttempt(film)),
+    render: withAttempt(fin, filmRenderAttempt(film)),
+    qa: withAttempt(fin, qaAttempt(deps)),
+    thumbnail: withAttempt(fin, thumbnailAttempt(deps)),
+    seo,
+    reply_drafts: replyDrafts,
   };
 }
 

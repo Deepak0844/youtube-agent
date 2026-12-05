@@ -4,10 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { readAssetRef } from "@/server/wiring/image-wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { DRY_RUN_NOTES } from "@/lib/dry-run";
 import type { ChildRegistry } from "@/server/render/child";
-import { createVideoRow } from "@/server/db/videos";
-import { productionHandlers, productionStageDeps, NO_ENGINE_MESSAGE } from "@/worker/handlers";
+import { productionHandlers, productionStageDeps } from "@/worker/handlers";
 import { withTestDb, type TestDb } from "../support/db";
 
 let db: TestDb;
@@ -22,24 +20,8 @@ const registry = () => {
 };
 
 describe("production handlers", () => {
-  it("wires every step of the routes that remain; paid generation is not wired", () => {
-    const h = productionHandlers(db.pool);
-    expect(Object.keys(h).sort()).toEqual(["build", "draft", "look", "outline", "qa", "render", "reply_drafts", "seo", "sfx", "thumbnail", "tts", "voice"]);
-  });
-
-  it("the old engines' steps refuse with a plain sentence and reserve nothing", async () => {
-    const v = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "no engine" });
-    const h = productionHandlers(db.pool);
-    for (const name of ["outline", "draft", "build", "render"] as const) {
-      await expect(h[name]!({ stage: { id: "s", name, inputHash: "h", videoId: v.id } } as never)).rejects.toThrow(NO_ENGINE_MESSAGE);
-    }
-    expect((await db.pool.query("select count(*)::int as n from spend_intents")).rows[0].n).toBe(0);
-  });
-
-  it("a dry-run video is refused by the production tts handler", async () => {
-    const v = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "dry", notes: DRY_RUN_NOTES });
-    const ctx = { stage: { id: "s", name: "tts", inputHash: "h", videoId: v.id } } as never;
-    await expect(productionHandlers(db.pool).tts!(ctx)).rejects.toThrow(/dry-run video/);
+  it("wires exactly the Mango route's steps and the on-demand ones", () => {
+    expect(Object.keys(productionHandlers(db.pool)).sort()).toEqual(["draft", "look", "qa", "render", "reply_drafts", "seo", "thumbnail"]);
   });
 
   it("every ffmpeg/ffprobe child goes through the worker's registry", async () => {

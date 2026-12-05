@@ -17,7 +17,7 @@ afterAll(async () => {
 const chapters = [{ title: "Hook", startMs: 0 }, { title: "How it works", startMs: 100_000 }, { title: "Why", startMs: 250_000 }];
 const render = (videoId: string, result: unknown, status = "succeeded") =>
   db.pool.query("insert into stage_runs (id, video_id, name, status, input_hash, result) values (gen_random_uuid(), $1, 'render', $2, 'x', $3::jsonb)", [videoId, status, JSON.stringify(result)]);
-const long = () => createVideoRow(db.pool, { format: "long", kind: "collage", language: "en", topic: "sea", lengthMinMinutes: 3, lengthMaxMinutes: 8 });
+const long = () => createVideoRow(db.pool, { format: "long", kind: "mango", language: "en", topic: "sea", lengthMinMinutes: 3, lengthMaxMinutes: 8 });
 
 describe("loadChapterLines", () => {
   it("gives the YouTube chapter lines from the render result of a long video", async () => {
@@ -35,17 +35,17 @@ describe("loadChapterLines", () => {
     expect(await loadChapterLines(db.pool, w.id)).toBeNull();
   });
   it("gives nothing for a short video, even if a result has chapters", async () => {
-    const s = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "sea" });
+    const s = await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "sea" });
     await render(s.id, { chapters, totalMs: 360_000 });
     expect(await loadChapterLines(db.pool, s.id)).toBeNull();
   });
   it("a code-scene long video: the lines come from the chapters' frames in its tsx content", async () => {
-    const v = await createVideoRow(db.pool, { format: "long", kind: "tsx", language: "en", topic: "dns", lengthMinMinutes: 3, lengthMaxMinutes: 4 });
+    const v = await createVideoRow(db.pool, { format: "long", kind: "mango", language: "en", topic: "dns", lengthMinMinutes: 3, lengthMaxMinutes: 4 });
     expect(await loadChapterLines(db.pool, v.id)).toBeNull(); // nothing drawn yet
     const body = { durationInFrames: 5040, orientation: "landscape", chapters: [{ index: 1, title: "Hook", frames: 900 }, { index: 2, title: "Phonebook", frames: 1500 }, { index: 3, title: "Answer", frames: 2640 }] };
     await addContent(db.pool, v.id, "tsx", { body, sha256: "a".repeat(64) });
     expect(await loadChapterLines(db.pool, v.id)).toBe("0:00 Hook\n0:30 Phonebook\n1:20 Answer");
-    const w = await createVideoRow(db.pool, { format: "long", kind: "tsx", language: "en", topic: "dns", lengthMinMinutes: 3, lengthMaxMinutes: 4 });
+    const w = await createVideoRow(db.pool, { format: "long", kind: "mango", language: "en", topic: "dns", lengthMinMinutes: 3, lengthMaxMinutes: 4 });
     await addContent(db.pool, w.id, "tsx", { body: { ...body, durationInFrames: 2500, chapters: [{ title: "Hook", frames: 900 }, { title: "Phonebook", frames: 1500 }, { title: "Answer", frames: 100 }] }, sha256: "b".repeat(64) }); // the last chapter would be too short for YouTube
     expect(await loadChapterLines(db.pool, w.id)).toBeNull();
   });

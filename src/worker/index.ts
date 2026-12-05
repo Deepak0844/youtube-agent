@@ -6,7 +6,7 @@ import { autoSeoSweep } from "@/server/db/seo";
 import { approvalReaders } from "@/server/db/approval-readers";
 import { dryRunRefusal } from "@/server/db/dry-run-guard";
 import type { ChildRegistry } from "@/server/render/child";
-import { defaultDryRunDeps, dryRunHandlers, productionHandlers, workerHooksFor, type StageHandlers } from "./handlers";
+import { productionHandlers, workerHooksFor, type StageHandlers } from "./handlers";
 import { loadKeyring } from "@/server/db/master-key";
 import { readShortFile } from "@/server/db/instagram-posts";
 import { notifyTransition, type NotifySend } from "@/server/db/notify";
@@ -79,8 +79,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           await pool.end().catch(() => undefined);
           return;
         }
-        log("ENGINE_DRY_RUN=1: stages run on fake providers");
-        handlers = dryRunHandlers(defaultDryRunDeps(pool));
+        // Fake uploader and Instagram only (tests): no stage runs, so no film is ever made or paid for.
+        log("ENGINE_DRY_RUN=1: fake uploader and Instagram; no stage runs");
+        handlers = {};
       }
       // Report Docker and the render image so a web app without Docker access (compose) can show them. Never blocks or throws.
       const toolOpts = usesRenderService(process.env) ? { runner: selectRunner(process.env, { storageRoot: storageRoot(), docker: { runChild: (spec) => runChild(spec) } }) } : {}; // compose: ask the render service, not a local docker

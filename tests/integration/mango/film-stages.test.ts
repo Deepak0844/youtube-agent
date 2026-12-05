@@ -17,7 +17,6 @@ import { EngineLimitError } from "@/server/engine/limit";
 import type { FilmBrief } from "@/server/mango/prompts";
 import type { FilmLine } from "@/server/mango/voice";
 import { resumeLimitedSteps } from "@/worker/engine-resume";
-import { productionHandlers, NO_ENGINE_MESSAGE } from "@/worker/handlers";
 import { withAttempt } from "@/worker/stages/attempt";
 import type { StageDeps } from "@/worker/stages/deps";
 import { filmDraftAttempt, filmLookAttempt, filmRenderAttempt, type FilmStageDeps } from "@/worker/stages/film";
@@ -537,18 +536,4 @@ describe("a film's own new objects", () => {
     const w = await atRender({ failing: new Error("cancelled") });
     await expect(w.next("render")).rejects.toThrow("cancelled");
   }, 60_000);
-});
-
-describe("the real worker's draft and render steps", () => {
-  const ctx = (videoId: string, name: string) => ({ stage: { id: "s", name, inputHash: "h", videoId } }) as never;
-  it("go to the film stages for a Mango video only", async () => {
-    const h = productionHandlers(db.pool);
-    const mango = (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "x" })).id;
-    const other = (await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "y" })).id;
-    for (const name of ["draft", "look", "render"] as const) {
-      await expect(h[name]!(ctx(other, name))).rejects.toThrow(NO_ENGINE_MESSAGE);
-      await expect(h[name]!(ctx(mango, name))).rejects.not.toThrow(NO_ENGINE_MESSAGE);
-    }
-    expect((await db.pool.query("select count(*)::int as n from engine_runs")).rows[0].n).toBe(0);
-  });
 });

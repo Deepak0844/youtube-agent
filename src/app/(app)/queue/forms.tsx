@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { Button, type ButtonProps } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
 import { Pop } from "@/ui/primitives/pop";
-import { approveGateAction, cancelVideoAction, checkOnYoutubeAction, continueUploadAction, editOutlineAction, retryUploadAction, savePublishChoiceAction, requeueUploadAction, resetBreakerAction, resolveDecisionAction, sendBackAction, startDryRunAction, type QueueState } from "./actions";
+import { approveGateAction, cancelVideoAction, checkOnYoutubeAction, continueUploadAction, editOutlineAction, retryUploadAction, savePublishChoiceAction, requeueUploadAction, resetBreakerAction, resolveDecisionAction, sendBackAction, type QueueState } from "./actions";
 
 type Act = (prev: QueueState, form: FormData) => Promise<QueueState>;
 
@@ -111,10 +111,6 @@ export function BreakerForm({ stage }: { stage: string }) {
 
 export function RequeueForm({ uploadId, topic }: { uploadId: string; topic: string }) {
   return <OneButton action={requeueUploadAction} fields={{ uploadId }} label="Send again" variant="secondary" ariaLabel={`Send again: ${topic}`} />;
-}
-
-export function DryRunForm() {
-  return <OneButton action={startDryRunAction} fields={{}} label="Start a dry run" variant="secondary" />;
 }
 
 export interface DecisionFields {

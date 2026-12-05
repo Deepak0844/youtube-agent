@@ -2,7 +2,6 @@ import { KnownFailure } from "@/server/core/paid-call";
 import { frameOf, is720, type FilmSize } from "@/server/core/film-form";
 import { loadFilm } from "@/server/db/films";
 import { evaluateQa } from "@/server/core/qa";
-import { tsxCaptionsStatus } from "@/server/core/tsx-captions";
 import { qaFindings, FINDING_DEFAULTS, type Finding } from "@/server/core/qa-findings";
 import { probeVideo, ProbeError } from "@/server/render/probe";
 import { scanVideo, STILLS } from "@/server/render/qa-scan";
@@ -82,10 +81,7 @@ export function qaAttempt(deps: StageDeps): AttemptHandler {
       try { return await f(); } catch (e) { if (e instanceof ProbeError) throw new KnownFailure(e.message); throw e; }
     };
     const probed = await run(() => (deps.probe ?? probeVideo)(file, ctx.signal, { storageRoot: deps.root, attemptDir: ctx.attemptDir }));
-    // A code-scene video the engine drew in landscape records it in its tsx content; every other video keeps the format's size.
-    const drawn = video.kind === "tsx" ? await contentBody<{ orientation?: unknown }>(deps.db, video.id, "tsx").catch(() => null) : null;
-    const mango = video.kind === "mango";
-    const { size, qaConfig } = mango ? mangoSizeFor(ctx.config.qa, video.format, (await loadFilm(deps.db, video.id))?.brief.size) : qaSizeFor(ctx.config.qa, video.format, drawn?.orientation);
+    const { size, qaConfig } = mangoSizeFor(ctx.config.qa, video.format, (await loadFilm(deps.db, video.id))?.brief.size);
     const verdict = evaluateQa(probed, qaConfig, { expectAudio: true, format: video.format });
 
     // Findings: the basic rules first (they own size/duration/audio ids), then the ffmpeg scan when wired. Block = qa_failed.
@@ -98,11 +94,6 @@ export function qaAttempt(deps: StageDeps): AttemptHandler {
       const known = new Set(findings.map((f) => f.id));
       findings.push(...qaFindings(scan, qaFindingOpts(qaConfig, video.format, size, video.kind)).filter((f) => f.id !== "all_clear" && !known.has(f.id)));
       files.push(...STILLS);
-    }
-    if (video.kind === "tsx") {
-      const c = await contentBody<{ words?: unknown }>(deps.db, video.id, "captions").catch(() => null);
-      const status = tsxCaptionsStatus(Array.isArray(c?.words) ? c.words : undefined);
-      if (status !== "in_render") findings.push({ id: "tsx_no_captions", severity: "warn", text: `This code-scene video has no captions: ${status}.` });
     }
     if (findings.length === 0) findings.push({ id: "all_clear", severity: "info", text: "All automatic checks passed." });
     const blocks = findings.filter((f) => f.severity === "block");

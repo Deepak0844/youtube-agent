@@ -1,13 +1,11 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { notFound } from "next/navigation";
 import { assertActionOrigin } from "@/lib/auth/action-origin";
 import { requireOwner } from "@/lib/auth/require-owner";
-import { dryRunAllowed } from "@/lib/dry-run";
 import { BAD_FORM, parseDecisionForm, parseGateForm, parseIdForm, parseOutlineEditForm, parseStageForm } from "@/server/core/queue-input";
 import { getPool } from "@/server/db/pool";
-import { cancelVideoById, decideGate, decideParkedStage, editOutline, resetBreakerFor, sendUploadAgain, startDryRun, type ActionResult } from "@/server/db/queue-actions";
+import { cancelVideoById, decideGate, decideParkedStage, editOutline, resetBreakerFor, sendUploadAgain, type ActionResult } from "@/server/db/queue-actions";
 import { jobCheckers } from "./job-checkers";
 import { loadKeyring } from "@/server/db/master-key";
 import { istToUtcIso } from "@/server/core/publish-rules";
@@ -92,13 +90,6 @@ export async function cancelVideoAction(_prev: QueueState, form: FormData): Prom
   return done(r);
 }
 
-export async function startDryRunAction(): Promise<QueueState> {
-  const owner = await requireOwner();
-  const origin = await assertActionOrigin();
-  if (origin) return bad(origin);
-  if (!dryRunAllowed()) notFound(); // a production build without ENGINE_DRY_RUN=1 behaves as if this did not exist
-  return done(await startDryRun(getPool(), queues(), { kind: "session", sessionId: owner.sessionId }));
-}
 
 const text = (f: FormData, k: string): string => (typeof f.get(k) === "string" ? (f.get(k) as string) : "");
 

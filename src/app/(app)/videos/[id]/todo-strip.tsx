@@ -1,6 +1,5 @@
 import type { StageName } from "@/server/core/pipeline-plan";
-import { ttsRerunProblem } from "@/server/core/pipeline-plan";
-import { estimateLabel, headline, rerunCostNote, rerunOffered, voiceChanged } from "@/server/core/video-page-view";
+import { estimateLabel, headline, rerunOffered } from "@/server/core/video-page-view";
 import type { QueueData } from "@/server/db/queue-data";
 import type { VideoPage } from "@/server/db/video-page";
 import { Pop } from "@/ui/primitives/pop";
@@ -23,8 +22,6 @@ export function TodoStrip({ p, card }: { p: VideoPage; card: QueueItem | undefin
   const again = live ? p.stages.filter((s) => rerunOffered(p.runStatus[s.stage as StageName], p.head.status)) : [];
   // a film being made has its own, fuller strip; a queued step of any video gets this one
   const running = film?.running ? null : p.stages.find((s) => s.state === "running");
-  const anyActive = Object.values(p.runStatus).some((r) => r === "queued" || r === "running" || r === "needs_decision");
-  const paidVoice = live && p.runStatus.tts === "succeeded" && !anyActive && !p.hasUpload ? ttsRerunProblem(p.voice.current?.provider, p.voice.localUrl) : null;
   const stopped = again.length > 0 || film?.paused || film?.allowMore || p.head.status === "cancelled" || p.head.status === "failed";
   // one box for them all: on a phone it sticks to the bottom, so two strips never cover each other
   return (
@@ -59,15 +56,13 @@ export function TodoStrip({ p, card }: { p: VideoPage; card: QueueItem | undefin
             {film?.paused ? <p role="status" data-testid="film-paused" className="m-0 max-w-[68ch] rounded-card bg-pill-warning-bg p-3 text-body text-pill-warning-ink">Paused. {film.paused}</p> : null}
             {again.filter((s) => !(film?.paused && s.detail === film.paused)).map((s) => <p key={s.stage} className="m-0 max-w-[68ch] text-body text-muted [overflow-wrap:anywhere]">{s.label}: {s.detail}</p>)}
             {film?.memory ? <p data-testid="film-memory" className="m-0 max-w-[68ch] text-small text-muted">{film.memory}</p> : null}
-            {paidVoice ? <p data-testid="paid-voice" className="m-0 text-small text-muted">{paidVoice}</p> : null}
           </div>
           <div className="flex min-w-0 flex-wrap items-start gap-4">
             {film?.allowMore ? <AllowMoreForm videoId={p.head.id} limitInr={film.limitInr} nextInr={film.nextLimitInr} /> : null}
-            {again.map((s) => <RerunForm key={s.stage} videoId={p.head.id} stage={s.stage} label={s.label} estimate={film ? null : estimateLabel(p.estimates[s.stage as StageName] ?? null)} costNote={film && s.stage !== "qa" ? `Uses your Claude subscription, up to this film's ₹${film.limitInr} limit. Work already done is kept.` : rerunCostNote(s.stage as StageName, p.costPlanTotalMicroUsd)} />)}
+            {again.map((s) => <RerunForm key={s.stage} videoId={p.head.id} stage={s.stage} label={s.label} estimate={film ? null : estimateLabel(p.estimates[s.stage as StageName] ?? null)} costNote={film && s.stage !== "qa" ? `Uses your Claude subscription, up to this film's ₹${film.limitInr} limit. Work already done is kept.` : "Free: no paid items."} />)}
           </div>
         </section>
-      ) : paidVoice ? <p data-testid="paid-voice" className="m-0 text-small text-muted">{paidVoice}</p> : null}
-      {live && voiceChanged(p.voice.stored, p.voice.current) && p.runStatus.tts === "succeeded" ? <p className="m-0 text-small text-pill-negative-ink">The narration voice setting changed. Re-run narration (under More) to use it.</p> : null}
+      ) : null}
     </div>
   );
 }

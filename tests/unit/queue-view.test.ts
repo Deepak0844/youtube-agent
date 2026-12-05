@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { dryRunAllowed } from "@/lib/dry-run";
 import { cutStages } from "@/ui/domain/queue-strip";
 import { visibleAreas } from "@/ui/shell/nav-config";
 
@@ -42,13 +41,7 @@ describe("cutStages", () => {
   });
 });
 
-describe("dry run availability and navigation", () => {
-  it("needs ENGINE_DRY_RUN=1 and a non-production build", () => {
-    expect(dryRunAllowed({ NODE_ENV: "development", ENGINE_DRY_RUN: "1" })).toBe(true);
-    expect(dryRunAllowed({ NODE_ENV: "development" })).toBe(false); // development alone is not an opt-in
-    expect(dryRunAllowed({ NODE_ENV: "development", ENGINE_DRY_RUN: "0" })).toBe(false);
-    expect(dryRunAllowed({ NODE_ENV: "production", ENGINE_DRY_RUN: "1" })).toBe(false);
-  });
+describe("navigation", () => {
   it("the nav lists /queue", () => {
     const hrefs = visibleAreas().flatMap((a) => a.items.map((i) => i.href));
     expect(hrefs).toContain("/queue");

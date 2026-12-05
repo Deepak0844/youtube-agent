@@ -1,11 +1,9 @@
 import Link from "next/link";
 import { ChevronLeft, Inbox } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
-import { dryRunAllowed } from "@/lib/dry-run";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { jobCheckers } from "./job-checkers";
 import { getPool } from "@/server/db/pool";
-import { dryRunRefusal } from "@/server/db/dry-run-guard";
 import { loadInrRate } from "@/server/db/system-settings";
 import { loadQueue } from "@/server/db/queue-data";
 import { listUploads } from "@/server/db/upload-actions";
@@ -20,7 +18,7 @@ import { clampPage, pageHref, parsePage } from "@/server/core/paging";
 import { parseQueueTab, pickItem } from "@/server/core/queue-inbox";
 import { loadActive, loadAttention } from "@/server/db/home-data";
 import { DecisionCard } from "./decision-card";
-import { BreakerForm, DryRunForm, RequeueForm } from "./forms";
+import { BreakerForm, RequeueForm } from "./forms";
 import { GateCard, ageLabel } from "./gate-card";
 import { LiveFeed } from "./live-feed";
 import { UploadsSection } from "./uploads-section";
@@ -47,7 +45,6 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
   const tab = parseQueueTab(sp.tab);
   const q = await loadQueue(getPool(), new Set(Object.keys(jobCheckers())));
   // The starter shows only when the opt-in is set AND the database guard agrees (throwaway database, no provider key).
-  const dryRun = dryRunAllowed() && (await dryRunRefusal(getPool(), process.env).catch(() => "unchecked")) === null;
   const uploads = await listUploads(getPool());
   const rate = await loadInrRate(getPool());
   const running = await loadActive(getPool(), 100).catch(() => []);
@@ -67,7 +64,6 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
           <h1 className="text-page-title font-semibold tracking-tight">Queue</h1>
           <p data-testid="queue-count" className="m-0 text-body text-muted">{waiting === 0 ? "Nothing is waiting on you." : `${waiting} waiting on you, oldest first.`}</p>
         </div>
-        {dryRun ? <DryRunForm /> : null}
       </div>
       <LiveFeed everyMs={uploads.some((u) => u.status === "uploading") ? LIVE_REFRESH_MS : undefined} />
 

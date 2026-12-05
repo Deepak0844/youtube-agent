@@ -24,7 +24,7 @@ const fakeModel = (text: string, costUsd = 0.05): FakeModel => {
 async function shorts(n: number, o: { upload?: boolean } = {}): Promise<string[]> {
   const ids: string[] = [];
   for (let i = 0; i < n; i++) {
-    const v = await createVideoRow(db.pool, { format: "short", kind: "tsx", language: "en", topic: `topic ${i}`, channelId: "UCchan1" });
+    const v = await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: `topic ${i}`, channelId: "UCchan1" });
     ids.push(v.id);
     if (o.upload !== false) {
       await db.ownerPool.query("insert into uploads (id, video_id, status, channel_id, youtube_id, finished_at, attempt) values (gen_random_uuid(), $1, 'uploaded', 'UCchan1', $2, $3, 1)", [v.id, `yt${String(i).padStart(9, "0")}`, NOW]);

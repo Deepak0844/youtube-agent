@@ -14,13 +14,12 @@ import { filmStyle, hasLookGate, is3d, isBlender } from "@/server/core/film-form
 import { loadFilm, type FilmRow, lastFilmRunEnd } from "@/server/db/films";
 import { redactLine } from "@/server/core/log-redact";
 import { STAGE_NAMES, stagePlan, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
-import { logTime, median, parseFindings, scriptSuggestion, stageViews, type QaFinding, type RunFact, type StageGate, type StageView, type VoiceId } from "@/server/core/video-page-view";
+import { logTime, median, parseFindings, scriptSuggestion, stageViews, type QaFinding, type RunFact, type StageGate, type StageView } from "@/server/core/video-page-view";
 import type { GateId } from "@/server/core/gates";
 import { approvalReaders } from "@/server/db/approval-readers";
 import { approvalState } from "@/server/db/approvals";
 import { getEngineConfig } from "@/server/db/engine-config";
-import { resolveRoute } from "@/server/db/media-registry";
-import { localVoiceUrl, readNextAction } from "@/server/db/pipeline";
+import { readNextAction } from "@/server/db/pipeline";
 import { mediaSigner, uploadFor } from "@/server/db/queue-data";
 import { latestContent, type ContentKind, type VideoRow } from "@/server/db/videos";
 
@@ -88,7 +87,6 @@ export interface VideoPage {
   /** While the latest upload is uploading: how much has gone up, as a whole percent (null when not uploading or size unknown). */
   uploadPct: number | null;
   /** Voice that made the narration (null on old rows) and the voice route now (null when none). */
-  voice: { stored: VoiceId | null; current: VoiceId | null; localUrl: string | null };
   /** Median past duration per stage (ms), or null when fewer than 3 past runs exist. */
   estimates: Partial<Record<StageName, number | null>>;
   openGate: GateId | null;
@@ -250,24 +248,11 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
     ? (await db.query<{ sent: string; total: string | null }>("select bytes_sent::text as sent, bytes_total::text as total from uploads where video_id = $1 order by created_at desc limit 1", [videoId])).rows[0]
     : undefined;
   const uploadPct = up && up.total !== null && Number(up.total) > 0 ? Math.min(100, Math.floor((Number(up.sent) / Number(up.total)) * 100)) : null;
-  const narr = asObj((await latestContent(db, videoId, "narration"))?.body);
-  const stored = typeof narr.voice_provider === "string" && typeof narr.voice_name === "string" ? { provider: narr.voice_provider, voice: narr.voice_name } : null;
-  const route = await resolveRoute(db, "voice", { format: head.format, videoKind: head.kind });
-  const voice = { stored, current: route ? { provider: route.provider, voice: route.voice ?? "" } : null, localUrl: route?.provider === "local_openai" ? await localVoiceUrl(db) : null };
   const cost = await latestContent(db, videoId, "cost_plan");
   const costBody = asObj(cost?.body);
-  const items = Array.isArray(costBody.items) ? costBody.items : [];
   const costTotal = cost ? Number(asObj(costBody.quote).micro_usd) : NaN;
-  const paid = items.length > 0 || newest.has("generate");
   const film = head.kind === "mango" ? await loadFilm(db, videoId) : null;
-  let plan;
-  try {
-    plan = stagePlan(head.kind, "short", { requireEvidence: false, paidGeneration: paid, ...(hasLookGate(film?.brief) && { film3d: true }) });
-  } catch {
-    plan = stagePlan("collage", "short", { requireEvidence: false, paidGeneration: paid });
-  }
-  // A video made before the pictures stage existed has no such step on its strip.
-  if (!newest.has("pictures")) plan = plan.filter((s) => s.stage !== "pictures");
+  const plan = stagePlan(head.kind, "short", { requireEvidence: false, ...(hasLookGate(film?.brief) && { film3d: true }) });
   const gates: Partial<Record<StageName, StageGate>> = {};
   for (const s of plan) {
     if (s.gateBefore) gates[s.stage] = { gate: s.gateBefore, when: "before" };
@@ -337,7 +322,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
 
   return {
     film: panel,
-    head, kindNote: v.kind_origin === "tsx" ? KIND_NOTE_TSX_FALLBACK : null, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: head.kind === "tsx" ? frameReviewNote((await latestContent(db, videoId, "frame_review"))?.body) : null, stages, runStatus, hasUpload, uploadStatus, uploadPct, voice, estimates, openGate, script, scriptSuggestion: suggestion,
+    head, kindNote: v.kind_origin === "tsx" ? KIND_NOTE_TSX_FALLBACK : null, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: null, stages, runStatus, hasUpload, uploadStatus, uploadPct, estimates, openGate, script, scriptSuggestion: suggestion,
     beats: beats?.body ?? null,
     evidence: evidence ? { body: evidence.body, fileSrc: sign?.(evidence.filePath) ?? null } : null,
     titles: titles?.body ?? null,

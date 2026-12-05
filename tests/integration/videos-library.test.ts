@@ -16,7 +16,7 @@ beforeEach(async () => {
 });
 
 const mk = (topic: string, o: Partial<{ language: "en" | "hi"; status: string }> = {}) =>
-  createVideoRow(db.pool, { format: "short", kind: "collage", language: o.language ?? "en", topic }).then(async (v) => {
+  createVideoRow(db.pool, { format: "short", kind: "mango", language: o.language ?? "en", topic }).then(async (v) => {
     if (o.status) await db.pool.query("update videos set status = $2 where id = $1", [v.id, o.status]);
     return v;
   });

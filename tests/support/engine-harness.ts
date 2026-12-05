@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { addVerifiedEvidence, metaBody } from "./publishable";
 import { evidenceVerified } from "@/server/core/evidence-edit";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -17,6 +18,7 @@ import { liveGateHash } from "@/server/db/approvals";
 import { getDecision } from "@/server/db/decision";
 import { readNextAction } from "@/server/db/pipeline";
 import { decideGate, decideParkedStage, type Queues } from "@/server/db/queue-actions";
+import { createFilm } from "@/server/db/films";
 import { addContent, createVideoRow } from "@/server/db/videos";
 import { createJobQueue, type StageQueue, type UploadQueue } from "@/server/queue/job-queue";
 import { ensureChannel } from "./channel-fixture";
@@ -86,7 +88,7 @@ export async function prepareEngineTables(db: TestDb): Promise<void> {
 
 /** Run before every test (after db.reset()): caps, an owner session, a fresh storage folder and queues. */
 export async function openWorld(db: TestDb): Promise<World> {
-  await db.pool.query("insert into budgets (scope, cap_micro_usd) values ('draft_run', 3000000), ('video:collage', 2000000), ('day', 15000000), ('month', 100000000)");
+  await db.pool.query("insert into budgets (scope, cap_micro_usd) values ('draft_run', 3000000), ('video:mango', 2000000), ('day', 15000000), ('month', 100000000)");
   const sessionId = uuidv7();
   await db.pool.query(
     "insert into sessions (id, token_hash, expires_at, absolute_expires_at) values ($1, $2, clock_timestamp() + interval '1 day', clock_timestamp() + interval '7 days')",
@@ -143,7 +145,8 @@ export async function openWorld(db: TestDb): Promise<World> {
       try { await r.flushall(); } finally { r.disconnect(); }
     },
     async newVideo(topic = "Why do octopuses have three hearts?") {
-      const v = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic });
+      const v = await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic });
+      await createFilm(db.pool, v.id, { topic, size: "1080x1920", seconds: [30, 60], lang: "en" }, 400, randomUUID());
       return v.id;
     },
     async close() {

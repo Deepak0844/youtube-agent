@@ -1,7 +1,7 @@
 // Child process for the engine resilience suite (Task 25). Run as `node --import tsx engine-worker.ts` (ONE process, so a
 // SIGKILL really kills the worker and leaves nothing behind).
 //
-// It is the REAL worker runtime (src/worker/runtime.ts) with the dry-run handlers on fake providers, the real approval
+// It is the REAL worker runtime (src/worker/runtime.ts) with test-only Mango film steps (tests/support/fake-mango-stages.ts), the real approval
 // readers and the fake uploader. The only additions are test seams:
 //   - every provider call is recorded in the independent fake_provider_calls table under the REAL call key, and in
 //     engine_calls under the LOGICAL step (stage run id : step : tool), so a bug that mints a fresh key per attempt is still seen;
@@ -19,10 +19,9 @@ import { callKey } from "@/server/core/spend";
 import { approvalReaders } from "@/server/db/approval-readers";
 import { createPool } from "@/server/db/pool";
 import { runStage } from "@/server/db/stage-runner-adapter";
-import { createFakeVoice } from "@/server/providers/voice/fake";
 import { createFakeUploader } from "@/server/providers/uploader/fake";
 import { startWorker } from "@/worker";
-import { defaultDryRunDeps, dryRunHandlers } from "@/worker/handlers";
+import { fakeMangoHandlers } from "../../support/fake-mango-stages";
 
 interface Plan {
   crash?: { stage: string; point: "a" | "b" | "c" | "d" | "e"; nth?: number };
@@ -97,25 +96,12 @@ async function onProviderCall(stageRunId: string, stage: string): Promise<void> 
   if (h && h.stage === stage && hit(stage, "hang") === (h.nth ?? 0)) await new Promise((r) => setTimeout(r, h.ms));
 }
 
-const base = defaultDryRunDeps(pool, root);
-const fakeVoice = createFakeVoice({ beforeCall: (ctx) => onProviderCall(ctx.claim.stageRunId, ctx.stage.name) });
-const deps = {
-  ...base,
-  voiceFor: async (a: { budgetScopes: string[] }) => ({ provider: fakeVoice.forScopes(a.budgetScopes), providerId: "fake", voice: "fake" }),
-  // The image adapter reserves inside generate() (ctx.paid), so the counting seam runs inside that paid call, after the reserve, like the voice seam.
-  image: {
-    ...base.image,
-    generate: (ctx: Parameters<typeof base.image.generate>[0], a: Parameters<typeof base.image.generate>[1]) =>
-      base.image.generate({ ...ctx, paid: (step, call) => ctx.paid(step, async (key, signal) => { await onProviderCall(ctx.claim.stageRunId, ctx.stage.name); return call(key, signal); }) }, a),
-  },
-};
-
 const worker = startWorker({
   workerId: process.env.WORKER_ID,
   pool,
   redisUrl: process.env.REDIS_URL,
   storageRoot: root,
-  handlers: dryRunHandlers(deps),
+  handlers: fakeMangoHandlers(pool, root, (ctx) => onProviderCall(ctx.claim.stageRunId, ctx.stage.name)),
   readers: approvalReaders,
   uploader: createFakeUploader({ pool }),
   intervalMs: Number(process.env.INTERVAL_MS ?? 150),

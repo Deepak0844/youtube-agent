@@ -11,9 +11,9 @@ import { reconcile } from "@/server/db/reconciler";
 import { getBudget, settleIntent } from "@/server/db/spend";
 import { runStage } from "@/server/db/stage-runner-adapter";
 import { getStage } from "@/server/db/stages";
-import { createVideoRow } from "@/server/db/videos";
 import { createFakeProvider, type FakeProvider } from "../support/fake-provider";
 import { withTestDb, type TestDb } from "../support/db";
+import { filmVideo } from "../support/film-video";
 
 let db: TestDb;
 let provider: FakeProvider;
@@ -38,7 +38,7 @@ beforeEach(async () => {
 
 const SESSION_ID = "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e90";
 const SESSION = { kind: "session", sessionId: SESSION_ID } as const;
-const input = { format: "short", kind: "collage", language: "en", topic: "Why the sky is blue" } as const;
+const input = { format: "short", kind: "mango", language: "en", topic: "Why the sky is blue" } as const;
 const config = buildEngineConfig(new Map());
 const RESERVE = 400_000;
 
@@ -79,7 +79,7 @@ const g = async () => (await getBudget(db.pool, "g"))!;
 
 /** A real draft stage whose paid call died with an unclear outcome, parked by the reconciler (the production path). */
 async function parkUnknown(q: FakeQueue, reserve = RESERVE) {
-  const v = await createVideoRow(db.pool, input);
+  const v = await filmVideo(db.pool, input);
   await advanceVideo(db.pool, q, v.id);
   const [d] = await stagesOf(v.id);
   const row = (await getStage(db.pool, d!.id))!;
@@ -96,7 +96,7 @@ async function parkUnknown(q: FakeQueue, reserve = RESERVE) {
 
 /** call 0 paid and settled, call 1 died with an unclear outcome: the stage is parked with BOTH a done and an unknown call. */
 async function parkMixed(q: FakeQueue) {
-  const v = await createVideoRow(db.pool, input);
+  const v = await filmVideo(db.pool, input);
   await advanceVideo(db.pool, q, v.id);
   const [d] = await stagesOf(v.id);
   const row = (await getStage(db.pool, d!.id))!;
@@ -115,7 +115,7 @@ async function parkMixed(q: FakeQueue) {
 
 /** With a done call: call 0 paid on scope g, then g's cap drops below what is spent, so call 1 is refused. Without: refused at once. */
 async function parkRefused(q: FakeQueue, withDone = true) {
-  const v = await createVideoRow(db.pool, input);
+  const v = await filmVideo(db.pool, input);
   await advanceVideo(db.pool, q, v.id);
   const [d] = await stagesOf(v.id);
   const row = (await getStage(db.pool, d!.id))!;
@@ -307,7 +307,7 @@ describe("needs_decision resolution", () => {
 
   it("budget_refused_choice_raise_cap_needs_session", async () => {
     const q = fakeQueue();
-    const v = await createVideoRow(db.pool, input);
+    const v = await filmVideo(db.pool, input);
     await advanceVideo(db.pool, q, v.id);
     const [d] = await stagesOf(v.id);
     await db.pool.query("update budgets set cap_micro_usd = 100 where scope = 'g'");
@@ -354,7 +354,7 @@ describe("needs_decision resolution", () => {
 
   it("a_stage_that_is_not_parked_cannot_be_resolved", async () => {
     const q = fakeQueue();
-    const v = await createVideoRow(db.pool, input);
+    const v = await filmVideo(db.pool, input);
     await advanceVideo(db.pool, q, v.id);
     const [d] = await stagesOf(v.id);
     expect(await resolveDecision(db.pool, q, { stageRunId: d!.id, choice: "release_and_rerun", actor: SESSION })).toMatchObject({ ok: false });

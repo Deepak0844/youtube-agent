@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { longDrawNote, scriptSuggestion, estimateLabel, forceRerunOffered, voiceChanged, fmtDuration, headline, median, groupsFor, logTime, publishStep, parseFindings, parseGroup, rerunCostNote, rerunOffered, stageViews, type RunFact } from "@/server/core/video-page-view";
+import { scriptSuggestion, estimateLabel, forceRerunOffered, fmtDuration, headline, median, groupsFor, logTime, publishStep, parseFindings, parseGroup, rerunOffered, stageViews, type RunFact } from "@/server/core/video-page-view";
 
 const run = (o: Partial<RunFact>): RunFact => ({ status: "succeeded", createdAt: 0, updatedAt: 0, retryNumber: 0, error: null, percent: null, ...o });
-const plan = ["draft", "build", "tts", "render"] as const;
+const plan = ["draft", "look", "render", "qa"] as const;
 const base = { plan: [...plan], gates: { draft: { gate: "script" as const, when: "after" as const } }, openGate: null, estimates: {}, maxTries: 10, now: 100_000 };
 
 describe("groups (four tabs)", () => {
@@ -61,15 +61,15 @@ describe("median / estimate", () => {
 
 describe("stageViews", () => {
   it("maps run statuses to the five plain states", () => {
-    const v = stageViews({ ...base, runs: { draft: run({}), build: run({ status: "running", createdAt: 40_000 }), tts: run({ status: "failed", error: "boom" }) }, estimates: { build: 100_000 } });
+    const v = stageViews({ ...base, runs: { draft: run({}), look: run({ status: "running", createdAt: 40_000 }), render: run({ status: "failed", error: "boom" }) }, estimates: { look: 100_000 } });
     expect(v.map((s) => s.state)).toEqual(["done", "running", "failed", "pending"]);
     expect(v[1]!.timeLeft).toBe("about 40 s left");
     expect(v[2]!.detail).toBe("boom");
     expect(v[3]!.detail).toBe("Not started");
   });
   it("shows percent and retry in plain words", () => {
-    const v = stageViews({ ...base, runs: { render: run({ status: "running", percent: 40 }), tts: run({ status: "queued", retryNumber: 2 }) } });
-    expect(v[3]!.detail).toBe("Rendering 40%");
+    const v = stageViews({ ...base, runs: { qa: run({ status: "running", percent: 40 }), render: run({ status: "queued", retryNumber: 2 }) } });
+    expect(v[3]!.detail).toBe("Checking quality 40%");
     expect(v[3]!.percent).toBe(40);
     expect(v[2]!.state).toBe("running");
     expect(v[2]!.detail).toBe("Waiting on the provider, retry 2 of 10");
@@ -81,7 +81,7 @@ describe("stageViews", () => {
     expect(headline(v, "waiting")).toBe("Waiting for you: Draft");
   });
   it("treats parked and cancelled runs honestly", () => {
-    const v = stageViews({ ...base, runs: { draft: run({ status: "needs_decision" }), build: run({ status: "cancelled" }) } });
+    const v = stageViews({ ...base, runs: { draft: run({ status: "needs_decision" }), look: run({ status: "cancelled" }) } });
     expect(v[0]!.state).toBe("needs_you");
     expect(v[1]!.state).toBe("failed");
     expect(v[1]!.detail).toBe("Cancelled");
@@ -95,30 +95,16 @@ describe("rerun", () => {
     expect(rerunOffered("succeeded", "active")).toBe(false);
     expect(rerunOffered("failed", "cancelled")).toBe(false);
     expect(rerunOffered(undefined, "active")).toBe(false);
-    expect(forceRerunOffered("render", "succeeded", "waiting")).toBe(true);
-    expect(forceRerunOffered("qa", "succeeded", "active")).toBe(true);
-    expect(forceRerunOffered("tts", "succeeded", "active")).toBe(false); // unknown voice route
-    expect(forceRerunOffered("tsx_author", "succeeded", "waiting", false, false, null, null, "long")).toBe(true); // saved chapters are reused
-    expect(forceRerunOffered("tsx_author", "succeeded", "waiting", false, false, null, null, "short")).toBe(false); // would call the engine
-    expect(forceRerunOffered("tsx_author", "succeeded", "waiting")).toBe(false);
-    expect(forceRerunOffered("tts", "succeeded", "active", false, false, "voicestudio")).toBe(true);
-    expect(forceRerunOffered("tts", "succeeded", "active", false, false, "edge")).toBe(true);
-    expect(forceRerunOffered("tts", "succeeded", "active", false, false, "elevenlabs")).toBe(false);
-    expect(forceRerunOffered("tts", "succeeded", "active", false, false, null)).toBe(false);
-    expect(forceRerunOffered("tts", "succeeded", "active", true, false, "edge")).toBe(false);
-    expect(forceRerunOffered("tts", "succeeded", "active", false, false, "local_openai", "http://127.0.0.1:8880")).toBe(true);
-    expect(forceRerunOffered("tts", "succeeded", "active", false, false, "local_openai", "https://api.example.com")).toBe(false);
-    expect(forceRerunOffered("render", "succeeded", "active", false, false, "elevenlabs")).toBe(true); // route only matters for tts
-    expect(forceRerunOffered("draft", "succeeded", "active")).toBe(false);
-    expect(forceRerunOffered("render", "failed", "active")).toBe(false);
-    expect(forceRerunOffered("render", "succeeded", "cancelled")).toBe(false);
-    expect(forceRerunOffered("render", "succeeded", "active", true)).toBe(false);
-    expect(forceRerunOffered("render", "succeeded", "active", false, true)).toBe(false);
   });
-  it("states the cost only from the cost plan", () => {
-    expect(rerunCostNote("generate", 2_500_000)).toBe("Costs up to $2.50 (the cost plan's paid items).");
-    expect(rerunCostNote("generate", null)).toBe("No paid items in the cost plan.");
-    expect(rerunCostNote("render", 2_500_000)).toBe("Not part of the cost plan: no paid items.");
+  it("a forced re-run is offered only for the finished free check of a live, idle, not uploaded video", () => {
+    expect(forceRerunOffered("qa", "succeeded", "active")).toBe(true);
+    expect(forceRerunOffered("qa", "succeeded", "waiting")).toBe(true);
+    expect(forceRerunOffered("render", "succeeded", "active")).toBe(false); // the paid film run
+    expect(forceRerunOffered("draft", "succeeded", "active")).toBe(false);
+    expect(forceRerunOffered("qa", "failed", "active")).toBe(false);
+    expect(forceRerunOffered("qa", "succeeded", "cancelled")).toBe(false);
+    expect(forceRerunOffered("qa", "succeeded", "active", true)).toBe(false);
+    expect(forceRerunOffered("qa", "succeeded", "active", false, true)).toBe(false);
   });
 });
 
@@ -126,18 +112,6 @@ describe("parseFindings", () => {
   it("keeps valid findings, drops junk", () => {
     expect(parseFindings([{ id: "a", severity: "warn", text: "t" }, { id: 1 }, null, { id: "b", severity: "bogus", text: "x" }])).toEqual([{ id: "a", severity: "warn", text: "t" }]);
     expect(parseFindings("x")).toEqual([]);
-  });
-});
-
-describe("voiceChanged", () => {
-  it("only when the stored voice is known and differs", () => {
-    const cur = { provider: "edge", voice: "en-US-A" };
-    expect(voiceChanged(null, cur)).toBe(false);
-    expect(voiceChanged({ provider: "edge", voice: "en-US-A" }, cur)).toBe(false);
-    expect(voiceChanged({ provider: "voicestudio", voice: "en-US-A" }, cur)).toBe(true);
-    expect(voiceChanged({ provider: "edge", voice: "en-US-B" }, cur)).toBe(true);
-    expect(voiceChanged({ provider: "edge", voice: "en-US-A" }, null)).toBe(false);
-    expect(voiceChanged({ provider: "edge", voice: "en-US-A" }, { provider: "edge", voice: "" })).toBe(false);
   });
 });
 
@@ -168,17 +142,3 @@ describe("scriptSuggestion", () => {
   });
 });
 
-describe("longDrawNote", () => {
-  const beats = (ids: string[]) => ids.map((id) => ({ id }));
-  it("counts the chapters named in the beat ids and says the time and usage plainly", () => {
-    const note = longDrawNote(beats(["c1_b1", "c1_b2", "c2_b1", "c3_b1", "c4_b1", "c5_b1", "c5_b2"]));
-    expect(note).toContain("5 chapters");
-    expect(note).toContain("about 1.6 hours"); // 5 x 19 minutes
-    expect(note).toContain("\u20B91,850"); // 5 x 370
-    expect(note).toMatch(/Nothing is billed here/);
-  });
-  it("is null when no beat names a chapter", () => {
-    expect(longDrawNote(beats(["b1", "b2"]))).toBeNull();
-    expect(longDrawNote([])).toBeNull();
-  });
-});
