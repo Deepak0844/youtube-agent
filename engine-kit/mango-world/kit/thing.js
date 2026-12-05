@@ -1,7 +1,7 @@
 // An object from the library (cast.Thing): placed, driven, opened, reached down, held, and poured from.
 import * as THREE from "three";
 import { holder } from "./models.js";
-import { hex, needAble, needSpout, swingPoint } from "./maths.js";
+import { hex, needAble, needSpout, needStand, swingPoint } from "./maths.js";
 
 const RAD = Math.PI / 180;
 const HANDLE = [-22, 32]; // how far a followed handle turns, in degrees from where the hands expect it
@@ -69,7 +69,18 @@ export class Thing {
   /** Where water comes out, for kit.pour: a point, for things the catalogue gives a spout. */
   spout() {
     needSpout(this.objects, this.name);
-    const [x, y, z] = this.entry.spout.map((v) => v * this.scale);
+    return this.placed(this.entry.spout);
+  }
+
+  /** Where a cut-open engine goes (kit.engine's at), for things the catalogue gives a stand: a point. */
+  stand() {
+    needStand(this.objects, this.name);
+    return this.placed(this.entry.stand);
+  }
+
+  /** A point of the thing's own model in the world: turned and scaled with it. */
+  placed(point) {
+    const [x, y, z] = point.map((v) => v * this.scale);
     const a = this.root.rotation.z;
     const p = this.root.position;
     return [p.x + x * Math.cos(a) - y * Math.sin(a), p.y + x * Math.sin(a) + y * Math.cos(a), p.z + z];

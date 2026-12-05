@@ -1,5 +1,5 @@
-"""A one-cylinder petrol engine, cut open: one slow cycle with each stroke named, then faster.
-`npm run cartoon-world -- clip engine`."""
+"""A one-cylinder petrol engine, cut open, on its stand in a mechanic's workshop corner: one slow cycle with each stroke
+named, then faster. `npm run cartoon-world -- clip engine`."""
 DUR = 12.0
 EV = []
 STROKES = [("intake", "Intake: air and fuel in"), ("compression", "Compression: squeezed"), ("power", "Power: spark, push down"), ("exhaust", "Exhaust: burnt gas out")]
@@ -13,7 +13,8 @@ def angle(t):
 
 def build(kit):
     kit.place("street", light="sunny")
-    S["e"] = kit.engine(cylinders=1, at=(0.0, 0.0, 0.0))
+    shop = kit.add("workshop", at=(0.0, 0.0, 0.0))
+    S["e"] = kit.engine(cylinders=1, at=shop.stand(), scale=0.6)
     for k, _ in STROKES:
         kit.label(k, 0.0, 0.8, point=S["e"].point("cylinder"))
 
@@ -21,4 +22,4 @@ def build(kit):
 def update(t, kit):
     a = angle(t)
     S["e"].set(t, angle=a, mark="spark-plug" if S["e"].phase(a) == "power" and t < 8 else None)
-    kit.look((0.2, -4.3, 1.35), (-0.05, 0.4, 1.15))
+    kit.look((1.4, -4.6, 2.0), (0.3, 1.4, 1.05))

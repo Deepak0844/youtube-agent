@@ -55,6 +55,7 @@
     "ceiling-fan": {"group": "things", "file": "ceiling-fan.glb", "size": [1.1, 1.27, 0.44], "colours": ["F4F1EA", "8A5A34", "5B6FA8"], "wheels": false, "opens": false, "reaches": false, "hangs": true},
     "lamp": {"group": "things", "file": "lamp.glb", "size": [0.44, 0.47, 1.52], "colours": ["FFE2A8", "E88F6A", "9CC3C9"], "wheels": false, "opens": false, "reaches": false},
     "window-frame": {"group": "things", "file": "window-frame.glb", "size": [1.48, 0.19, 1.3], "colours": ["8A5A34", "F4F1EA", "2F7F86"], "wheels": false, "opens": false, "reaches": false},
+    "workshop": {"group": "things", "file": "workshop.glb", "size": [6.15, 3.55, 3.23], "colours": ["D9D2BF", "7FA7C0", "E8C872"], "wheels": false, "opens": false, "reaches": false, "stand": [0.6, 1.0, 0.22]},
     "well": {"group": "things", "file": "well.glb", "size": [2.5, 2.5, 2.16], "colours": ["B7AFA2", "C98A68", "9FB3B8"], "wheels": false, "opens": false, "reaches": false},
     "rock": {"group": "things", "file": "rock.glb", "size": [1.99, 1.15, 0.83], "colours": ["8F8980", "A97F5E", "5F666E"], "wheels": false, "opens": false, "reaches": false},
     "bus-stop": {"group": "buildings", "file": "bus-stop.glb", "size": [3.7, 1.55, 2.56], "colours": ["D8432F", "2E7DB5", "2E8B57"], "wheels": false, "opens": false, "reaches": false},

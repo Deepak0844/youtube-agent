@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { needAble, needHeld, needSpout, stroke, swingPoint } from "../../engine-kit/mango-world/kit/maths.js";
+import { needAble, needHeld, needSpout, needStand, stroke, swingPoint } from "../../engine-kit/mango-world/kit/maths.js";
 
 // What things can do (cast.Thing and Person.hand_over in engine-kit/blender/kit/cast.py), read from the real catalogue.
 
@@ -18,6 +18,10 @@ describe("what a thing can do", () => {
   });
   it("pours only from a spout", () => {
     expect(() => needSpout(objects, "pot")).toThrow('"pot" has no spout. Objects that have one: hand-pump.');
+  });
+  it("stands an engine only on a thing with a stand", () => {
+    expect(() => needStand(objects, "table")).toThrow('"table" has no stand. Objects that have one: workshop.');
+    expect(() => needStand(objects, "workshop")).not.toThrow();
   });
 });
 
