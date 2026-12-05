@@ -38,7 +38,7 @@ async function walk(raw: { event?: string }, limit: number): Promise<AuditRow[]>
 
 describe("audit page data path (app role)", () => {
   it("runs_on_the_app_role", async () => {
-    expect((await db.pool.query("select current_user u")).rows[0].u).toBe("ytstudio_app");
+    expect((await db.pool.query("select current_user u")).rows[0].u).toBe("aistudio_app");
   });
 
   it("pages_newest_first_with_no_gaps_or_duplicates", async () => {

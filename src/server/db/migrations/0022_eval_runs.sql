@@ -17,4 +17,4 @@ create table if not exists llm_eval_runs (
   constraint llm_eval_runs_counts check (evidence_valid <= valid and valid <= topics)
 );
 create index if not exists llm_eval_runs_by_model on llm_eval_runs (model_id, started_at desc);
-revoke update, delete, truncate on llm_eval_runs from ytstudio_app;
+revoke update, delete, truncate on llm_eval_runs from aistudio_app;

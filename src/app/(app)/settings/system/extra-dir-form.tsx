@@ -13,7 +13,7 @@ export function ExtraDirForm({ current }: { current: string }) {
     <form action={run} data-testid="extra-dir-form" className="flex max-w-[60ch] flex-col gap-3">
       <div className="flex flex-col gap-1">
         <Label htmlFor="extra-dir">Extra backup folder</Label>
-        <Input id="extra-dir" name="dir" defaultValue={current} placeholder="/Volumes/MyDrive/ytstudio-backups" autoComplete="off" spellCheck={false} maxLength={400} />
+        <Input id="extra-dir" name="dir" defaultValue={current} placeholder="/Volumes/MyDrive/aistudio-backups" autoComplete="off" spellCheck={false} maxLength={400} />
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" variant="secondary" loading={pending}>Save</Button>

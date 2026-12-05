@@ -11,12 +11,12 @@ const run = promisify(execFile);
 const IMAGE_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.:/@-]{0,255}$/;
 /** The render image: RENDER_IMAGE from the environment (a prebuilt or registry image), else the local dev build. */
 export function renderImageName(env: Record<string, string | undefined>): string {
-  const v = env.RENDER_IMAGE ?? "ytstudio-render:dev";
+  const v = env.RENDER_IMAGE ?? "aistudio-render:dev";
   if (!IMAGE_RE.test(v)) throw new Error("RENDER_IMAGE is not a valid image reference.");
   return v;
 }
 export const RENDER_IMAGE = renderImageName(process.env);
-export const JOB_LABEL = "ytstudio.job";
+export const JOB_LABEL = "aistudio.job";
 const LOG_CAP = 1024 * 1024;
 const JOB_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
 const DEFAULT_LIMITS = { cpus: 4, memoryMb: 4096, pids: 512 };

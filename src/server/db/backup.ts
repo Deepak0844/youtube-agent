@@ -171,7 +171,7 @@ export async function backupNow(root: string, now: Date, deps: BackupDeps, opts:
 
 const save = (db: pg.Pool, r: BackupResult) => setSessionSettings(db, [{ key: "backup.last_run", value: r }], async () => undefined);
 
-const LOCK = "ytstudio.backup";
+const LOCK = "aistudio.backup";
 
 /** One backup at a time across every process (the Back up now button, the schedule, two workers). Returns null when another one holds the lock. */
 async function withBackupLock<T>(db: pg.Pool, work: () => Promise<T>): Promise<T | null> {

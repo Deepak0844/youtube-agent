@@ -33,7 +33,7 @@ export function AuthFrame({ title, lead, children }: { title: string; lead: stri
     <main className="flex min-h-dvh flex-1 flex-col gap-10 bg-ground px-4 py-5 sm:px-gutter lg:py-8">
       <div className="flex items-center gap-2 text-body font-semibold tracking-tight text-text">
         <Mark />
-        YT Studio
+        AI Studio
       </div>
       <div className="flex flex-1 items-center justify-center">
         <section className="flex w-full max-w-md flex-col gap-6 rounded-frame border border-border bg-page p-6 sm:p-8">

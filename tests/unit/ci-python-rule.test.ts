@@ -6,8 +6,8 @@ const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 
 describe("the no-Python rule", () => {
   it("leaves exactly the sound image out of the check", () => {
-    const skips = [...ci.matchAll(/^\s*\[ "\$tag" = "(ytstudio-[a-z-]+)" \] \|\| images\+=\("\$tag"\)$/gm)].map((m) => m[1]);
-    expect(skips).toEqual(["ytstudio-mango-sound"]);
+    const skips = [...ci.matchAll(/^\s*\[ "\$tag" = "(aistudio-[a-z-]+)" \] \|\| images\+=\("\$tag"\)$/gm)].map((m) => m[1]);
+    expect(skips).toEqual(["aistudio-mango-sound"]);
     expect(ci.match(/images\+=/g)).toHaveLength(1);
   });
   it("only that Dockerfile installs Python", () => {

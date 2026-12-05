@@ -21,7 +21,7 @@ export interface ThumbnailDeps {
   root: string;
   /** Runs the render container (docker here, or the render service). */
   runner: ContainerRunner;
-  /** This worker's id, put on every container as ytstudio.worker so the boot sweep spares a live worker's renders. */
+  /** This worker's id, put on every container as aistudio.worker so the boot sweep spares a live worker's renders. */
   workerId?: string;
 }
 

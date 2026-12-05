@@ -12,7 +12,7 @@ describe("theme choice", () => {
     expect(parseTheme(undefined)).toBe("system");
   });
   it("the head script only reads our cookie and only sets light or dark", () => {
-    expect(THEME_COOKIE).toBe("ytstudio-theme");
+    expect(THEME_COOKIE).toBe("aistudio-theme");
     expect(themeScript).toContain(THEME_COOKIE);
     expect(themeScript).toContain("(light|dark)");
     expect(themeScript).not.toMatch(/innerHTML|eval|fetch/);

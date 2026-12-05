@@ -1,5 +1,5 @@
 // Session cookie name, flags and parsing. Pure string work so the flags are unit-testable.
-export const SESSION_COOKIE = "ytstudio_session";
+export const SESSION_COOKIE = "aistudio_session";
 export const SESSION_MAX_AGE_S = 7 * 24 * 3600; // the 7-day absolute limit; the server still enforces idle expiry
 
 export function trustProxy(): boolean {

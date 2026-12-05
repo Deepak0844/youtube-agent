@@ -19,7 +19,7 @@ const rows = async () => (await db.ownerPool.query("select event, detail from au
 
 describe("recordAudit (runs on the app role)", () => {
   it("writes_with_only_insert_and_select_never_update_or_delete", async () => {
-    expect((await db.pool.query("select current_user u")).rows[0].u).toBe("ytstudio_app");
+    expect((await db.pool.query("select current_user u")).rows[0].u).toBe("aistudio_app");
     await recordAudit(db.pool, "setting.changed", { setting: "jobs.concurrent_jobs", from: 2, to: 3 });
     await recordAudit(db.pool, "vault.init");
     const page = await listAudit(db.pool, {});

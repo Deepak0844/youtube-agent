@@ -1,4 +1,4 @@
-// Draws the YT Studio icon (same shapes as src/app/favicon.ico: a timeline with a playhead) as PNGs for the PWA.
+// Draws the AI Studio icon (same shapes as src/app/favicon.ico: a timeline with a playhead) as PNGs for the PWA.
 // Run: node scripts/make-pwa-icons.mjs   Output goes to public/icons/ and is committed, so this is only for redraws.
 import sharp from "sharp";
 

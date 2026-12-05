@@ -11,7 +11,7 @@ test("unknown route is 404 for the owner and a login redirect for everyone else"
   const anon = await request.get("/nope", { maxRedirects: 0 });
   expect(anon.status()).toBe(307);
   const token = await mintSession();
-  const res = await request.get("/nope", { headers: { cookie: `ytstudio_session=${token}` } });
+  const res = await request.get("/nope", { headers: { cookie: `aistudio_session=${token}` } });
   expect(res.status()).toBe(404);
 });
 

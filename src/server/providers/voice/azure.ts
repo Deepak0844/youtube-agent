@@ -51,7 +51,7 @@ export function createAzureVoice(deps: CloudVoiceDeps & { region: string }): Voi
             "Ocp-Apim-Subscription-Key": key,
             "content-type": "application/ssml+xml",
             "X-Microsoft-OutputFormat": "audio-24khz-96kbitrate-mono-mp3",
-            "user-agent": "yt-studio",
+            "user-agent": "ai-studio",
           },
           body: ssml,
         }, signal);

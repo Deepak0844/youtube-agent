@@ -111,7 +111,7 @@ for (const [label, end] of Object.entries(END)) {
       await putSecret(db, makeKeyring(process.env.E2E_VAULT_MASTER_KEY!), "provider.openai.api_key", "sk-proj-SEEDED-STAYS-PUT-0z9y8x7w6v5u");
       const token = await mintSession();
       const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
-      await context.addCookies([{ name: "ytstudio_session", value: token, url: baseURL! }]);
+      await context.addCookies([{ name: "aistudio_session", value: token, url: baseURL! }]);
       const page = await context.newPage();
       try {
         await page.goto("/settings/keys");

@@ -7,7 +7,7 @@ import { createPool } from "@/server/db/pool";
 // owner (MIGRATE_DATABASE_URL), exactly like production.
 const sup = createPool(process.env.BOOTSTRAP_DATABASE_URL!);
 try {
-  await bootstrapRoles(sup, { ownerPassword: process.env.YTSTUDIO_OWNER_PASSWORD!, appPassword: process.env.YTSTUDIO_APP_PASSWORD! });
+  await bootstrapRoles(sup, { ownerPassword: process.env.AISTUDIO_OWNER_PASSWORD!, appPassword: process.env.AISTUDIO_APP_PASSWORD! });
 } finally {
   await sup.end();
 }

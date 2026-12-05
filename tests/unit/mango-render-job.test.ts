@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { imageFor, renderJobSchema, renderLimits, renderPlan, type RenderJob } from "@/server/render/render-job";
 
 const job = (over: Partial<RenderJob> = {}): RenderJob => ({
-  kind: "mango-render", name: "ytstudio-render-run1-abcd1234", inDir: "videos/v1/mango", outDir: "videos/v1/a1/draw-out", worker: "w-1",
+  kind: "mango-render", name: "aistudio-render-run1-abcd1234", inDir: "videos/v1/mango", outDir: "videos/v1/a1/draw-out", worker: "w-1",
   config: { timeoutS: 7200, cpus: 2, memoryMb: 3000, pids: 512 }, film: { size: "1080x1920", job: { kind: "video", fps: 24, workers: 2 } }, ...over,
 });
 const at = { host: { cpus: 4, memoryMb: 8192 }, imageRef: "sha256:" + "a".repeat(64), inDir: "/d/in", outDir: "/d/out" };
@@ -46,6 +46,6 @@ describe("the drawing job", () => {
     expect(renderJobSchema.safeParse(job({ kind: "thumbnail" })).success).toBe(false);
   });
   it("has its own image", () => {
-    expect(imageFor("mango-render", {})).toBe("ytstudio-mango-render:dev");
+    expect(imageFor("mango-render", {})).toBe("aistudio-mango-render:dev");
   });
 });

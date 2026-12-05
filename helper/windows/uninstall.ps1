@@ -1,5 +1,5 @@
 # Removes the render helper task. Your films stay.
 $ErrorActionPreference = "SilentlyContinue"
-Stop-ScheduledTask -TaskName "ytstudio-render"
-Unregister-ScheduledTask -TaskName "ytstudio-render" -Confirm:$false
+Stop-ScheduledTask -TaskName "aistudio-render"
+Unregister-ScheduledTask -TaskName "aistudio-render" -Confirm:$false
 Write-Host "render helper removed"

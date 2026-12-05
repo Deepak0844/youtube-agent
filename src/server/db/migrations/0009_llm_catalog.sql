@@ -46,7 +46,7 @@ create table if not exists model_catalog_defaults (
   note text not null default 'Suggestion only. Check the provider page for the current price before enabling.'
 );
 
-revoke insert, update, delete, truncate on model_catalog_defaults from ytstudio_app;
+revoke insert, update, delete, truncate on model_catalog_defaults from aistudio_app;
 
 insert into model_catalog_defaults (id, provider, model_id, label, base_url, is_free, capabilities, note) values
   ('anthropic-sonnet', 'anthropic', 'claude-sonnet-4-5', 'Claude Sonnet', null, false,

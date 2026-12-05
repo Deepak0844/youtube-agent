@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { buildDockerArgs } from "@/server/render/runner";
 
 // A small host (like a 2-CPU CI runner) is simulated by injecting what the daemon reports.
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "ytstudio-limits-")));
+const root = realpathSync(mkdtempSync(path.join(tmpdir(), "aistudio-limits-")));
 const jobDir = path.join(root, "videos", "j1");
 mkdirSync(jobDir, { recursive: true });
 afterAll(() => rmSync(root, { recursive: true, force: true }));

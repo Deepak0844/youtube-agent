@@ -192,7 +192,7 @@ describe("production needs only the own services that exist before any entry cou
     expect(matchLocalService(["localhost:11434"], new URL("http://localhost:11434/"), new Set(), { NODE_ENV: "production", ...ready })).toBe(true);
   });
   it("an own-service port can still never be listed as a local service (the database, Redis and search of this install)", () => {
-    const env = { NODE_ENV: "production", ...ready, DATABASE_URL: "postgres://u:p@postgres:5432/ytstudio", REDIS_URL: "redis://redis:6379" };
+    const env = { NODE_ENV: "production", ...ready, DATABASE_URL: "postgres://u:p@postgres:5432/aistudio", REDIS_URL: "redis://redis:6379" };
     for (const port of [5432, 6379, 8080]) {
       const r = validateLocalService(`host.docker.internal:${port}`, ownServicePorts(env), env);
       expect(r.ok, String(port)).toBe(false);

@@ -75,7 +75,7 @@ describe("trimmedWav (a film line)", () => {
     copyFileSync(process.env.FILM_L02_WAV!, path.join(dir, "real.wav"));
     const inImage = {
       audioRoot: "",
-      runChild: (s: ChildSpec) => runChild({ ...s, command: "docker", args: ["run", "--rm", "--network", "none", "--user", `${process.getuid!()}`, "-v", `${dir}:${dir}`, "-w", dir, "--entrypoint", s.command, "ytstudio-app:dev", ...s.args] }),
+      runChild: (s: ChildSpec) => runChild({ ...s, command: "docker", args: ["run", "--rm", "--network", "none", "--user", `${process.getuid!()}`, "-v", `${dir}:${dir}`, "-w", dir, "--entrypoint", s.command, "aistudio-app:dev", ...s.args] }),
     };
     await trimmedWav(inImage as typeof mix, ctx(), path.join(dir, "real.wav"), path.join(dir, "real-out.wav"));
     expect(Math.abs(lufs(path.join(dir, "real-out.wav")) + 16)).toBeLessThan(4);

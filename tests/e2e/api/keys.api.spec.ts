@@ -43,7 +43,7 @@ const snapshot = async () => ({
 // Calls a Server Action the way the browser does: Next-Action header plus a React "reply" body (args [prevState, FormData]).
 // Without this the POST would not reach the action at all, and "refused" would prove nothing (see the positive control below).
 const post = (request: APIRequestContext, name: string, headers: Record<string, string>, provider = "openai") => {
-  const boundary = "----ytstudioE2eBoundary";
+  const boundary = "----aistudioE2eBoundary";
   const part = (n: string, v: string) => `--${boundary}\r\nContent-Disposition: form-data; name="${n}"\r\n\r\n${v}\r\n`;
   const body = part("_1_provider", provider) + part("_1_value", KEY) + part("0", JSON.stringify([{}, "$K1"])) + `--${boundary}--\r\n`;
   return request.post("/settings/keys", {
@@ -57,7 +57,7 @@ test("positive control: the same request with a valid session really runs the ac
   const token = await mintSession();
   const before = await snapshot();
   expect(before.secrets).toHaveLength(1);
-  const res = await post(request, "removeKeyAction", { origin: ORIGIN, cookie: `ytstudio_session=${token}` });
+  const res = await post(request, "removeKeyAction", { origin: ORIGIN, cookie: `aistudio_session=${token}` });
   expect(res.status()).toBe(200);
   const after = await snapshot();
   expect(after.secrets).toHaveLength(0);
@@ -83,7 +83,7 @@ for (const [label, make] of SESSIONS) {
     test(`${name} with ${label} changes nothing (seeded key and audit log untouched)`, async ({ request }) => {
       const before = await snapshot();
       const token = await make();
-      const res = await post(request, name, { origin: ORIGIN, ...(token ? { cookie: `ytstudio_session=${token}` } : {}) });
+      const res = await post(request, name, { origin: ORIGIN, ...(token ? { cookie: `aistudio_session=${token}` } : {}) });
       const body = await res.text();
       expect(body).not.toContain(KEY);
       expect(body).not.toContain(SEEDED);
@@ -97,7 +97,7 @@ for (const [label, make] of SESSIONS) {
 test("a foreign origin is refused even with a valid session", async ({ request }) => {
   const token = await mintSession();
   const before = await snapshot();
-  const res = await post(request, "setKeyAction", { origin: "http://evil.test", cookie: `ytstudio_session=${token}` });
+  const res = await post(request, "setKeyAction", { origin: "http://evil.test", cookie: `aistudio_session=${token}` });
   expect(await res.text()).not.toContain("Saved.");
   expect(await snapshot()).toEqual(before);
 });

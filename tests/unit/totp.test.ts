@@ -86,8 +86,8 @@ describe("base32 / secret", () => {
 
 describe("otpauthUri", () => {
   it("has the expected shape", () => {
-    expect(otpauthUri("ABC234", "alice", "YT Studio")).toBe(
-      "otpauth://totp/YT%20Studio:alice?secret=ABC234&issuer=YT%20Studio&algorithm=SHA1&digits=6&period=30",
+    expect(otpauthUri("ABC234", "alice", "AI Studio")).toBe(
+      "otpauth://totp/AI%20Studio:alice?secret=ABC234&issuer=AI%20Studio&algorithm=SHA1&digits=6&period=30",
     );
   });
   it("percent-encodes special characters", () => {

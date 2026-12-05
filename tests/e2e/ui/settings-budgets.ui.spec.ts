@@ -42,7 +42,7 @@ test("a visitor without a session sees no budget content", async ({ browser, bas
 test("a session that ends before Save is refused and the cap does not change", async ({ browser, baseURL }) => {
   const token = await mintSession();
   const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
-  await context.addCookies([{ name: "ytstudio_session", value: token, url: baseURL! }]);
+  await context.addCookies([{ name: "aistudio_session", value: token, url: baseURL! }]);
   const page = await context.newPage();
   try {
     await open(page);

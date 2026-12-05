@@ -1,22 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { INIT_STEPS, refuseInit, stepOutcome } from "@/server/core/compose-setup";
 
-const good = { POSTGRES_PASSWORD: "p".repeat(20), YTSTUDIO_OWNER_PASSWORD: "o".repeat(20), YTSTUDIO_APP_PASSWORD: "a".repeat(20), YTSTUDIO_BACKUP_PASSWORD: "b".repeat(20), VAULT_MASTER_KEY: "k".repeat(44) };
+const good = { POSTGRES_PASSWORD: "p".repeat(20), AISTUDIO_OWNER_PASSWORD: "o".repeat(20), AISTUDIO_APP_PASSWORD: "a".repeat(20), AISTUDIO_BACKUP_PASSWORD: "b".repeat(20), VAULT_MASTER_KEY: "k".repeat(44) };
 
 describe("compose first-run setup", () => {
   it("accepts real secrets", () => expect(refuseInit(good)).toBeNull());
   it("refuses CHANGE_ME or missing secrets, naming the first one", () => {
-    expect(refuseInit({ ...good, YTSTUDIO_OWNER_PASSWORD: "CHANGE_ME" })).toBe("Set real passwords in .env: YTSTUDIO_OWNER_PASSWORD is still CHANGE_ME.");
+    expect(refuseInit({ ...good, AISTUDIO_OWNER_PASSWORD: "CHANGE_ME" })).toBe("Set real passwords in .env: AISTUDIO_OWNER_PASSWORD is still CHANGE_ME.");
     expect(refuseInit({ ...good, POSTGRES_PASSWORD: undefined })).toBe("Set real passwords in .env: POSTGRES_PASSWORD is missing.");
     expect(refuseInit({ ...good, VAULT_MASTER_KEY: "" })).toBe("Set real passwords in .env: VAULT_MASTER_KEY is missing.");
-    expect(refuseInit({ ...good, YTSTUDIO_BACKUP_PASSWORD: undefined })).toBe("Set real passwords in .env: YTSTUDIO_BACKUP_PASSWORD is missing.");
+    expect(refuseInit({ ...good, AISTUDIO_BACKUP_PASSWORD: undefined })).toBe("Set real passwords in .env: AISTUDIO_BACKUP_PASSWORD is missing.");
     expect(refuseInit({})).toContain("POSTGRES_PASSWORD");
   });
   it("refuses a password that would break a database URL, naming it", () => {
     for (const bad of ["p@ss-word-long-enough", "pass/word", "pass:word", "pass word", "päss"]) {
-      expect(refuseInit({ ...good, YTSTUDIO_APP_PASSWORD: bad }), bad).toBe("YTSTUDIO_APP_PASSWORD in .env may only use letters, digits and - _ . ~ (it goes into a database address).");
+      expect(refuseInit({ ...good, AISTUDIO_APP_PASSWORD: bad }), bad).toBe("AISTUDIO_APP_PASSWORD in .env may only use letters, digits and - _ . ~ (it goes into a database address).");
     }
-    expect(refuseInit({ ...good, YTSTUDIO_APP_PASSWORD: "Abc-123_x.y~z" })).toBeNull();
+    expect(refuseInit({ ...good, AISTUDIO_APP_PASSWORD: "Abc-123_x.y~z" })).toBeNull();
   });
   it("does not ask for the render service token: the init job never receives it (the service checks its own token)", () => {
     expect(refuseInit({ ...good, RENDER_RUNNER_TOKEN: undefined })).toBeNull();

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import nextConfig from "../../next.config";
 import { proxy } from "@/proxy";
 
-const COOKIE = "ytstudio_session=abc123";
+const COOKIE = "aistudio_session=abc123";
 const req = (path: string, o: { method?: string; headers?: Record<string, string> } = {}) =>
   new NextRequest(`http://127.0.0.1:3000${path}`, { method: o.method ?? "GET", headers: { host: "127.0.0.1:3000", ...(o.headers ?? {}) } });
 /** A Server Function call: a POST carrying the Next-Action header. */

@@ -7,8 +7,8 @@ import { JOB_LABEL, lockFlags, renderImageName, type HostLimits } from "./runner
 // The pure part of a render: how a job becomes the exact `docker run` arguments of the locked-down render container (ADR 0003, 0009).
 // No IO here, so the worker (native) and the render service (compose) build byte-identical commands from the same code.
 
-export const NAME_PREFIX = "ytstudio-render-";
-export const WORKER_LABEL = "ytstudio.worker";
+export const NAME_PREFIX = "aistudio-render-";
+export const WORKER_LABEL = "aistudio.worker";
 export const WORKER_ID = /^[A-Za-z0-9_.-]{1,64}$/;
 /** What the docker CLI may print back from a render. */
 export const MAX_OUTPUT_BYTES = 256 * 1024;
@@ -80,8 +80,8 @@ const FILM_FLAGS: readonly string[] = ["--ulimit", `fsize=${1024 ** 3}:${1024 **
 
 /** The image of a kind, from the settings of whoever runs it. A job never names an image. */
 export function imageFor(kind: RenderKind, env: Record<string, string | undefined>): string {
-  if (kind === "mango-sound") return renderImageName({ RENDER_IMAGE: env.MANGO_SOUND_IMAGE ?? "ytstudio-mango-sound:dev" });
-  if (kind === "mango-render") return renderImageName({ RENDER_IMAGE: env.MANGO_RENDER_IMAGE ?? "ytstudio-mango-render:dev" });
+  if (kind === "mango-sound") return renderImageName({ RENDER_IMAGE: env.MANGO_SOUND_IMAGE ?? "aistudio-mango-sound:dev" });
+  if (kind === "mango-render") return renderImageName({ RENDER_IMAGE: env.MANGO_RENDER_IMAGE ?? "aistudio-mango-render:dev" });
   return renderImageName(env);
 }
 
@@ -97,7 +97,7 @@ export const renderJobSchema = z
   .object({
     kind: z.enum(RENDER_KINDS),
     /** Container name: the render prefix and a short safe tail. */
-    name: z.string().regex(/^ytstudio-render-[A-Za-z0-9_.-]{1,60}$/),
+    name: z.string().regex(/^aistudio-render-[A-Za-z0-9_.-]{1,60}$/),
     inDir: relativeFolder,
     outDir: relativeFolder,
     worker: z.string().regex(WORKER_ID).optional(),
@@ -158,7 +158,7 @@ export function renderLimits(kind: RenderKind, c: RenderJob["config"]): { timeou
 /** The name of a render container: the render prefix and a short safe tail (the same pattern a job's name must match). */
 export const RENDER_NAME = new RegExp(`^${NAME_PREFIX}[A-Za-z0-9_.-]{1,60}$`);
 
-/** Parses `docker ps --format '{{.Names}} {{.Label "ytstudio.worker"}}'` into render containers; anything malformed is skipped. */
+/** Parses `docker ps --format '{{.Names}} {{.Label "aistudio.worker"}}'` into render containers; anything malformed is skipped. */
 export function parseRenderContainers(out: string): Array<{ name: string; worker: string }> {
   const rows: Array<{ name: string; worker: string }> = [];
   for (const line of out.split("\n")) {

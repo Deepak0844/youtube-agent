@@ -18,7 +18,7 @@ const runner = createDockerRunner({ runChild: (s) => runChild(s) });
 let root: string;
 beforeAll(async () => {
   await assertDockerUp();
-  await run("docker", ["image", "inspect", "ytstudio-mango-sound:dev"]);
+  await run("docker", ["image", "inspect", "aistudio-mango-sound:dev"]);
   root = realpathSync(mkdtempSync(path.join(tmpdir(), "msnd-")));
 }, 60_000);
 afterAll(() => removeStorageRoot(root));
@@ -38,7 +38,7 @@ async function film(id: string, mixPy?: string) {
   }) as unknown as StageContext;
   return { dir, attemptDir, ctx };
 }
-const leftovers = async (id: string) => (await run("docker", ["ps", "-aq", "--filter", `name=ytstudio-render-${id}-`])).stdout.trim();
+const leftovers = async (id: string) => (await run("docker", ["ps", "-aq", "--filter", `name=aistudio-render-${id}-`])).stdout.trim();
 const go = (f: Awaited<ReturnType<typeof film>>, timeoutS?: number) => mixAndJoin(f.ctx(timeoutS), { runner, filmDir: f.dir, fps: 24, grain: 2 });
 
 describe("film sound container", () => {

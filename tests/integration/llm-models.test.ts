@@ -27,7 +27,7 @@ const refused = (p: Promise<unknown>) => expect(p).rejects.toBeInstanceOf(Catalo
 
 describe("catalog on the app role", () => {
   it("runs_as_the_app_role_and_creates_reads_updates_deletes", async () => {
-    expect((await db.pool.query("select current_user u")).rows[0].u).toBe("ytstudio_app");
+    expect((await db.pool.query("select current_user u")).rows[0].u).toBe("aistudio_app");
     const m = await createModel(db.pool, paid, session);
     expect(m.endpointKind).toBe("hosted");
     expect((await listModels(db.pool)).map((x) => x.label)).toEqual(["Paid one"]);
@@ -141,7 +141,7 @@ describe("stored prices cannot be tampered into a free ride (app role)", () => {
     }
   });
   it("the_app_role_has_no_trigger_or_references_on_the_suggestions", async () => {
-    const r = await db.pool.query("select has_table_privilege('ytstudio_app','model_catalog_defaults','TRIGGER') t, has_table_privilege('ytstudio_app','model_catalog_defaults','REFERENCES') r");
+    const r = await db.pool.query("select has_table_privilege('aistudio_app','model_catalog_defaults','TRIGGER') t, has_table_privilege('aistudio_app','model_catalog_defaults','REFERENCES') r");
     expect(r.rows[0]).toEqual({ t: false, r: false });
   });
 });

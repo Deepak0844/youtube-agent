@@ -83,9 +83,9 @@ test("head_has_headers_and_no_body", async ({ request }) => {
 
 test("a_session_cookie_neither_helps_nor_is_needed", async ({ request }) => {
   const token = await mintSession();
-  const withCookie = await rec(await request.get(`/api/media/videos/${VID}/final.mp4`, { headers: { cookie: `ytstudio_session=${token}` } }));
+  const withCookie = await rec(await request.get(`/api/media/videos/${VID}/final.mp4`, { headers: { cookie: `aistudio_session=${token}` } }));
   expect(withCookie.status()).toBe(403);
-  const signed = await rec(await request.get(url(`videos/${VID}/final.mp4`), { headers: { cookie: "ytstudio_session=garbage" } }));
+  const signed = await rec(await request.get(url(`videos/${VID}/final.mp4`), { headers: { cookie: "aistudio_session=garbage" } }));
   expect(signed.status()).toBe(200);
 });
 

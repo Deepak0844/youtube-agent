@@ -8,6 +8,7 @@ const KEY_BYTES = 32;
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
 const MAX_PLAIN_BYTES = 64 * 1024;
+// Kept as "ytstudio" on purpose after the AI Studio rename: it is bound into every saved secret, so changing it would lose them all.
 const AAD_PREFIX = "ytstudio-vault:v1";
 
 export type VaultErrorCode = "bad_key" | "wrong_key" | "decrypt_failed" | "bad_input" | "not_found";

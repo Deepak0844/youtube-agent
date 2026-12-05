@@ -34,11 +34,11 @@ describe("scripts/compose-up.ts", () => {
     writeFileSync(file, "POSTGRES_PASSWORD=mine\nVAULT_MASTER_KEY=keep\n", { mode: 0o600 });
     const r = run(dir);
     expect(r.status).toBe(0);
-    expect(r.stdout).toContain("Added YTSTUDIO_BACKUP_PASSWORD");
+    expect(r.stdout).toContain("Added AISTUDIO_BACKUP_PASSWORD");
     expect(r.stdout).toContain("Added RENDER_RUNNER_TOKEN");
     const text = readFileSync(file, "utf8");
     expect(text.startsWith("POSTGRES_PASSWORD=mine\nVAULT_MASTER_KEY=keep\n")).toBe(true);
-    expect(text).toMatch(/^YTSTUDIO_BACKUP_PASSWORD=\S{32}$/m);
+    expect(text).toMatch(/^AISTUDIO_BACKUP_PASSWORD=\S{32}$/m);
     expect(text).toMatch(/^RENDER_RUNNER_TOKEN=[A-Za-z0-9_-]{32}$/m);
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(run(dir).stdout).not.toContain("Added"); // second run: nothing to add
@@ -46,10 +46,10 @@ describe("scripts/compose-up.ts", () => {
   it("never overwrites an existing .env", () => {
     const dir = tmp();
     const file = path.join(dir, ".env");
-    writeFileSync(file, "POSTGRES_PASSWORD=mine\nYTSTUDIO_BACKUP_PASSWORD=mine2\nRENDER_RUNNER_TOKEN=mine3\nRENDER_HELPER_TOKEN=mine4\n", { mode: 0o600 });
+    writeFileSync(file, "POSTGRES_PASSWORD=mine\nAISTUDIO_BACKUP_PASSWORD=mine2\nRENDER_RUNNER_TOKEN=mine3\nRENDER_HELPER_TOKEN=mine4\n", { mode: 0o600 });
     const r = run(dir);
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("Using existing .env");
-    expect(readFileSync(file, "utf8")).toBe("POSTGRES_PASSWORD=mine\nYTSTUDIO_BACKUP_PASSWORD=mine2\nRENDER_RUNNER_TOKEN=mine3\nRENDER_HELPER_TOKEN=mine4\n");
+    expect(readFileSync(file, "utf8")).toBe("POSTGRES_PASSWORD=mine\nAISTUDIO_BACKUP_PASSWORD=mine2\nRENDER_RUNNER_TOKEN=mine3\nRENDER_HELPER_TOKEN=mine4\n");
   });
 });

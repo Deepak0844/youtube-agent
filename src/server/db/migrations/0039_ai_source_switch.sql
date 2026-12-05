@@ -38,4 +38,4 @@ create table if not exists claude_code_status (
   test_at timestamptz
 );
 insert into claude_code_status (id) values (true) on conflict (id) do nothing;
-revoke insert, delete, truncate on claude_code_status from ytstudio_app;
+revoke insert, delete, truncate on claude_code_status from aistudio_app;

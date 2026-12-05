@@ -46,7 +46,7 @@ export async function testWebhookAction(_prev: FormState, form: FormData): Promi
   const bad = checkWebhookUrl(url);
   if (bad) return { error: bad };
   try {
-    await createWebhookPort(url).send({ title: "YT Studio test", text: "This is a test message.", message: "YT Studio test: This is a test message." });
+    await createWebhookPort(url).send({ title: "AI Studio test", text: "This is a test message.", message: "AI Studio test: This is a test message." });
     return { ok: true, message: "Test message sent." };
   } catch {
     return { error: "The test message did not go through. The address may be private, wrong or down." };
