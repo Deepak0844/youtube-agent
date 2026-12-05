@@ -7,3 +7,5 @@ export const FLOW: number;
 export function pathLength(points: Point[]): number;
 export function atDistance(points: Point[], s: number): Point;
 export function beads(points: Point[], t: number, amount: number, n: number): [Point, Point][];
+export const COMPUTER_PATHS: string[];
+export function computerState(o: { form: string; open?: number; power?: boolean; spun?: number; data?: Record<string, number> | null; heat?: number; out?: number }): { open: number; fan: number; data: Record<string, number>; heat: number; out: number };

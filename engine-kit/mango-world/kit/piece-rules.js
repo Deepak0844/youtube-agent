@@ -64,3 +64,20 @@ export function beads(points, t, amount, n) {
     return [atDistance(points, s), b.map((v, i) => (v - a[i]) / d)];
   });
 }
+
+export const COMPUTER_PATHS = ["network-board", "storage-memory", "memory-processor", "processor-network"];
+
+/** What a computer shows now. Off: the fan stands, no data moves, nothing is hot. */
+export function computerState({ form, open = 0, power = false, spun = 0, data = null, heat = 0, out = 0 }) {
+  if (form !== "desktop" && form !== "server") throw new Error(`computer form is "desktop" or "server", not "${form}".`);
+  if (out && form !== "server") throw new Error("only a server slides out: leave out out=.");
+  amount("open", open);
+  amount("heat", heat);
+  amount("out", out);
+  const paths = { ...(data ?? {}) };
+  for (const path of Object.keys(paths)) {
+    if (!COMPUTER_PATHS.includes(path)) throw new Error(`"${path}" is not a path of the computer. Paths: ${COMPUTER_PATHS.join(", ")}.`);
+  }
+  if (!power) return { open, fan: 0, data: {}, heat: 0, out };
+  return { open, fan: (((spun * 360) % 360) + 360) % 360, data: paths, heat, out };
+}
