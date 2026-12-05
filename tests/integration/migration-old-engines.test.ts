@@ -92,3 +92,20 @@ describe("migration 0129", () => {
     expect((await q("select scope from media_routes where scope like 'kind:%' order by scope")).rows.map((r) => r.scope)).toEqual(["kind:ai"]);
   });
 });
+
+describe("migration 0130", () => {
+  const sql = readFileSync("src/server/db/migrations/0130_mango_breaker_stages.sql", "utf8");
+  const stages = async () => (await db.ownerPool.query("select value from settings where key = 'breaker.stages'")).rows[0].value;
+  it("moves the old default breaker list to the Mango steps, keeps a list the owner changed, drops the old rows, and is safe to run twice", async () => {
+    expect(await stages()).toEqual(["draft", "look", "render"]);
+    await db.ownerPool.query("update settings set value = '[\"draft\",\"build\",\"voice\"]'::jsonb where key = 'breaker.stages'");
+    await db.ownerPool.query("insert into breakers (stage) values ('build'), ('voice'), ('draft') on conflict (stage) do nothing");
+    await db.ownerPool.query(sql);
+    await db.ownerPool.query(sql);
+    expect(await stages()).toEqual(["draft", "look", "render"]);
+    expect((await db.ownerPool.query("select stage from breakers order by stage")).rows.map((r) => r.stage)).toEqual(["draft"]);
+    await db.ownerPool.query("update settings set value = '[\"draft\"]'::jsonb where key = 'breaker.stages'");
+    await db.ownerPool.query(sql);
+    expect(await stages()).toEqual(["draft"]);
+  });
+});

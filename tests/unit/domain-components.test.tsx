@@ -28,13 +28,9 @@ const mk = (format: "short" | "long", states: Record<string, Partial<StageState>
   stagesFor(format).map((s) => ({ ...s, state: "todo" as const, ...(states[s.key] ?? {}) }));
 
 describe("stages (Doc 2 §4.1)", () => {
-  it("short has eight segments, no Outline", () => {
-    expect(stagesFor("short").map((s) => s.label)).toEqual(["Draft", "Build", "Voice", "Render", "Sound", "Check", "Review", "Publish"]);
-  });
-  it("long adds Outline first", () => {
-    const l = stagesFor("long").map((s) => s.label);
-    expect(l).toHaveLength(9);
-    expect(l[0]).toBe("Outline");
+  it("a film has six segments, the same for shorts and long videos", () => {
+    expect(stagesFor("short").map((s) => s.label)).toEqual(["Draft", "Look", "Render", "Check", "Review", "Publish"]);
+    expect(stagesFor("long")).toEqual(stagesFor("short"));
   });
 });
 
@@ -46,27 +42,26 @@ describe("CutStrip", () => {
         aspect="9:16"
         stages={mk("short", {
           draft: { state: "done" },
-          build: { state: "done" },
-          voice: { state: "running", progress: 40 },
-          render: { state: "held", gate: "cost" },
-          sound: { state: "failed" },
+          look: { state: "held", gate: "look" },
+          render: { state: "running", progress: 40 },
+          check: { state: "failed" },
         })}
       />,
     );
     const list = screen.getByRole("list", { name: /stages/i });
     const items = within(list).getAllByRole("listitem");
-    expect(items).toHaveLength(8);
+    expect(items).toHaveLength(6);
     expect(items[0]!.textContent).toMatch(/draft.*done/i);
-    expect(items[2]!.textContent).toMatch(/voice.*running.*40%/i);
-    expect(items[3]!.textContent).toMatch(/render.*held.*cost/i);
-    expect(items[4]!.textContent).toMatch(/sound.*failed/i);
-    expect(items[5]!.textContent).toMatch(/check.*waiting/i);
+    expect(items[1]!.textContent).toMatch(/look.*held.*look/i);
+    expect(items[2]!.textContent).toMatch(/render.*running.*40%/i);
+    expect(items[3]!.textContent).toMatch(/check.*failed/i);
+    expect(items[4]!.textContent).toMatch(/review.*waiting/i);
     expect(items[2]!.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow")).toBe("40");
-    expect(items[4]!.querySelector("svg")).not.toBeNull(); // cross shape
-    expect(items[3]!.getAttribute("data-state")).toBe("held");
+    expect(items[3]!.querySelector("svg")).not.toBeNull(); // cross shape
+    expect(items[1]!.getAttribute("data-state")).toBe("held");
   });
   it("tells states apart by shape too", () => {
-    render(<CutStrip format="short" aspect="9:16" stages={mk("short", { draft: { state: "done" }, build: { state: "held", gate: "script" } })} />);
+    render(<CutStrip format="short" aspect="9:16" stages={mk("short", { draft: { state: "done" }, look: { state: "held", gate: "look" } })} />);
     const items = screen.getAllByRole("listitem");
     const seg = (i: number) => items[i]!.querySelector("[data-seg]")!.className;
     expect(seg(0)).not.toEqual(seg(1));
@@ -80,7 +75,7 @@ describe("CutStrip", () => {
     const stages = mk("long", { render: { state: "running", progress: 50, chapters: ["done", "running", "todo", "todo", "todo"] } });
     const { container } = render(<CutStrip format="long" aspect="16:9" stages={stages} />);
     expect(container.querySelectorAll("[data-chapter]")).toHaveLength(5);
-    expect(screen.getAllByRole("listitem").length).toBeGreaterThanOrEqual(9);
+    expect(screen.getAllByRole("listitem").length).toBeGreaterThanOrEqual(6);
   });
   it("short videos never draw chapters", () => {
     const { container } = render(<CutStrip format="short" aspect="9:16" stages={mk("short")} />);

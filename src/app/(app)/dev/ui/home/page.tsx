@@ -27,7 +27,7 @@ async function Owned() {
 }
 
 // Stages before the held one are done; the held one carries the gate. Gate names are the stage that asks.
-const HOLD_AT: Record<string, string> = { outline: "outline", script: "draft", cost: "build", video: "review" };
+const HOLD_AT: Record<string, string> = { script: "draft", look: "look", video: "review" };
 
 function stagesOf(v: SampleVideo): CutStage[] {
   const defs = stagesFor(v.format);

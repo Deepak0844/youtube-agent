@@ -11,7 +11,7 @@ export const BAD_FORM = "That request was not understood. Nothing was changed.";
 
 export const QUEUE_GATES = ["outline", "script", "look", "cost", "video", "evidence", "publish"] as const;
 export type QueueGate = (typeof QUEUE_GATES)[number];
-export const BREAKER_STAGES = ["draft", "build", "voice"] as const;
+export const BREAKER_STAGES = ["draft", "look", "render"] as const; // the Mango steps that call paid services
 export type BreakerStage = (typeof BREAKER_STAGES)[number];
 
 /** The decisions the page offers. raise_cap_and_rerun needs a budget scope the page cannot name yet (Phase 3). */
