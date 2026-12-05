@@ -6,6 +6,8 @@ export type WatermarkKind = "text" | "logo";
 export const WATERMARK_TEXT_MAX = 40;
 export const WATERMARK_MAX_BYTES = 1_048_576;
 const MAX_SIDE = 4000;
+/** Another app's name or link on the picture: Instagram shows such Reels to fewer people, and the same film goes there too. */
+const OTHER_APP = /youtu\.?be|tiktok|https?:|www\.|\.com\b/i;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 export interface Watermark { kind: WatermarkKind; corner: WatermarkCorner; text: string; png: Buffer }
@@ -31,6 +33,7 @@ export function parseWatermark(raw: WatermarkInput): Parsed {
   const text = raw.kind === "text" ? raw.text.trim() : "";
   if (raw.kind === "text") {
     if (!text || text.length > WATERMARK_TEXT_MAX || /[\r\n]/.test(text)) return no(`Enter one line of 1 to ${WATERMARK_TEXT_MAX} characters.`);
+    if (OTHER_APP.test(text)) return no("Leave out YouTube, TikTok and links: Instagram shows Reels with another app's name to fewer people. Use the channel name or @handle.");
     if (!raw.png) return no("The text could not be turned into a picture. Try again.");
   }
   const why = raw.png ? pngProblem(raw.png) : null;
