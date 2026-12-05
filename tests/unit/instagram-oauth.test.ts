@@ -5,7 +5,8 @@ describe("login addresses", () => {
   it("Facebook login asks for the publish scopes, state and redirect", () => {
     const u = new URL(buildFacebookAuthUrl({ appId: "1234567890", redirectUri: "http://localhost:3000/api/oauth/meta/callback", state: "S" }));
     expect(u.origin + u.pathname).toBe("https://www.facebook.com/v27.0/dialog/oauth");
-    expect(u.searchParams.get("scope")).toBe("instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement");
+    expect(u.searchParams.get("scope")).toBe("instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement,business_management");
+    expect(u.searchParams.get("extras")).toBeNull();
     expect(u.searchParams.get("state")).toBe("S");
     expect(u.searchParams.get("redirect_uri")).toBe("http://localhost:3000/api/oauth/meta/callback");
     expect(u.searchParams.get("response_type")).toBe("code");

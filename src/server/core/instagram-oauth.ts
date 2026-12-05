@@ -2,7 +2,7 @@
 import { redirectUriFor } from "./google-app";
 import { GRAPH_VERSION } from "./meta-app";
 
-export const FACEBOOK_SCOPES = ["instagram_basic", "instagram_content_publish", "pages_show_list", "pages_read_engagement"] as const;
+export const FACEBOOK_SCOPES = ["instagram_basic", "instagram_content_publish", "pages_show_list", "pages_read_engagement", "business_management"] as const;
 export const INSTAGRAM_SCOPES = ["instagram_business_basic", "instagram_business_content_publish"] as const;
 export const META_CALLBACK = { facebook: "/api/oauth/meta/callback", instagram: "/api/oauth/instagram/callback" } as const;
 export type IgWay = keyof typeof META_CALLBACK;
@@ -15,9 +15,16 @@ export function metaRedirectUri(appUrl: string | undefined, way: IgWay): { ok: t
   return r.ok ? { ok: true, uri: new URL(r.uri).origin + META_CALLBACK[way] } : r;
 }
 
+/** Facebook login. No IG_API_ONBOARDING extras: that Meta step loops on an account already linked to a Page (seen 2026-12-05). */
 export function buildFacebookAuthUrl(a: { appId: string; redirectUri: string; state: string }): string {
   const u = new URL(`https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth`);
-  u.search = new URLSearchParams({ client_id: a.appId, redirect_uri: a.redirectUri, state: a.state, response_type: "code", scope: FACEBOOK_SCOPES.join(",") }).toString();
+  u.search = new URLSearchParams({
+    client_id: a.appId,
+    redirect_uri: a.redirectUri,
+    state: a.state,
+    response_type: "code",
+    scope: FACEBOOK_SCOPES.join(","),
+  }).toString();
   return u.toString();
 }
 
