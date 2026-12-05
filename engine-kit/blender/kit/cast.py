@@ -88,6 +88,7 @@ class Library:
                 for name, entry in json.load(f).items():
                     self.catalog["objects"].setdefault(name, entry)
         self._moves = None
+        self._animal_moves = {}
         self._once = {}
 
     def adopt(self, name, parts, entry):
@@ -161,6 +162,20 @@ class Library:
                 bpy.data.objects.remove(o)
             self._moves = found
         return self._moves
+
+    def animal_moves(self, name):
+        """{move or "mood-<m>": {bone: [(turn, shift), ...]}}, read once per animal from its own file."""
+        if name not in self._animal_moves:
+            had = set(bpy.data.actions)
+            objs = self.load(self.catalog["animals"][name]["file"])
+            found = {}
+            for act in [a for a in bpy.data.actions if a not in had]:
+                found[act.name.split(".")[0]] = self._read(act)
+                bpy.data.actions.remove(act)
+            for o in objs:
+                bpy.data.objects.remove(o)
+            self._animal_moves[name] = found
+        return self._animal_moves[name]
 
     @staticmethod
     def _read(act):

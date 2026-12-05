@@ -183,6 +183,15 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 - Wheels turn with `rolled` (metres). `open` (0 to 1): `house-a` and `house-c` swing the front open to show empty rooms (the catalogue's `rooms`: furnish them); `drill-lorry` raises its mast. `reach` (metres below ground, mast up first): `drill-lorry`.
 - `ceiling-fan` hangs from its z and spins with `turn` (about `t * 300`).
 
+### Animals
+
+Ready made: never shape an animal yourself; use these. `a = kit.animal(name, coat=None, at=(0, 0, 0), turn=0.0, scale=1.0)` in `build`, after `kit.place`.
+- Animals: `cow` (coats `white-brown`, `white-black`, `brown`), `dog` (coats `brown`, `black`, `white-brown`). No coat: the first.
+- Where: `street`, `village`, `beach`, `city`; in `home` only the `dog`. Any other place is refused.
+- `a.set(t, at=None, turn=None, path=None, moves=None, mood="calm", look=None, show=True)`, on every `update`, as a person: `path` walks it between places (feet keep to the ground at any speed), `moves=[(0.0, "stand")]` the whole film's list, `look=(X, Y, Z)` turns its head.
+- Moves: `stand`, `walk`. Moods: `calm`.
+- No milking, patting, riding or rope.
+
 ### A thing we do not have
 
 Only when the story needs it and `ref/world/catalog.json` has nothing close, and only for a machine or a tool. Never an animal, a person or a whole place this way. At most 2 in a film. Objects of group `mine` in the catalogue are the owner's own: `kit.add` them like any other.

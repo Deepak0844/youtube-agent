@@ -81,3 +81,31 @@ describe.skipIf(!hasPython)("animal rules, the same in both kits", () => {
     bothThrow("animal_place", ["dog", "underwater"], `"dog" cannot be in underwater. ${WHERE}`);
   });
 });
+
+describe("animals in both kits", () => {
+  const py = readFileSync("engine-kit/blender/kit/kit.py", "utf8");
+  const js = readFileSync("engine-kit/mango-world/kit/kit.js", "utf8");
+  const WHERE = "Animals go in street, village, beach or city; only the dog goes in home.";
+  it("ships the animal files into the box", () => {
+    const box = readFileSync("helper/blender/box.ts", "utf8");
+    expect(box).toContain('"animal.py", "animal_rules.py"');
+  });
+  it("places an animal only after a place, and only where animals go", () => {
+    expect(py).toContain("def animal(self");
+    for (const kit of [py, js]) expect(kit).toContain("kit.animal needs a kit.place(...) before it.");
+    expect(readFileSync("engine-kit/blender/kit/animal_rules.py", "utf8")).toContain(WHERE);
+    expect(readFileSync("engine-kit/mango-world/kit/animal-rules.js", "utf8")).toContain(WHERE);
+  });
+  it("keeps word captions off animals' heads", () => {
+    expect(py.slice(py.indexOf("def _face_at"))).toMatch(/self\._animals/);
+    expect(js.slice(js.indexOf("  heads() {"))).toMatch(/this\.animals/);
+  });
+  it("names every animal, animal move and animal mood in both guides", () => {
+    const c = JSON.parse(readFileSync(`${DIR}/catalog.json`, "utf8")) as { animals: Record<string, unknown>; animalMoves: string[]; animalMoods: string[] };
+    for (const f of ["engine-kit/blender/guides/TECHNIQUE.md", "engine-kit/mango-world/guides/TECHNIQUE.md"]) {
+      const guide = readFileSync(f, "utf8");
+      expect(guide, f).toContain("### Animals");
+      for (const n of [...Object.keys(c.animals), ...c.animalMoves, ...c.animalMoods]) expect(guide, `${f} ${n}`).toMatch(new RegExp(`(?<![a-z-])${n}(?![a-z-])`));
+    }
+  });
+});

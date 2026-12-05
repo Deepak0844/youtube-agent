@@ -10,6 +10,8 @@ import bmesh
 import bpy
 from mathutils import Vector
 
+import animal
+import animal_rules
 import borewell
 import cast
 import objects
@@ -73,6 +75,7 @@ class Kit:
         self._wells = []
         self._pieces, self._ground_by = [], None  # ready cut-open pieces; who drew the ground: "ground", "borewell" or "water"
         self._people = []
+        self._animals = []
         self._lead = "FFFFFF"  # pointer lines; dark on the light paper (set by stage)
 
     # ---------------- small maths ----------------
@@ -190,6 +193,19 @@ class Kit:
         self._people.append(cast.Person(self.library, name, outfit, at, turn, scale))
         self._people[-1].place_index = len(self._places) - 1 if self._places else None  # the place they belong to
         return self._people[-1]
+
+    def animal(self, name, coat=None, at=(0, 0, 0), turn=0.0, scale=1.0):
+        """An animal from the library, in the last place. turn is in degrees; 0 faces the front (-Y).
+        Move it with .set(t, at=, turn=, path=, moves=, mood=, look=, show=) in update, like a person."""
+        cast.pick("animal", name, list(self.library.catalog["animals"]))
+        if not self._places:
+            raise FilmError("kit.animal needs a kit.place(...) before it.")
+        try:
+            animal_rules.animal_place(name, self._places[-1].name)
+        except ValueError as e:
+            raise FilmError(str(e)) from None
+        self._animals.append(animal.Animal(self.library, name, coat, at, turn, scale))
+        return self._animals[-1]
 
     def borewell(self, x=-0.7, deep=6.0, width=0.6, layers=None, well=None):
         """A borewell cut open at the front of the last place's ground (call after kit.place; it draws the ground, so
@@ -523,19 +539,26 @@ class Kit:
                 self._shown.append((Card(word, os.path.join(HERE, "captions3d", info["file"]), 0.0, y, info["h"] / H, None), None))
 
     def _face_at(self, w, h, y):
-        """True when somebody's face is behind a card of these half sizes in the middle of the picture at height y."""
+        """True when the face of a person or the head of an animal is behind a card of these half sizes in the middle of
+        the picture at height y."""
         tall = SENSOR / 2 / LENS
+        heads = []
         for p in self._people:
             if self._rooms and p.place_index is not None and p.place_index != self._shown_place:
                 continue  # in the place not shown
             if all(o.hide_render for o in p.root.children_recursive if o.type == "MESH"):
                 continue
             at, size = p.root.matrix_world.translation, p.root.matrix_world.to_scale().z  # the root carries the person's scale
-            local = self.camera.matrix_world.inverted() @ (at + Vector((0, 0, 1.55 * size)))
+            heads.append((at + Vector((0, 0, 1.55 * size)), 0.22 * size))
+        for a in self._animals:  # the head bone, so it follows the head down when the animal eats or rests
+            if not all(o.hide_render for o in a.shown):
+                heads.append(a.head())
+        for point, half in heads:
+            local = self.camera.matrix_world.inverted() @ point
             if local.z >= -1e-3:
                 continue
             fx, fy = local.x / -local.z / (tall * W / H), local.y / -local.z / tall
-            reach = 0.22 * size / -local.z / tall  # half a head, as a part of half the picture
+            reach = half / -local.z / tall  # half a head, as a part of half the picture
             if abs(fx) < w + reach * H / W and abs(fy - y) < h + reach:
                 return True
         return False
