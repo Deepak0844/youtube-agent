@@ -72,9 +72,9 @@ describe("the cartoon world library", () => {
         expect(all.some((n) => n.startsWith(`outfit_${o}_`)), `${who} ${o}`).toBe(true);
       }
     }
-    expect(c.people.hero!.outfits).toEqual(["everyday", "work", "rain", "diver"]);
-    expect(c.people.hero!.files).toEqual({ diver: "person-hero-diver.glb" });
-    expect(glb("person-hero-diver.glb").animations ?? []).toEqual([]);
+    expect(c.people.hero!.outfits).toEqual(["everyday", "work", "rain", "diver", "astronaut"]);
+    expect(c.people.hero!.files).toEqual({ diver: "person-hero-diver.glb", astronaut: "person-hero-astronaut.glb" });
+    for (const f of Object.values(c.people.hero!.files!)) expect(glb(f).animations ?? [], f).toEqual([]);
   });
   it("holds every name of the Indian set", () => {
     const c = catalog();
@@ -85,7 +85,8 @@ describe("the cartoon world library", () => {
     expect(of("plants")).toEqual(list("neem bush coconut banana grass-patch crop-row palm-small"));
     expect(of("buildings")).toEqual(list("house-a house-b house-c house-village shop apartment hut wall light-pole bus-stop traffic-light tower"));
     expect(of("things")).toEqual(list("bucket pot hand-pump tap pipe pipe-bend water-tank ladder shovel hammer barrel cone sign-board table chair sofa shelf bed stove fridge ceiling-fan lamp window-frame well rock"));
-    expect(Object.values(c.objects).filter((o) => !["vehicles", "plants", "buildings", "things"].includes(o.group))).toEqual([]);
+    expect(of("space")).toEqual(["globe"]); // part of the space place
+    expect(Object.values(c.objects).filter((o) => !["vehicles", "plants", "buildings", "things", "space"].includes(o.group))).toEqual([]);
   });
   it("gives every house and vehicle at least three colours, and a material they change", () => {
     for (const [n, o] of Object.entries(catalog().objects)) {

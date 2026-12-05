@@ -3,11 +3,16 @@
 
 /** An amount from 0 to 1, never silently changed. */
 export function amount(name, value) {
-  if (!(value >= 0 && value <= 1)) throw new Error(`${name} must be from 0 to 1.`);
+  if (typeof value !== "number" || !(value >= 0 && value <= 1)) throw new Error(`${name} must be a number from 0 to 1.`);
   return value;
 }
 
-const frac = (x) => x - Math.floor(x);
+/** How many of n things show for a share 0 to 1: a half rounds up, the same in both looks. */
+export function shownCount(share, n) {
+  return Math.floor(share * n + 0.5);
+}
+
+export const frac = (x) => x - Math.floor(x);
 
 /** Which of the film's places shows: the one kit.go chose this frame, else the first. */
 export function shownPlace(chosen, places) {
@@ -83,10 +88,128 @@ export function bubbleAt(t, index) {
 /** A value a film sets on a place, checked; what the place keeps. */
 export function checkSet(place, light, key, value) {
   if (key === "signal") {
-    if (light !== "deep") throw new Error('only "deep" has a cable: leave out signal.');
+    if (place === "underwater" && light !== "deep") throw new Error('only "deep" has a cable: leave out signal.');
     if (value === null || value === undefined) return null;
     if (typeof value !== "number") throw new Error("signal is metres along the cable: a number.");
     return value;
   }
+  if (key === "face") {
+    globePoint(...city(value));
+    return value;
+  }
+  if (key === "routes") {
+    if (value === null || value === undefined) return null;
+    if (value.length > 6) throw new Error("at most 6 routes.");
+    for (const r of value) {
+      if (r.length !== 3) throw new Error("a route is [from, to, amount].");
+      arc(r[0], r[1], 2);
+      if (typeof r[2] !== "number" || !(r[2] >= 0 && r[2] <= 1)) throw new Error("a route's amount must be from 0 to 1.");
+    }
+    return value.map((r) => [...r]);
+  }
+  if (key === "satellites") {
+    if (typeof value !== "number" || !(value >= 0 && value <= 3)) throw new Error("satellites must be from 0 to 3.");
+    return value;
+  }
+  if (key === "clouds") {
+    if (typeof value !== "boolean") throw new Error("clouds is true or false.");
+    return value;
+  }
+  if (key === "spin") {
+    if (typeof value !== "number") throw new Error("spin is a number of turns.");
+    return value;
+  }
   return amount(key, value);
+}
+
+// ---------------- space ----------------
+export const EARTH = [0, 12, 1.6]; // the globe's centre in the place
+export const EARTH_RADIUS = 4.5;
+
+/** Where a city is in the place now, or null while it is on the far side of the Earth. */
+export function earthSpot(where, face, spin) {
+  const p = globeSpot(where, face, spin);
+  return p === null ? null : [0, 1, 2].map((i) => EARTH[i] + EARTH_RADIUS * p[i]);
+}
+const CITIES = {
+  Chennai: [13.08, 80.27], Mumbai: [19.08, 72.88], Delhi: [28.61, 77.21], Singapore: [1.35, 103.82], Dubai: [25.2, 55.27],
+  London: [51.51, -0.13], "New York": [40.71, -74.01], Tokyo: [35.68, 139.69], Sydney: [-33.87, 151.21],
+};
+
+/** [latitude, longitude] of a city from the list, or of a [latitude, longitude] given. */
+export function city(where) {
+  const names = Object.keys(CITIES).join(", ");
+  if (typeof where === "string") {
+    if (!(where in CITIES)) throw new Error(`"${where}" is not a city here. Cities: ${names}. Or give [latitude, longitude].`);
+    return [...CITIES[where]];
+  }
+  if (!(Array.isArray(where) && where.length === 2 && where.every((v) => typeof v === "number"))) throw new Error(`A place on the Earth is a city (${names}) or [latitude, longitude].`);
+  return [where[0], where[1]];
+}
+
+/** Where a latitude and longitude lie on a globe of radius 1 that has not turned: 0/0 faces the camera (-y), north up, east right. */
+export function globePoint(lat, lon) {
+  if (!(lat >= -90 && lat <= 90)) throw new Error("latitude must be from -90 to 90.");
+  const a = (lat * Math.PI) / 180;
+  const b = (lon * Math.PI) / 180;
+  return [Math.cos(a) * Math.sin(b), -Math.cos(a) * Math.cos(b), Math.sin(a)];
+}
+
+/** How the globe turns (a quaternion w, x, y, z) so `where` faces the camera: about the pole by -longitude plus spin turns, then tilted by +latitude. */
+export function globeTurn(where, spin) {
+  const [lat, lon] = city(where);
+  globePoint(lat, lon);
+  const a = (-lon * Math.PI) / 180 + spin * 2 * Math.PI;
+  const b = (lat * Math.PI) / 180;
+  const [cz, sz, cx, sx] = [Math.cos(a / 2), Math.sin(a / 2), Math.cos(b / 2), Math.sin(b / 2)];
+  return [cx * cz, sx * cz, -sx * sz, cx * sz];
+}
+
+/** The point p turned by the quaternion q (w, x, y, z). */
+export function turned([w, x, y, z], p) {
+  const [tx, ty, tz] = [2 * (y * p[2] - z * p[1]), 2 * (z * p[0] - x * p[2]), 2 * (x * p[1] - y * p[0])];
+  return [p[0] + w * tx + (y * tz - z * ty), p[1] + w * ty + (z * tx - x * tz), p[2] + w * tz + (x * ty - y * tx)];
+}
+
+/** Where a city is on the turned globe (radius 1), or null while it is on the far side. */
+export function globeSpot(where, face, spin) {
+  const p = turned(globeTurn(face, spin), globePoint(...city(where)));
+  return p[1] > 0 ? null : p;
+}
+
+/** n points of the shortest way over the globe (radius 1) from a to b, raised in the middle. */
+export function arc(a, b, n) {
+  const p = globePoint(...city(a));
+  const q = globePoint(...city(b));
+  const d = Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2]));
+  const angle = Math.acos(d);
+  if (angle < 1e-6 || Math.PI - angle < 1e-6) throw new Error("a route needs two different points that are not exactly opposite.");
+  const s = Math.sin(angle);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    const k0 = Math.sin((1 - u) * angle) / s;
+    const k1 = Math.sin(u * angle) / s;
+    const up = 1 + (0.04 + (0.1 * angle) / Math.PI) * Math.sin(Math.PI * u);
+    out.push([0, 1, 2].map((j) => (k0 * p[j] + k1 * q[j]) * up));
+  }
+  return out;
+}
+
+/** Where satellite number `index` (0 to 2) is at t, round a globe of radius 1 (it does not turn with the globe). */
+export function satelliteAt(t, index) {
+  const period = 20 + index * 6;
+  const tilt = ([25, 55, 80][index % 3] * Math.PI) / 180;
+  const node = (index * 120 * Math.PI) / 180;
+  const a = (t * 2 * Math.PI) / period + index * 2.1;
+  const x = 1.35 * Math.cos(a);
+  let y = 1.35 * Math.sin(a);
+  const z = y * Math.sin(tilt);
+  y *= Math.cos(tilt);
+  return [x * Math.cos(node) - y * Math.sin(node), x * Math.sin(node) + y * Math.cos(node), z];
+}
+
+/** The clouds on the globe: [latitude, longitude, size] each, size on a globe of radius 1. */
+export function cloudSpots() {
+  return Array.from({ length: 40 }, (_, i) => [-60 + (((i * 37 + 11) % 97) / 97) * 120, -180 + (((i * 61 + 5) % 113) / 113) * 360, 0.04 + ((i * 13 + 3) % 7) * 0.008]);
 }

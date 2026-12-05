@@ -10,6 +10,7 @@ import bpy  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
 import buildings  # noqa: E402
+import globe  # noqa: E402
 import outfits  # noqa: E402
 import people  # noqa: E402
 import person  # noqa: E402
@@ -23,14 +24,14 @@ from common import MODELS, clear  # noqa: E402
 
 CATALOG = os.path.join(HERE, "..", "catalog.json")
 PEOPLE = {**person.PEOPLE, **people.PEOPLE}
-OBJECTS = [street, vehicles, plants, buildings, things, places]
+OBJECTS = [street, vehicles, plants, buildings, things, places, globe]
 MAKERS = {**{f"person-{n}": f for n, f in PEOPLE.items()}, **{n: f for m in OBJECTS for n, f in m.MAKERS.items()}}
 INFO = {n: i for m in OBJECTS for n, i in m.INFO.items()}
 PIECE_MODULES = [water, computer, engine]
 MAKERS.update({n: f for m in PIECE_MODULES for n, f in m.MAKERS.items()})
 MAKERS.update(outfits.MAKERS)
 PIECES = {n: p for m in PIECE_MODULES for n, p in m.PIECES.items()}
-OUTFITS = {"hero": ["everyday", "work", "rain", "diver"]}
+OUTFITS = {"hero": ["everyday", "work", "rain", "diver", "astronaut"]}
 
 
 def size():

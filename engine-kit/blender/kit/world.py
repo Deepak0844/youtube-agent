@@ -116,7 +116,14 @@ class World:
                 raise FilmError(str(e)) from None
 
     def point(self, name):
-        """Where a named point of the place is, in the film's units: for labels and for what stands there."""
+        """Where a named point of the place is, in the film's units: for labels and for what stands there. In space a
+        city (or [latitude, longitude]) is a point too, None while it is on the far side of the Earth."""
+        if self.name == "space" and not (isinstance(name, str) and name in self.points):  # [lat, lon] is a list: unhashable
+            try:
+                p = place_space.spot(self, name)
+            except ValueError as e:
+                raise FilmError(str(e)) from None
+            return None if p is None else tuple(self.root.location[i] + self.size * p[i] for i in range(3))
         p = self.points[pick("point", name, list(self.points))]
         return tuple(self.root.location[i] + self.size * p[i] for i in range(3))
 
@@ -1094,6 +1101,7 @@ def city(w):
 
 import place_datacentre  # noqa: E402  (it uses the makers above)
 import place_underwater  # noqa: E402
+import place_space  # noqa: E402
 import place_rules  # noqa: E402
 
 PLACES = {
@@ -1104,6 +1112,7 @@ PLACES = {
     "city": city,
     "datacentre": place_datacentre.make,
     "underwater": place_underwater.make,
+    "space": place_space.make,
 }
 SURFACE = tuple(LIGHTS)
 GROUNDED = ("street", "village", "beach", "city")  # the places with open ground to cut
@@ -1116,8 +1125,9 @@ PLACE_LIGHTS = {
     "city": SURFACE,
     "datacentre": ("bright", "dim"),
     "underwater": ("shallow", "deep"),
+    "space": ("space",),
 }
-ALL_LIGHTS = {**LIGHTS, **place_datacentre.LIGHTS, **place_underwater.LIGHTS}
+ALL_LIGHTS = {**LIGHTS, **place_datacentre.LIGHTS, **place_underwater.LIGHTS, **place_space.LIGHTS}
 
 
 def make(kit, name, light, around, size, cut):

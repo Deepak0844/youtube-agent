@@ -2,7 +2,7 @@
 // itself from the shared rules: the deep sea's cable, the shallow sea's shafts of light, the fish, the bubbles and the
 // signal's light (Life).
 import * as THREE from "three";
-import { BUBBLES, FISH, bubbleAt, cablePoints, fishAt, pulseAt, rayQuads } from "../place-rules.js";
+import { BUBBLES, FISH, bubbleAt, cablePoints, fishAt, pulseAt, rayQuads, shownCount } from "../place-rules.js";
 
 const CABLE = 0.08;
 const FISH_COLOURS = ["FF8A3D", "FFD23F", "3FA9F5", "F25F8C"];
@@ -41,7 +41,7 @@ function life(root, deep, handle) {
   }
   const at = (t) => {
     const s = handle.state;
-    let shown = Math.round(s.fish * FISH);
+    let shown = shownCount(s.fish, FISH);
     for (const [i, f] of fish.entries()) {
       const p = fishAt(t, i);
       const q = fishAt(t + 0.1, i);
@@ -49,7 +49,7 @@ function life(root, deep, handle) {
       f.position.set(...p);
       f.rotation.z = Math.atan2(q[1] - p[1], q[0] - p[0]);
     }
-    shown = Math.round(s.bubbles * BUBBLES);
+    shown = shownCount(s.bubbles, BUBBLES);
     for (const [i, b] of bubbles.entries()) {
       b.visible = i < shown;
       b.position.set(...bubbleAt(t, i));

@@ -17,6 +17,7 @@ import { drive, edge } from "./places/city.js";
 import { roomLights, turnFan } from "./places/home.js";
 import { lamps, rackDoor } from "./places/datacentre.js";
 import { PlaceHandle } from "./places/handle.js";
+import { spaceLife, turnGlobe } from "./places/space.js";
 import { underwater } from "./places/underwater.js";
 import { shownPlace } from "./place-rules.js";
 import { Mirror } from "./mirror.js";
@@ -207,12 +208,14 @@ export class Kit {
       else if (m.kind === "traffic") this.moving.push(drive(m.puts.map((i) => things[i]), m));
       else if (m.kind === "lamps") this.moving.push(lamps(m, root, handle));
       else if (m.kind === "rack-door") this.moving.push(rackDoor(m, base, handle));
+      else if (m.kind === "globe") this.moving.push(turnGlobe(things[m.put], handle));
       else if (m.kind === "sea") {
         const sea = new Sea(cut > 0, info.ground.half);
         root.add(...sea.meshes);
         this.moving.push((t) => sea.at(t));
       }
     }
+    if (name === "space") this.moving.push(spaceLife(root, handle));
     if (name === "underwater") {
       const sea = underwater(this.scene, L, light, root, handle);
       this.soft.push(...sea.soft);
@@ -445,6 +448,13 @@ export class Kit {
     const gltf = await this.models.load(asset(`models/${entry.files?.[options?.outfit] ?? entry.file}`)); // some outfits are a file of their own
     const person = new Person(this.models, gltf, list.people[name], this.moves, list, name, options);
     person.place = this.places.length ? this.places.length - 1 : null; // the place they belong to
+    person.root.traverse((o) => {
+      // see-through parts (an astronaut's helmet): no shadow, and left out of contact shading, as in Blender
+      if (o.isMesh && o.material.transparent) {
+        o.castShadow = false;
+        this.soft.push(o);
+      }
+    });
     this.world.add(person.root);
     this.people.push(person);
     return person;

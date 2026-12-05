@@ -25,6 +25,7 @@ describe("places and their lights", () => {
       city: SURFACE,
       datacentre: ["bright", "dim"],
       underwater: ["shallow", "deep"],
+      space: ["space"],
     });
     expect(Object.keys(catalog.placeLights)).toEqual(catalog.places);
   });
@@ -42,7 +43,7 @@ describe("places and their lights", () => {
 
   it("sends the data centre's files into the drawing box", () => {
     const box = readFileSync("helper/blender/box.ts", "utf8");
-    for (const f of ["place_rules.py", "place_datacentre.py", "place_underwater.py"]) expect(box).toContain(`"${f}"`);
+    for (const f of ["place_rules.py", "place_datacentre.py", "place_underwater.py", "place_space.py"]) expect(box).toContain(`"${f}"`);
   });
 });
 
@@ -57,7 +58,7 @@ describe.skipIf(!hasPython)("the places' rules, the same in both looks", () => {
       }
     }
     for (const t of [0.3, 1.7, 9.25]) for (const i of [3, 40, 101]) both("lamp_on", [t, i, 0.5], rules.lampOn(t, i, 0.5));
-    bothThrow("lamp_on", [1, 0, 2], "busy must be from 0 to 1.");
+    bothThrow("lamp_on", [1, 0, 2], "busy must be a number from 0 to 1.");
   });
 });
 
@@ -84,7 +85,75 @@ describe.skipIf(!hasPython)("underwater, the same in both looks", () => {
     both("check_set", ["underwater", "shallow", "fish", 0.5], 0.5);
     bothThrow("check_set", ["underwater", "shallow", "signal", 3], 'only "deep" has a cable: leave out signal.');
     bothThrow("check_set", ["underwater", "deep", "signal", "far"], "signal is metres along the cable: a number.");
-    bothThrow("check_set", ["underwater", "deep", "fish", 2], "fish must be from 0 to 1.");
+    bothThrow("check_set", ["underwater", "deep", "fish", 2], "fish must be a number from 0 to 1.");
+    // not a number: the same film error in both, never a Python TypeError or a quiet 0 from null
+    for (const bad of [null, "1", true]) bothThrow("check_set", ["underwater", "deep", "fish", bad], "fish must be a number from 0 to 1.");
+    // how many show: a half rounds up in both (Python's round() went to the even number: 4 bubbles against 5)
+    both("shown_count", [0.25, 18], 5);
+    both("shown_count", [0.375, 12], 5);
+    both("shown_count", [0.5, 1], 1);
+    both("shown_count", [0, 12], 0);
+  });
+});
+
+describe.skipIf(!hasPython)("the Earth from space, the same in both looks", () => {
+  // a point turned by a quaternion [w, x, y, z]
+  const turn = ([w, x, y, z]: number[], [px, py, pz]: number[]) => {
+    const tx = 2 * (y! * pz! - z! * py!);
+    const ty = 2 * (z! * px! - x! * pz!);
+    const tz = 2 * (x! * py! - y! * px!);
+    return [px! + w! * tx + (y! * tz - z! * ty), py! + w! * ty + (z! * tx - x! * tz), pz! + w! * tz + (x! * ty - y! * tx)];
+  };
+  it("puts latitude and longitude on the globe, 0/0 facing the camera", () => {
+    both("globe_point", [0, 0], [0, -1, 0]);
+    both("globe_point", [90, 0], [0, 0, 1]);
+    both("globe_point", [0, 90], [1, 0, 0]); // east is to the right
+    both("city", ["Chennai"], [13.08, 80.27]);
+    both("city", [[51.5, -0.1]], [51.5, -0.1]);
+    bothThrow("globe_point", [91, 0], "latitude must be from -90 to 90.");
+    bothThrow("city", ["Pune"], '"Pune" is not a city here. Cities: Chennai, Mumbai, Delhi, Singapore, Dubai, London, New York, Tokyo, Sydney. Or give [latitude, longitude].');
+  });
+  it("turns the globe so the city it faces is in front", () => {
+    for (const c of ["Chennai", "London", "New York", "Sydney"]) {
+      both("globe_turn", [c, 0], rules.globeTurn(c, 0));
+      const [lat, lon] = rules.city(c);
+      const p = turn(rules.globeTurn(c, 0), rules.globePoint(lat!, lon!));
+      expect(p.map((v) => Math.round(v * 1e5) / 1e5 + 0)).toEqual([0, -1, 0]);
+    }
+    both("globe_turn", [[20, 40], 0.25], rules.globeTurn([20, 40], 0.25));
+  });
+  it("draws a route over the surface, raised in the middle", () => {
+    const r = (v: number[]) => v.map((x) => Math.round(x * 1e5) / 1e5 + 0);
+    const a = rules.arc("Chennai", "London", 24);
+    expect(a).toHaveLength(24);
+    expect(r(a[0]!)).toEqual(r(rules.globePoint(13.08, 80.27)));
+    expect(r(a.at(-1)!)).toEqual(r(rules.globePoint(51.51, -0.13)));
+    expect(Math.hypot(...a[12]!)).toBeGreaterThan(1);
+    both("arc", ["Chennai", "London", 24], a);
+    bothThrow("arc", ["Chennai", "Chennai", 8], "a route needs two different points that are not exactly opposite.");
+    bothThrow("arc", [[10, 20], [-10, -160], 8], "a route needs two different points that are not exactly opposite.");
+  });
+  it("says where a city is now, or nothing on the far side", () => {
+    expect(rules.globeSpot("Chennai", "Chennai", 0)!.map((v) => Math.round(v * 1e5) / 1e5 + 0)).toEqual([0, -1, 0]);
+    expect(rules.globeSpot("New York", "Chennai", 0)).toBeNull();
+    both("globe_spot", ["London", "Chennai", 0], rules.globeSpot("London", "Chennai", 0));
+    both("globe_spot", ["Sydney", "Chennai", 0.1], rules.globeSpot("Sydney", "Chennai", 0.1));
+  });
+  it("moves the satellites and lays the clouds alike", () => {
+    for (const t of [0, 3.3, 11]) for (const i of [0, 1, 2]) both("satellite_at", [t, i], rules.satelliteAt(t, i));
+    both("cloud_spots", [], rules.cloudSpots());
+  });
+  it("checks what a film sets in space", () => {
+    const routes = Array.from({ length: 7 }, () => ["Chennai", "London", 1]);
+    bothThrow("check_set", ["space", "space", "routes", routes], "at most 6 routes.");
+    bothThrow("check_set", ["space", "space", "face", [100, 0]], "latitude must be from -90 to 90."); // at set, not later while drawing
+    bothThrow("check_set", ["space", "space", "routes", [["Chennai", "Chennai", 1]]], "a route needs two different points that are not exactly opposite.");
+    bothThrow("check_set", ["space", "space", "routes", [["Chennai", "London", 2]]], "a route's amount must be from 0 to 1.");
+    both("check_set", ["space", "space", "routes", [["Chennai", "London", 0.5]]], [["Chennai", "London", 0.5]]);
+    both("check_set", ["space", "space", "signal", 1.5], 1.5);
+    bothThrow("check_set", ["space", "space", "satellites", 4], "satellites must be from 0 to 3.");
+    bothThrow("check_set", ["space", "space", "clouds", 1], "clouds is true or false.");
+    bothThrow("check_set", ["space", "space", "face", "Pune"], '"Pune" is not a city here. Cities: Chennai, Mumbai, Delhi, Singapore, Dubai, London, New York, Tokyo, Sydney. Or give [latitude, longitude].');
   });
 });
 

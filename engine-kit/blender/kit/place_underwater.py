@@ -249,13 +249,13 @@ class Life(Leave):
 
     def at(self, t):
         s = self.w.state
-        shown = round(s["fish"] * len(self.fish))
+        shown = R.shown_count(s["fish"], len(self.fish))
         for i, o in enumerate(self.fish):
             o.hide_render = i >= shown
             p, q = R.fish_at(t, i), R.fish_at(t + 0.1, i)
             o.location = p
             o.rotation_euler = (0, 0, math.atan2(q[1] - p[1], q[0] - p[0]))
-        shown = round(s["bubbles"] * len(self.bubbles))
+        shown = R.shown_count(s["bubbles"], len(self.bubbles))
         for i, o in enumerate(self.bubbles):
             o.hide_render = i >= shown
             o.location = R.bubble_at(t, i)

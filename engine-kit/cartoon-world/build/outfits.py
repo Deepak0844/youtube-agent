@@ -51,6 +51,52 @@ def fins(rig, name, colour):
         rigid(finish(f"{name}_{side.lower()}", bm, mat("fin", colour, 0.5)), rig, f"foot.{side}")
 
 
+def bubble(rig, name):
+    """A clear round helmet over the whole head, with a ring where it meets the suit: the face shows through."""
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=4, radius=0.255)
+    c = HEAD + V((0, -0.012, 0.035))
+    for v in bm.verts:
+        v.co += c
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < 1.30], context="VERTS")
+    glass = mat("visor", "DDF1FF", 0.05)
+    b = next(n for n in glass.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Alpha"].default_value = 0.16
+    glass.surface_render_method = "BLENDED"
+    o = finish(name, bm, glass)
+    o.visible_shadow = False
+    rigid(o, rig, "head")
+    bm = bmesh.new()
+    ring = [V((0.19 * math.cos(a), 0.012 + 0.19 * math.sin(a), 1.285)) for a in (math.tau * i / 40 for i in range(41))]
+    add_loft(bm, ring, [(0.03, 0.022)] * len(ring), 10, (0, 0, 1))
+    rigid(finish(f"{name}_ring", bm, mat("ring", "A9B2BE", 0.35, 0.5)), rig, "chest")
+
+
+def pack(rig, name):
+    """The box on the back that keeps the astronaut alive."""
+    bm = bmesh.new()
+    add_loft(bm, [(0, 0.17, 0.86), (0, 0.18, 1.02), (0, 0.17, 1.20)], [(0.15, 0.07), (0.16, 0.075), (0.15, 0.07)], 16, (1, 0, 0), 4)
+    rigid(finish(name, bm, mat("pack", "E6E9EE", 0.5)), rig, "chest")
+    bm = bmesh.new()
+    add_ball(bm, (0.07, 0.25, 1.10), (0.025, 0.012, 0.025), None, 2)
+    add_ball(bm, (-0.07, 0.25, 1.10), (0.025, 0.012, 0.025), None, 2)
+    rigid(finish(f"{name}_lights", bm, mat("pack_light", "E2553A", 0.4)), rig, "chest")
+
+
+def hero_astronaut():
+    look = HERO_LOOK
+    rig = skeleton()
+    head_and_face(rig, look)
+    hands(rig, look)
+    hair_short(rig, "outfit_astronaut_hair", look["hair"], flat=True)
+    top(rig, "outfit_astronaut_suit", "F2F4F7", 1.0, collar=None, fat=0.012, rough=0.7)
+    trousers(rig, "outfit_astronaut_legs", "F2F4F7", rough=0.7, tucked=True)
+    shoes(rig, "outfit_astronaut_boots", "8C96A3", "5E6673", boot=True)
+    pack(rig, "outfit_astronaut_pack")
+    bubble(rig, "outfit_astronaut_helmet")
+    save("person-hero-astronaut")
+
+
 def hero_diver():
     look = HERO_LOOK
     rig = skeleton()
@@ -66,5 +112,5 @@ def hero_diver():
     save("person-hero-diver")
 
 
-MAKERS = {"person-hero-diver": hero_diver}
-FILES = {"hero": {"diver": "person-hero-diver.glb"}}
+MAKERS = {"person-hero-diver": hero_diver, "person-hero-astronaut": hero_astronaut}
+FILES = {"hero": {"diver": "person-hero-diver.glb", "astronaut": "person-hero-astronaut.glb"}}

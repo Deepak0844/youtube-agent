@@ -1,6 +1,6 @@
 {
   "people": {
-    "hero": {"file": "person-hero.glb", "outfits": ["everyday", "work", "rain", "diver"], "files": {"diver": "person-hero-diver.glb"}},
+    "hero": {"file": "person-hero.glb", "outfits": ["everyday", "work", "rain", "diver", "astronaut"], "files": {"diver": "person-hero-diver.glb", "astronaut": "person-hero-astronaut.glb"}},
     "grandmother": {"file": "person-grandmother.glb", "outfits": ["everyday"], "scale": 0.93},
     "worker": {"file": "person-worker.glb", "outfits": ["everyday"]},
     "shopkeeper": {"file": "person-shopkeeper.glb", "outfits": ["everyday"], "scale": 0.98},
@@ -59,11 +59,12 @@
     "rock": {"group": "things", "file": "rock.glb", "size": [1.99, 1.15, 0.83], "colours": ["8F8980", "A97F5E", "5F666E"], "wheels": false, "opens": false, "reaches": false},
     "bus-stop": {"group": "buildings", "file": "bus-stop.glb", "size": [3.7, 1.55, 2.56], "colours": ["D8432F", "2E7DB5", "2E8B57"], "wheels": false, "opens": false, "reaches": false},
     "traffic-light": {"group": "buildings", "file": "traffic-light.glb", "size": [0.38, 0.45, 3.65], "colours": ["2A2D31", "F2C230"], "wheels": false, "opens": false, "reaches": false},
-    "tower": {"group": "buildings", "file": "tower.glb", "size": [9.24, 8.24, 43.6], "colours": ["8FB4CC", "E3C9A0", "C7CDD2"], "wheels": false, "opens": false, "reaches": false}
+    "tower": {"group": "buildings", "file": "tower.glb", "size": [9.24, 8.24, 43.6], "colours": ["8FB4CC", "E3C9A0", "C7CDD2"], "wheels": false, "opens": false, "reaches": false},
+    "globe": {"group": "space", "file": "globe.glb", "size": [2.0, 2.0, 2.0], "colours": ["2B78C6", "5DAE4F", "EEF3F6"], "wheels": false, "opens": false, "reaches": false}
   },
   "moves": ["stand", "walk", "run", "wave", "point", "think", "shock", "happy", "carry", "dig", "hammer", "pump", "sit", "climb", "slip", "swim", "float"],
   "moods": ["happy", "worried", "shocked", "angry", "tired"],
-  "places": ["street", "home", "village", "beach", "city", "datacentre", "underwater"],
+  "places": ["street", "home", "village", "beach", "city", "datacentre", "underwater", "space"],
   "lights": ["sunny", "rain", "evening", "night"],
   "placeLights": {
     "street": ["sunny", "rain", "evening", "night"],
@@ -72,7 +73,8 @@
     "beach": ["sunny", "rain", "evening", "night"],
     "city": ["sunny", "rain", "evening", "night"],
     "datacentre": ["bright", "dim"],
-    "underwater": ["shallow", "deep"]
+    "underwater": ["shallow", "deep"],
+    "space": ["space"]
   },
   "pieces": {
     "water-home": {"file": "piece-water-home.glb", "what": "how water goes from the ground sump to the roof tank, the kitchen tap and the drain", "kit": "water_home", "guide": "water-home", "rooms": [[-1.36, -0.44, -1.36, 0.0], [1.02, 1.4, -0.92, 0.0]], "parts": {"sump": [-0.9, 0.4, -0.7], "pump": [-0.9, 0.4, 0.15], "rising-pipe": [-0.5, 0.4, 2.0], "tank": [0.62, 0.4, 3.75], "float": [0.52, 0.4, 3.71], "down-pipe": [0.8, 0.58, 2.2], "tap": [0.8, 0.42, 1.2], "sink": [0.8, 0.34, 0.92], "drain-bend": [0.89, 0.34, 0.42], "drain-pipe": [1.15, 0.34, -0.4]}, "paths": {"rising": [[-0.8, 0.4, -1.2], [-0.8, 0.4, 0.17], [-0.5, 0.4, 0.17], [-0.5, 0.4, 4.25], [0.42, 0.4, 4.25], [0.42, 0.4, 4.02]], "down": [[0.8, 0.58, 3.41], [0.8, 0.58, 1.2], [0.8, 0.42, 1.2]], "tap": [[0.8, 0.34, 1.16], [0.8, 0.34, 0.9]], "drain": [[0.8, 0.34, 0.86], [0.8, 0.34, 0.5], [0.8, 0.34, 0.4], [0.98, 0.34, 0.4], [0.98, 0.34, 0.55], [1.15, 0.34, 0.55], [1.15, 0.34, -0.6], [1.4, 0.34, -0.75]]}, "values": {"sump": [-1.25, -0.15], "tank": [3.46, 3.96]}},
