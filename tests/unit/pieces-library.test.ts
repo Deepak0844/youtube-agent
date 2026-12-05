@@ -27,6 +27,15 @@ describe("the ready cut-open pieces", () => {
     const buried = [...Object.values(p.parts), ...Object.values(p.paths).flat()].filter(([, , z]) => z < 0);
     for (const [x, , z] of buried) expect(p.rooms.some(([x0, x1, z0, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1), `${x},${z}`).toBe(true);
   });
+  it("has the computer, desktop and server, with the same parts and paths", () => {
+    const parts = "case board processor cooler memory storage power-supply fan network-port".split(" ").sort();
+    for (const form of ["desktop", "server"]) {
+      const p = catalog().pieces[form]!;
+      expect(Object.keys(p.parts).sort(), form).toEqual(parts);
+      expect(Object.keys(p.paths).sort(), form).toEqual(["memory-processor", "network-board", "processor-network", "storage-memory"]);
+      expect([p.kit, p.guide], form).toEqual(["computer", "computer"]);
+    }
+  });
   it("has a node in the model for every part", () => {
     for (const [name, p] of Object.entries(catalog().pieces)) {
       const nodes = names(glb(p.file));
