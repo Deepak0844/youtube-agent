@@ -5,11 +5,13 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type pg from "pg";
-import { dueDecision, MISSED_AFTER_MS, READY_WAIT_MAX_MS } from "@/server/core/instagram-rules";
+import { dueDecision, MISSED_AFTER_MS, READY_WAIT_MAX_MS, refreshDue } from "@/server/core/instagram-rules";
 import type { NotifyEventId } from "@/server/core/notify";
 import type { Keyring } from "@/server/core/vault-crypto";
 import { accountToken } from "@/server/db/instagram-accounts";
 import { claimPost, type ShortFile } from "@/server/db/instagram-posts";
+import { getSecret, putSecret } from "@/server/db/vault";
+import type { MetaHttp } from "@/server/net/meta-http";
 import { notifySafe, type NotifySend } from "@/server/db/notify";
 import { InstagramApiError, type AcctRef, type InstagramClient } from "@/server/providers/instagram/client";
 import type { PublicFiles } from "@/server/providers/instagram/tunnel";
@@ -178,6 +180,46 @@ export async function runDuePosts(deps: PostDeps): Promise<void> {
   }
 }
 
+/** Due posts that will not run: missed (the app was off) or blocked (login needs reconnecting). One notice each, never a post. */
+export async function markMissedAndBlocked(pool: pg.Pool, now: Date, send?: NotifySend): Promise<void> {
+  const due = await pool.query<PostRow>(`${SELECT} where p.state = 'scheduled' and p.due_at <= $1`, [now]);
+  for (const p of due.rows) {
+    const d = dueDecision({ state: p.state, due_at: p.due_at }, { status: p.acct_status, token_expires_at: p.token_expires_at, username: p.username }, now);
+    if (d.run || d.becomes === null) continue;
+    const r = await pool.query("update instagram_posts set state = $2, reason = $3, updated_at = now() where id = $1 and state = 'scheduled'", [p.id, d.becomes, d.reason]);
+    if (!r.rowCount || d.becomes !== "missed") continue;
+    const at = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(p.due_at);
+    await notifySafe(pool, send, { event: "instagram_missed", videoId: p.video_id, from: "scheduled", to: "instagram.missed", transitionId: `instagram.${p.id}.instagram.missed`, detail: `@${p.username} at ${at} IST. Post now or pick a new time.` });
+  }
+}
+
+/** Renews Instagram-login keys that have under 10 days left (Meta needs them at least 24 h old). Facebook Page keys do not expire. */
+export async function refreshLogins(pool: pg.Pool, ring: Keyring | (() => Keyring), http: MetaHttp, now: Date, send?: NotifySend): Promise<void> {
+  const ringNow = typeof ring === "function" ? ring() : ring;
+  const { rows } = await pool.query<{ id: string; username: string; token_secret_name: string; token_expires_at: Date; updated_at: Date }>(
+    "select id, username, token_secret_name, token_expires_at, updated_at from instagram_accounts where way = 'instagram' and status = 'ok'",
+  );
+  for (const a of rows) {
+    if (!refreshDue(a, now) || now.getTime() - a.updated_at.getTime() < 24 * 3600_000) continue;
+    let fresh: { token: string; secs: number } | null = null;
+    try {
+      const old = await getSecret(pool, ringNow, a.token_secret_name);
+      const res = await http(`https://graph.instagram.com/refresh_access_token?${new URLSearchParams({ grant_type: "ig_refresh_token", access_token: old })}`);
+      const j = (await res.json().catch(() => null)) as { access_token?: unknown; expires_in?: unknown } | null;
+      if (res.ok && typeof j?.access_token === "string" && j.access_token) fresh = { token: j.access_token, secs: typeof j.expires_in === "number" ? j.expires_in : 60 * 86_400 };
+    } catch {
+      fresh = null;
+    }
+    if (fresh) {
+      await putSecret(pool, ringNow, a.token_secret_name, fresh.token, { hint: false });
+      await pool.query("update instagram_accounts set token_expires_at = $2, updated_at = now() where id = $1", [a.id, new Date(now.getTime() + fresh.secs * 1000)]);
+      continue;
+    }
+    const r = await pool.query("update instagram_accounts set status = 'reconnect', updated_at = now() where id = $1 and status = 'ok'", [a.id]);
+    if (r.rowCount) await notifySafe(pool, send, { event: "instagram_reconnect", from: "ok", to: "instagram.reconnect", transitionId: `instagram.account.${a.id}.reconnect`, detail: `@${a.username}` });
+  }
+}
+
 /** The minute loop, single flight. A dry run uses the fake Instagram and never reaches Meta. */
 export function startInstagramLoop(o: {
   pool: pg.Pool;
@@ -188,10 +230,20 @@ export function startInstagramLoop(o: {
   client: InstagramClient;
   openPublicFile: PostDeps["openPublicFile"];
   readShort: PostDeps["readShort"];
+  http: MetaHttp;
 }): { stop(): Promise<void> } {
+  let lastRefresh = 0; // login renewal at most once an hour
   return startReconcileLoop({
     intervalMs: 60_000,
     log: (m) => o.log(`instagram: ${m}`),
-    run: () => runDuePosts({ pool: o.pool, ring: o.ring, client: o.client, openPublicFile: o.openPublicFile, readShort: o.readShort, root: o.root, notify: o.notify, now: () => new Date() }),
+    run: async () => {
+      const now = new Date();
+      await markMissedAndBlocked(o.pool, now, o.notify);
+      if (now.getTime() - lastRefresh >= 3600_000) {
+        lastRefresh = now.getTime();
+        await refreshLogins(o.pool, o.ring, o.http, now, o.notify);
+      }
+      await runDuePosts({ pool: o.pool, ring: o.ring, client: o.client, openPublicFile: o.openPublicFile, readShort: o.readShort, root: o.root, notify: o.notify, now: () => new Date() });
+    },
   });
 }

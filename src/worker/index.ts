@@ -9,6 +9,7 @@ import { defaultDryRunDeps, dryRunHandlers, productionHandlers, workerHooksFor, 
 import { loadKeyring } from "@/server/db/master-key";
 import { readShortFile } from "@/server/db/instagram-posts";
 import { notifyTransition, type NotifySend } from "@/server/db/notify";
+import { defaultMetaHttp } from "@/server/net/meta-http";
 import { createInstagramClient } from "@/server/providers/instagram/client";
 import { createFakeInstagram } from "@/server/providers/instagram/fake";
 import { openPublicFile } from "@/server/providers/instagram/tunnel";
@@ -147,6 +148,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         client: process.env.ENGINE_DRY_RUN === "1" ? createFakeInstagram() : createInstagramClient(),
         openPublicFile: (files) => openPublicFile(files),
         readShort: (videoId) => readShortFile(pool, storageRoot(), videoId),
+        http: process.env.ENGINE_DRY_RUN === "1" ? async () => new Response("{}", { status: 503 }) : defaultMetaHttp,
       });
       let exiting = false;
       const shutdown = () => {
