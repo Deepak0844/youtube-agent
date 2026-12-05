@@ -33,14 +33,14 @@ describe("backup rules", () => {
 });
 
 describe("dumpPlan", () => {
-  const o = { container: "ytstudio-dev-pg", user: "ytstudio", db: "ytstudio" };
+  const o = { container: "aistudio-dev-pg", user: "aistudio", db: "aistudio" };
   it("prefers_pg_dump_on_path", () => {
     expect(dumpPlan({ pgDump: true, containerRunning: true }, o)).toEqual({ kind: "local" });
   });
   it("falls_back_to_docker_exec_with_no_password_argument", () => {
     expect(dumpPlan({ pgDump: false, containerRunning: true }, o)).toEqual({
       kind: "docker",
-      args: ["exec", "-i", "ytstudio-dev-pg", "pg_dump", "--format=custom", "-U", "ytstudio", "ytstudio"],
+      args: ["exec", "-i", "aistudio-dev-pg", "pg_dump", "--format=custom", "-U", "aistudio", "aistudio"],
     });
   });
   it("says_what_to_do_when_neither_exists", () => {
@@ -121,7 +121,7 @@ describe("extraDirProblem (the optional second copy)", () => {
   it("empty means off, and a normal folder or an external drive is fine", () => {
     expect(extraDirProblem("", root)).toBeNull();
     expect(extraDirProblem("  ", root)).toBeNull();
-    expect(extraDirProblem("/Volumes/Backup/ytstudio", root)).toBeNull();
+    expect(extraDirProblem("/Volumes/Backup/aistudio", root)).toBeNull();
     expect(extraDirProblem("/Users/me/Dropbox/backups", root)).toBeNull();
   });
   it("refuses a relative path, the whole disk, dot parts, control characters and a very long name", () => {

@@ -28,7 +28,7 @@ let deps: RestoreDeps;
 beforeAll(async () => {
   db = await withTestDb();
   const au = new URL(db.ownerUrl);
-  au.username = "ytstudio_app";
+  au.username = "aistudio_app";
   au.password = APP_PW;
   appUrl = au.toString();
   app = createPool(appUrl);
@@ -106,7 +106,7 @@ describe("backup, then restore (real pg_dump and pg_restore)", () => {
 
   it("with the app stopped, a dry run checks everything and changes nothing", async () => {
     // the app is stopped: every connection of the app role is closed from the server side
-    await db.superPool.query("select pg_terminate_backend(pid) from pg_stat_activity where usename = 'ytstudio_app' and pid <> pg_backend_pid()");
+    await db.superPool.query("select pg_terminate_backend(pid) from pg_stat_activity where usename = 'aistudio_app' and pid <> pg_backend_pid()");
     await new Promise((r) => setTimeout(r, 500));
     const r = await restoreBackup(db.ownerPool, { name: a, yes: false }, deps);
     expect(r.ok).toBe(true);

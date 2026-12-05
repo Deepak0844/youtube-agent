@@ -87,7 +87,7 @@ async function preflight(): Promise<number> {
   }
   await db.end().catch(() => undefined);
   const [daemon, image, ffmpeg, ffprobe, st] = await Promise.all([
-    sh("docker", ["info"]), sh("docker", ["image", "inspect", "ytstudio-render:dev"]), sh("ffmpeg", ["-version"]), sh("ffprobe", ["-version"]),
+    sh("docker", ["info"]), sh("docker", ["image", "inspect", "aistudio-render:dev"]), sh("ffmpeg", ["-version"]), sh("ffprobe", ["-version"]),
     statfs(storageRoot()).catch(() => statfs(process.cwd())).catch(() => null),
   ]);
   const f: Facts = {

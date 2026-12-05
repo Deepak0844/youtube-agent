@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { beforeAll, describe, expect, it } from "vitest";
 
-const IMAGE = "ytstudio-render:dev";
+const IMAGE = "aistudio-render:dev";
 
 const docker = (...args: string[]) => spawnSync("docker", args, { encoding: "utf8" });
 

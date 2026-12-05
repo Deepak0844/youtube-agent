@@ -78,7 +78,7 @@ describe("client ip", () => {
 describe("session cookie", () => {
   it("sets the required flags and Secure only on https", () => {
     const plain = serializeSessionCookie("tok", { secure: false });
-    expect(plain).toMatch(/^ytstudio_session=tok; /);
+    expect(plain).toMatch(/^aistudio_session=tok; /);
     for (const f of ["HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=604800"]) expect(plain).toContain(f);
     expect(plain).not.toContain("Secure");
     expect(serializeSessionCookie("tok", { secure: true })).toContain("; Secure");
@@ -97,16 +97,16 @@ describe("session cookie", () => {
     expect(isSecureRequest({ protocol: "https:", forwardedProto: "http", trustProxy: true })).toBe(false);
   });
   it("reads only the exact cookie name", () => {
-    expect(readSessionCookie("a=1; ytstudio_session=abc; b=2")).toBe("abc");
-    expect(readSessionCookie("xytstudio_session=abc")).toBeNull();
-    expect(readSessionCookie("ytstudio_session=")).toBeNull();
+    expect(readSessionCookie("a=1; aistudio_session=abc; b=2")).toBe("abc");
+    expect(readSessionCookie("xaistudio_session=abc")).toBeNull();
+    expect(readSessionCookie("aistudio_session=")).toBeNull();
     expect(readSessionCookie(null)).toBeNull();
   });
-  it("fails closed on more than one ytstudio_session cookie, whatever their order or values", () => {
-    expect(readSessionCookie("ytstudio_session=garbage; ytstudio_session=valid")).toBeNull();
-    expect(readSessionCookie("ytstudio_session=valid; ytstudio_session=garbage")).toBeNull();
-    expect(readSessionCookie("ytstudio_session=a; x=1; ytstudio_session=a")).toBeNull();
-    expect(readSessionCookie("ytstudio_session=; ytstudio_session=valid")).toBeNull();
-    expect(readSessionCookie("ytstudio_session=valid; YTSTUDIO_SESSION=other")).toBe("valid"); // a different name is not a duplicate
+  it("fails closed on more than one aistudio_session cookie, whatever their order or values", () => {
+    expect(readSessionCookie("aistudio_session=garbage; aistudio_session=valid")).toBeNull();
+    expect(readSessionCookie("aistudio_session=valid; aistudio_session=garbage")).toBeNull();
+    expect(readSessionCookie("aistudio_session=a; x=1; aistudio_session=a")).toBeNull();
+    expect(readSessionCookie("aistudio_session=; aistudio_session=valid")).toBeNull();
+    expect(readSessionCookie("aistudio_session=valid; AISTUDIO_SESSION=other")).toBe("valid"); // a different name is not a duplicate
   });
 });

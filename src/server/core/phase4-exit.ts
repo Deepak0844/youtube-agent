@@ -56,7 +56,7 @@ export function evaluate(f: Facts): Line[] {
     else out.push(ok(name, `${m.label} (${m.provider}), enabled and priced${m.keyPresent ? ", key saved" : ""}`));
   }
   out.push(f.docker.daemon ? ok("Docker", "daemon reachable") : block("Docker", "daemon not reachable", "Open OrbStack/Docker only for the render step."));
-  out.push(f.docker.image ? ok("Render image", "ytstudio-render:dev present") : block("Render image", "ytstudio-render:dev not found", "Run npm run image:render (once; heavy, close other apps first)."));
+  out.push(f.docker.image ? ok("Render image", "aistudio-render:dev present") : block("Render image", "aistudio-render:dev not found", "Run npm run image:render (once; heavy, close other apps first)."));
   out.push(f.ffmpeg ? ok("ffmpeg", "found") : block("ffmpeg", "not found", "Install ffmpeg (brew install ffmpeg)."));
   out.push(f.ffprobe ? ok("ffprobe", "found") : block("ffprobe", "not found", "Install ffmpeg (it ships ffprobe)."));
   out.push(f.freeDiskGb === null ? warn("Free disk", "unknown", "Check free space by hand.") : f.freeDiskGb < 2 ? block("Free disk", `${f.freeDiskGb.toFixed(1)} GB free`, "Free at least 2 GB.") : f.freeDiskGb < 10 ? warn("Free disk", `${f.freeDiskGb.toFixed(1)} GB free`, "Free some space (10 GB advised).") : ok("Free disk", `${f.freeDiskGb.toFixed(0)} GB free`));

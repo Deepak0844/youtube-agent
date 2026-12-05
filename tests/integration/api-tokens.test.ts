@@ -10,7 +10,7 @@ import { withTestDb, type TestDb } from "../support/db";
 let db: TestDb;
 beforeAll(async () => {
   db = await withTestDb();
-  (globalThis as Record<symbol, unknown>)[Symbol.for("ytstudio.pool")] = db.pool;
+  (globalThis as Record<symbol, unknown>)[Symbol.for("aistudio.pool")] = db.pool;
 });
 afterAll(async () => {
   await db?.stop();
@@ -63,7 +63,7 @@ describe("/api/v1 bearer auth (adversarial)", () => {
     const t = await mk();
     const wrongSameLen = t.secret.slice(0, -1) + (t.secret.endsWith("A") ? "B" : "A");
     const samePrefix = t.secret.slice(0, 12) + "x".repeat(35);
-    for (const h of <Record<string, string>[]>[{ host: "localhost:3000" }, bearer(wrongSameLen), bearer(samePrefix), bearer(t.secret.slice(0, 20)), bearer(generateToken().secret), { host: "localhost:3000", cookie: "ytstudio_session=abc" }, { host: "localhost:3000", authorization: `Basic ${t.secret}` }, { host: "localhost:3000", authorization: t.secret }]) {
+    for (const h of <Record<string, string>[]>[{ host: "localhost:3000" }, bearer(wrongSameLen), bearer(samePrefix), bearer(t.secret.slice(0, 20)), bearer(generateToken().secret), { host: "localhost:3000", cookie: "aistudio_session=abc" }, { host: "localhost:3000", authorization: `Basic ${t.secret}` }, { host: "localhost:3000", authorization: t.secret }]) {
       const r = await statusGet(get("/api/v1/status", h));
       expect(r.status, JSON.stringify(h)).toBe(401);
       expect(JSON.stringify(await r.json())).not.toContain(t.secret);

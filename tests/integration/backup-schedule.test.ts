@@ -41,7 +41,7 @@ const fakes = (over: Partial<BackupDeps> = {}): BackupDeps => ({
 const folders = (dir: string) => readdirSync(dir).filter((n) => n.startsWith("backup-")).sort();
 // Under the home folder, not the temp folder: on a Mac the temp folder lives under /private, which the extra-folder rule (rightly) refuses as a system folder.
 const extraDir = () => {
-  const d = realpathSync(mkdtempSync(path.join(homedir(), ".ytstudio-test-bk-extra-")));
+  const d = realpathSync(mkdtempSync(path.join(homedir(), ".aistudio-test-bk-extra-")));
   extras.push(d);
   return d;
 };

@@ -6,8 +6,8 @@ import { assertVoiceStudioUrl, isLoopbackHost } from "@/server/providers/voice/v
 describe("host.docker.internal is this computer (inside the app's container only)", () => {
   // Inside the app image the name comes from the container's hosts file (compose extra_hosts), so it is pinned to the Docker host.
   // Anywhere else it would be answered by ordinary DNS, so it must not unlock the no-key rule there.
-  beforeEach(() => { process.env.YTSTUDIO_IN_CONTAINER = "1"; });
-  afterEach(() => { delete process.env.YTSTUDIO_IN_CONTAINER; });
+  beforeEach(() => { process.env.AISTUDIO_IN_CONTAINER = "1"; });
+  afterEach(() => { delete process.env.AISTUDIO_IN_CONTAINER; });
   it("is accepted without a key, and with a key over plain http (same as loopback)", () => {
     for (const u of ["http://host.docker.internal:3900", "http://HOST.Docker.Internal:3900", "http://host.docker.internal"]) {
       expect(() => assertVoiceStudioUrl(u, false), u).not.toThrow();
@@ -29,7 +29,7 @@ describe("host.docker.internal is this computer (inside the app's container only
     expect(() => assertVoiceStudioUrl("http://192.168.1.5:3900", true)).toThrow(/https/);
   });
   it("outside the app's container the name is just another computer: no key is refused", () => {
-    delete process.env.YTSTUDIO_IN_CONTAINER;
+    delete process.env.AISTUDIO_IN_CONTAINER;
     expect(isLoopbackHost("host.docker.internal")).toBe(false);
     expect(() => assertVoiceStudioUrl("http://host.docker.internal:3900", false)).toThrow(/key/i);
     expect(() => assertVoiceStudioUrl("http://host.docker.internal:3900", true)).toThrow(/https/);

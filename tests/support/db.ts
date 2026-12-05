@@ -6,8 +6,8 @@ import { bootstrapRoles } from "@/server/db/bootstrap";
 import { startInfra, type Infra } from "./infra";
 
 export interface TestDb {
-  pool: pg.Pool; // the runtime role (ytstudio_app): what the app and the code under test really use
-  ownerPool: pg.Pool; // ytstudio_owner: seeding the app role may not do (audit_log rewrite), reset(), migrations
+  pool: pg.Pool; // the runtime role (aistudio_app): what the app and the code under test really use
+  ownerPool: pg.Pool; // aistudio_owner: seeding the app role may not do (audit_log rewrite), reset(), migrations
   superPool: pg.Pool; // container superuser: bootstrap only
   ownerUrl: string;
   redisUrl: string;
@@ -28,7 +28,7 @@ function withRole(superUrl: string, user: string, password: string): string {
 // Creates both roles on a fresh database and migrates as the owner. Returns the owner and app URLs.
 export async function provisionRoles(superUrl: string): Promise<{ ownerUrl: string; appUrl: string }> {
   const superPool = createPool(superUrl);
-  const ownerUrl = withRole(superUrl, "ytstudio_owner", OWNER_PW);
+  const ownerUrl = withRole(superUrl, "aistudio_owner", OWNER_PW);
   try {
     await bootstrapRoles(superPool, { ownerPassword: OWNER_PW, appPassword: APP_PW });
   } finally {
@@ -42,7 +42,7 @@ export async function provisionRoles(superUrl: string): Promise<{ ownerUrl: stri
   } finally {
     await ownerPool.end();
   }
-  return { ownerUrl, appUrl: withRole(superUrl, "ytstudio_app", APP_PW) };
+  return { ownerUrl, appUrl: withRole(superUrl, "aistudio_app", APP_PW) };
 }
 
 // Starts real Postgres + Redis, creates the roles, migrates as owner. reset() truncates every app table (owner) and flushes Redis.

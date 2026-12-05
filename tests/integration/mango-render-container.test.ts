@@ -18,7 +18,7 @@ const runner = createDockerRunner({ runChild: (s) => runChild(s) });
 let root: string;
 beforeAll(async () => {
   await assertDockerUp();
-  await run("docker", ["image", "inspect", "ytstudio-mango-render:dev"]);
+  await run("docker", ["image", "inspect", "aistudio-mango-render:dev"]);
   root = realpathSync(mkdtempSync(path.join(tmpdir(), "mrnd-")));
 }, 60_000);
 afterAll(() => removeStorageRoot(root));
@@ -38,12 +38,12 @@ async function draw(id: string, job: MangoJob, opts: { page?: string; timeoutS?:
   } as unknown as StageContext;
   const lim = buildEngineConfig(new Map()).render;
   const res = await runner.run(ctx, {
-    kind: "mango-render", name: `ytstudio-render-${id}-aaaa1111`, inDir: film, outDir,
+    kind: "mango-render", name: `aistudio-render-${id}-aaaa1111`, inDir: film, outDir,
     config: { timeoutS: opts.timeoutS ?? 600, cpus: lim.cpus, memoryMb: lim.memoryMb, pids: lim.pids }, film: { size: "1080x1920", job },
   });
   return { ...res, outDir, progress };
 }
-const leftovers = async (id: string) => (await run("docker", ["ps", "-aq", "--filter", `name=ytstudio-render-${id}-`])).stdout.trim();
+const leftovers = async (id: string) => (await run("docker", ["ps", "-aq", "--filter", `name=aistudio-render-${id}-`])).stdout.trim();
 
 describe("processor drawing container", () => {
   it("exports the events, checks the reading time and draws stills", async () => {

@@ -3,18 +3,18 @@
 # the web app never does. Postgres, Redis and SearXNG publish no ports; web publishes loopback only.
 
 x-env: &env
-  DATABASE_URL: postgres://ytstudio_app:${YTSTUDIO_APP_PASSWORD}@postgres:5432/ytstudio
-  BACKUP_DATABASE_URL: postgres://ytstudio_backup:${YTSTUDIO_BACKUP_PASSWORD}@postgres:5432/ytstudio # read-only: backups only (the app role is locked out of some sequences on purpose)
+  DATABASE_URL: postgres://aistudio_app:${AISTUDIO_APP_PASSWORD}@postgres:5432/aistudio
+  BACKUP_DATABASE_URL: postgres://aistudio_backup:${AISTUDIO_BACKUP_PASSWORD}@postgres:5432/aistudio # read-only: backups only (the app role is locked out of some sequences on purpose)
   REDIS_URL: redis://redis:6379
   SEARXNG_URL: http://searxng:8080
   STORAGE_ROOT: /data
-  RENDER_IMAGE: ${RENDER_IMAGE:-ytstudio-render:dev}
+  RENDER_IMAGE: ${RENDER_IMAGE:-aistudio-render:dev}
   VAULT_MASTER_KEY: ${VAULT_MASTER_KEY}
   APP_URL: ${APP_URL:-http://localhost:3000}
   OWN_SERVICE_PORTS: ${WEB_PORT:-3000} # the published web port is this app: never a listable local service
 
 x-app: &app
-  image: ytstudio-app:dev
+  image: aistudio-app:dev
   build:
     context: .
     dockerfile: infra/Dockerfile.app
@@ -33,11 +33,11 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ytstudio
+      POSTGRES_DB: aistudio
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ytstudio"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d aistudio"]
       interval: 3s
       timeout: 3s
       retries: 20
@@ -60,11 +60,11 @@ services:
     environment:
       <<: *env
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      YTSTUDIO_OWNER_PASSWORD: ${YTSTUDIO_OWNER_PASSWORD}
-      YTSTUDIO_APP_PASSWORD: ${YTSTUDIO_APP_PASSWORD}
-      YTSTUDIO_BACKUP_PASSWORD: ${YTSTUDIO_BACKUP_PASSWORD}
-      BOOTSTRAP_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/ytstudio
-      MIGRATE_DATABASE_URL: postgres://ytstudio_owner:${YTSTUDIO_OWNER_PASSWORD}@postgres:5432/ytstudio
+      AISTUDIO_OWNER_PASSWORD: ${AISTUDIO_OWNER_PASSWORD}
+      AISTUDIO_APP_PASSWORD: ${AISTUDIO_APP_PASSWORD}
+      AISTUDIO_BACKUP_PASSWORD: ${AISTUDIO_BACKUP_PASSWORD}
+      BOOTSTRAP_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/aistudio
+      MIGRATE_DATABASE_URL: postgres://aistudio_owner:${AISTUDIO_OWNER_PASSWORD}@postgres:5432/aistudio
     volumes:
       - ${HOST_STORAGE_ROOT}:/data # audio:import writes the sound library here for the worker
     depends_on:
@@ -117,7 +117,7 @@ services:
     build:
       context: .
       dockerfile: infra/Dockerfile.render-runner
-    image: ytstudio-render-runner:dev
+    image: aistudio-render-runner:dev
     restart: unless-stopped
     networks: [render]
     group_add: ["${DOCKER_GID}", "${APP_GID}"] # the docker socket's group, so the non-root user may use it; the app's group, to pass through its attempt folders
@@ -126,9 +126,9 @@ services:
     read_only: true
     tmpfs: ["/tmp"]
     environment:
-      RENDER_IMAGE: ${RENDER_IMAGE:-ytstudio-render:dev}
-      MANGO_SOUND_IMAGE: ${MANGO_SOUND_IMAGE:-ytstudio-mango-sound:dev}
-      MANGO_RENDER_IMAGE: ${MANGO_RENDER_IMAGE:-ytstudio-mango-render:dev}
+      RENDER_IMAGE: ${RENDER_IMAGE:-aistudio-render:dev}
+      MANGO_SOUND_IMAGE: ${MANGO_SOUND_IMAGE:-aistudio-mango-sound:dev}
+      MANGO_RENDER_IMAGE: ${MANGO_RENDER_IMAGE:-aistudio-mango-render:dev}
       HOST_STORAGE_ROOT: ${HOST_STORAGE_ROOT} # the host-side path of /data: the prefix of every render mount
       RENDER_MOUNT_ROOT: ${RENDER_MOUNT_ROOT:-${HOST_STORAGE_ROOT}} # the same folder as Docker spells it: Windows needs another form, which compose:up finds
       RENDER_RUNNER_TOKEN: ${RENDER_RUNNER_TOKEN}

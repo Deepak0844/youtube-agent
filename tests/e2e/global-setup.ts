@@ -34,8 +34,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   const infra = await startInfra(); // fails fast, naming OrbStack, when Docker is down
   const port = process.env.E2E_PORT!;
   // The server runs as the least-privilege app role; migrations run as the owner (see migrate-cli.mts).
-  const appUrl = withRole(infra.databaseUrl, "ytstudio_app", E2E_APP_PW);
-  const storageRoot = path.join(os.tmpdir(), `ytstudio-e2e-storage-${port}`);
+  const appUrl = withRole(infra.databaseUrl, "aistudio_app", E2E_APP_PW);
+  const storageRoot = path.join(os.tmpdir(), `aistudio-e2e-storage-${port}`);
   await rm(storageRoot, { recursive: true, force: true });
   await mkdir(storageRoot, { recursive: true });
   process.env.E2E_STORAGE_ROOT = storageRoot; // workers inherit it
@@ -55,7 +55,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     AUTH_MAX_IN_FLIGHT: "1",
     STORAGE_ROOT: storageRoot, // media route specs write real files here and read them back through signed URLs
   };
-  process.env.E2E_SERVER_LOG = path.join(os.tmpdir(), `ytstudio-e2e-server-${port}.log`);
+  process.env.E2E_SERVER_LOG = path.join(os.tmpdir(), `aistudio-e2e-server-${port}.log`);
   process.env.E2E_DATABASE_URL = appUrl; // workers inherit it (tests/e2e/fixtures/sessions.ts)
 
   try {
@@ -89,9 +89,9 @@ export async function seedOwner(superUrl: string, appUrl: string): Promise<void>
       env: {
         ...process.env,
         BOOTSTRAP_DATABASE_URL: superUrl,
-        MIGRATE_DATABASE_URL: withRole(superUrl, "ytstudio_owner", E2E_OWNER_PW),
-        YTSTUDIO_OWNER_PASSWORD: E2E_OWNER_PW,
-        YTSTUDIO_APP_PASSWORD: E2E_APP_PW,
+        MIGRATE_DATABASE_URL: withRole(superUrl, "aistudio_owner", E2E_OWNER_PW),
+        AISTUDIO_OWNER_PASSWORD: E2E_OWNER_PW,
+        AISTUDIO_APP_PASSWORD: E2E_APP_PW,
       },
     });
     const link = await createSetupLink(pool, "create", "http://127.0.0.1");

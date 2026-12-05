@@ -2,7 +2,7 @@
 // so tokens.css follows the Mac setting. The tiny head script applies a saved light/dark choice before first paint
 // (the root layout is prerendered under cacheComponents, so it cannot read the cookie on the server).
 export type ThemeChoice = "system" | "light" | "dark";
-export const THEME_COOKIE = "ytstudio-theme";
+export const THEME_COOKIE = "aistudio-theme";
 
 export function parseTheme(v: string | undefined): ThemeChoice {
   return v === "light" || v === "dark" || v === "system" ? v : "system";

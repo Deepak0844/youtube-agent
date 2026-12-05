@@ -40,7 +40,7 @@ describe("OrbStack host address for a listed, typed local service", () => {
   });
   it("the app's own ports are still refused on it, even when listed", async () => {
     const prev = process.env.DATABASE_URL;
-    process.env.DATABASE_URL = "postgres://u:p@postgres:5432/ytstudio";
+    process.env.DATABASE_URL = "postgres://u:p@postgres:5432/aistudio";
     try {
       const r = await run("http://host.docker.internal:5432/", ["host.docker.internal:5432"]);
       expect(r).toBeInstanceOf(BlockedAddressError);

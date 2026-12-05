@@ -18,7 +18,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await db.reset();
-  root = mkdtempSync(path.join(tmpdir(), "ytstudio-promote-"));
+  root = mkdtempSync(path.join(tmpdir(), "aistudio-promote-"));
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 afterAll(async () => {
@@ -114,7 +114,7 @@ describe("promoteAttempt", () => {
     const { claim, videoId, stageId } = await claimed();
     const dir = attemptDir(root, videoId, stageId, claim.fence);
     put(dir, "final.mp4", "X");
-    const outside = mkdtempSync(path.join(tmpdir(), "ytstudio-outside-"));
+    const outside = mkdtempSync(path.join(tmpdir(), "aistudio-outside-"));
     try {
       mkdirSync(path.join(root, "videos", videoId), { recursive: true });
       symlinkSync(outside, path.join(root, "videos", videoId, "nested"));
@@ -241,7 +241,7 @@ describe("sweepLostAttempts", () => {
 
   it("ignores_odd_names_and_never_follows_a_symlinked_attempt_dir", async () => {
     const videoId = uuidv7();
-    const outside = mkdtempSync(path.join(tmpdir(), "ytstudio-outside-"));
+    const outside = mkdtempSync(path.join(tmpdir(), "aistudio-outside-"));
     try {
       const stageId = await insertQueuedStage(db.pool, { videoId, name: "render", inputHash: "h" });
       writeFileSync(path.join(outside, "precious.txt"), "P");

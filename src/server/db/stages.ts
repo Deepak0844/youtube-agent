@@ -111,7 +111,7 @@ export async function claimStage(
     if (args.maxConcurrent !== undefined || args.maxRenders !== undefined) {
       // Serialise admission across worker processes. Do not claim/refence a refused row: reconciliation delivers
       // a new attempt after capacity returns. Expired leases do not consume capacity (DB clock remains truth).
-      await q.query("select pg_advisory_xact_lock(hashtext('ytstudio.stage-admission'))");
+      await q.query("select pg_advisory_xact_lock(hashtext('aistudio.stage-admission'))");
       const renders = args.renderStageNames ?? ["render"];
       const count = await q.query<{ n: number; renders: number }>(
         "select count(*)::int as n, count(*) filter (where name = any($1::text[]))::int as renders from stage_runs where status = 'running' and lease_until > clock_timestamp()", [renders],

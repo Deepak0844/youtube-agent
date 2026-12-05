@@ -4,9 +4,9 @@ import type { MetadataRoute } from "next";
 // the owner's machine, so an offline shell would show a dead app. The manifest and /icons are public paths (lib/auth/policy.ts).
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "YT Studio",
-    short_name: "YT Studio",
-    description: "YT Studio",
+    name: "AI Studio",
+    short_name: "AI Studio",
+    description: "AI Studio",
     start_url: "/",
     scope: "/",
     display: "standalone",

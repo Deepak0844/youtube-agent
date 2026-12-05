@@ -32,7 +32,7 @@ test("revoked and expired sessions are refused and see no log content", async ({
   for (const kill of [revokeSession, expireSession]) {
     const token = await mintSession();
     await kill(token);
-    const res = await request.get("/settings/audit", { maxRedirects: 0, headers: { cookie: `ytstudio_session=${token}` } });
+    const res = await request.get("/settings/audit", { maxRedirects: 0, headers: { cookie: `aistudio_session=${token}` } });
     const body = await res.text();
     expect(body).not.toContain(MARK);
     expect(res.status() === 307 || body.includes("NEXT_REDIRECT;replace;/login;307;")).toBe(true);
@@ -42,7 +42,7 @@ test("revoked and expired sessions are refused and see no log content", async ({
 test("with a session, hostile query values still answer 200 with the page and no error text", async ({ request }) => {
   const token = await mintSession();
   for (const q of QUERIES) {
-    const res = await request.get(`/settings/audit${q}`, { maxRedirects: 0, headers: { cookie: `ytstudio_session=${token}` } });
+    const res = await request.get(`/settings/audit${q}`, { maxRedirects: 0, headers: { cookie: `aistudio_session=${token}` } });
     expect(res.status(), q).toBe(200);
     const body = await res.text();
     expect(body, q).toContain("Audit log");
@@ -52,7 +52,7 @@ test("with a session, hostile query values still answer 200 with the page and no
 
 test("with a session the page shows the newest entries and keeps secrets out of the markup", async ({ request }) => {
   const token = await mintSession();
-  const res = await request.get("/settings/audit", { headers: { cookie: `ytstudio_session=${token}` } });
+  const res = await request.get("/settings/audit", { headers: { cookie: `aistudio_session=${token}` } });
   const body = await res.text();
   expect(body).toContain(MARK);
   expect(body).not.toMatch(/postgres:\/\/|redis:\/\/|e2e-app-pw|e2e-owner-pw/);

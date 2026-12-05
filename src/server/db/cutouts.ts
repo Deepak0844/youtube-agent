@@ -21,7 +21,7 @@ export interface CutoutDeps {
 
 const MAX_SOURCE_BYTES = 64 * 1024 * 1024;
 // One cut-out at a time: the model is heavy. A second request is told to wait rather than queued.
-const LOCK = "ytstudio.cutout";
+const LOCK = "aistudio.cutout";
 
 /**
  * Makes a see-through cut-out of a library picture and saves it as a NEW library picture (the original is kept). The result goes through the same

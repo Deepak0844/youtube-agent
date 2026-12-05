@@ -143,10 +143,10 @@ jobs:
           shopt -s nullglob
           images=()
           for f in infra/Dockerfile.*; do
-            tag="ytstudio-${f##*Dockerfile.}"
+            tag="aistudio-${f##*Dockerfile.}"
             docker build -f "$f" -t "$tag" .
             # ADR 0018: the film sound container is the one image with Python.
-            [ "$tag" = "ytstudio-mango-sound" ] || images+=("$tag")
+            [ "$tag" = "aistudio-mango-sound" ] || images+=("$tag")
           done
           if [ ${#images[@]} -eq 0 ]; then echo "no images yet"; exit 1; fi
           bash infra/check-no-python.sh "${images[@]}"

@@ -323,7 +323,7 @@ export async function postReply(
   let live: { ytParent: string; text: string; rowId: string; commentId: string; needsEyes: boolean; seen: string } | null = null;
   try {
     await client.query("begin");
-    await client.query("select pg_advisory_xact_lock(hashtext('ytstudio.comments.post'))");
+    await client.query("select pg_advisory_xact_lock(hashtext('aistudio.comments.post'))");
     // Lock order: the reply row, then its comment row (ignoreComment does the same), then the comment is read.
     const lockedReply = await client.query<{ comment_id: string }>("select comment_id from comment_replies where id = $1 for update", [a.replyId]);
     if (lockedReply.rows[0]) await client.query("select 1 from comments where id = $1 for update", [lockedReply.rows[0].comment_id]);

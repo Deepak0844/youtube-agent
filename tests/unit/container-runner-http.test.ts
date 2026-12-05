@@ -26,7 +26,7 @@ let execs: string[][];
 let removed: string[];
 
 const req = (over: Partial<RenderRequest> = {}): RenderRequest => ({
-  kind: "thumbnail", name: "ytstudio-render-run1-abcd1234", inDir: path.join(root, "videos/v1/a1/render-in"), outDir: path.join(root, "videos/v1/a1/render-out"),
+  kind: "thumbnail", name: "aistudio-render-run1-abcd1234", inDir: path.join(root, "videos/v1/a1/render-in"), outDir: path.join(root, "videos/v1/a1/render-out"),
   worker: "w-1", config: { timeoutS: 600, cpus: 2, memoryMb: 3000, pids: 512 }, ...over,
 });
 function ctxOf(signal = new AbortController().signal) {
@@ -39,7 +39,7 @@ async function start(exec: (a: string[], o: ExecOpts) => Promise<ExecResult> = a
   server = createRunnerServer({
     token: TOKEN, root, hostRoot: HOST_ROOT, image: async () => ({ ref: IMAGE, pinned: true }), hostLimits: async () => HOST, dockerVersion: async () => "27.3.1",
     exec: async (a, o) => { execs.push(a); return exec(a, o); },
-    listContainers: async () => [{ name: "ytstudio-render-a-1111", worker: "w-1" }], removeContainer: async (n) => { removed.push(n); }, cleanupDelayMs: 5, ...over,
+    listContainers: async () => [{ name: "aistudio-render-a-1111", worker: "w-1" }], removeContainer: async (n) => { removed.push(n); }, cleanupDelayMs: 5, ...over,
   });
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -84,10 +84,10 @@ describe("httpRunner.run", () => {
     expect(logs.some((l) => l.startsWith("render: word"))).toBe(true);
   });
   it("says so when the image is not pinned", async () => {
-    await start(undefined, { image: async () => ({ ref: "ytstudio-render:dev", pinned: false }) });
+    await start(undefined, { image: async () => ({ ref: "aistudio-render:dev", pinned: false }) });
     const { ctx, logs } = ctxOf();
-    expect((await runner().run(ctx, req())).image).toBe("ytstudio-render:dev");
-    expect(logs).toContain("render: image not pinned (could not resolve its id); running the tag ytstudio-render:dev");
+    expect((await runner().run(ctx, req())).image).toBe("aistudio-render:dev");
+    expect(logs).toContain("render: image not pinned (could not resolve its id); running the tag aistudio-render:dev");
   });
   it("passes a failed render, a timeout and a flood through", async () => {
     await start(async () => ({ code: null, signal: "SIGKILL", timedOut: true, truncated: true }));
@@ -171,9 +171,9 @@ describe("httpRunner.info / list / remove", () => {
     await start();
     const r = runner();
     expect(await r.info()).toEqual({ host: HOST, image: { ref: IMAGE, pinned: true }, dockerVersion: "27.3.1" });
-    expect(await r.list()).toEqual([{ name: "ytstudio-render-a-1111", worker: "w-1" }]);
-    await r.remove("ytstudio-render-a-1111");
-    expect(removed).toEqual(["ytstudio-render-a-1111"]);
+    expect(await r.list()).toEqual([{ name: "aistudio-render-a-1111", worker: "w-1" }]);
+    await r.remove("aistudio-render-a-1111");
+    expect(removed).toEqual(["aistudio-render-a-1111"]);
     await expect(r.remove("postgres")).rejects.toThrow("not a render container");
   });
   it("list is empty and info reports no docker when the service is down (a clean-up or a status page must never throw)", async () => {

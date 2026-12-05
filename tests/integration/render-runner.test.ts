@@ -20,7 +20,7 @@ import { removeStorageRoot } from "../support/storage";
 const run = promisify(execFile);
 const ready = await run("docker", ["image", "inspect", RENDER_IMAGE]).then(() => true, () => false);
 
-const root = realpathSync(mkdtempSync(path.join(tmpdir(), "ytstudio-rrun-")));
+const root = realpathSync(mkdtempSync(path.join(tmpdir(), "aistudio-rrun-")));
 const TOKEN = "i".repeat(32);
 let server: Server;
 let url = "";
@@ -39,7 +39,7 @@ beforeAll(async () => {
 });
 
 const runner = () => createHttpRunner({ url, token: TOKEN, storageRoot: root });
-const leftovers = async (id: string) => (await run("docker", ["ps", "-aq", "--filter", `name=ytstudio-render-${id}-`])).stdout.trim();
+const leftovers = async (id: string) => (await run("docker", ["ps", "-aq", "--filter", `name=aistudio-render-${id}-`])).stdout.trim();
 
 function setup(id: string, settings: [string, unknown][] = [], signal = new AbortController().signal) {
   const attemptDir = path.join(root, "videos", id, "attempt-1");
@@ -98,7 +98,7 @@ describe.skipIf(!ready)("the render service, for real", () => {
     symlinkSync("/etc", path.join(attempt, "render-in"));
     const { ctx } = setup(`${id}-x`);
     const e = await runner().run(ctx, {
-      kind: "thumbnail", name: `ytstudio-render-${id}-aaaa1111`, inDir: path.join(attempt, "render-in"), outDir: path.join(attempt, "render-out"),
+      kind: "thumbnail", name: `aistudio-render-${id}-aaaa1111`, inDir: path.join(attempt, "render-in"), outDir: path.join(attempt, "render-out"),
       config: { timeoutS: 60, cpus: 1, memoryMb: 512, pids: 128 },
     }).catch((x: unknown) => x);
     expect((e as Error).message).toBe("The render service refused the job.");

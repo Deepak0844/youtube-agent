@@ -19,7 +19,7 @@ const BACKUPS_DIR = "backups";
 const MAX_LIST = 64 * 1024 * 1024;
 
 export interface RestoreDeps extends BackupDeps {
-  /** The database role the app and the worker connect as (default ytstudio_app). Connected sessions of this role stop a restore. */
+  /** The database role the app and the worker connect as (default aistudio_app). Connected sessions of this role stop a restore. */
   appRole?: string;
   /** The folder holding this app's migration files (default: next to this file). */
   migrationsDir?: string;
@@ -135,7 +135,7 @@ export async function restoreBackup(db: pg.Pool, opts: { name: string; yes: bool
   steps.push("The backup is from this version of the app or an older one.");
 
   // 3. Nothing is connected: the app and the worker must be stopped, or they would write into a database that is being replaced.
-  const role = deps.appRole ?? "ytstudio_app";
+  const role = deps.appRole ?? "aistudio_app";
   const n = Number((await db.query("select count(*)::int as n from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and usename = $1", [role])).rows[0]?.n ?? 0);
   if (n > 0) return refuse(`The app or the worker is still connected to the database (${n} connection${n === 1 ? "" : "s"}). Stop both first, then run this again. Nothing was changed.`);
   steps.push("The app and the worker are stopped.");

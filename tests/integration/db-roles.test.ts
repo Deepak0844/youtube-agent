@@ -18,15 +18,15 @@ const denied = { code: "42501" }; // insufficient_privilege
 
 describe("db roles and grants", () => {
   it("harness_hands_tests_the_app_role", async () => {
-    expect((await app("select current_user u")).rows[0].u).toBe("ytstudio_app");
-    expect((await db.ownerPool.query("select current_user u")).rows[0].u).toBe("ytstudio_owner");
+    expect((await app("select current_user u")).rows[0].u).toBe("aistudio_app");
+    expect((await db.ownerPool.query("select current_user u")).rows[0].u).toBe("aistudio_owner");
   });
 
   it("app_role_is_not_superuser_and_owns_nothing", async () => {
-    const r = await db.ownerPool.query("select rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls from pg_roles where rolname = 'ytstudio_app'");
+    const r = await db.ownerPool.query("select rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls from pg_roles where rolname = 'aistudio_app'");
     expect(r.rows[0]).toEqual({ rolsuper: false, rolcreatedb: false, rolcreaterole: false, rolreplication: false, rolbypassrls: false });
     const owned = await db.ownerPool.query(
-      "select count(*)::int n from pg_class c join pg_roles r on r.oid = c.relowner where r.rolname = 'ytstudio_app'",
+      "select count(*)::int n from pg_class c join pg_roles r on r.oid = c.relowner where r.rolname = 'aistudio_app'",
     );
     expect(owned.rows[0].n).toBe(0);
   });
@@ -91,9 +91,9 @@ describe("db roles and grants", () => {
   it("app_role_has_no_references_trigger_or_truncate_on_any_table", async () => {
     const { rows } = await db.ownerPool.query<{ t: string; r: boolean; g: boolean; x: boolean }>(
       `select tablename t,
-              has_table_privilege('ytstudio_app', format('%I.%I', schemaname, tablename), 'REFERENCES') r,
-              has_table_privilege('ytstudio_app', format('%I.%I', schemaname, tablename), 'TRIGGER') g,
-              has_table_privilege('ytstudio_app', format('%I.%I', schemaname, tablename), 'TRUNCATE') x
+              has_table_privilege('aistudio_app', format('%I.%I', schemaname, tablename), 'REFERENCES') r,
+              has_table_privilege('aistudio_app', format('%I.%I', schemaname, tablename), 'TRIGGER') g,
+              has_table_privilege('aistudio_app', format('%I.%I', schemaname, tablename), 'TRUNCATE') x
          from pg_tables where schemaname = 'public'`,
     );
     expect(rows.length).toBeGreaterThan(5);

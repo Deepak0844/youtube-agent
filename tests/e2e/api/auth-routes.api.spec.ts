@@ -10,7 +10,7 @@ const ORIGIN = `http://127.0.0.1:${port}`;
 let nextHost = Math.floor(Math.random() * 254);
 const uniq = () => `203.0.113.${(nextHost++ % 254) + 1}`;
 const uname = (p: string) => `${p}-${Math.random().toString(36).slice(2, 10)}@example.com`;
-const cookie = (t: string) => ({ cookie: `ytstudio_session=${t}` });
+const cookie = (t: string) => ({ cookie: `aistudio_session=${t}` });
 
 function loginReq(request: APIRequestContext, body: object, headers: Record<string, string> = {}) {
   return request.post("/api/auth/login", {
@@ -152,7 +152,7 @@ test.describe("session cookie checks", () => {
     expect(ok.status()).toBe(200);
     expect(await ok.json()).toEqual({ ok: true });
     // token in the query string / a header / another cookie name is ignored
-    expect((await request.get(`/api/me?ytstudio_session=${valid}`, { maxRedirects: 0 })).status()).toBe(401);
+    expect((await request.get(`/api/me?aistudio_session=${valid}`, { maxRedirects: 0 })).status()).toBe(401);
     expect((await request.get("/api/me", { headers: { authorization: `Bearer ${valid}` } })).status()).toBe(401);
     expect((await request.get("/api/me", { headers: { cookie: `other=${valid}` } })).status()).toBe(401);
   });
@@ -164,13 +164,13 @@ test.describe("session cookie checks", () => {
       const res = await request.get("/", { headers: cookie(t), maxRedirects: 0 });
       const body = await res.text();
       expect(body).not.toContain("Log out");
-      expect(body).not.toMatch(/<h1[^>]*>YT Studio/);
+      expect(body).not.toMatch(/<h1[^>]*>AI Studio/);
       // the redirect happens inside the streamed response (Suspense), not as a 307
       expect(body).toMatch(/NEXT_REDIRECT|\/login/);
     }
     const valid = await mintSession();
     const ok = await request.get("/", { headers: cookie(valid) });
-    expect(await ok.text()).toMatch(/YT Studio/);
+    expect(await ok.text()).toMatch(/AI Studio/);
   });
 });
 
@@ -205,10 +205,10 @@ test.describe("api login route", () => {
     const res = await loginReq(request, { username: OWNER_USERNAME, password: OWNER_PASSWORD });
     expect(res.status()).toBe(200);
     const setCookie = res.headers()["set-cookie"]!;
-    expect(setCookie).toMatch(/^ytstudio_session=[A-Za-z0-9_-]{40,}; /);
+    expect(setCookie).toMatch(/^aistudio_session=[A-Za-z0-9_-]{40,}; /);
     for (const f of ["HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=604800"]) expect(setCookie).toContain(f);
     expect(setCookie).not.toContain("Secure");
-    const token = /^ytstudio_session=([^;]+)/.exec(setCookie)![1]!;
+    const token = /^aistudio_session=([^;]+)/.exec(setCookie)![1]!;
     expect(await res.text()).not.toContain(token);
     expect((await request.get("/api/me", { headers: cookie(token) })).status()).toBe(200);
 

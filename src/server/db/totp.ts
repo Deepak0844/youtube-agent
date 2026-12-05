@@ -17,7 +17,7 @@ import { getSecret, putSecret } from "@/server/db/vault";
 // Recovery codes are stored only as SHA-256 hashes.
 // Lock order follows owner.ts: owner advisory lock first, then the owner row (FOR UPDATE).
 
-const ISSUER = "YT Studio";
+const ISSUER = "AI Studio";
 export const SECRET_NAME = "totp.secret";
 export const PENDING_NAME = "totp.pending";
 export const SECRET_MARKER = `vault:${SECRET_NAME}`;

@@ -35,7 +35,7 @@ function post(request: APIRequestContext, name: string, fields: Record<string, s
       "next-action": actionId(name),
       accept: "text/x-component",
       ...(o.origin ? { origin: o.origin } : {}),
-      ...(o.cookie ? { cookie: `ytstudio_session=${o.cookie}` } : {}),
+      ...(o.cookie ? { cookie: `aistudio_session=${o.cookie}` } : {}),
       ...(o.headers ?? {}),
     },
   });
@@ -70,7 +70,7 @@ test.describe("approve", () => {
       { origin: ORIGIN, cookie: "garbage-token" },
       { origin: ORIGIN, cookie: expired },
       { origin: ORIGIN, cookie: revoked },
-      { origin: ORIGIN, headers: { authorization: "Bearer ytstudio_token_not_a_thing" } },
+      { origin: ORIGIN, headers: { authorization: "Bearer aistudio_token_not_a_thing" } },
     ];
     for (const o of tries) expect(await succeeded(await post(request, "approveGateAction", f, o)), JSON.stringify(o)).toBe(false);
     expect(await approvals(videoId)).toBe(0);

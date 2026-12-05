@@ -36,8 +36,8 @@ test("correct login reaches the protected page, cookie is HttpOnly, logout retur
   await signIn(page, OWNER_USERNAME, OWNER_PASSWORD);
   await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe("/");
-  expect(await page.evaluate(() => document.cookie)).not.toContain("ytstudio_session");
-  const c = (await context.cookies()).find((x) => x.name === "ytstudio_session")!;
+  expect(await page.evaluate(() => document.cookie)).not.toContain("aistudio_session");
+  const c = (await context.cookies()).find((x) => x.name === "aistudio_session")!;
   expect(c).toMatchObject({ httpOnly: true, sameSite: "Lax", path: "/", secure: false });
 
   await page.waitForLoadState("networkidle");

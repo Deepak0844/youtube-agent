@@ -9,7 +9,7 @@ const LINES: { text: string; family: string }[] = [
   { text: "తెలుగు శ్రీ", family: "Noto Sans Telugu" },
   { text: "അവൻ കേൾ മലയാളം", family: "Noto Sans Malayalam" },
   { text: "ಕನ್ನಡ ಶ್ರೀ", family: "Noto Sans Kannada" },
-  { text: "YT Studio Ag", family: "Space Grotesk" },
+  { text: "AI Studio Ag", family: "Space Grotesk" },
 ];
 
 export default function IndicCard() {

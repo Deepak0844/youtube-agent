@@ -11,7 +11,7 @@ test("unauthenticated visit to /settings/models is sent to /login", async ({ req
 });
 
 test("a forged session cookie is not a session", async ({ request }) => {
-  const res = await request.get("/settings/models", { maxRedirects: 0, headers: { cookie: "ytstudio_session=forged-forged-forged-forged-forged-0123456789" } });
+  const res = await request.get("/settings/models", { maxRedirects: 0, headers: { cookie: "aistudio_session=forged-forged-forged-forged-forged-0123456789" } });
   // The proxy only checks that a cookie exists; the real check runs in the page inside <Suspense>, so the static shell
   // may already be streaming as 200 and the redirect travels in the stream. What matters: no catalog content.
   const body = await res.text();

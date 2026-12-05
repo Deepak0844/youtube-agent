@@ -90,7 +90,7 @@ export function claudeProjectAbove(dir: string): string | null {
 
 /** Where engine run folders live by default: the system temp folder (no Claude project above it), never inside the repo. */
 export function defaultEngineRoot(): string {
-  return path.join(realpathSync(tmpdir()), "ytstudio-engine");
+  return path.join(realpathSync(tmpdir()), "aistudio-engine");
 }
 
 const INPUT_NAME = /^[a-z0-9][a-z0-9_.-]{0,60}\.(json|md|txt)$/;

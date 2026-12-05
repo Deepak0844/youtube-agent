@@ -18,7 +18,7 @@ const TABLE = routeTable();
 const PROTECTED = TABLE.filter((r) => !r.isPublic);
 
 const forgedToken = () => randomBytes(32).toString("base64url"); // same shape as a real token, never issued
-const cookieOf = (t: string) => ({ cookie: `ytstudio_session=${t}` });
+const cookieOf = (t: string) => ({ cookie: `aistudio_session=${t}` });
 
 // What a refusal looks like. Pages under cacheComponents redirect inside the streamed response, where Next writes this exact
 // digest; the proxy answers 307 itself when there is no cookie. A body that merely CONTAINS "/login" is not a refusal.
@@ -130,19 +130,19 @@ for (const e of PROTECTED) {
         ["bearer token instead of a cookie", () => ({ authorization: `Bearer ${forgedToken()}` })],
         ["valid session token as a bearer header", () => ({ authorization: `Bearer ${sessions.valid}` })],
         ["valid session token in another cookie name", () => ({ cookie: `other=${sessions.valid}` })],
-        ["valid session token under a wrong-case cookie name", () => ({ cookie: `YTSTUDIO_SESSION=${sessions.valid}` })],
-        ["valid session token in the query string", () => ({}), "?ytstudio_session="],
+        ["valid session token under a wrong-case cookie name", () => ({ cookie: `AISTUDIO_SESSION=${sessions.valid}` })],
+        ["valid session token in the query string", () => ({}), "?aistudio_session="],
         ["x-forwarded-* headers claiming loopback/https", () => ({ "x-forwarded-for": "127.0.0.1", "x-forwarded-proto": "https", "x-forwarded-host": "localhost", "x-real-ip": "127.0.0.1" })],
         ["x-forwarded-host pointing elsewhere", () => ({ "x-forwarded-host": "evil.test" })],
         ["x-middleware-subrequest (proxy bypass attempt)", () => ({ "x-middleware-subrequest": "middleware:middleware:middleware:middleware:middleware" })],
         ["x-middleware-subrequest naming the proxy", () => ({ "x-middleware-subrequest": "src/proxy:src/proxy:proxy:proxy:proxy" })],
       ];
-      // More than one ytstudio_session cookie is ambiguous (first-vs-last parsers differ), so it is NO session, in either order,
+      // More than one aistudio_session cookie is ambiguous (first-vs-last parsers differ), so it is NO session, in either order,
       // for pages and API routes alike (readSessionCookie fails closed; pages read the same header).
       states.push(
-        ["garbage cookie first, valid cookie second", () => ({ cookie: `ytstudio_session=garbage; ytstudio_session=${sessions.valid}` })],
-        ["valid cookie first, garbage cookie second", () => ({ cookie: `ytstudio_session=${sessions.valid}; ytstudio_session=garbage` })],
-        ["the same valid cookie twice", () => ({ cookie: `ytstudio_session=${sessions.valid}; ytstudio_session=${sessions.valid}` })],
+        ["garbage cookie first, valid cookie second", () => ({ cookie: `aistudio_session=garbage; aistudio_session=${sessions.valid}` })],
+        ["valid cookie first, garbage cookie second", () => ({ cookie: `aistudio_session=${sessions.valid}; aistudio_session=garbage` })],
+        ["the same valid cookie twice", () => ({ cookie: `aistudio_session=${sessions.valid}; aistudio_session=${sessions.valid}` })],
       );
       for (const [state, headers, q] of states) {
         test(`refuses: ${state}`, async ({ request }) => {

@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 // Every call is execFile with an args array: no shell, no string interpolation into commands.
 const exec = promisify(execFile);
 
-export const TEST_LABEL = "ytstudio.test";
+export const TEST_LABEL = "aistudio.test";
 
 // Same lockdown as the render launcher, minus `--network none`.
 export const HARDENING = ["--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--tmpfs", "/tmp:rw,size=256m,mode=1777"];

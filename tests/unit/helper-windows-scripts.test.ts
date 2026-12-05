@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 describe("helper/windows scripts", () => {
   const setup = readFileSync("helper/windows/setup.ps1", "utf8");
   it("setup checks its tools, installs the drawing tools and Chrome, and registers the start-at-login task", () => {
-    for (const part of ["ffmpeg", "RENDER_HELPER_TOKEN", "mango:setup", "chromium-headless-shell", "Register-ScheduledTask", "ytstudio-render", "-AtLogOn", "helper\\render\\main.ts"]) {
+    for (const part of ["ffmpeg", "RENDER_HELPER_TOKEN", "mango:setup", "chromium-headless-shell", "Register-ScheduledTask", "aistudio-render", "-AtLogOn", "helper\\render\\main.ts"]) {
       expect(setup, part).toContain(part);
     }
     expect(setup).toMatch(/Node 22/);

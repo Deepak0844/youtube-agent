@@ -103,7 +103,7 @@ beforeAll(async () => {
   });
   fixtureBefore = fixtureFingerprint();
   gitBefore = await gitStatus();
-  storageRoot = realpathSync(mkdtempSync(path.join(tmpdir(), "ytstudio-r5-")));
+  storageRoot = realpathSync(mkdtempSync(path.join(tmpdir(), "aistudio-r5-")));
   chmodSync(storageRoot, 0o755);
   // Control hides the vendored fonts (and their fontconfig cache) so Indic text has no font to shape with.
   [normal, control] = await Promise.all([

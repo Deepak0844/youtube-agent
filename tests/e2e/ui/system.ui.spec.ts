@@ -32,7 +32,7 @@ test("status shows reachability, vault, disk and versions, and no secrets", asyn
   await expect(status.getByText(/GB/).first()).toBeVisible();
   await expect(status.getByText(/node \d+\.\d+/)).toBeVisible();
   const html = await page.content();
-  expect(html).not.toMatch(/postgres:\/\/|redis:\/\/|ytstudio_app|e2e-app-pw/);
+  expect(html).not.toMatch(/postgres:\/\/|redis:\/\/|aistudio_app|e2e-app-pw/);
 });
 
 test("the system page is in the nav and marked current", async ({ page }) => {

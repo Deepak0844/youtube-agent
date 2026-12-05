@@ -81,7 +81,7 @@ export interface World {
 /** Run once per test file, after withTestDb(). */
 export async function prepareEngineTables(db: TestDb): Promise<void> {
   await db.ownerPool.query("create table if not exists engine_calls (real_key text not null, logical_key text not null, at timestamptz not null default now())");
-  await db.ownerPool.query("grant select, insert on engine_calls to ytstudio_app");
+  await db.ownerPool.query("grant select, insert on engine_calls to aistudio_app");
 }
 
 /** Run before every test (after db.reset()): caps, an owner session, a fresh storage folder and queues. */

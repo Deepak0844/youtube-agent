@@ -31,7 +31,7 @@ export function forceClosePool(pool: pg.Pool): void {
 
 // One pool per Node process for the Next runtime. Cached on globalThis so dev HMR re-evaluating this module does not leak
 // pools. Migrations are NOT run here (CLI / e2e global-setup do that).
-const KEY = Symbol.for("ytstudio.pool");
+const KEY = Symbol.for("aistudio.pool");
 export function getPool(): pg.Pool {
   const g = globalThis as unknown as Record<symbol, pg.Pool | undefined>;
   const cached = g[KEY];

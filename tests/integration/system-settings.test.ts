@@ -243,7 +243,7 @@ describe("system status", () => {
     expect(s.disk.freeBytes).toBeGreaterThan(0);
     expect(["ok", "missing_key", "wrong_key", "unreadable"]).toContain(s.vault.status);
     const json = JSON.stringify(s);
-    expect(json).not.toMatch(/ytstudio_app|test-app-pw|postgres:\/\/|redis:\/\//);
+    expect(json).not.toMatch(/aistudio_app|test-app-pw|postgres:\/\/|redis:\/\//);
   });
 
   it("lists what a video needs (ffmpeg, ffprobe, Docker, render image, film drawing) as plain rows, with no paths or error text", async () => {

@@ -7,7 +7,7 @@ import { makeKeyring, type Keyring } from "@/server/core/vault-crypto";
 const NAMES = ["VAULT_MASTER_KEY", "VAULT_MASTER_KEY_PREVIOUS"] as const;
 // Shared on globalThis (like the db pool): Next bundles routes and actions as separate module copies, and the env vars are
 // deleted after the first read, so a per-module cache would leave every other copy without a key.
-const CACHE = Symbol.for("ytstudio.keyring");
+const CACHE = Symbol.for("aistudio.keyring");
 const slot = globalThis as unknown as Record<symbol, Keyring | undefined>;
 
 /**

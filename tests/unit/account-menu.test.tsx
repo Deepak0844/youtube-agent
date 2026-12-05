@@ -6,7 +6,7 @@ import { AccountMenu } from "@/ui/shell/account-menu";
 
 afterEach(() => {
   cleanup();
-  document.cookie = "ytstudio-theme=; path=/; max-age=0";
+  document.cookie = "aistudio-theme=; path=/; max-age=0";
   document.documentElement.removeAttribute("data-theme");
 });
 
@@ -20,7 +20,7 @@ describe("account menu theme icons", () => {
     expect(radios[0]!.getAttribute("aria-checked")).toBe("true");
     await u.click(screen.getByRole("menuitemradio", { name: "Dark" }));
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-    expect(document.cookie).toContain("ytstudio-theme=dark");
+    expect(document.cookie).toContain("aistudio-theme=dark");
     expect(screen.getByRole("menuitemradio", { name: "Dark" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("menu")).toBeTruthy();
   });

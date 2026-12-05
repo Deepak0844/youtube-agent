@@ -31,7 +31,7 @@ beforeAll(async () => {
   runner.root = root;
   process.env.STORAGE_ROOT = root;
   delete process.env.REDIS_URL; // the route still succeeds without Redis: the worker's sweep picks the row up
-  (globalThis as Record<symbol, unknown>)[Symbol.for("ytstudio.pool")] = db.pool;
+  (globalThis as Record<symbol, unknown>)[Symbol.for("aistudio.pool")] = db.pool;
 });
 afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
@@ -45,7 +45,7 @@ beforeEach(async () => {
   await consumeSetupLink(db.pool, link.slice(link.lastIndexOf("/") + 1), { username: "owner@example.com", password: "correct-horse-battery-staple-7!" });
   const s = await login(db.pool, { username: "owner@example.com", password: "correct-horse-battery-staple-7!", ip: "198.51.100.5", userAgent: "t" });
   if (!s.ok) throw new Error("login failed");
-  cookie = `ytstudio_session=${s.token}`;
+  cookie = `aistudio_session=${s.token}`;
   batch = crypto.randomUUID();
 });
 

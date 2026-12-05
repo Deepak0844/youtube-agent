@@ -49,9 +49,9 @@ async function SpendToday() {
 export function TopBar() {
   return (
     <header className="flex h-14 shrink-0 items-center gap-4 border-b border-border px-4 md:h-12 md:px-gutter">
-      <Link href="/" aria-label="YT Studio, home" className={cn("flex items-center gap-2 rounded-control text-text md:hidden", focusRing)}>
+      <Link href="/" aria-label="AI Studio, home" className={cn("flex items-center gap-2 rounded-control text-text md:hidden", focusRing)}>
         <Mark />
-        <span className="text-section font-semibold tracking-tight">YT Studio</span>
+        <span className="text-section font-semibold tracking-tight">AI Studio</span>
       </Link>
 
       <div className="hidden min-w-0 md:block">
