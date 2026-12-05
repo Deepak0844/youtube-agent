@@ -24,7 +24,11 @@ export async function makeThumbnailAction(_prev: ThumbnailState, form: FormData)
   if (!id.ok) return { ok: false, message: BAD_FORM };
   const pick = form.get("assetId");
   const assetId = typeof pick === "string" && pick !== "" ? pick : null;
-  const r = await requestThumbnail(getPool(), webStageQueue(), id.value, { assetId, sessionId: owner.sessionId });
+  const at = form.get("atS");
+  const atS = typeof at === "string" && at.trim() !== "" ? Number(at) : null;
+  if (atS !== null && !Number.isFinite(atS)) return { ok: false, message: "The moment must be a number of seconds into the film." };
+  const withTitle = form.get("withTitle") === "on";
+  const r = await requestThumbnail(getPool(), webStageQueue(), id.value, { assetId, atS, withTitle, sessionId: owner.sessionId });
   refresh();
   return r.ok ? { ok: true, message: "Queued. The thumbnail appears here in a moment." } : { ok: false, message: r.message };
 }

@@ -1,4 +1,3 @@
-import { hostPathFor, hostPathMapFrom } from "@/server/core/host-paths";
 import { mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type pg from "pg";
@@ -16,9 +15,9 @@ import { defaultModelDeps } from "@/server/llm/default-deps";
 import { createImageFor } from "@/server/wiring/image-wire";
 import { createFakeImage } from "@/server/providers/media/fake";
 import { createFakeRenderer } from "@/server/providers/renderer/fake";
-import { selectRunner, usesRenderService } from "@/server/providers/renderer/container-runner";
-import { resolveRenderImage, sweepRenderContainers } from "@/server/providers/renderer/run-container";
-import { createThumbnailRenderer } from "@/server/providers/renderer/thumbnail-container";
+import { selectRunner } from "@/server/providers/renderer/container-runner";
+import { sweepRenderContainers } from "@/server/providers/renderer/run-container";
+import { createStillThumbnails } from "@/server/render/still-thumbnail";
 import { isWorkerAlive } from "@/server/db/child-processes";
 import type { WorkerHooks } from "./runtime";
 import { createFakeVoice } from "@/server/providers/voice/fake";
@@ -110,12 +109,6 @@ const notWired = (): never => { throw new KnownFailure("This step is not wired i
  */
 export function productionStageDeps(pool: pg.Pool, env: { childRegistry?: ChildRegistry; workerId?: string } = {}, root: string = storageRoot()): StageDeps {
   const run = (spec: Parameters<typeof runChild>[0]) => runChild(spec, { registry: env.childRegistry });
-  const hostMap = hostPathMapFrom(process.env, root); // set only when the worker runs in a container (HOST_STORAGE_ROOT)
-  const hostPath = (p: string) => hostPathFor(p, hostMap);
-  // The render service (compose) when RENDER_RUNNER_URL and RENDER_RUNNER_TOKEN are set, else docker itself. Docker mode resolves the image id once,
-  // at worker boot, and runs it by its sha256 id (tag fallback is logged); the service does that on its side.
-  const image = usesRenderService(process.env) ? undefined : resolveRenderImage();
-  const runner = selectRunner(process.env, { storageRoot: root, docker: { runChild: run, hostPath, ...(image && { image: () => image }) } }); // the thumbnail renderer runs its container through this
   return {
     db: pool, root, voiceFor: createVoiceFor(pool, () => loadKeyring()), align: whisperAligner(run),
     qaScan: scanVideo,
@@ -126,8 +119,8 @@ export function productionStageDeps(pool: pg.Pool, env: { childRegistry?: ChildR
     imageFor: createImageFor(pool, () => loadKeyring(), root),
     ingest: { runChild: run },
     image: { capability: { id: "none", refImages: false, seed: false, aspects: [], maxRefs: 0 }, quote: notWired, generate: notWired },
-    // The long-video thumbnail card, drawn in the locked render container (thumbnail-container.ts).
-    thumbnails: createThumbnailRenderer({ root, runner, workerId: env.workerId }),
+    // The long-video thumbnail: a moment from the film (or the owner's picture), made in the app (still-thumbnail.ts).
+    thumbnails: createStillThumbnails({ root }),
     renderer: { render: notWired }, // no engine draws video yet
   };
 }
