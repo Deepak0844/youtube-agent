@@ -41,7 +41,7 @@ describe("Claude Code switch and daily cap (ADR 0014)", () => {
     const m = await createModel(db.pool, { provider: "claude_code", modelId: "default", label: "Claude Code", baseUrl: null, prices: null, isFree: true, capabilities: caps, enabled: true }, { actor: "session" });
     expect(m.endpointKind).toBe("local");
     expect(priceCardFor((await getModel(db.pool, m.id))!, [])?.outputPerMTokMicro).toBe(0);
-    await setRoute(db.pool, "outline", m.id, { actor: "session" });
+    await setRoute(db.pool, "titles", m.id, { actor: "session" });
   });
 
   it("the app role cannot delete or truncate the counter", async () => {

@@ -72,7 +72,7 @@ function clientWith(script: Array<StepResult | Error>, log: { calls: number } = 
 const cost = (i: number, o: number) => worstCaseMicroUsd(priceCardFor(model, [])!, { inputTokens: i, maxOutputTokens: o });
 const budget = async () => (await db.pool.query("select reserved_micro_usd r, spent_micro_usd s from budgets where scope = 's'")).rows[0] as { r: string; s: string };
 const intents = async () => (await db.pool.query("select call_key, status, reserved_micro_usd r, actual_micro_usd a from spend_intents order by step_index")).rows;
-const gen = (c: ReturnType<typeof clientWith>, ctx: LlmStageContext) => c.generate(ctx, { stage: "draft", schema, messages: msgs, maxOutputTokens: 400 });
+const gen = (c: ReturnType<typeof clientWith>, ctx: LlmStageContext) => c.generate(ctx, { stage: "titles", schema, messages: msgs, maxOutputTokens: 400 });
 
 describe("LlmClient on the real spend path", () => {
   it("every_retry_is_its_own_intent_reserved_and_settled_so_nothing_is_hidden", async () => {
