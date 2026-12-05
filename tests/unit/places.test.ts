@@ -25,6 +25,7 @@ describe("places and their lights", () => {
       city: SURFACE,
       datacentre: ["bright", "dim"],
       underwater: ["shallow", "deep"],
+      space: ["space"],
     });
     expect(Object.keys(catalog.placeLights)).toEqual(catalog.places);
   });
@@ -42,7 +43,7 @@ describe("places and their lights", () => {
 
   it("sends the data centre's files into the drawing box", () => {
     const box = readFileSync("helper/blender/box.ts", "utf8");
-    for (const f of ["place_rules.py", "place_datacentre.py", "place_underwater.py"]) expect(box).toContain(`"${f}"`);
+    for (const f of ["place_rules.py", "place_datacentre.py", "place_underwater.py", "place_space.py"]) expect(box).toContain(`"${f}"`);
   });
 });
 
@@ -85,6 +86,34 @@ describe.skipIf(!hasPython)("underwater, the same in both looks", () => {
     bothThrow("check_set", ["underwater", "shallow", "signal", 3], 'only "deep" has a cable: leave out signal.');
     bothThrow("check_set", ["underwater", "deep", "signal", "far"], "signal is metres along the cable: a number.");
     bothThrow("check_set", ["underwater", "deep", "fish", 2], "fish must be from 0 to 1.");
+  });
+});
+
+describe.skipIf(!hasPython)("the Earth from space, the same in both looks", () => {
+  // a point turned by a quaternion [w, x, y, z]
+  const turn = ([w, x, y, z]: number[], [px, py, pz]: number[]) => {
+    const tx = 2 * (y! * pz! - z! * py!);
+    const ty = 2 * (z! * px! - x! * pz!);
+    const tz = 2 * (x! * py! - y! * px!);
+    return [px! + w! * tx + (y! * tz - z! * ty), py! + w! * ty + (z! * tx - x! * tz), pz! + w! * tz + (x! * ty - y! * tx)];
+  };
+  it("puts latitude and longitude on the globe, 0/0 facing the camera", () => {
+    both("globe_point", [0, 0], [0, -1, 0]);
+    both("globe_point", [90, 0], [0, 0, 1]);
+    both("globe_point", [0, 90], [1, 0, 0]); // east is to the right
+    both("city", ["Chennai"], [13.08, 80.27]);
+    both("city", [[51.5, -0.1]], [51.5, -0.1]);
+    bothThrow("globe_point", [91, 0], "latitude must be from -90 to 90.");
+    bothThrow("city", ["Pune"], '"Pune" is not a city here. Cities: Chennai, Mumbai, Delhi, Singapore, Dubai, London, New York, Tokyo, Sydney. Or give [latitude, longitude].');
+  });
+  it("turns the globe so the city it faces is in front", () => {
+    for (const c of ["Chennai", "London", "New York", "Sydney"]) {
+      both("globe_turn", [c, 0], rules.globeTurn(c, 0));
+      const [lat, lon] = rules.city(c);
+      const p = turn(rules.globeTurn(c, 0), rules.globePoint(lat!, lon!));
+      expect(p.map((v) => Math.round(v * 1e5) / 1e5 + 0)).toEqual([0, -1, 0]);
+    }
+    both("globe_turn", [[20, 40], 0.25], rules.globeTurn([20, 40], 0.25));
   });
 });
 

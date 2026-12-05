@@ -17,6 +17,7 @@ sys.dont_write_bytecode = True  # leave nothing in the Blender kit
 sys.path.insert(0, os.path.join(HERE, "..", "..", "blender", "kit"))
 import cast  # noqa: E402
 import place_datacentre  # noqa: E402
+import place_space  # noqa: E402
 import place_underwater  # noqa: E402
 import world  # noqa: E402
 from kit import Kit  # noqa: E402
@@ -83,6 +84,8 @@ def moved(w):
         elif isinstance(m, place_underwater.Leave):  # the browser draws its own, from the same rule
             for o in m.objects:
                 bpy.data.objects.remove(o)
+        elif isinstance(m, place_space.Globe):
+            out.append({"kind": "globe", "put": m.top})
         elif isinstance(m, place_datacentre.RackDoor):
             out.append({"kind": "rack-door", "name": m.o.name, "swing": place_datacentre.SWING})
     return out

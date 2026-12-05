@@ -99,4 +99,46 @@ def check_set(place, light, key, value):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError("signal is metres along the cable: a number.")
         return value
+    if key == "face":
+        city(value)
+        return value
+    if key == "spin":
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("spin is a number of turns.")
+        return value
     return amount(key, value)
+
+
+# ---------------- space ----------------
+CITIES = {"Chennai": (13.08, 80.27), "Mumbai": (19.08, 72.88), "Delhi": (28.61, 77.21), "Singapore": (1.35, 103.82), "Dubai": (25.20, 55.27),
+          "London": (51.51, -0.13), "New York": (40.71, -74.01), "Tokyo": (35.68, 139.69), "Sydney": (-33.87, 151.21)}
+
+
+def city(where):
+    """[latitude, longitude] of a city from the list, or of a [latitude, longitude] given."""
+    if isinstance(where, str):
+        if where not in CITIES:
+            raise ValueError(f'"{where}" is not a city here. Cities: {", ".join(CITIES)}. Or give [latitude, longitude].')
+        return list(CITIES[where])
+    if not (hasattr(where, "__len__") and len(where) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in where)):
+        raise ValueError(f'A place on the Earth is a city ({", ".join(CITIES)}) or [latitude, longitude].')
+    return [where[0], where[1]]
+
+
+def globe_point(lat, lon):
+    """Where a latitude and longitude lie on a globe of radius 1 that has not turned: 0/0 faces the camera (-y),
+    the north pole is up (+z), east is to the right (+x)."""
+    if not -90 <= lat <= 90:
+        raise ValueError("latitude must be from -90 to 90.")
+    a, b = math.radians(lat), math.radians(lon)
+    return [math.cos(a) * math.sin(b), -math.cos(a) * math.cos(b), math.sin(a)]
+
+
+def globe_turn(where, spin):
+    """How the globe turns (a quaternion w, x, y, z) so `where` faces the camera: about the pole by -longitude plus
+    `spin` whole turns, then tilted about x by +latitude."""
+    lat, lon = city(where)
+    globe_point(lat, lon)
+    a, b = -math.radians(lon) + spin * math.tau, math.radians(lat)
+    cz, sz, cx, sx = math.cos(a / 2), math.sin(a / 2), math.cos(b / 2), math.sin(b / 2)
+    return [cx * cz, sx * cz, -sx * sz, cx * sz]

@@ -88,5 +88,48 @@ export function checkSet(place, light, key, value) {
     if (typeof value !== "number") throw new Error("signal is metres along the cable: a number.");
     return value;
   }
+  if (key === "face") {
+    city(value);
+    return value;
+  }
+  if (key === "spin") {
+    if (typeof value !== "number") throw new Error("spin is a number of turns.");
+    return value;
+  }
   return amount(key, value);
+}
+
+// ---------------- space ----------------
+const CITIES = {
+  Chennai: [13.08, 80.27], Mumbai: [19.08, 72.88], Delhi: [28.61, 77.21], Singapore: [1.35, 103.82], Dubai: [25.2, 55.27],
+  London: [51.51, -0.13], "New York": [40.71, -74.01], Tokyo: [35.68, 139.69], Sydney: [-33.87, 151.21],
+};
+
+/** [latitude, longitude] of a city from the list, or of a [latitude, longitude] given. */
+export function city(where) {
+  const names = Object.keys(CITIES).join(", ");
+  if (typeof where === "string") {
+    if (!(where in CITIES)) throw new Error(`"${where}" is not a city here. Cities: ${names}. Or give [latitude, longitude].`);
+    return [...CITIES[where]];
+  }
+  if (!(Array.isArray(where) && where.length === 2 && where.every((v) => typeof v === "number"))) throw new Error(`A place on the Earth is a city (${names}) or [latitude, longitude].`);
+  return [where[0], where[1]];
+}
+
+/** Where a latitude and longitude lie on a globe of radius 1 that has not turned: 0/0 faces the camera (-y), north up, east right. */
+export function globePoint(lat, lon) {
+  if (!(lat >= -90 && lat <= 90)) throw new Error("latitude must be from -90 to 90.");
+  const a = (lat * Math.PI) / 180;
+  const b = (lon * Math.PI) / 180;
+  return [Math.cos(a) * Math.sin(b), -Math.cos(a) * Math.cos(b), Math.sin(a)];
+}
+
+/** How the globe turns (a quaternion w, x, y, z) so `where` faces the camera: about the pole by -longitude plus spin turns, then tilted by +latitude. */
+export function globeTurn(where, spin) {
+  const [lat, lon] = city(where);
+  globePoint(lat, lon);
+  const a = (-lon * Math.PI) / 180 + spin * 2 * Math.PI;
+  const b = (lat * Math.PI) / 180;
+  const [cz, sz, cx, sx] = [Math.cos(a / 2), Math.sin(a / 2), Math.cos(b / 2), Math.sin(b / 2)];
+  return [cx * cz, sx * cz, -sx * sz, cx * sz];
 }

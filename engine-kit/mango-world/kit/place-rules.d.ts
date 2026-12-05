@@ -11,4 +11,7 @@ export function signalAt(distance: number, length: number): number;
 export function pulseAt(distance: number): number[];
 export function fishAt(t: number, index: number): number[];
 export function bubbleAt(t: number, index: number): number[];
-export function checkSet(place: string, light: string, key: string, value: number | null): number | null;
+export function checkSet(place: string, light: string, key: string, value: unknown): unknown;
+export function city(where: string | number[]): number[];
+export function globePoint(lat: number, lon: number): number[];
+export function globeTurn(where: string | number[], spin: number): number[];

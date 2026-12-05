@@ -17,6 +17,7 @@ import { drive, edge } from "./places/city.js";
 import { roomLights, turnFan } from "./places/home.js";
 import { lamps, rackDoor } from "./places/datacentre.js";
 import { PlaceHandle } from "./places/handle.js";
+import { turnGlobe } from "./places/space.js";
 import { underwater } from "./places/underwater.js";
 import { shownPlace } from "./place-rules.js";
 import { Mirror } from "./mirror.js";
@@ -207,6 +208,7 @@ export class Kit {
       else if (m.kind === "traffic") this.moving.push(drive(m.puts.map((i) => things[i]), m));
       else if (m.kind === "lamps") this.moving.push(lamps(m, root, handle));
       else if (m.kind === "rack-door") this.moving.push(rackDoor(m, base, handle));
+      else if (m.kind === "globe") this.moving.push(turnGlobe(things[m.put], handle));
       else if (m.kind === "sea") {
         const sea = new Sea(cut > 0, info.ground.half);
         root.add(...sea.meshes);
