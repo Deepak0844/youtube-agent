@@ -29,3 +29,28 @@ def lamp_on(t, index, busy):
     rate = 1.5 + ((index * 53 + 7) % 41) / 41 * 2.5
     phase = ((index * 37 + 11) % 97) / 97
     return frac(t * rate + phase) < busy
+
+
+# ---------------- underwater ----------------
+SURFACE = 8.0  # the sea's surface above the seabed, metres
+RAYS = ((-3.0, 4.0, 0.9), (-0.6, 6.5, 1.4), (1.9, 3.6, 0.7), (3.6, 8.0, 1.2), (-5.6, 9.0, 1.0), (0.9, 11.0, 1.6), (6.2, 5.5, 0.8))
+SLANT = (-1.4, 1.8)  # how far a light ray's top lies from its foot: the sun is high, a little behind and to the right
+
+
+def seabed_height(x, y):
+    """The sand's height: low ripples, rising gently behind the open water the camera looks into."""
+    d = max(0.0, y - 2.5)
+    return 0.05 * math.sin(0.9 * x + 0.4 * y) + 0.04 * math.sin(1.7 * y - 0.6 * x) + min(3.0, 0.02 * d * d)
+
+
+def cable_points():
+    """The deep sea's cable, lying on the seabed along x at y 3."""
+    return [[x, 3.0, seabed_height(x, 3.0) + 0.09] for x in range(-24, 25)]
+
+
+def ray_quads():
+    """Shafts of light from the surface down to the seabed: four corners each, foot first."""
+    out = []
+    for x, y, w in RAYS:
+        out.append([[x - w / 2, y, 0.0], [x + w / 2, y, 0.0], [x + w / 2 + SLANT[0], y + SLANT[1], SURFACE], [x - w / 2 + SLANT[0], y + SLANT[1], SURFACE]])
+    return out

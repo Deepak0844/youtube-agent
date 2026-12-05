@@ -24,6 +24,7 @@ describe("places and their lights", () => {
       beach: SURFACE,
       city: SURFACE,
       datacentre: ["bright", "dim"],
+      underwater: ["shallow", "deep"],
     });
     expect(Object.keys(catalog.placeLights)).toEqual(catalog.places);
   });
@@ -41,7 +42,7 @@ describe("places and their lights", () => {
 
   it("sends the data centre's files into the drawing box", () => {
     const box = readFileSync("helper/blender/box.ts", "utf8");
-    for (const f of ["place_rules.py", "place_datacentre.py"]) expect(box).toContain(`"${f}"`);
+    for (const f of ["place_rules.py", "place_datacentre.py", "place_underwater.py"]) expect(box).toContain(`"${f}"`);
   });
 });
 
@@ -57,6 +58,16 @@ describe.skipIf(!hasPython)("the places' rules, the same in both looks", () => {
     }
     for (const t of [0.3, 1.7, 9.25]) for (const i of [3, 40, 101]) both("lamp_on", [t, i, 0.5], rules.lampOn(t, i, 0.5));
     bothThrow("lamp_on", [1, 0, 2], "busy must be from 0 to 1.");
+  });
+});
+
+describe.skipIf(!hasPython)("underwater, the same in both looks", () => {
+  it("lays the seabed, the cable and the light rays alike", () => {
+    for (const [x, y] of [[0, 0], [-3.3, 1.2], [5, 9], [12, 30]]) both("seabed_height", [x, y], rules.seabedHeight(x!, y!));
+    both("cable_points", [], rules.cablePoints());
+    both("ray_quads", [], rules.rayQuads());
+    expect(rules.cablePoints()).toHaveLength(49);
+    expect(rules.seabedHeight(0, 1)).toBeLessThan(0.1); // the open water near the camera stays low
   });
 });
 

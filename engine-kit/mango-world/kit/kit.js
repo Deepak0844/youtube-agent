@@ -17,6 +17,7 @@ import { drive, edge } from "./places/city.js";
 import { roomLights, turnFan } from "./places/home.js";
 import { lamps, rackDoor } from "./places/datacentre.js";
 import { PlaceHandle } from "./places/handle.js";
+import { underwater } from "./places/underwater.js";
 import { shownPlace } from "./place-rules.js";
 import { Mirror } from "./mirror.js";
 import { sky } from "./sky.js";
@@ -165,6 +166,7 @@ export class Kit {
       this.world = second;
     } else this.mark = this.base.children.length;
     this.mirror = null;
+    this.scene.fog = null;
     const info = await json(`places/${name}.json`);
     const L = info.lights[light];
     this.models.surfaces = info.surfaces;
@@ -211,6 +213,7 @@ export class Kit {
         this.moving.push((t) => sea.at(t));
       }
     }
+    if (name === "underwater") this.soft.push(...underwater(this.scene, L, light, root));
     this.last = { info, root, cut, around, size, face: [] };
     if (cut && name === "city") root.add(edge(info.surfaces));
     if (cut) {
@@ -238,7 +241,7 @@ export class Kit {
       });
       if (road.length) this.mirror = new Mirror(road, this.width, this.height, rain.objects);
     }
-    this.skies.push({ clouds, environment: this.scene.environment, intensity: this.scene.environmentIntensity, mirror: this.mirror });
+    this.skies.push({ clouds, environment: this.scene.environment, intensity: this.scene.environmentIntensity, mirror: this.mirror, fog: this.scene.fog });
     return handle;
   }
 
@@ -563,6 +566,7 @@ export class Kit {
       this.scene.environmentIntensity = s.intensity;
       this.clouds = s.clouds;
       this.mirror = s.mirror;
+      this.scene.fog = s.fog;
     }
     for (const move of this.moving) move(t);
     for (const p of this.places) p.reset();

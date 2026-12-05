@@ -17,6 +17,7 @@ sys.dont_write_bytecode = True  # leave nothing in the Blender kit
 sys.path.insert(0, os.path.join(HERE, "..", "..", "blender", "kit"))
 import cast  # noqa: E402
 import place_datacentre  # noqa: E402
+import place_underwater  # noqa: E402
 import world  # noqa: E402
 from kit import Kit  # noqa: E402
 
@@ -77,6 +78,9 @@ def moved(w):
             out.append({"kind": "traffic", "puts": m.tops, "speed": m.speed, "flip": m.flip})
         elif isinstance(m, place_datacentre.Lamps):  # the browser makes the lamps, from the same list
             out.append({"kind": "lamps", "at": [[*map(float, p[:3]), p[3]] for p in place_datacentre.lamp_places()], "size": place_datacentre.LAMP})
+            for o in m.objects:
+                bpy.data.objects.remove(o)
+        elif isinstance(m, place_underwater.Leave):  # the browser draws its own, from the same rule
             for o in m.objects:
                 bpy.data.objects.remove(o)
         elif isinstance(m, place_datacentre.RackDoor):
