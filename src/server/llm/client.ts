@@ -89,7 +89,7 @@ export interface LlmClientDeps {
   /** Called by the model factory inside each request. */
   getKey(provider: string): Promise<string | null>;
   buildModel(row: ModelRow, getKey: () => Promise<string | null>): LanguageModel;
-  /** Budget scopes this stage's calls are reserved against (the video's `video:<kind>`, `day`, `month`, `draft_run` for Draft). */
+  /** Budget scopes this stage's calls are reserved against (the video's `video:<kind>`, `day`, `month`). */
   budgetScopes(ctx: LlmStageContext): string[];
   catalog?: LlmCatalog;
   /** Minimum gap between calls to one hosted model, ms (`llm.call_gap_ms`). Unset = no pacing (tests). */

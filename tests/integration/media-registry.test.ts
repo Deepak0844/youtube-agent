@@ -130,9 +130,9 @@ describe("providers page data layer", () => {
 
   it("route_change_writes_audit_row", async () => {
     await setProviderEnabled(db.pool, "edge", true, "session");
-    await setMediaRoute(db.pool, { scope: "kind:tsx", provider: "edge", voice: " en-US-AriaNeural " }, "session");
-    expect(await audits("route.changed")).toEqual([{ kind: "voice", scope: "kind:tsx", from: null, to: "edge", voice: "en-US-AriaNeural" }]);
-    expect(await resolveRoute(db.pool, "voice", { format: "short", videoKind: "tsx" })).toEqual({ provider: "edge", voice: "en-US-AriaNeural" });
+    await setMediaRoute(db.pool, { scope: "format:long", provider: "edge", voice: " en-US-AriaNeural " }, "session");
+    expect(await audits("route.changed")).toEqual([{ kind: "voice", scope: "format:long", from: null, to: "edge", voice: "en-US-AriaNeural" }]);
+    expect(await resolveRoute(db.pool, "voice", { format: "long", videoKind: "mango" })).toEqual({ provider: "edge", voice: "en-US-AriaNeural" });
   });
 });
 

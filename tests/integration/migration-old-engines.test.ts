@@ -65,6 +65,12 @@ describe("migration 0129", () => {
     const gone = await Promise.all(["tsx", "collage", "ai", "montage"].map(video));
     const first = (await q("insert into stage_runs (id, video_id, name, input_hash) values (gen_random_uuid(), $1, 'render', 'x') returning id", [gone[0]])).rows[0].id;
     await q("insert into stage_runs (id, video_id, name, input_hash, retry_of) values (gen_random_uuid(), $1, 'qa', 'y', $2)", [gone[0], first]);
+    // the rows that block a plain delete: an approval (restrict) and a spend intent (no action) on a removed video
+    await q("insert into spend_intents (id, stage_run_id, step_index, tool_call_index, call_key, status) values (gen_random_uuid(), $1, 0, 0, 'k', 'unknown')", [first]);
+    await q("insert into approvals (video_id, gate, content_hash, content_versions, decision, decided_by, session_id) values ($1, 'script', $2, '{}'::jsonb, 'approved', 'session', gen_random_uuid())", [gone[1], "a".repeat(64)]);
+    const model = (await q("insert into llm_models (provider, model_id, label, is_free, capabilities, endpoint_kind, enabled) values ('x', 'm0129', 'x', true, '{}', 'local', true) returning id")).rows[0].id;
+    await q("insert into llm_routes (stage, model_id) values ('build_tsx', $1), ('titles', $1) on conflict (stage) do update set model_id = excluded.model_id", [model]);
+    await q("insert into media_routes (kind, scope, provider) values ('voice', 'kind:tsx', 'edge'), ('voice', 'kind:collage', 'edge'), ('voice', 'kind:ai', 'edge') on conflict (kind, scope) do nothing");
     await q("insert into budgets (scope, cap_micro_usd) values ('video:tsx', 1), ('video:collage', 1), ('draft_run', 1), ('eval', 1) on conflict (scope) do nothing");
     await q("insert into settings (key, value) values ('tracks.enabled', '{\"tsx\": true}'::jsonb) on conflict (key) do update set value = excluded.value");
     await q("insert into settings (key, value) values ('ai.previous_routes', $1::jsonb) on conflict (key) do update set value = excluded.value", [JSON.stringify({ draft: null, build_tsx: null, titles: null })]);
@@ -80,5 +86,9 @@ describe("migration 0129", () => {
     expect((await q("select key from settings where key = 'tracks.enabled'")).rows).toEqual([]);
     expect((await q("select value from settings where key = 'ai.previous_routes'")).rows[0].value).toEqual({ titles: null });
     expect((await state()).caps).toEqual(["video:long", "video:mango"]);
+    expect((await q("select count(*)::int n from approvals where video_id = any($1::uuid[])", [gone])).rows[0].n).toBe(0);
+    expect((await q("select count(*)::int n from spend_intents where stage_run_id = $1", [first])).rows[0].n).toBe(0);
+    expect((await q("select stage from llm_routes where model_id = $1", [model])).rows).toEqual([{ stage: "titles" }]);
+    expect((await q("select scope from media_routes where scope like 'kind:%' order by scope")).rows.map((r) => r.scope)).toEqual(["kind:ai"]);
   });
 });

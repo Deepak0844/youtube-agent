@@ -51,7 +51,6 @@ export const SETTINGS = {
   "assets.unused_days": { schema: posInt.max(365), default: 30, safety: true, label: "Days to keep an upload no video uses" },
   "assets.trash_days": { schema: posInt.max(60), default: 7, safety: true, label: "Days a deleted file stays in the trash" },
   "video.max_long_minutes": { schema: posInt, default: 15, safety: false, label: "Max long video (minutes)" },
-
   "policy.require_evidence": { schema: z.boolean(), default: true, safety: true, label: "Require evidence" },
   "policy.allow_public": { schema: z.boolean(), default: false, safety: true, label: "Allow public publishing (global kill switch)" },
   // Upload switches (Phase 5). Safety: the kill switch refuses every upload; cutover_done lets production channels receive uploads.

@@ -2,7 +2,8 @@
 -- with the rows that block a delete (approvals restrict it, spend_intents and stage_runs have no cascade); every other per-video
 -- table cascades or is set to null. A video of another kind that was ever uploaded makes this migration fail instead of deleting
 -- upload history. Then the kind check narrows to mango, and what only the removed routes read goes: the code-scene fallback
--- marker, the channel default style, the old spend caps, the old model routes, the tracks switch and the Draft eval.
+-- marker, the channel default style, the old spend caps, the old model and media routes, the tracks switch and the Draft eval.
+-- kind:ai media routes stay: the dormant AI video provider code reads them.
 -- videos.style / caption_style and the content kinds stay (old rows keep their meaning). Append-only logs keep their rows.
 do $$
 begin
@@ -31,6 +32,7 @@ delete from llm_routes where stage in ('outline', 'draft', 'build_scene_kit', 'b
 update settings set value = value - 'outline' - 'draft' - 'build_scene_kit' - 'build_tsx' - 'review_frames'
   where key = 'ai.previous_routes' and jsonb_typeof(value) = 'object';
 delete from settings where key = 'tracks.enabled';
+delete from media_routes where scope in ('kind:tsx', 'kind:collage');
 
 drop table if exists llm_eval_runs;
 alter table llm_models drop constraint if exists llm_models_draft_mode_check;

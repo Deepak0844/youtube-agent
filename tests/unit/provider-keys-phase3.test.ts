@@ -63,7 +63,7 @@ describe("providers page rules", () => {
     expect(priceLabel({ unit: "per_image", microUsd: 40_000 })).toBe("about $0.04");
   });
   it("route scopes", () => {
-    for (const s of ["default", "format:short", "format:long", "kind:tsx", "kind:ai"]) expect(routeScope(s), s).toBe(s);
+    for (const s of ["default", "format:short", "format:long", "kind:ai"]) expect(routeScope(s), s).toBe(s);
     for (const s of ["format:wide", "kind:nope", "x", "", "toString"]) expect(routeScope(s), s).toBeNull();
   });
   it("new audit event", () => {
