@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import * as rules from "../../engine-kit/mango-world/kit/animal-rules.js";
+import { hasPython, twoKits } from "./two-kits";
 
 // The cartoon world's animals (Part 2d): model files checked from their GLB header, without Blender.
 
@@ -47,5 +49,35 @@ describe("the cartoon world's animals", () => {
       expect(a.headSize, name).toBeGreaterThan(0);
       expect(a.rest, name).toBe(name === "dog" ? "sit" : "lie");
     }
+  });
+});
+
+describe.skipIf(!hasPython)("animal rules, the same in both kits", () => {
+  const { both, bothThrow } = twoKits("animal_rules", rules);
+  const WHERE = "Animals go in street, village, beach or city; only the dog goes in home.";
+  it("works out the frame like a person's", () => {
+    both("animal_frame", [24, true, null, 3.0, 1.2], 12); // 2.5 rounds of a 24-frame walk
+    both("animal_frame", [24, false, 5.0, null, null], 24); // a non-looping move holds its last frame
+    both("animal_frame", [24, true, -1, null, null], 0);
+  });
+  it("walks or runs by speed", () => {
+    both("gait", [1.0, 1.6], "walk");
+    both("gait", [2.0, 1.6], "run");
+  });
+  it("blinks, but never when alarmed", () => {
+    both("animal_eye", [0.05, 0, "calm"], 0.08);
+    both("animal_eye", [0.05, 0, "alarmed"], 1.15);
+    both("animal_eye", [1.0, 0, "calm"], 1);
+  });
+  it("turns its head towards a point, within limits", () => {
+    both("animal_look", [[0, -5, 1.2], [0, 0, 0], 0, 1, 1.2], [0, 0]);
+    both("animal_look", [[5, 0, 1.2], [0, 0, 0], 0, 1, 1.2], [70, 0]);
+    both("animal_look", [[0, -1, 9], [0, 0, 0], 0, 1, 1.2], [0, 35]);
+  });
+  it("keeps animals to the places they belong", () => {
+    both("animal_place", ["dog", "home"], null);
+    both("animal_place", ["cow", "village"], null);
+    bothThrow("animal_place", ["cow", "home"], `"cow" cannot be in home. ${WHERE}`);
+    bothThrow("animal_place", ["dog", "underwater"], `"dog" cannot be in underwater. ${WHERE}`);
   });
 });
