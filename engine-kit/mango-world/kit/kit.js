@@ -22,9 +22,10 @@ import * as shapes from "./shapes.js";
 import { buildGround } from "./ground.js";
 import { Cracks } from "./cracks.js";
 import { Borewell } from "./borewell.js";
+import { WaterHome } from "./piece-water.js";
 import { Dig, Pour, Smoke, Pipeline } from "./effects.js";
 import { Overlay, loadFonts } from "./overlay.js";
-import { allPlaced, cardAt, checkBorewell, checkPlace, ease, faceBehind, groundLayers, hex, needGround, pick, stroke, travel } from "./maths.js";
+import { allPlaced, cardAt, checkBorewell, checkPlace, checkWaterHome, ease, faceBehind, groundLayers, hex, needGround, pick, stroke, takeGround, travel } from "./maths.js";
 
 // Some library models have surfaces that point inwards (Blender does not mind). A shadow is looked up a little along the
 // surface's direction, so such a surface would stand in its own shadow: look towards the camera's side of it instead.
@@ -99,6 +100,8 @@ export class Kit {
     this.moving = [];
     this.soft = []; // left out of contact shading and of the depth the blur reads
     this.wells = [];
+    this.pieces = []; // ready cut-open pieces
+    this.groundBy = null; // who drew the ground: "ground", "borewell" or "water"
     this.people = [];
     this.suns = [];
 
@@ -186,7 +189,7 @@ export class Kit {
       base.traverse((o) => {
         if (/^(front|apron)\d*$/.test(o.name)) o.visible = false;
       });
-      this.ground();
+      this.face();
     }
     this.lights(info, L, light, root, size);
     roomLights(L.room ?? [], root, size);
@@ -253,6 +256,12 @@ export class Kit {
    */
   ground(layers = null, holes = [], { walls = true } = {}) {
     needGround(this.last);
+    this.groundBy = takeGround(this.groundBy, "ground");
+    this.face(layers, holes, { walls });
+  }
+
+  /** Draws the open face of the last place's ground. */
+  face(layers = null, holes = [], { walls = true } = {}) {
     const { info, root, cut, face } = this.last;
     for (const o of face) o.removeFromParent();
     this.last.face = buildGround(info.ground, info.surfaces, cut, layers, holes, { walls });
@@ -266,10 +275,25 @@ export class Kit {
   async borewell({ x = -0.7, deep = 6, width = 0.6, layers, well } = {}) {
     const place = this.last;
     checkBorewell(place?.cut ? place : null, { deep, width, well, layers: layers ?? (place?.cut ? groundLayers(place.info.ground, place.cut) : []) });
+    this.groundBy = takeGround(this.groundBy, "borewell");
     const used = groundLayers(place.info.ground, place.cut, layers);
     const pail = await this.add("bucket", { at: [x, width / 2, 0], scale: Math.min(1, (width - 0.08) / 0.34) });
     this.wells.push(new Borewell(this, place, pail, { x, deep, width, layers: used, well }));
     return this.wells.at(-1);
+  }
+
+  /**
+   * Home water, cut open, standing at x on the front of a place with { cut: 2 } or more; it draws the ground itself.
+   * Call .set(t, { sump, tank, pump, tap, ... }) before each draw; .point(part) for labels. Read ref/guides/pieces/water-home.md.
+   */
+  async waterHome({ x = 0 } = {}) {
+    checkWaterHome(this.last);
+    this.groundBy = takeGround(this.groundBy, "water");
+    const entry = (await this.catalog()).pieces["water-home"];
+    const piece = new WaterHome(this, entry, await this.models.load(asset(`models/${entry.file}`)), x);
+    this.face(null, entry.rooms.map(([x0, x1, z0, z1]) => [x0 + x, x1 + x, z0, z1]));
+    this.pieces.push(piece);
+    return piece;
   }
 
   /** Water in rock, on the cut face. Call .set(t, {amount}) before each draw; amount 0 is dry rock. */
@@ -468,6 +492,7 @@ export class Kit {
   draw(t) {
     for (const move of this.moving) move(t);
     for (const well of this.wells) well.finish();
+    for (const p of this.pieces) p.finish();
     if (this.people.some((p) => p.held)) {
       this.scene.updateMatrixWorld(true);
       for (const p of this.people) p.handOver(this.world);

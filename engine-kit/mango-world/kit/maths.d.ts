@@ -57,3 +57,5 @@ export function trafficX(i: number, n: number, speed: number, flip: number, t: n
 export function elbows(points: Place[], bend: number): { line: Place[]; joints: [Place, Place][] };
 export function lengths(line: Place[]): number[];
 export function partOf(line: Place[], amount: number, count: number): Place[];
+export function takeGround(by: string | null | undefined, who: "ground" | "borewell" | "water"): string;
+export function checkWaterHome(place: { cut: number; around: number[]; size: number } | null | undefined): void;

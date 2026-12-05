@@ -1,0 +1,66 @@
+// Pure rules of the ready cut-open pieces, the same as engine-kit/blender/kit/piece_rules.py (held equal by
+// tests/unit/pieces-rules.test.ts). Errors are plain Errors; the piece classes throw them again as film errors.
+
+/** A level or amount from 0 to 1, never silently changed. */
+export function amount(name, value) {
+  if (!(value >= 0 && value <= 1)) throw new Error(`${name} must be from 0 to 1.`);
+  return value;
+}
+
+export function known(piece, parts, name) {
+  if (!parts.includes(name)) throw new Error(`"${name}" is not a part of ${piece}. Parts: ${parts.join(", ")}.`);
+  return name;
+}
+
+export function placed(point, at, scale) {
+  return point.map((p, i) => at[i] + p * scale);
+}
+
+/** What flows in home water now. The float switches the pump off when the tank is full; a dry sump stops it too. */
+export function waterState({ sump, tank, pump, tap, rising = null, falling = null, drain = null }) {
+  amount("sump", sump);
+  amount("tank", tank);
+  amount("tap", tap);
+  for (const [name, v] of [["rising", rising], ["falling", falling], ["drain", drain]]) if (v !== null && v !== undefined) amount(name, v);
+  const on = Boolean(pump) && sump > 0.05 && tank < 1;
+  const r = rising ?? (on ? 1 : 0);
+  const f = falling ?? (tank > 0 ? 1 : 0);
+  const t = tank > 0 && f >= 1 ? tap : 0;
+  const d = t === 0 ? 0 : (drain ?? t);
+  return { pump: on, rising: r, falling: f, tap: t, drain: d };
+}
+
+export const FLOW = 0.9; // metres a second at full flow
+
+const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+
+export function pathLength(points) {
+  let sum = 0;
+  for (let i = 1; i < points.length; i++) sum += dist(points[i - 1], points[i]);
+  return sum;
+}
+
+/** The point s metres along a path of straight runs, held at its ends. */
+export function atDistance(points, s) {
+  let left = Math.max(0, s);
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]];
+    const d = dist(a, b);
+    if (left <= d && d > 0) return a.map((v, k) => v + ((b[k] - v) * left) / d);
+    left -= d;
+  }
+  return [...points.at(-1)];
+}
+
+/** n bright streaks on a path at t, each [point, unit direction]: they move at amount * FLOW metres a second, from its start to its end. */
+export function beads(points, t, amount, n) {
+  const length = pathLength(points);
+  return Array.from({ length: n }, (_, k) => {
+    const s = (((t * FLOW * amount + (k * length) / n) % length) + length) % length;
+    let a = atDistance(points, s);
+    let b = atDistance(points, Math.min(s + 0.01, length));
+    if (dist(a, b) === 0) [a, b] = [atDistance(points, s - 0.01), atDistance(points, s)];
+    const d = dist(a, b);
+    return [atDistance(points, s), b.map((v, i) => (v - a[i]) / d)];
+  });
+}

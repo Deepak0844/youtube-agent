@@ -59,7 +59,7 @@ export { isBlender };
 
 const names = (o: object): string => Object.keys(o).join(", ");
 /** What the treatment step may put in a 3D film: names only, so research and script are not changed. */
-const WORLD_NAMES = `The 3D world's places (pick one main place): ${world.places.join(", ")}; light: ${world.lights.join(", ")}. Its people: ${names(world.people)} (the hero is in every film). Its objects: ${names(world.objects)}. Other things the film needs are drawn in code.`;
+const WORLD_NAMES = `The 3D world's places (pick one main place): ${world.places.join(", ")}; light: ${world.lights.join(", ")}. Its people: ${names(world.people)} (the hero is in every film). Its objects: ${names(world.objects)}. Other things the film needs are drawn in code. Ready cut-open pieces: ${Object.entries(world.pieces).map(([n, p]) => `${n} (${p.what})`).join("; ")}. When the topic is one of these, plan to show it with that piece, never with your own drawing of it.`;
 
 /** HERE for a 3D film: the same one session and rules, with Blender in place of the web page. */
 const HERE_3D = `You are making one 3D film, in one session from the research to the finished film. The owner's brief is in input/brief.md.

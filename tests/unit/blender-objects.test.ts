@@ -164,7 +164,10 @@ describe("what the AI reads", () => {
 
   it("has our catalogue alone when the film kept nothing", async () => {
     const s = await seeded();
-    expect(s.catalog).toEqual(JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")));
+    const ours = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { pieces: Record<string, { what: string; kit: string; guide: string }> };
+    // a ready piece's insides are the drawers' business: the AI keeps what, kit and guide
+    ours.pieces = Object.fromEntries(Object.entries(ours.pieces).map(([n, { what, kit, guide }]) => [n, { what, kit, guide }]));
+    expect(s.catalog).toEqual(ours);
     rmSync(s.scratch, { recursive: true, force: true });
   });
 

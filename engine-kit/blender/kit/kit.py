@@ -14,6 +14,7 @@ import borewell
 import cast
 import objects
 import overlay
+import piece_water
 import world
 from cast import FilmError
 
@@ -60,6 +61,7 @@ class Kit:
         self._library = None
         self._places = []
         self._wells = []
+        self._pieces, self._ground_by = [], None  # ready cut-open pieces; who drew the ground: "ground", "borewell" or "water"
         self._people = []
         self._lead = "FFFFFF"  # pointer lines; dark on the light paper (set by stage)
 
@@ -182,6 +184,7 @@ class Kit:
         """A borewell cut open at the front of the last place's ground (call after kit.place; it draws the ground, so
         do not call kit.ground). Its parts: .set(depth, water=), .casing(), .pump(), .bucket(), .chips(), .groundwater().
         well=(wide, deep) leaves room for a wide dug well at the same place: .well()."""
+        self._take_ground("borewell")
         self._wells.append(borewell.Borewell(self, x, deep, width, layers, well))
         return self._wells[-1]
 
@@ -218,7 +221,23 @@ class Kit:
         and holes in it: [(x0, x1, z0, z1), ...], for a borehole, a pipe or a tunnel."""
         if not self._places or not self._places[-1].cut:
             raise FilmError("kit.ground needs a kit.place(..., cut=metres) before it.")
+        self._take_ground("ground")
         self._places[-1].ground(layers, holes)
+
+    def _take_ground(self, who):
+        """Home water draws the ground itself: it cannot share it with kit.ground or kit.borewell, in either order."""
+        if "water" in (who, self._ground_by) and self._ground_by not in (None, who):
+            raise FilmError("kit.water_home draws the ground itself: use no kit.borewell or kit.ground with it.")
+        if who == "water" and self._ground_by == "water":
+            raise FilmError("kit.water_home is in a film once.")
+        self._ground_by = who
+
+    # ---------------- ready cut-open pieces ----------------
+    def water_home(self, x=0.0):
+        """Home water, cut open, standing at x on the front of a place with cut=2 or more; it draws the ground itself.
+        Call .set(t, sump=, tank=, pump=, tap=, ...) in update; .point(part) for labels; read ref/guides/pieces/water-home.md."""
+        self._pieces.append(piece_water.WaterHome(self, x))
+        return self._pieces[-1]
 
     def water(self, x0, x1, y0, y1, z, waves=0.1, deep=1.0):
         """Open water with waves; its front side shows down to z - deep. Call .set(t, amount=1.0, rise=0.0) in update."""
@@ -413,6 +432,8 @@ class Kit:
             w.update(t)
         for well in self._wells:
             well.finish()
+        for p in self._pieces:
+            p.finish()
         bpy.context.view_layer.update()
         if any(p.held for p in self._people):
             for p in self._people:

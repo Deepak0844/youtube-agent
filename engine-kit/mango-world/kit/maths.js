@@ -485,3 +485,16 @@ export function trafficX(i, n, speed, flip, t) {
   const along = flip + (i * far) / n + 3.7 * (i % 2) + speed * t;
   return (((along % far) + far) % far) - far / 2;
 }
+
+/** Home water draws the ground itself: it cannot share it with kit.ground or kit.borewell, in either order. Returns the new owner. */
+export function takeGround(by, who) {
+  const other = Boolean(by) && by !== who;
+  need(!(other && (who === "water" || by === "water")), "kit.waterHome draws the ground itself: use no kit.borewell or kit.ground with it.");
+  need(!(who === "water" && by === "water"), "kit.waterHome is in a film once.");
+  return who;
+}
+
+export function checkWaterHome(place) {
+  need(place?.cut >= 2, "kit.waterHome needs a kit.place(..., { cut: 2 }) or more before it.");
+  need(place.around.every((v) => v === 0) && place.size === 1, "kit.waterHome works in a place with the default around and size.");
+}

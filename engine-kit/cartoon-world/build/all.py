@@ -17,6 +17,7 @@ import plants  # noqa: E402
 import street  # noqa: E402
 import things  # noqa: E402
 import vehicles  # noqa: E402
+from pieces import water  # noqa: E402
 from common import MODELS, clear  # noqa: E402
 
 CATALOG = os.path.join(HERE, "..", "catalog.json")
@@ -24,6 +25,9 @@ PEOPLE = {**person.PEOPLE, **people.PEOPLE}
 OBJECTS = [street, vehicles, plants, buildings, things, places]
 MAKERS = {**{f"person-{n}": f for n, f in PEOPLE.items()}, **{n: f for m in OBJECTS for n, f in m.MAKERS.items()}}
 INFO = {n: i for m in OBJECTS for n, i in m.INFO.items()}
+PIECE_MODULES = [water]
+MAKERS.update({n: f for m in PIECE_MODULES for n, f in m.MAKERS.items()})
+PIECES = {n: p for m in PIECE_MODULES for n, p in m.PIECES.items()}
 OUTFITS = {"hero": ["everyday", "work", "rain"]}
 
 
@@ -43,6 +47,7 @@ def note(name):
         c["objects"][name] = {"group": "", "file": f"{name}.glb", "size": size(), "colours": [], "wheels": has("wheel"), "opens": has("open_"), "reaches": has("reach_"), **INFO[name]}
     c["people"] = {n: {"file": f"person-{n}.glb", "outfits": OUTFITS.get(n, ["everyday"]), **({"scale": people.SCALE[n]} if n in people.SCALE else {})} for n in PEOPLE if os.path.isfile(os.path.join(MODELS, f"person-{n}.glb"))}
     c["objects"] = {n: c["objects"][n] for n in MAKERS if n in c["objects"]}
+    c["pieces"] = {n: p for n, p in PIECES.items() if os.path.isfile(os.path.join(MODELS, p["file"]))}
     one = lambda v: json.dumps(v, ensure_ascii=False)
     rows = lambda d: "{\n" + ",\n".join(f"    {one(k)}: {one(v)}" for k, v in d.items()) + "\n  }"
     with open(CATALOG, "w", encoding="utf-8") as f:

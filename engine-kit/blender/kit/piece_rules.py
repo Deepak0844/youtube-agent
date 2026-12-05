@@ -1,0 +1,68 @@
+"""Pure rules of the ready cut-open pieces: what may move and where it is. No bpy, so the tests run them without Blender.
+engine-kit/mango-world/kit/piece-rules.js holds the same rules; tests/unit/pieces-rules.test.ts holds the two equal.
+Errors are ValueError; the piece classes raise them again as the kit's film error."""
+
+
+def amount(name, value):
+    """A level or amount from 0 to 1, never silently changed."""
+    if not 0.0 <= value <= 1.0:
+        raise ValueError(f"{name} must be from 0 to 1.")
+    return float(value)
+
+
+def known(piece, parts, name):
+    if name not in parts:
+        raise ValueError(f'"{name}" is not a part of {piece}. Parts: {", ".join(parts)}.')
+    return name
+
+
+def placed(point, at, scale):
+    return [a + p * scale for p, a in zip(point, at)]
+
+
+def water_state(sump, tank, pump, tap, rising=None, falling=None, drain=None):
+    """What flows in home water now. The float switches the pump off when the tank is full; a dry sump stops it too."""
+    sump, tank, tap = amount("sump", sump), amount("tank", tank), amount("tap", tap)
+    for name, v in (("rising", rising), ("falling", falling), ("drain", drain)):
+        if v is not None:
+            amount(name, v)
+    on = bool(pump) and sump > 0.05 and tank < 1
+    rising = rising if rising is not None else (1.0 if on else 0.0)
+    falling = falling if falling is not None else (1.0 if tank > 0 else 0.0)
+    tap = tap if tank > 0 and falling >= 1 else 0.0
+    drain = 0.0 if tap == 0 else (drain if drain is not None else tap)
+    return {"pump": on, "rising": rising, "falling": falling, "tap": tap, "drain": drain}
+
+
+def path_length(points):
+    return sum(sum((b[i] - a[i]) ** 2 for i in range(3)) ** 0.5 for a, b in zip(points, points[1:]))
+
+
+def at_distance(points, s):
+    """The point s metres along a path of straight runs, held at its ends."""
+    s = max(0.0, s)
+    for a, b in zip(points, points[1:]):
+        d = sum((b[i] - a[i]) ** 2 for i in range(3)) ** 0.5
+        if s <= d and d > 0:
+            return [a[i] + (b[i] - a[i]) * s / d for i in range(3)]
+        s -= d
+    return list(points[-1])
+
+
+def beads(points, t, amount, n):
+    """n bright streaks on a path at t, each (point, unit direction): they move at amount * FLOW metres a second, from
+    its start to its end."""
+    length = path_length(points)
+    out = []
+    for k in range(n):
+        s = (t * FLOW * amount + k * length / n) % length
+        a, b = at_distance(points, s), at_distance(points, min(s + 0.01, length))
+        if b == a:
+            a = at_distance(points, s - 0.01)
+            b = at_distance(points, s)
+        d = sum((b[i] - a[i]) ** 2 for i in range(3)) ** 0.5
+        out.append((at_distance(points, s), [(b[i] - a[i]) / d for i in range(3)]))
+    return out
+
+
+FLOW = 0.9  # metres a second at full flow
