@@ -1,6 +1,6 @@
 {
   "people": {
-    "hero": {"file": "person-hero.glb", "outfits": ["everyday", "work", "rain", "diver"], "files": {"diver": "person-hero-diver.glb"}},
+    "hero": {"file": "person-hero.glb", "outfits": ["everyday", "work", "rain", "diver", "astronaut"], "files": {"diver": "person-hero-diver.glb", "astronaut": "person-hero-astronaut.glb"}},
     "grandmother": {"file": "person-grandmother.glb", "outfits": ["everyday"], "scale": 0.93},
     "worker": {"file": "person-worker.glb", "outfits": ["everyday"]},
     "shopkeeper": {"file": "person-shopkeeper.glb", "outfits": ["everyday"], "scale": 0.98},

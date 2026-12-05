@@ -72,9 +72,9 @@ describe("the cartoon world library", () => {
         expect(all.some((n) => n.startsWith(`outfit_${o}_`)), `${who} ${o}`).toBe(true);
       }
     }
-    expect(c.people.hero!.outfits).toEqual(["everyday", "work", "rain", "diver"]);
-    expect(c.people.hero!.files).toEqual({ diver: "person-hero-diver.glb" });
-    expect(glb("person-hero-diver.glb").animations ?? []).toEqual([]);
+    expect(c.people.hero!.outfits).toEqual(["everyday", "work", "rain", "diver", "astronaut"]);
+    expect(c.people.hero!.files).toEqual({ diver: "person-hero-diver.glb", astronaut: "person-hero-astronaut.glb" });
+    for (const f of Object.values(c.people.hero!.files!)) expect(glb(f).animations ?? [], f).toEqual([]);
   });
   it("holds every name of the Indian set", () => {
     const c = catalog();

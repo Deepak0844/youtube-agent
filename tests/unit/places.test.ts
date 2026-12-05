@@ -115,6 +115,38 @@ describe.skipIf(!hasPython)("the Earth from space, the same in both looks", () =
     }
     both("globe_turn", [[20, 40], 0.25], rules.globeTurn([20, 40], 0.25));
   });
+  it("draws a route over the surface, raised in the middle", () => {
+    const r = (v: number[]) => v.map((x) => Math.round(x * 1e5) / 1e5 + 0);
+    const a = rules.arc("Chennai", "London", 24);
+    expect(a).toHaveLength(24);
+    expect(r(a[0]!)).toEqual(r(rules.globePoint(13.08, 80.27)));
+    expect(r(a.at(-1)!)).toEqual(r(rules.globePoint(51.51, -0.13)));
+    expect(Math.hypot(...a[12]!)).toBeGreaterThan(1);
+    both("arc", ["Chennai", "London", 24], a);
+    bothThrow("arc", ["Chennai", "Chennai", 8], "a route needs two different points that are not exactly opposite.");
+    bothThrow("arc", [[10, 20], [-10, -160], 8], "a route needs two different points that are not exactly opposite.");
+  });
+  it("says where a city is now, or nothing on the far side", () => {
+    expect(rules.globeSpot("Chennai", "Chennai", 0)!.map((v) => Math.round(v * 1e5) / 1e5 + 0)).toEqual([0, -1, 0]);
+    expect(rules.globeSpot("New York", "Chennai", 0)).toBeNull();
+    both("globe_spot", ["London", "Chennai", 0], rules.globeSpot("London", "Chennai", 0));
+    both("globe_spot", ["Sydney", "Chennai", 0.1], rules.globeSpot("Sydney", "Chennai", 0.1));
+  });
+  it("moves the satellites and lays the clouds alike", () => {
+    for (const t of [0, 3.3, 11]) for (const i of [0, 1, 2]) both("satellite_at", [t, i], rules.satelliteAt(t, i));
+    both("cloud_spots", [], rules.cloudSpots());
+  });
+  it("checks what a film sets in space", () => {
+    const routes = Array.from({ length: 7 }, () => ["Chennai", "London", 1]);
+    bothThrow("check_set", ["space", "space", "routes", routes], "at most 6 routes.");
+    bothThrow("check_set", ["space", "space", "routes", [["Chennai", "Chennai", 1]]], "a route needs two different points that are not exactly opposite.");
+    bothThrow("check_set", ["space", "space", "routes", [["Chennai", "London", 2]]], "a route's amount must be from 0 to 1.");
+    both("check_set", ["space", "space", "routes", [["Chennai", "London", 0.5]]], [["Chennai", "London", 0.5]]);
+    both("check_set", ["space", "space", "signal", 1.5], 1.5);
+    bothThrow("check_set", ["space", "space", "satellites", 4], "satellites must be from 0 to 3.");
+    bothThrow("check_set", ["space", "space", "clouds", 1], "clouds is true or false.");
+    bothThrow("check_set", ["space", "space", "face", "Pune"], '"Pune" is not a city here. Cities: Chennai, Mumbai, Delhi, Singapore, Dubai, London, New York, Tokyo, Sydney. Or give [latitude, longitude].');
+  });
 });
 
 describe("the browser's places", () => {

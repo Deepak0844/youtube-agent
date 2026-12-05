@@ -31,7 +31,7 @@ PIECE_MODULES = [water, computer, engine]
 MAKERS.update({n: f for m in PIECE_MODULES for n, f in m.MAKERS.items()})
 MAKERS.update(outfits.MAKERS)
 PIECES = {n: p for m in PIECE_MODULES for n, p in m.PIECES.items()}
-OUTFITS = {"hero": ["everyday", "work", "rain", "diver"]}
+OUTFITS = {"hero": ["everyday", "work", "rain", "diver", "astronaut"]}
 
 
 def size():

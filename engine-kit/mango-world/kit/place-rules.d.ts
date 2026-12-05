@@ -15,3 +15,12 @@ export function checkSet(place: string, light: string, key: string, value: unkno
 export function city(where: string | number[]): number[];
 export function globePoint(lat: number, lon: number): number[];
 export function globeTurn(where: string | number[], spin: number): number[];
+export function turned(q: number[], p: number[]): number[];
+export function globeSpot(where: string | number[], face: string | number[], spin: number): number[] | null;
+export function arc(a: string | number[], b: string | number[], n: number): number[][];
+export function satelliteAt(t: number, index: number): number[];
+export function cloudSpots(): number[][];
+export const EARTH: number[];
+export const EARTH_RADIUS: number;
+export function earthSpot(where: string | number[], face: string | number[], spin: number): number[] | null;
+export function frac(x: number): number;

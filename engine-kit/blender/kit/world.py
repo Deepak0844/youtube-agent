@@ -116,7 +116,14 @@ class World:
                 raise FilmError(str(e)) from None
 
     def point(self, name):
-        """Where a named point of the place is, in the film's units: for labels and for what stands there."""
+        """Where a named point of the place is, in the film's units: for labels and for what stands there. In space a
+        city (or [latitude, longitude]) is a point too, None while it is on the far side of the Earth."""
+        if self.name == "space" and name not in self.points:
+            try:
+                p = place_space.spot(self, name)
+            except ValueError as e:
+                raise FilmError(str(e)) from None
+            return None if p is None else tuple(self.root.location[i] + self.size * p[i] for i in range(3))
         p = self.points[pick("point", name, list(self.points))]
         return tuple(self.root.location[i] + self.size * p[i] for i in range(3))
 
