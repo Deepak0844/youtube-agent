@@ -74,6 +74,20 @@ describe.skipIf(!hasPython)("animal rules, the same in both kits", () => {
   it("walks or runs by speed", () => {
     both("gait", [1.0, 1.6], "walk");
     both("gait", [2.0, 1.6], "run");
+    // a big animal's legs go by metres / scale, so the switch does too: a cow twice the size walks at its own walk pace
+    both("gait", [1.52, 0.9, 2], "walk");
+    both("gait", [2.0, 0.9, 2], "run");
+  });
+  it("takes moves in the order given when two start together", () => {
+    both("animal_moves", [[[0, "walk"], [0, "eat"]]], [[0, "walk"], [0, "eat"]]);
+    both("animal_moves", [[[3, "rest"], [0, "stand"]]], [[0, "stand"], [3, "rest"]]);
+    both("animal_moves", [null], [[0, "stand"]]);
+  });
+  it("refuses a path or a look it cannot follow, with words for the film", () => {
+    bothThrow("animal_check", [[], null], "An animal's path needs at least one [seconds, [x, y, z]].");
+    bothThrow("animal_check", [null, [1, 2]], "An animal's look is a point [x, y, z].");
+    both("animal_check", [[[0, [0, 0, 0]]], [1, 2, 3]], null);
+    both("animal_check", [null, null], null);
   });
   it("blinks, but never when alarmed", () => {
     both("animal_eye", [0.05, 0, "calm"], 0.08);
