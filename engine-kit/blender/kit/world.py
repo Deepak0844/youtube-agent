@@ -67,7 +67,11 @@ BELOW = 30.0
 class World:
     def __init__(self, kit, name, light, around, size, cut):
         pick("place", name, list(PLACES))
-        self.kit, self.light, self.size = kit, LIGHTS[pick("light", light, list(LIGHTS))], size
+        names = PLACE_LIGHTS[name]
+        light = names[0] if light is None else light
+        if light not in names:
+            raise FilmError(f'"{light}" is not a light of {name}. Lights: {", ".join(names)}.')
+        self.kit, self.light, self.size = kit, ALL_LIGHTS[light], size
         self.name, self.light_name, self.cut = name, light, cut
         self.root = bpy.data.objects.new(f"place_{name}", None)
         bpy.context.scene.collection.objects.link(self.root)
@@ -75,7 +79,9 @@ class World:
         self.moving, self.face, self.front = [], [], None
         self.top, self.sink = (lambda x: 0.0), 0.0  # the height of the open face's upper edge, and how far it goes down
         self.low, self.rain = 0.0, (-11, 11, -0.6)  # the level rain falls to, and where it falls: x from, x to, y from
+        self.points, self.defaults = {}, {}  # named points of the place (point()), and what set() can change, with its values when not set
         PLACES[name](self)
+        self.state = dict(self.defaults)
         if cut:
             self.ground()
         elif self.front:
@@ -97,9 +103,28 @@ class World:
         glow(parts, self.light["glow"])
         return top
 
+    def set(self, t, **values):
+        """What the film changes in the place at this moment; it holds for this frame only."""
+        if not self.defaults:
+            raise FilmError(f'"{self.name}" has nothing to set.')
+        for k, v in values.items():
+            if k not in self.defaults:
+                raise FilmError(f'{self.name} sets {", ".join(self.defaults)}; not "{k}".')
+            try:
+                place_rules.amount(k, v)
+            except ValueError as e:
+                raise FilmError(str(e)) from None
+            self.state[k] = v
+
+    def point(self, name):
+        """Where a named point of the place is, in the film's units: for labels and for what stands there."""
+        p = self.points[pick("point", name, list(self.points))]
+        return tuple(self.root.location[i] + self.size * p[i] for i in range(3))
+
     def update(self, t):
         for m in self.moving:
             m.at(t)
+        self.state = dict(self.defaults)
 
     # ---------------- the cut-open ground ----------------
     def _front(self, holes):
@@ -1068,18 +1093,36 @@ def city(w):
         w.lamp((x, 8.6, 5.9))
 
 
+import place_datacentre  # noqa: E402  (it uses the makers above)
+import place_rules  # noqa: E402
+
 PLACES = {
     "street": street,
     "home": home,
     "village": village,
     "beach": beach,
     "city": city,
+    "datacentre": place_datacentre.make,
 }
+SURFACE = tuple(LIGHTS)
+GROUNDED = ("street", "village", "beach", "city")  # the places with open ground to cut
+# each place's lights; the first is the one a film gets when it names none
+PLACE_LIGHTS = {
+    "street": SURFACE,
+    "home": SURFACE,
+    "village": SURFACE,
+    "beach": SURFACE,
+    "city": SURFACE,
+    "datacentre": ("bright", "dim"),
+}
+ALL_LIGHTS = {**LIGHTS, **place_datacentre.LIGHTS}
 
 
 def make(kit, name, light, around, size, cut):
     if name == "home" and cut:
         raise FilmError('"home" is a room and has no open ground: leave out cut, or use street, village, beach or city.')
+    if cut and name in PLACES and name not in GROUNDED:
+        raise FilmError(f'"{name}" has no open ground: leave out cut, or use street, village, beach or city.')
     if size <= 0 or cut < 0:
         raise FilmError("kit.place needs a size above 0 and a cut of 0 or more.")
     return World(kit, name, light, around, size, cut)

@@ -5,7 +5,9 @@ import { checkPlace, trafficX } from "../../engine-kit/mango-world/kit/maths.js"
 // What the exporter wrote for the browser (npx tsx scripts/mango-world.ts export <place>). CI has no Blender.
 
 const dir = "engine-kit/mango-world/places";
-const catalog = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { objects: Record<string, unknown>; lights: string[] };
+const catalog = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { objects: Record<string, unknown>; lights: string[]; placeLights: Record<string, string[]> };
+const OLD = ["street", "home", "village", "beach", "city"]; // the five first places: rain, and many library things
+const ROOMS = ["home", "datacentre"]; // no open ground
 
 /** The JSON part of a .glb file. */
 function glb(file: string) {
@@ -32,17 +34,18 @@ it("has the street and the village", () => {
 describe.each(places)("the exported %s", (place) => {
   const here = info(place);
   it("puts only things the library has", () => {
-    expect(here.puts.length).toBeGreaterThan(5);
+    if (OLD.includes(place)) expect(here.puts.length).toBeGreaterThan(5);
     for (const p of here.puts) expect(Object.keys(catalog.objects), p.name).toContain(p.name);
   });
-  it("has the four lights, each with its sun, and the rain", () => {
-    expect(Object.keys(here.lights)).toEqual(catalog.lights);
+  it("has its own lights, each with its sun, and the rain where it rains", () => {
+    expect(Object.keys(here.lights)).toEqual(catalog.placeLights[place]);
     for (const l of Object.values(here.lights)) expect(l.toSun).toHaveLength(3);
+    if (!OLD.includes(place)) return;
     expect(here.drops.length).toBe(1500);
     expect(here.rings.length).toBe(70);
   });
   it("says how its ground is cut open, if it is outdoors", () => {
-    if (place === "home") return expect(here.ground).toBeUndefined();
+    if (ROOMS.includes(place)) return expect(here.ground).toBeUndefined();
     expect(here.ground!.half).toBe(17);
     expect(here.ground!.front.colour).toHaveLength(3);
     for (const [kind] of here.ground!.layers) expect(Object.keys(here.ground!.stones)).toContain(kind);
@@ -51,7 +54,7 @@ describe.each(places)("the exported %s", (place) => {
     const { bytes, json } = glb(`${dir}/${place}.glb`);
     expect(bytes).toBeLessThan(5 * 1024 * 1024);
     expect(JSON.stringify(json)).not.toContain('"uri"');
-    if (place !== "home") expect(json.nodes.map((n) => n.name)).toEqual(expect.arrayContaining(["front", "apron"]));
+    if (!ROOMS.includes(place)) expect(json.nodes.map((n) => n.name)).toEqual(expect.arrayContaining(["front", "apron"]));
   });
 });
 
@@ -83,4 +86,13 @@ it("drives the city's far traffic as the Blender kit does", () => {
   const at = (t: number) => [0, 1, 2, 3, 4].map((i) => trafficX(i, 5, 7, 5, t));
   at(0).forEach((x, i) => expect(x).toBeCloseTo([-37, -16.5, -3.4, 17.1, 30.2][i]!, 4));
   expect(at(13.5)[0]).toBeCloseTo(-26.5, 4);
+});
+
+it("gives the data centre its lamps, its rack door, its points and what a film sets", () => {
+  const dc = JSON.parse(readFileSync(`${dir}/datacentre.json`, "utf8")) as { moving: { kind: string; at?: unknown[]; name?: string }[]; points: Record<string, number[]>; sets: Record<string, number> };
+  expect(dc.moving.map((m) => m.kind).sort()).toEqual(["lamps", "rack-door"]);
+  expect(dc.moving.find((m) => m.kind === "lamps")!.at).toHaveLength(138);
+  expect(Object.keys(dc.points).sort()).toEqual(["cooling", "door", "door-rack", "empty-bay"]);
+  expect(dc.sets).toEqual({ busy: 0.5, door: 0 });
+  expect(glb(`${dir}/datacentre.glb`).json.nodes.map((n) => n.name)).toContain("rackdoor");
 });

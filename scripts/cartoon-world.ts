@@ -78,9 +78,9 @@ async function sheet(show: string) {
 }
 
 /** `middle` keeps only the middle of each tall picture. */
-function tile(files: string[], across: number, name: string, middle = false, dir = path.join(WORLD, "sheets")) {
+function tile(files: string[], across: number, name: string, middle = false, dir = path.join(WORLD, "sheets"), cells?: [number, number][]) {
   const [w, h] = middle ? [480, 480] : [360, 640];
-  const layout = files.map((_, i) => `${(i % across) * w}_${Math.floor(i / across) * h}`).join("|");
+  const layout = files.map((_, i) => (cells ? `${cells[i]![0] * w}_${cells[i]![1] * h}` : `${(i % across) * w}_${Math.floor(i / across) * h}`)).join("|");
   mkdirSync(dir, { recursive: true });
   const to = path.join(dir, `${name}.jpg`);
   execFileSync("ffmpeg", ["-v", "error", "-y", ...files.flatMap((f) => ["-i", f]), "-filter_complex", `${files.map((_, i) => `[${i}]${middle ? "crop=iw:iw," : ""}scale=${w}:${h}[s${i}]`).join(";")};${files.map((_, i) => `[s${i}]`).join("")}xstack=inputs=${files.length}:layout=${layout}:fill=white`, "-frames:v", "1", "-q:v", "4", to]);
@@ -89,8 +89,14 @@ function tile(files: string[], across: number, name: string, middle = false, dir
 
 /** The show draws the light numbered SHOW; its first three seconds are three views. */
 async function places(show?: string, only?: string) {
-  const { lights, places: all } = JSON.parse(readFileSync(path.join(WORLD, "catalog.json"), "utf8")) as { lights: string[]; places: string[] };
-  if (!show) return tile(all.flatMap((p) => lights.map((l) => path.join(OUT, "places", p, `${l}-0.jpg`))), lights.length, "places");
+  const { placeLights, places: all } = JSON.parse(readFileSync(path.join(WORLD, "catalog.json"), "utf8")) as { placeLights: Record<string, string[]>; places: string[] };
+  if (!show) {
+    // one row a place, as many pictures as it has lights
+    const rows = all.map((p, r) => placeLights[p]!.map((l, c) => [path.join(OUT, "places", p, `${l}-0.jpg`), c, r] as const)).flat();
+    return tile(rows.map(([f]) => f), Math.max(...all.map((p) => placeLights[p]!.length)), "places", false, undefined, rows.map(([, c, r]) => [c, r]));
+  }
+  const lights = placeLights[show];
+  if (!lights) throw new Error(`places: ${all.join(", ")}`);
   if (only && !lights.includes(only)) throw new Error(`lights: ${lights.join(", ")}`);
   const keep = path.join(OUT, "places", show);
   mkdirSync(keep, { recursive: true });
