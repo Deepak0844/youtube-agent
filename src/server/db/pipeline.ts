@@ -68,8 +68,6 @@ interface VideoLocked {
   id: string;
   format: "short" | "long";
   kind: PipelineView["kind"];
-  /** 'tsx' on videos that once fell back from a code scene (no longer happens): the parameters hash keeps using the kind the owner chose. */
-  kind_origin?: "tsx" | null;
   language: string;
   topic: string;
   notes: string | null;
@@ -86,7 +84,7 @@ interface VideoLocked {
   derive_to_scene: number | null;
 }
 
-const VIDEO_LOCK_COLS = "id, format, kind, kind_origin, language, topic, notes, style, caption_style, status, stage_nonces, length_min_minutes, length_max_minutes, derived_from, derive_from_scene, derive_to_scene";
+const VIDEO_LOCK_COLS = "id, format, kind, language, topic, notes, style, caption_style, status, stage_nonces, length_min_minutes, length_max_minutes, derived_from, derive_from_scene, derive_to_scene";
 
 async function lockVideo(c: pg.PoolClient, videoId: string): Promise<VideoLocked> {
   const r = await c.query<VideoLocked>(`select ${VIDEO_LOCK_COLS} from videos where id = $1 for update`, [videoId]);
@@ -118,7 +116,7 @@ async function buildView(c: pg.PoolClient, v: VideoLocked, readers: PipelineRead
     format: v.format,
     flags: { requireEvidence, ...(film3d ? { film3d: true } : {}) },
     // A long video's chosen length range is part of its parameters (a short adds nothing, so every short hash stays what it was).
-    paramsHash: sha256Hex(canonicalJson({ format: v.format, kind: v.kind_origin ?? v.kind, language: v.language, topic: v.topic, notes: v.notes, ...(v.format === "long" ? { length: [v.length_min_minutes, v.length_max_minutes] } : {}), ...(v.derive_from_scene !== null ? { derive: [v.derived_from, v.derive_from_scene, v.derive_to_scene] } : {}), ...(filmRow?.shape === "ladder" || filmRow?.shape === "story" ? { script: [filmRow.shape, filmRow.niche, filmRow.hook, ...(filmRow.theme ? [filmRow.theme] : [])] } : {}) })),
+    paramsHash: sha256Hex(canonicalJson({ format: v.format, kind: v.kind, language: v.language, topic: v.topic, notes: v.notes, ...(v.format === "long" ? { length: [v.length_min_minutes, v.length_max_minutes] } : {}), ...(v.derive_from_scene !== null ? { derive: [v.derived_from, v.derive_from_scene, v.derive_to_scene] } : {}), ...(filmRow?.shape === "ladder" || filmRow?.shape === "story" ? { script: [filmRow.shape, filmRow.niche, filmRow.hook, ...(filmRow.theme ? [filmRow.theme] : [])] } : {}) })),
     feedback: film && readers.filmFeedback ? await readers.filmFeedback(c, v.id) : await readers.feedback(c, v.id),
     ...(film3d && readers.lookFeedback ? { lookFeedback: await readers.lookFeedback(c, v.id) } : {}),
     content: shas,

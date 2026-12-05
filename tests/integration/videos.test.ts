@@ -24,7 +24,7 @@ describe("videos", () => {
   });
   it("rejects_bad_enums", async () => {
     await expect(createVideoRow(db.pool, { ...input, language: "xx" as never })).rejects.toThrow();
-    await expect(db.pool.query("insert into videos (format, kind, language, topic, status) values ('short','ai','en','t','weird')")).rejects.toThrow();
+    await expect(db.pool.query("insert into videos (format, kind, language, topic, status) values ('short','mango','en','t','weird')")).rejects.toThrow();
   });
   it("latest_content_is_null_before_any_add", async () => {
     const v = await createVideoRow(db.pool, input);

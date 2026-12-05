@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { captionsNeedTick, actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
 import { STALE_MESSAGE, versionsKey, type BreakerStage, type DecisionInput, type GateInput, type OutlineEditInput } from "@/server/core/queue-input";
-import { TSX_CHAPTER_MAX_S, validateOutline } from "@/server/core/long-form";
+import { validateOutline } from "@/server/core/long-form";
 import { addContentIfLatest, latestContent } from "@/server/db/videos";
 import { approvalReaders } from "@/server/db/approval-readers";
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
@@ -159,7 +159,7 @@ export async function editOutline(db: pg.Pool, q: Queues, actor: GateActor, i: O
   if (next?.kind !== "wait_gate" || next.gate !== "outline") return refuse(NOT_WAITING);
   const live = await liveGateHash(db, i.videoId, "outline");
   if (!live || live.hash !== i.seenHash || versionsKey(live.versions) !== i.seenVersions) return refuse(STALE_MESSAGE);
-  const ok = validateOutline({ chapters: i.chapters }, { min: row.length_min_minutes, max: row.length_max_minutes }, row.kind === "tsx" ? { maxChapterS: TSX_CHAPTER_MAX_S } : {});
+  const ok = validateOutline({ chapters: i.chapters }, { min: row.length_min_minutes, max: row.length_max_minutes });
   if (!ok.ok) return refuse(`${ok.problems[0]!.charAt(0).toUpperCase()}${ok.problems[0]!.slice(1)}${/[.!?]$/.test(ok.problems[0]!) ? "" : "."}`);
   const body = ok.outline;
   const sha = sha256Hex(canonicalJson(body));

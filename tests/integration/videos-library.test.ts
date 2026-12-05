@@ -31,7 +31,7 @@ describe("listVideos", () => {
     expect((await listVideos(db.pool, parseLibraryQuery({ language: "hi" }))).rows.map((r) => r.id)).toEqual([b.id]);
     expect((await listVideos(db.pool, parseLibraryQuery({ status: "done" }))).rows.map((r) => r.id)).toEqual([c.id]);
     expect((await listVideos(db.pool, parseLibraryQuery({ format: "long" }))).rows).toEqual([]);
-    expect((await listVideos(db.pool, parseLibraryQuery({ kind: "tsx" }))).rows).toEqual([]);
+    expect((await listVideos(db.pool, parseLibraryQuery({ kind: "mango" }))).rows.map((r) => r.id)).toEqual([c.id, b.id, a.id]);
   });
 
   it("adds up settled spend per video and reports the latest activity", async () => {

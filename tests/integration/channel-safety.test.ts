@@ -242,7 +242,7 @@ describe("per-channel upload limits", () => {
   it("defaults to 2 a day, 6 hours apart, not made for kids, category 27", async () => {
     await channel();
     const r = (await db.pool.query("select * from youtube_channels")).rows[0];
-    expect(r).toMatchObject({ max_uploads_per_day: 2, min_hours_between_uploads: 6, made_for_kids: false, category_id: 27, default_style: null, synthetic_disclosure_default: false, production: false, allow_public: false });
+    expect(r).toMatchObject({ max_uploads_per_day: 2, min_hours_between_uploads: 6, made_for_kids: false, category_id: 27, synthetic_disclosure_default: false, production: false, allow_public: false });
   });
   it("refuses a second upload inside the spacing window", async () => {
     await channel();

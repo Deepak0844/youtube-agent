@@ -34,7 +34,7 @@ async function account(way: "facebook" | "instagram", daysLeft: number, status =
   ).rows[0].id as string;
 }
 async function post(accountId: string, minutesAgo: number) {
-  const v = (await db.pool.query("insert into videos (format, kind, language, topic) values ('short','ai','en','t') returning id")).rows[0].id;
+  const v = (await db.pool.query("insert into videos (format, kind, language, topic) values ('short','mango','en','t') returning id")).rows[0].id;
   return (
     await db.pool.query(
       "insert into instagram_posts (video_id, account_id, due_at, kind, state, file_sha256, caption) values ($1,$2,$3,'scheduled','scheduled','s','c') returning id",

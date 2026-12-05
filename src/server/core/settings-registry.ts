@@ -51,13 +51,7 @@ export const SETTINGS = {
   "assets.unused_days": { schema: posInt.max(365), default: 30, safety: true, label: "Days to keep an upload no video uses" },
   "assets.trash_days": { schema: posInt.max(60), default: 7, safety: true, label: "Days a deleted file stays in the trash" },
   "video.max_long_minutes": { schema: posInt, default: 15, safety: false, label: "Max long video (minutes)" },
-  // Hidden in the UI until their phases ship.
-  "tracks.enabled": {
-    schema: z.object({ tsx: z.boolean(), collage: z.boolean(), ai: z.boolean() }).strict(),
-    default: { tsx: true, collage: true, ai: true },
-    safety: false,
-    label: "Enabled tracks",
-  },
+
   "policy.require_evidence": { schema: z.boolean(), default: true, safety: true, label: "Require evidence" },
   "policy.allow_public": { schema: z.boolean(), default: false, safety: true, label: "Allow public publishing (global kill switch)" },
   // Upload switches (Phase 5). Safety: the kill switch refuses every upload; cutover_done lets production channels receive uploads.
@@ -146,24 +140,18 @@ export const SAFETY_KEYS = (Object.keys(SETTINGS) as SettingKey[]).filter((k) =>
 
 // Default spend caps in micro-USD (Doc 02 4.5). Scope names are free-form strings in `budgets.scope`.
 export const BUDGET_DEFAULTS: Record<string, number> = {
-  "video:tsx": 5_000_000,
-  "video:collage": 5_000_000,
   "video:mango": 5_000_000,
   "video:long": 8_000_000,
   day: 15_000_000,
   month: 100_000_000,
-  draft_run: 3_000_000,
 };
 
 /** Plain words for each template on the Budgets page. Same keys as BUDGET_DEFAULTS. */
 export const BUDGET_LABELS: Record<string, { title: string; note: string }> = {
-  "video:tsx": { title: "Code-scene video", note: "The most one code-scene video may spend." },
-  "video:collage": { title: "Collage video", note: "The most one collage video may spend." },
   "video:mango": { title: "Mango film", note: "The most the app's own steps may spend on one Mango film (its paid voice)." },
   "video:long": { title: "Long video", note: "The most one long-form video may spend." },
   day: { title: "Per day", note: "The most the whole studio may spend in one UTC day." },
   month: { title: "Per month", note: "The most the whole studio may spend in one UTC month." },
-  draft_run: { title: "Per draft run", note: "The most one draft run may spend." },
 };
 
 export function isSettingKey(key: string): key is SettingKey {

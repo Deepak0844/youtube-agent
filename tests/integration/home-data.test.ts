@@ -17,7 +17,7 @@ beforeEach(async () => {
 
 const q = (sql: string, args: unknown[] = []) => db.ownerPool.query(sql, args);
 async function video(topic: string, status = "active", createdAgoMin = 0): Promise<string> {
-  const r = await q("insert into videos (format, kind, language, topic, status, created_at) values ('short','ai','en',$1,$2, now() - ($3 || ' minutes')::interval) returning id", [topic, status, String(createdAgoMin)]);
+  const r = await q("insert into videos (format, kind, language, topic, status, created_at) values ('short','mango','en',$1,$2, now() - ($3 || ' minutes')::interval) returning id", [topic, status, String(createdAgoMin)]);
   return r.rows[0].id;
 }
 async function run(videoId: string, name: string, status: string, opts: { hash?: string; result?: object; agoMin?: number } = {}): Promise<string> {

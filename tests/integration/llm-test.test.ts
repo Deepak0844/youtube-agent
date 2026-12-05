@@ -72,11 +72,9 @@ const dump = async () =>
 describe("migration 0018", () => {
   it("seeds_the_two_budgets_and_the_model_columns_with_safe_defaults", async () => {
     expect(Number((await budget("llm_test")).cap)).toBe(500_000);
-    expect(Number((await budget("eval")).cap)).toBe(2_000_000);
     const id = await add(hosted("A"));
-    const row = await one<{ draft_mode: string; last_test: unknown }>("select draft_mode, last_test from llm_models where id = $1", [id]);
-    expect(row).toEqual({ draft_mode: "search_then_write", last_test: null });
-    await expect(db.ownerPool.query("update llm_models set draft_mode = 'whatever' where id = $1", [id])).rejects.toThrow();
+    const row = await one<{ last_test: unknown }>("select last_test from llm_models where id = $1", [id]);
+    expect(row).toEqual({ last_test: null }); // draft_mode and the eval cap went with the Draft eval (0129)
   });
 
   it("is_safe_to_run_twice_and_never_resets_a_changed_cap", async () => {

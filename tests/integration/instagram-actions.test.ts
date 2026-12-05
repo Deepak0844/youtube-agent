@@ -27,7 +27,7 @@ beforeEach(async () => {
 });
 
 async function short(o: { ig?: boolean; video?: boolean; format?: "short" | "long" } = {}) {
-  const v = (await db.pool.query("insert into videos (format, kind, language, topic) values ($1,'ai','en','t') returning id", [o.format ?? "short"])).rows[0].id as string;
+  const v = (await db.pool.query("insert into videos (format, kind, language, topic) values ($1,'mango','en','t') returning id", [o.format ?? "short"])).rows[0].id as string;
   if (o.ig !== false) {
     const body = { version: 1, scriptHash: "x", keyword: "sky", options: [{ angle: "a", text: "t", checks: [] }], description: "d", descriptionChecks: [], tags: [], pinnedComment: "", instagram: IG };
     await addContent(db.pool, v, "titles", { body, sha256: sha256Hex(`t${v}`) });
