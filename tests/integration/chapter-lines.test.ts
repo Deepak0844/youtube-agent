@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadChapterLines } from "@/server/db/upload-details";
-import { addContent, createVideoRow } from "@/server/db/videos";
+import { createVideoRow } from "@/server/db/videos";
 import { withTestDb, type TestDb } from "../support/db";
 
 let db: TestDb;
@@ -39,14 +39,5 @@ describe("loadChapterLines", () => {
     await render(s.id, { chapters, totalMs: 360_000 });
     expect(await loadChapterLines(db.pool, s.id)).toBeNull();
   });
-  it("a code-scene long video: the lines come from the chapters' frames in its tsx content", async () => {
-    const v = await createVideoRow(db.pool, { format: "long", kind: "mango", language: "en", topic: "dns", lengthMinMinutes: 3, lengthMaxMinutes: 4 });
-    expect(await loadChapterLines(db.pool, v.id)).toBeNull(); // nothing drawn yet
-    const body = { durationInFrames: 5040, orientation: "landscape", chapters: [{ index: 1, title: "Hook", frames: 900 }, { index: 2, title: "Phonebook", frames: 1500 }, { index: 3, title: "Answer", frames: 2640 }] };
-    await addContent(db.pool, v.id, "tsx", { body, sha256: "a".repeat(64) });
-    expect(await loadChapterLines(db.pool, v.id)).toBe("0:00 Hook\n0:30 Phonebook\n1:20 Answer");
-    const w = await createVideoRow(db.pool, { format: "long", kind: "mango", language: "en", topic: "dns", lengthMinMinutes: 3, lengthMaxMinutes: 4 });
-    await addContent(db.pool, w.id, "tsx", { body: { ...body, durationInFrames: 2500, chapters: [{ title: "Hook", frames: 900 }, { title: "Phonebook", frames: 1500 }, { title: "Answer", frames: 100 }] }, sha256: "b".repeat(64) }); // the last chapter would be too short for YouTube
-    expect(await loadChapterLines(db.pool, w.id)).toBeNull();
-  });
+
 });

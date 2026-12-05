@@ -10,7 +10,8 @@ import { approvalReaders } from "@/server/db/approval-readers";
 import { approveGate, liveGateHash } from "@/server/db/approvals";
 import { advanceVideo } from "@/server/db/pipeline";
 import { claimStage, commitStage } from "@/server/db/stages";
-import { addContent, createVideoRow } from "@/server/db/videos";
+import { addContent } from "@/server/db/videos";
+import { filmVideo } from "../../support/film-video";
 import { ensureChannel } from "../../support/channel-fixture";
 import { mintSession } from "./sessions";
 
@@ -34,9 +35,11 @@ export const script = (title: string) => ({
   beats: [{ id: "hook", text: "hook" }, { id: "why", text: "why" }],
   evidence: [{ text: "Air scatters blue light", kind: "sourced", source_url: "https://example.test/rayleigh", quote: "scatters blue light" }],
 });
-export const costPlan = { providers_models: { llm: "claude-test" }, path: "collage", library_scene_versions: { intro: 1 }, quote: { micro_usd: "2500000" }, items: [{ kind: "image", provider: "fakeimg", quoteMicroUsd: 2_500_000 }] };
 
 /** Runs the queued stage row of a video the way a worker would: claim it, commit it. Returns false when none is queued. */
+/** An old route's cost plan: the video page still shows one stored on a video. */
+export const costPlan = { providers_models: { llm: "claude-test" }, path: "collage", library_scene_versions: { intro: 1 }, quote: { micro_usd: "2500000" }, items: [{ kind: "image", provider: "fakeimg", quoteMicroUsd: 2_500_000 }] };
+
 export async function workerFinishes(videoId: string, stage: string): Promise<boolean> {
   const { rows } = await db().query<{ id: string; input_hash: string }>("select id, input_hash from stage_runs where video_id = $1 and name = $2 and status = 'queued' order by created_at desc limit 1", [videoId, stage]);
   if (!rows[0]) return false;
@@ -50,12 +53,11 @@ export async function advance(videoId: string): Promise<void> {
   await advanceVideo(db(), nullQueue, videoId, approvalReaders);
 }
 
-/** A video whose draft finished: the pipeline waits at the script gate. `withCost` adds a paid cost plan so the cost gate follows. */
-export async function seedScriptGate(topic: string, opts: { withCost?: boolean } = {}): Promise<{ videoId: string }> {
-  const v = await createVideoRow(db(), { format: "short", kind: "mango", language: "en", topic, channelId: "UC-e2e" });
+/** A Mango film whose draft finished: the pipeline waits at the script gate. */
+export async function seedScriptGate(topic: string): Promise<{ videoId: string }> {
+  const v = await filmVideo(db(), { format: "short", kind: "mango", language: "en", topic, channelId: "UC-e2e" });
   await ensureChannel(db(), "UC-e2e");
   await addContent(db(), v.id, "script", { body: script(topic), sha256: sha256Hex(`script-${v.id}`) });
-  if (opts.withCost) await addContent(db(), v.id, "cost_plan", { body: costPlan, sha256: sha256Hex(`plan-${v.id}`) });
   await advance(v.id);
   await workerFinishes(v.id, "draft");
   await advance(v.id);
@@ -64,7 +66,7 @@ export async function seedScriptGate(topic: string, opts: { withCost?: boolean }
 
 /** The draft stage ran, an unclear paid call is open: the stage is parked with a $0.25 reservation. */
 export async function seedParked(topic: string): Promise<{ videoId: string; stageId: string }> {
-  const v = await createVideoRow(db(), { format: "short", kind: "mango", language: "en", topic });
+  const v = await filmVideo(db(), { format: "short", kind: "mango", language: "en", topic });
   const stageId = uuidv7();
   await db().query("insert into stage_runs (id, video_id, name, status, input_hash) values ($1, $2, 'draft', 'needs_decision', $3)", [stageId, v.id, sha256Hex(`parked-${stageId}`)]);
   await db().query(
@@ -74,7 +76,7 @@ export async function seedParked(topic: string): Promise<{ videoId: string; stag
   return { videoId: v.id, stageId };
 }
 
-export async function liveFields(videoId: string, gate: "script" | "cost" | "video" | "evidence" | "publish") {
+export async function liveFields(videoId: string, gate: "script" | "video" | "evidence" | "publish") {
   const live = (await liveGateHash(db(), videoId, gate))!;
   return { videoId, gate, seenHash: live.hash, seenVersions: versionsKey(live.versions) };
 }
@@ -82,7 +84,7 @@ export async function liveFields(videoId: string, gate: "script" | "cost" | "vid
 /** A video at the publish gate: real file under the e2e storage root, video and evidence signed off by a real session. */
 export async function seedPublishGate(topic: string, visibility: "private" | "unlisted" | "public" = "private"): Promise<{ videoId: string }> {
   const root = process.env.E2E_STORAGE_ROOT!;
-  const v = await createVideoRow(db(), { format: "short", kind: "mango", language: "en", topic, channelId: "UC-e2e" });
+  const v = await filmVideo(db(), { format: "short", kind: "mango", language: "en", topic, channelId: "UC-e2e" });
   await ensureChannel(db(), "UC-e2e", { allowPublic: visibility === "public" });
   const rel = `queue-e2e/${v.id}.mp4`;
   mkdirSync(path.join(root, "queue-e2e"), { recursive: true });
@@ -100,7 +102,7 @@ export async function seedPublishGate(topic: string, visibility: "private" | "un
     if (!r.ok) throw new Error(`seed ${g}: ${r.reason}`);
   }
   // Every earlier stage is done; the pipeline now waits at the publish gate.
-  for (const stage of ["draft", "pictures", "build", "tts", "render", "voice", "sfx", "qa"]) {
+  for (const stage of ["draft", "render", "qa"]) {
     await advance(v.id);
     await workerFinishes(v.id, stage);
     if (stage === "draft") {

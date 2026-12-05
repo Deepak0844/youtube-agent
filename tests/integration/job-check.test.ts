@@ -14,9 +14,9 @@ import { reconcile } from "@/server/db/reconciler";
 import { getBudget } from "@/server/db/spend";
 import { runStage } from "@/server/db/stage-runner-adapter";
 import { getStage } from "@/server/db/stages";
-import { createVideoRow } from "@/server/db/videos";
 import type { JobChecker, JobOutcome, MediaArtifact } from "@/server/providers/media-types";
 import { withTestDb, type TestDb } from "../support/db";
+import { filmVideo } from "../support/film-video";
 
 let db: TestDb;
 beforeAll(async () => { db = await withTestDb(); });
@@ -58,7 +58,7 @@ function fakeFal(script: Array<JobOutcome | Error>) {
 
 /** A real stage whose fal job was submitted (id stored) and then the worker died: parked by the reconciler. */
 async function park(jobState: "submitted" | "unknown" | "submitting" = "submitted") {
-  const v = await createVideoRow(db.pool, input);
+  const v = await filmVideo(db.pool, input);
   await advanceVideo(db.pool, q, v.id);
   const d = (await db.pool.query<{ id: string }>("select id from stage_runs where video_id = $1 and name = 'draft'", [v.id])).rows[0]!;
   const row = (await getStage(db.pool, d.id))!;

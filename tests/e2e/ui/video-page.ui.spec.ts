@@ -21,7 +21,7 @@ test("a new video: old ?tab= addresses open their group and each empty part says
     await expect(page.getByTestId("tab-panel")).toContainText(text);
     await noPageScroll(page);
   }
-  await expect(page.getByTestId("stage-strip").locator("li")).toHaveCount(7);
+  await expect(page.getByTestId("stage-strip").locator("li")).toHaveCount(3); // draft, render, check
   await page.goto(`/videos/${v.id}?tab=bogus`);
   await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "main");
   await noPageScroll(page);

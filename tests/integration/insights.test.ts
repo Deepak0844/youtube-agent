@@ -55,7 +55,7 @@ describe("weekly review", () => {
     expect(r).toMatchObject({ week: "2026-W46", costMicroUsd: 0 });
     const v = (await latestReview(db.pool))!;
     expect(v.report).toMatchObject({ shortsWithData: 3, lowConfidence: true, shipped: 3, views: 600 });
-    expect(v.report.niches[0]).toMatchObject({ niche: "tsx · en", shorts: 3, lowConfidence: true });
+    expect(v.report.niches[0]).toMatchObject({ niche: "mango · en", shorts: 3, lowConfidence: true });
     expect(v.report.beats[0]!.beat).toBe("hook"); // 0.4 lost in each beat; ties sort by name
     expect(v.notes[0]).toContain("Only 3 shorts");
   });
