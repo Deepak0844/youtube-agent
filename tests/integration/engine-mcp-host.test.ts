@@ -48,12 +48,15 @@ describe("engine tools host and relay", () => {
     await expect(stat(host.mcpConfigPath)).rejects.toThrow(); // removed on close
   });
 
-  it("a wrong token gets no answers", async () => {
+  it("a wrong token gets no tool answers, only the relay's own error so Claude does not wait", async () => {
     const host = await startToolsHost({ runDir, tools: [echo] });
     try {
       const cfg = JSON.parse(await readFile(host.mcpConfigPath, "utf8")).mcpServers.engine;
       const lines = await relay({ ...cfg.env, ENGINE_TOKEN: "0".repeat(64) }, [JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })]);
-      expect(lines).toEqual([]);
+      expect(lines).toHaveLength(1);
+      const reply = JSON.parse(lines[0]!) as { id: number; result?: unknown; error?: { code: number } };
+      expect(reply).toMatchObject({ id: 1, error: { code: -32603 } });
+      expect(reply.result).toBeUndefined();
     } finally {
       await host.close();
     }
