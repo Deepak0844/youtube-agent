@@ -9,6 +9,7 @@ import type { ContainerRunner } from "@/server/providers/renderer/container-runn
 import { openRegular } from "@/server/storage/regular-file";
 import { LINE_ID, metaSchema, type FilmText } from "./blender-jobs";
 import { RendererUnavailable } from "./blender-renderer";
+import { coverTimes } from "./cover-stills";
 import { filmDirOf } from "./film-folder";
 import type { MangoRequest } from "./jobs";
 import { readProblems } from "./read-time";
@@ -100,7 +101,7 @@ export function cartoonRenderer(deps: { root: string; helper: Helper | null; ffm
   }
 
   /** Asks the film what it is, checks the answer, and writes events.json, words3d.json and cues.json from it. */
-  async function describe(ctx: StageContext, req: MangoRequest, filmDir: string): Promise<{ dur: number; texts: FilmText[] }> {
+  async function describe(ctx: StageContext, req: MangoRequest, filmDir: string): Promise<{ dur: number; texts: FilmText[]; lineStarts: number[] }> {
     // the page reads it as it opens: an earlier version's words must not be in it
     await rm(path.join(filmDir, "words3d.json"), { recursive: true, force: true });
     await send(ctx, { ...req, job: { kind: "events" } });
@@ -133,7 +134,7 @@ export function cartoonRenderer(deps: { root: string; helper: Helper | null; ffm
     await write("events.json", { dur, ev, lines: meta.data.lines });
     await write("words3d.json", spoken.words);
     await write("cues.json", spoken.cues);
-    return { dur, texts: meta.data.texts };
+    return { dur, texts: meta.data.texts, lineStarts: Object.values(meta.data.lines ?? {}) };
   }
 
   /** Before the long drawing: the same frames in two orders must match, and the film must fit in the job's time. */
@@ -165,6 +166,17 @@ export function cartoonRenderer(deps: { root: string; helper: Helper | null; ffm
     if (seconds > MAX_VIDEO_S) throw new KnownFailure(`This film would take about ${Math.round(seconds / 60)} minutes to draw. Simplify the scene.`);
   }
 
+  /** The Reel cover's pictures: moments of the film drawn again without captions, kept in cover-stills/ (any older ones go first). */
+  async function coverPictures(ctx: StageContext, req: MangoRequest, filmDir: string, dur: number, lineStarts: number[]): Promise<void> {
+    const dir = path.join(filmDir, "cover-stills");
+    await rm(dir, { recursive: true, force: true });
+    const times = coverTimes(dur, lineStarts);
+    const r = await send(ctx, { ...req, job: { kind: "stills", times, clean: true } });
+    if (r.code !== 0) throw new Error(r.lines.at(-1) ?? `the pictures job ended with ${r.code}`);
+    await mkdir(dir, { recursive: true });
+    for (const t of times) await cp(path.join(filmDir, "stills", `t_${t}.jpg`), path.join(dir, `t_${t}.jpg`));
+  }
+
   return {
     ready,
     async where() {
@@ -179,7 +191,7 @@ export function cartoonRenderer(deps: { root: string; helper: Helper | null; ffm
       await lay(filmDir);
       const { job } = req;
       if (job.kind === "video") await rm(path.join(filmDir, "video.mp4"), { recursive: true, force: true });
-      const { dur, texts } = await describe(ctx, req, filmDir);
+      const { dur, texts, lineStarts } = await describe(ctx, req, filmDir);
       const drawn = (files: string[], code = 0, lines: string[] = []): Drawn => ({ where: "gpu", files, code, lines });
       switch (job.kind) {
         case "events":
@@ -190,9 +202,18 @@ export function cartoonRenderer(deps: { root: string; helper: Helper | null; ffm
         }
         case "stills":
           return send(ctx, req);
-        case "video":
+        case "video": {
           await trial(ctx, req, filmDir, dur, job.fps, job.workers);
-          return send(ctx, req);
+          const r = await send(ctx, req);
+          // a nice-to-have: never a reason to fail the film
+          if (r.code === 0) {
+            await coverPictures(ctx, req, filmDir, dur, lineStarts).catch(async (e: unknown) => {
+              await rm(path.join(filmDir, "cover-stills"), { recursive: true, force: true }).catch(() => undefined);
+              ctx.log(`Cover pictures not made: ${(e as Error).message}`.slice(0, 300));
+            });
+          }
+          return r;
+        }
       }
     },
     /** Sound and join, exactly as for every film (the sound container). */
