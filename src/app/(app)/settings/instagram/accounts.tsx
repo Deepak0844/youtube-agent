@@ -1,7 +1,7 @@
 import type { IgAccountView } from "@/server/db/instagram-accounts";
 import { Button } from "@/ui/primitives/button";
 import { Pill } from "@/ui/primitives/pill";
-import { connectInstagramAction, disconnectInstagramAction } from "./actions";
+import { confirmInstagramAction, connectInstagramAction, disconnectInstagramAction } from "./actions";
 
 const IST = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
 const NOTICE: Record<string, string> = {
@@ -33,7 +33,13 @@ export function InstagramAccounts({ accounts, hasIgApp, hasApp }: { accounts: Ig
               </span>
             </div>
             <div className="flex items-center gap-2">
-              {a.status === "reconnect" ? <Pill tone="warning">Reconnect needed</Pill> : <Pill tone="positive">Connected</Pill>}
+              {a.status === "reconnect" ? <Pill tone="warning">Reconnect needed</Pill> : a.status === "unconfirmed" ? <Pill tone="warning">Not confirmed</Pill> : <Pill tone="positive">Connected</Pill>}
+              {a.status === "unconfirmed" ? (
+                <form action={confirmInstagramAction}>
+                  <input type="hidden" name="id" value={a.id} />
+                  <Button type="submit">Confirm, post here</Button>
+                </form>
+              ) : null}
               <form action={disconnectInstagramAction}>
                 <input type="hidden" name="id" value={a.id} />
                 <Button type="submit" variant="secondary">
@@ -58,7 +64,7 @@ export function InstagramAccounts({ accounts, hasIgApp, hasApp }: { accounts: Ig
           </Button>
         </form>
       </div>
-      <p className="text-small text-faint">Use Facebook login for accounts linked to a Facebook Page. Use Instagram login for the others. Reconnect is the same button.</p>
+      <p className="text-small text-faint">Use Facebook login for accounts linked to a Facebook Page. Use Instagram login for the others. Reconnect is the same button. An account a Facebook login finds can be posted to only after you confirm it.</p>
     </div>
   );
 }

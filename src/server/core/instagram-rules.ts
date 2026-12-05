@@ -3,8 +3,10 @@
 
 export const MISSED_AFTER_MS = 10 * 60_000;
 export const REFRESH_WHEN_LEFT_MS = 10 * 24 * 3600_000;
-export const TUNNEL_MAX_MS = 15 * 60_000;
 export const READY_WAIT_MAX_MS = 20 * 60_000;
+/** The upload may take up to 60 min and Instagram's processing up to 20 more; Meta may fetch the files any time in that window.
+ * The link is closed as soon as the post ends, so this cap only matters for a post that hangs. */
+export const TUNNEL_MAX_MS = 60 * 60_000 + READY_WAIT_MAX_MS + 5 * 60_000;
 export const SCHEDULE_MAX_AHEAD_MS = 60 * 24 * 3600_000;
 const IST_OFFSET_MS = 5.5 * 3600_000;
 

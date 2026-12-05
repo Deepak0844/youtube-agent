@@ -256,8 +256,11 @@ export async function refreshLogins(pool: pg.Pool, ring: Keyring | (() => Keyrin
       fresh = null;
     }
     if (fresh) {
-      await putSecret(pool, ringNow, a.token_secret_name, fresh.token, { hint: false });
-      await pool.query("update instagram_accounts set token_expires_at = $2, updated_at = now() where id = $1", [a.id, new Date(now.getTime() + fresh.secs * 1000)]);
+      // One account's save failing must not skip the rest until the next hour.
+      try {
+        await putSecret(pool, ringNow, a.token_secret_name, fresh.token, { hint: false });
+        await pool.query("update instagram_accounts set token_expires_at = $2, updated_at = now() where id = $1", [a.id, new Date(now.getTime() + fresh.secs * 1000)]);
+      } catch { /* tried again at the next hourly refresh */ }
       continue;
     }
     // A blip or an outage: try again next hour, while the login still works.

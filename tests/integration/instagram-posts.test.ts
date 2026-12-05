@@ -129,6 +129,17 @@ describe("posting due Instagram Reels", () => {
     const again = await createPost(db.pool, { videoId: v, accountId: a, kind: "now", dueAt: new Date(), caption: "c", fileSha256: SHA });
     expect(again).toEqual({ error: "This Short is already queued for @abc" });
   });
+  it("a Short already posted to an account is not posted again unless the owner confirmed it again", async () => {
+    const v = await short();
+    const a = await account("facebook");
+    const first = await postNow(v, a);
+    await runDuePosts(deps(createFakeInstagram()));
+    expect((await row(first)).state).toBe("posted");
+    const stale = await createPost(db.pool, { videoId: v, accountId: a, kind: "now", dueAt: new Date(), caption: "c", fileSha256: SHA });
+    expect(stale).toEqual({ error: expect.stringContaining("already on @abc") });
+    const again = await createPost(db.pool, { videoId: v, accountId: a, kind: "now", dueAt: new Date(), caption: "c", fileSha256: SHA, again: true });
+    expect(again).toHaveProperty("id");
+  });
   it("a changed video file fails before anything reaches Instagram", async () => {
     const v = await short();
     const id = await postNow(v, await account("facebook"));
