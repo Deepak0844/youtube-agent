@@ -148,7 +148,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         client: process.env.ENGINE_DRY_RUN === "1" ? createFakeInstagram() : createInstagramClient(),
         openPublicFile: (files) => openPublicFile(files),
         readShort: (videoId) => readShortFile(pool, storageRoot(), videoId),
-        http: process.env.ENGINE_DRY_RUN === "1" ? async () => new Response("{}", { status: 503 }) : defaultMetaHttp,
+        http: process.env.ENGINE_DRY_RUN === "1" ? async () => { throw new Error("dry run: no Meta calls"); } : defaultMetaHttp, // a throw never forces a reconnect
       });
       let exiting = false;
       const shutdown = () => {

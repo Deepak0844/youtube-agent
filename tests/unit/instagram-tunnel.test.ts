@@ -10,12 +10,14 @@ const dir = mkdtempSync(path.join(tmpdir(), "ig-tunnel-"));
 const video = path.join(dir, "v.mp4");
 writeFileSync(video, "VIDEOBYTES");
 
-function fakeSpawn(opts: { print?: boolean } = {}) {
+function fakeSpawn(opts: { print?: boolean; register?: boolean; apiLine?: boolean } = {}) {
   const st = { killed: false, args: [] as string[] };
   const spawn: SpawnFn = (_cmd, args) => {
     st.args = args;
     const proc = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill: () => ((st.killed = true), true) });
+    if (opts.apiLine) setTimeout(() => proc.stderr.write("ERR failed to request quick Tunnel: Post https://api.trycloudflare.com/tunnel\n"), 1);
     if (opts.print !== false) setTimeout(() => proc.stderr.write("INF |  https://quiet-river-abc.trycloudflare.com  |\n"), 5);
+    if (opts.print !== false && opts.register !== false) setTimeout(() => proc.stderr.write("INF Registered tunnel connection connIndex=0\n"), 15);
     return proc;
   };
   return { spawn, st, local: () => st.args[st.args.indexOf("--url") + 1] };
@@ -61,4 +63,15 @@ describe("openPublicFile", () => {
     expect(f.local()).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     await t.close();
   });
+  it("waits until Cloudflare has registered the tunnel before giving the address", async () => {
+    const f = fakeSpawn({ register: false });
+    await expect(openPublicFile([{ path: video, contentType: "video/mp4" }], { spawn: f.spawn, urlTimeoutMs: 60 })).rejects.toThrow("Could not open the public link for Instagram");
+  });
+  it("ignores cloudflared's own api.trycloudflare.com address", async () => {
+    const f = fakeSpawn({ apiLine: true });
+    const t = await openPublicFile([{ path: video, contentType: "video/mp4" }], { spawn: f.spawn });
+    expect(t.urls[0]).toMatch(/^https:\/\/quiet-river-abc\.trycloudflare\.com\//);
+    await t.close();
+  });
 });
+

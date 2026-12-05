@@ -94,6 +94,13 @@ describe("login renewal", () => {
     await refreshLogins(db.pool, ring, h.http, now, notify);
     expect(h.urls).toEqual([]);
   });
+  it("a network blip or Meta outage does not force a reconnect", async () => {
+    const id = await account("instagram", 9);
+    await refreshLogins(db.pool, ring, http({ error: { message: "down", code: 2 } }, 503).http, now, notify);
+    await refreshLogins(db.pool, ring, async () => { throw new Error("offline"); }, now, notify);
+    expect((await db.pool.query("select status from instagram_accounts where id = $1", [id])).rows[0].status).toBe("ok");
+    expect(notes).toEqual([]);
+  });
   it("a failed renewal asks to reconnect, once", async () => {
     const id = await account("instagram", 9);
     await refreshLogins(db.pool, ring, http({ error: { message: "bad", code: 190 } }, 400).http, now, notify);

@@ -13,7 +13,9 @@ export interface TunnelProc { stdout: Readable | null; stderr: Readable | null; 
 export type SpawnFn = (cmd: string, args: string[]) => TunnelProc;
 export interface PublicFiles { urls: string[]; close(): Promise<void> }
 
-const URL_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
+// The tunnel's own address (never cloudflared's api.trycloudflare.com), and the line that says Cloudflare can serve it.
+const URL_RE = /https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/;
+const READY_RE = /Registered tunnel connection/;
 export const TUNNEL_FAILED = "Could not open the public link for Instagram";
 
 export async function openPublicFile(
@@ -61,11 +63,16 @@ export async function openPublicFile(
     const p = proc;
     const base = await new Promise<string>((ok, bad) => {
       const t = setTimeout(() => bad(new Error(TUNNEL_FAILED)), opts.urlTimeoutMs ?? 30_000);
+      let url: string | null = null;
+      let registered = false;
+      // Hand out the address only once Cloudflare has registered the tunnel: before that, Instagram's fetch would fail.
       const look = (chunk: Buffer | string) => {
-        const m = URL_RE.exec(String(chunk));
-        if (m) {
+        const text = String(chunk);
+        url ??= URL_RE.exec(text)?.[0] ?? null;
+        registered ||= READY_RE.test(text);
+        if (url && registered) {
           clearTimeout(t);
-          ok(m[0]);
+          ok(url);
         }
       };
       p.stdout?.on("data", look);

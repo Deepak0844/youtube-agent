@@ -27,7 +27,14 @@ function Msg({ s }: { s: IgState }) {
   return <p role={s.ok ? "status" : "alert"} className={`m-0 text-small ${s.ok ? "text-muted" : "text-negative"}`}>{s.message}</p>;
 }
 
-function PostRow({ p }: { p: PostView }) {
+/** "Already posted to @x on 5 Dec." when this Short already went (or may have gone) to that account. */
+function earlierPost(posts: PostView[], username: string): string | null {
+  const p = posts.find((x) => x.username === username && (x.state === "posted" || x.state === "check_instagram"));
+  if (!p) return null;
+  return p.state === "posted" ? `Already posted to @${username} on ${IST.format(p.dueAt)}.` : `It may already be on @${username}: check Instagram first.`;
+}
+
+function PostRow({ p, posts }: { p: PostView; posts: PostView[] }) {
   const [cancelS, cancel, cancelling] = useActionState<IgState, FormData>(cancelInstagramPostAction, {});
   const [moveS, move, moving] = useActionState<IgState, FormData>(rescheduleInstagramPostAction, {});
   const st = STATE[p.state];
@@ -51,7 +58,7 @@ function PostRow({ p }: { p: PostView }) {
             <Button type="submit" variant="secondary" disabled={moving}>Save time</Button>
           </form>
           {p.state === "missed" ? (
-            <form action={move} onSubmit={(e) => { if (!window.confirm(confirmText(p.username))) e.preventDefault(); }}>
+            <form action={move} onSubmit={(e) => { if (!window.confirm([confirmText(p.username), earlierPost(posts, p.username)].filter(Boolean).join(" "))) e.preventDefault(); }}>
               <input type="hidden" name="postId" value={p.id} />
               <input type="hidden" name="when" value="" />
               <Button type="submit" disabled={moving}>Post now</Button>
@@ -85,6 +92,7 @@ export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText
     return r;
   }, {});
   const username = usable.find((a) => a.id === accountId)?.username ?? "";
+  const before = earlierPost(posts, username);
 
   if (accounts.length === 0) {
     return (
@@ -116,7 +124,7 @@ export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText
         </div>
         {asking ? (
           <div role="alertdialog" aria-label="Confirm Instagram post" data-testid="instagram-confirm" className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-raised p-pad">
-            <p className="m-0 text-body">{confirmText(username)}</p>
+            <p className="m-0 text-body">{confirmText(username)}{before ? ` ${before}` : ""}</p>
             <Button type="submit" disabled={pending}>{asking === "now" ? "Yes, post now" : "Yes, schedule"}</Button>
             <Button type="button" variant="secondary" onClick={() => setAsking(null)}>Back</Button>
           </div>
@@ -124,7 +132,7 @@ export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText
       </form>
       <p className="m-0 text-small text-muted">{hasCover ? "Uses the cover you saved below." : "Uses the first frame as the cover, unless you save one below."} A scheduled post needs the app running at that time; if it is not, the post waits for you.</p>
       <Msg s={state} />
-      {posts.length > 0 ? <ul className="m-0 flex list-none flex-col divide-y divide-border p-0">{posts.map((p) => <PostRow key={p.id} p={p} />)}</ul> : null}
+      {posts.length > 0 ? <ul className="m-0 flex list-none flex-col divide-y divide-border p-0">{posts.map((p) => <PostRow key={p.id} p={p} posts={posts} />)}</ul> : null}
     </div>
   );
 }

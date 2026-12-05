@@ -64,7 +64,9 @@ export function createInstagramClient(http: MetaHttp = defaultMetaHttp): Instagr
     async publishLimitLeft(a) {
       const r = await get<{ data?: { quota_usage?: number; config?: { quota_total?: number } }[] }>(a, `${a.igUserId}/content_publishing_limit?fields=quota_usage,config`);
       const d = r.data?.[0];
-      return Math.max(0, (d?.config?.quota_total ?? 0) - (d?.quota_usage ?? 0));
+      // An unknown limit does not block posting: Instagram itself refuses a post over its limit.
+      if (typeof d?.config?.quota_total !== "number") return Number.POSITIVE_INFINITY;
+      return Math.max(0, d.config.quota_total - (d.quota_usage ?? 0));
     },
     async createContainer(a, reel) {
       const form: Record<string, string> = { media_type: "REELS", caption: reel.caption };

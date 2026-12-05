@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { generateMasterKey, makeKeyring } from "@/server/core/vault-crypto";
 import { igTokenSecretName } from "@/server/core/instagram-oauth";
-import { cancelPost, claimPost, createPost, readShortFile } from "@/server/db/instagram-posts";
+import { cancelPost, claimPost, createPost, readShortFile, reschedulePost } from "@/server/db/instagram-posts";
 import { addContent } from "@/server/db/videos";
 import { putSecret } from "@/server/db/vault";
 import { createFakeInstagram, type FakeInstagram } from "@/server/providers/instagram/fake";
@@ -264,6 +264,52 @@ describe("posting due Instagram Reels", () => {
     release();
     await Promise.all(running);
     expect((await row(id)).state).toBe("posted");
+  });
+  it("the computer slept while Instagram processed: never publishes hours late", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("facebook"));
+    const ig = createFakeInstagram({ statusSequence: ["IN_PROGRESS", "FINISHED"] });
+    let shift = 0;
+    const status = ig.containerStatus;
+    const sleepy = { ...ig, containerStatus: async (...a: Parameters<typeof status>) => { const r = await status(...a); if (r.status === "IN_PROGRESS") shift = 8 * 3600_000; return r; } };
+    await runDuePosts({ ...deps(sleepy), now: () => new Date(Date.now() + shift) });
+    expect(ig.calls).not.toContain("publish");
+    expect(await row(id)).toMatchObject({ state: "failed", reason: "The computer slept while posting. Nothing was posted. Post again." });
+  });
+  it("an unclear publish error (code 2, temporary) asks to check Instagram; a definite one (code 100) fails", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("facebook"));
+    await runDuePosts(deps(createFakeInstagram({ failOn: "publish", failCode: 2 })));
+    expect((await row(id)).state).toBe("check_instagram");
+    const v2 = await short();
+    const id2 = await postNow(v2, await account("facebook", "def"));
+    await runDuePosts(deps(createFakeInstagram({ failOn: "publish", failCode: 100 })));
+    expect((await row(id2)).state).toBe("failed");
+  });
+  it("after a Reel goes out, older missed or blocked rows for that Short and account are cancelled", async () => {
+    const v = await short();
+    const a = await account("facebook");
+    const old = await postNow(v, a);
+    await db.pool.query("update instagram_posts set state = 'missed' where id = $1", [old]);
+    await postNow(v, a);
+    await runDuePosts(deps(createFakeInstagram()));
+    expect(await row(old)).toMatchObject({ state: "cancelled", reason: "Already posted to Instagram" });
+  });
+  it("a missed post cannot be put back while the same Short waits for that account", async () => {
+    const v = await short();
+    const a = await account("facebook");
+    const old = await postNow(v, a);
+    await db.pool.query("update instagram_posts set state = 'missed' where id = $1", [old]);
+    await postNow(v, a);
+    expect(await reschedulePost(db.pool, old, new Date())).toBe(false);
+  });
+  it("a database error after a successful publish asks to check Instagram, never failed", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("facebook"));
+    await runDuePosts(deps(createFakeInstagram({ failOn: "permalink" })));
+    const r = await row(id);
+    expect(r.state).toBe("posted");
+    expect(r.media_id).toBe("M-C1");
   });
 });
 

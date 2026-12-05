@@ -74,4 +74,9 @@ describe("instagram client", () => {
     expect((err as Error).message).not.toContain(TOKEN);
     expect((err as InstagramApiError).isAuth).toBe(true);
   });
+  it("an unknown daily limit does not block posting", async () => {
+    const r = recorder([{ data: [] }]);
+    expect(await createInstagramClient(r.http).publishLimitLeft(fb)).toBeGreaterThan(0);
+  });
 });
+

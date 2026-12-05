@@ -42,11 +42,16 @@ export async function cancelPost(pool: pg.Pool, id: string): Promise<boolean> {
 
 /** A new time for a waiting or missed post. Back to scheduled; the unique index still stops a second live post. */
 export async function reschedulePost(pool: pg.Pool, id: string, dueAt: Date, kind: "now" | "scheduled" = "scheduled"): Promise<boolean> {
-  const r = await pool.query(
-    "update instagram_posts set state = 'scheduled', due_at = $2, kind = $3, reason = null, updated_at = now() where id = $1 and state in ('scheduled','missed','blocked')",
-    [id, dueAt, kind],
-  );
-  return (r.rowCount ?? 0) > 0;
+  try {
+    const r = await pool.query(
+      "update instagram_posts set state = 'scheduled', due_at = $2, kind = $3, reason = null, updated_at = now() where id = $1 and state in ('scheduled','missed','blocked')",
+      [id, dueAt, kind],
+    );
+    return (r.rowCount ?? 0) > 0;
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") return false; // the same Short already waits for that account
+    throw e;
+  }
 }
 
 /** scheduled -> posting, once. Returns the attempt id the runner must match on every later write, or null. */

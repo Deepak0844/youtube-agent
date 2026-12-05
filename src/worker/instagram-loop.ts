@@ -83,10 +83,19 @@ async function finish(deps: PostDeps, p: PostRow, attemptId: string, state: "pos
 const touch = (deps: PostDeps, id: string, attemptId: string, set = "", args: unknown[] = []) =>
   deps.pool.query(`update instagram_posts set updated_at = now()${set} where id = $1 and attempt_id = $2 and state = 'posting'`, [id, attemptId, ...args]);
 
+const SLEPT = "The computer slept while posting. Nothing was posted. Post again.";
+/** Meta refusals that mean nothing was published. Any other publish error may have gone out: the owner checks. */
+const DEFINITE_REFUSALS = new Set([4, 17, 32, 100, 613, 9007, 2207027]);
+
 async function waitReady(deps: PostDeps, acct: AcctRef, p: PostRow, attemptId: string, containerId: string): Promise<string | null> {
   const until = deps.now().getTime() + READY_WAIT_MAX_MS;
+  let last = deps.now().getTime();
   for (;;) {
     const s = await deps.client.containerStatus(acct, containerId);
+    // A long gap between checks means the computer slept: never publish hours late.
+    const t = deps.now().getTime();
+    if (t - last > MISSED_AFTER_MS) return SLEPT;
+    last = t;
     if (s.status === "FINISHED") return null;
     if (s.status === "ERROR" || s.status === "EXPIRED") return `Instagram could not process the video: ${s.message || s.status}`;
     if (s.status === "PUBLISHED") return "already_published";
@@ -106,14 +115,23 @@ async function publishAndFinish(deps: PostDeps, acct: AcctRef, p: PostRow, attem
   try {
     mediaId = (await deps.client.publish(acct, containerId)).mediaId;
   } catch (e) {
-    // The request may have reached Instagram. Never retry: the owner checks.
-    if (e instanceof InstagramApiError && e.code !== null && !e.isAuth) return finish(deps, p, attemptId, "failed", e.message);
+    // The request may have reached Instagram. Never retry. Only a definite refusal counts as failed; the rest the owner checks.
+    if (e instanceof InstagramApiError && e.code !== null && DEFINITE_REFUSALS.has(e.code)) return finish(deps, p, attemptId, "failed", e.message);
     return finish(deps, p, attemptId, "check_instagram", `Could not confirm the post. Check @${p.username} on Instagram before posting again.`);
   }
-  await touch(deps, p.id, attemptId, ", media_id = $3", [mediaId]);
-  const link = await deps.client.permalink(acct, mediaId).catch(() => "");
-  await touch(deps, p.id, attemptId, ", permalink = $3", [link || null]);
-  return finish(deps, p, attemptId, "posted", note);
+  // Published. From here nothing may end as "failed": that would invite a second public post.
+  try {
+    await touch(deps, p.id, attemptId, ", media_id = $3", [mediaId]);
+    const link = await deps.client.permalink(acct, mediaId).catch(() => "");
+    await touch(deps, p.id, attemptId, ", permalink = $3", [link || null]);
+    await deps.pool.query(
+      "update instagram_posts set state = 'cancelled', reason = 'Already posted to Instagram', updated_at = now() where video_id = $1 and account_id = $2 and id <> $3 and state in ('missed','blocked')",
+      [p.video_id, p.account_id, p.id],
+    );
+    return await finish(deps, p, attemptId, "posted", note);
+  } catch {
+    return finish(deps, p, attemptId, "check_instagram", `Posted, but the app could not save it. Check @${p.username} on Instagram.`).catch(() => undefined);
+  }
 }
 
 async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<void> {
@@ -227,11 +245,13 @@ export async function refreshLogins(pool: pg.Pool, ring: Keyring | (() => Keyrin
   for (const a of rows) {
     if (!refreshDue(a, now) || now.getTime() - a.updated_at.getTime() < 24 * 3600_000) continue;
     let fresh: { token: string; secs: number } | null = null;
+    let refused = false; // Meta said the login is no longer valid (not a blip or an outage)
     try {
       const old = await getSecret(pool, ringNow, a.token_secret_name);
       const res = await http(`https://graph.instagram.com/refresh_access_token?${new URLSearchParams({ grant_type: "ig_refresh_token", access_token: old })}`);
-      const j = (await res.json().catch(() => null)) as { access_token?: unknown; expires_in?: unknown } | null;
+      const j = (await res.json().catch(() => null)) as { access_token?: unknown; expires_in?: unknown; error?: { code?: unknown } } | null;
       if (res.ok && typeof j?.access_token === "string" && j.access_token) fresh = { token: j.access_token, secs: typeof j.expires_in === "number" ? j.expires_in : 60 * 86_400 };
+      refused = j?.error?.code === 190 || j?.error?.code === 102;
     } catch {
       fresh = null;
     }
@@ -240,6 +260,8 @@ export async function refreshLogins(pool: pg.Pool, ring: Keyring | (() => Keyrin
       await pool.query("update instagram_accounts set token_expires_at = $2, updated_at = now() where id = $1", [a.id, new Date(now.getTime() + fresh.secs * 1000)]);
       continue;
     }
+    // A blip or an outage: try again next hour, while the login still works.
+    if (!refused && a.token_expires_at.getTime() > now.getTime()) continue;
     const r = await pool.query("update instagram_accounts set status = 'reconnect', updated_at = now() where id = $1 and status = 'ok'", [a.id]);
     if (r.rowCount) await notifySafe(pool, send, { event: "instagram_reconnect", from: "ok", to: "instagram.reconnect", transitionId: `instagram.account.${a.id}.reconnect`, detail: `@${a.username}` });
   }
