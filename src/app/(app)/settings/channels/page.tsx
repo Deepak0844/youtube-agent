@@ -11,9 +11,10 @@ import { PRESETS, STYLE_IDS } from "../../../../../remotion/kit/presets";
 import { LANGUAGE_ORDER, LANGUAGE_WORDS } from "@/server/core/videos-view";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
+import { ChannelSettingsForm } from "./channel-settings-form";
 import { RefreshDescription } from "./refresh-description";
 import { WatermarkForm, type SavedMark } from "./watermark-form";
-import { confirmChannelAction, connectChannelAction, disconnectChannelAction, saveChannelSettingsAction } from "./actions";
+import { confirmChannelAction, connectChannelAction, disconnectChannelAction } from "./actions";
 
 export const metadata = { title: "Channels" };
 
@@ -111,7 +112,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/chan
                   {c.status === "connected" ? <RefreshDescription id={c.id} /> : null}
                   <details className="basis-full">
                     <summary className="min-h-11 cursor-pointer py-2 text-body font-medium">Safety and defaults</summary>
-                    <form action={saveChannelSettingsAction} className="flex flex-col gap-4 pt-2">
+                    <ChannelSettingsForm>
                       <input type="hidden" name="id" value={c.id} />
                       <p className="max-w-[60ch] text-small text-muted">
                         Google may force uploads from an unaudited app to private, whatever is chosen here. Nothing goes public unless
@@ -169,10 +170,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/chan
                         <input type="checkbox" name="production" defaultChecked={c.settings.production} className="size-5 accent-[var(--text)]" />
                         Production channel (no uploads until the go-live cutover in System settings)
                       </label>
-                      <div>
-                        <Button type="submit">Save channel settings</Button>
-                      </div>
-                    </form>
+                    </ChannelSettingsForm>
                   </details>
                   <details className="basis-full">
                     <summary className="min-h-11 cursor-pointer py-2 text-body font-medium">Watermark</summary>

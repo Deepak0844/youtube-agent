@@ -36,26 +36,31 @@ export async function disconnectChannelAction(form: FormData): Promise<void> {
 
 const whole = (v: FormDataEntryValue | null): number => (typeof v === "string" && /^[0-9]{1,3}$/.test(v) ? Number(v) : NaN);
 
+export type ChannelSettingsState = { ok?: boolean; message?: string };
+
 // Owner session only (requireOwner; the data layer also demands the session actor). "Made for kids" must be an explicit yes or no.
-export async function saveChannelSettingsAction(form: FormData): Promise<void> {
+export async function saveChannelSettingsAction(_: ChannelSettingsState, form: FormData): Promise<ChannelSettingsState> {
   const { sessionId } = await requireOwner();
   const id = uuid(form);
   const kids = form.get("madeForKids");
   const style = form.get("defaultStyle");
   const lang = form.get("language");
-  if (id && (kids === "yes" || kids === "no") && typeof lang === "string" && typeof style === "string") {
-    await saveChannelSettings(
-      getPool(), id,
-      {
-        production: form.get("production") === "on", allowPublic: form.get("allowPublic") === "on", madeForKids: kids === "yes",
-        synthetic: form.get("synthetic") === "on", maxUploadsPerDay: whole(form.get("maxUploadsPerDay")),
-        minHoursBetweenUploads: whole(form.get("minHoursBetweenUploads")), language: lang, categoryId: whole(form.get("categoryId")),
-        defaultStyle: style === "" ? null : style,
-      },
-      { kind: "session", sessionId },
-    );
+  if (!id || (kids !== "yes" && kids !== "no") || typeof lang !== "string" || typeof style !== "string") {
+    return { ok: false, message: "Not saved: choose made for kids yes or no, and try again." };
   }
+  const r = await saveChannelSettings(
+    getPool(), id,
+    {
+      production: form.get("production") === "on", allowPublic: form.get("allowPublic") === "on", madeForKids: kids === "yes",
+      synthetic: form.get("synthetic") === "on", maxUploadsPerDay: whole(form.get("maxUploadsPerDay")),
+      minHoursBetweenUploads: whole(form.get("minHoursBetweenUploads")), language: lang, categoryId: whole(form.get("categoryId")),
+      defaultStyle: style === "" ? null : style,
+    },
+    { kind: "session", sessionId },
+  );
+  if (!r.ok) return { ok: false, message: `Not saved: ${r.reason}` };
   refresh();
+  return { ok: true, message: r.changed.length > 0 ? "Saved." : "Saved (nothing changed)." };
 }
 
 export type WatermarkState = { ok?: boolean; message?: string };
