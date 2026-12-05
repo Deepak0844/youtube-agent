@@ -118,7 +118,7 @@ class World:
     def point(self, name):
         """Where a named point of the place is, in the film's units: for labels and for what stands there. In space a
         city (or [latitude, longitude]) is a point too, None while it is on the far side of the Earth."""
-        if self.name == "space" and name not in self.points:
+        if self.name == "space" and not (isinstance(name, str) and name in self.points):  # [lat, lon] is a list: unhashable
             try:
                 p = place_space.spot(self, name)
             except ValueError as e:

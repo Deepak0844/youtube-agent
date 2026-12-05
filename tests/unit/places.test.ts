@@ -58,7 +58,7 @@ describe.skipIf(!hasPython)("the places' rules, the same in both looks", () => {
       }
     }
     for (const t of [0.3, 1.7, 9.25]) for (const i of [3, 40, 101]) both("lamp_on", [t, i, 0.5], rules.lampOn(t, i, 0.5));
-    bothThrow("lamp_on", [1, 0, 2], "busy must be from 0 to 1.");
+    bothThrow("lamp_on", [1, 0, 2], "busy must be a number from 0 to 1.");
   });
 });
 
@@ -85,7 +85,14 @@ describe.skipIf(!hasPython)("underwater, the same in both looks", () => {
     both("check_set", ["underwater", "shallow", "fish", 0.5], 0.5);
     bothThrow("check_set", ["underwater", "shallow", "signal", 3], 'only "deep" has a cable: leave out signal.');
     bothThrow("check_set", ["underwater", "deep", "signal", "far"], "signal is metres along the cable: a number.");
-    bothThrow("check_set", ["underwater", "deep", "fish", 2], "fish must be from 0 to 1.");
+    bothThrow("check_set", ["underwater", "deep", "fish", 2], "fish must be a number from 0 to 1.");
+    // not a number: the same film error in both, never a Python TypeError or a quiet 0 from null
+    for (const bad of [null, "1", true]) bothThrow("check_set", ["underwater", "deep", "fish", bad], "fish must be a number from 0 to 1.");
+    // how many show: a half rounds up in both (Python's round() went to the even number: 4 bubbles against 5)
+    both("shown_count", [0.25, 18], 5);
+    both("shown_count", [0.375, 12], 5);
+    both("shown_count", [0.5, 1], 1);
+    both("shown_count", [0, 12], 0);
   });
 });
 
@@ -139,6 +146,7 @@ describe.skipIf(!hasPython)("the Earth from space, the same in both looks", () =
   it("checks what a film sets in space", () => {
     const routes = Array.from({ length: 7 }, () => ["Chennai", "London", 1]);
     bothThrow("check_set", ["space", "space", "routes", routes], "at most 6 routes.");
+    bothThrow("check_set", ["space", "space", "face", [100, 0]], "latitude must be from -90 to 90."); // at set, not later while drawing
     bothThrow("check_set", ["space", "space", "routes", [["Chennai", "Chennai", 1]]], "a route needs two different points that are not exactly opposite.");
     bothThrow("check_set", ["space", "space", "routes", [["Chennai", "London", 2]]], "a route's amount must be from 0 to 1.");
     both("check_set", ["space", "space", "routes", [["Chennai", "London", 0.5]]], [["Chennai", "London", 0.5]]);

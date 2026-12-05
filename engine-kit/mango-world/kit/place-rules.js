@@ -3,8 +3,13 @@
 
 /** An amount from 0 to 1, never silently changed. */
 export function amount(name, value) {
-  if (!(value >= 0 && value <= 1)) throw new Error(`${name} must be from 0 to 1.`);
+  if (typeof value !== "number" || !(value >= 0 && value <= 1)) throw new Error(`${name} must be a number from 0 to 1.`);
   return value;
+}
+
+/** How many of n things show for a share 0 to 1: a half rounds up, the same in both looks. */
+export function shownCount(share, n) {
+  return Math.floor(share * n + 0.5);
 }
 
 export const frac = (x) => x - Math.floor(x);
@@ -89,7 +94,7 @@ export function checkSet(place, light, key, value) {
     return value;
   }
   if (key === "face") {
-    city(value);
+    globePoint(...city(value));
     return value;
   }
   if (key === "routes") {

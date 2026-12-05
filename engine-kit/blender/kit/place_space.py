@@ -115,9 +115,11 @@ def life(w):
     satellites = []
     for i in range(3):
         o = W.slab(w, "satellite", -0.12, 0.12, -0.12, 0.12, -0.12, 0.12, body)
+        o.visible_shadow = False  # as in the browser: a satellite casts no shadow
         for s in (-1, 1):
             wing = W.slab(w, "satellite_panel", min(s * 0.16, s * 0.6), max(s * 0.16, s * 0.6), -0.1, 0.1, -0.01, 0.01, panel)
             wing.parent = o
+            wing.visible_shadow = False
         satellites.append(o)
     w.moving.append(Life(w, clouds, routes, pulses, satellites))
 
@@ -162,7 +164,7 @@ class Life(Leave):
                 j = min(int(f), ROUTE_POINTS - 2)
                 p0, p1 = Vector(pts[j]), Vector(pts[j + 1])
                 pulse.location = on(p0.lerp(p1, f - j), 1.01)
-        shown = round(s["satellites"])
+        shown = R.shown_count(s["satellites"], 1)
         for i, o in enumerate(self.satellites):
             o.hide_render = i >= shown
             for c in o.children:

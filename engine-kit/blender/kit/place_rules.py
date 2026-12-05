@@ -5,9 +5,14 @@ import math
 
 
 def amount(name, value):
-    if not 0 <= value <= 1:
-        raise ValueError(f"{name} must be from 0 to 1.")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+        raise ValueError(f"{name} must be a number from 0 to 1.")
     return value
+
+
+def shown_count(share, n):
+    """How many of n things show for a share 0 to 1: a half rounds up, the same in both looks."""
+    return int(math.floor(share * n + 0.5))
 
 
 def frac(x):
@@ -100,7 +105,7 @@ def check_set(place, light, key, value):
             raise ValueError("signal is metres along the cable: a number.")
         return value
     if key == "face":
-        city(value)
+        globe_point(*city(value))
         return value
     if key == "routes":
         if value is None:

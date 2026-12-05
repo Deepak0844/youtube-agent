@@ -2,7 +2,7 @@
 // place's model file; the globe turns, and the clouds, routes, signal lights and satellites are made here from the
 // same rules.
 import * as THREE from "three";
-import { EARTH, EARTH_RADIUS as RADIUS, arc, cloudSpots, frac, globePoint, globeTurn, satelliteAt, turned } from "../place-rules.js";
+import { EARTH, EARTH_RADIUS as RADIUS, arc, cloudSpots, frac, globePoint, globeTurn, satelliteAt, shownCount, turned } from "../place-rules.js";
 
 const ROUTE_POINTS = 48;
 const ROUTE_WIDTH = 0.012; // on a globe of radius 1
@@ -93,7 +93,7 @@ export function spaceLife(root, handle) {
         pulse.position.copy(on(p, 1.01));
       }
     }
-    const shown = Math.round(s.satellites);
+    const shown = shownCount(s.satellites, 1);
     for (const [i, sat] of satellites.entries()) {
       sat.visible = i < shown;
       sat.position.copy(new THREE.Vector3(...satelliteAt(t, i)).multiplyScalar(RADIUS).add(centre));

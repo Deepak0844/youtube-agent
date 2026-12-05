@@ -224,10 +224,11 @@ class Kit:
         the place's first light. It returns the place: place.point(name) and, where the place has some, place.set(t, ...)."""
         if len(self._places) >= 2:
             raise FilmError("A film has at most two places.")
-        self._marks.append({o.as_pointer() for o in drawn()})
+        before = {o.as_pointer() for o in drawn()}
         self._lead = "FFFFFF"
         self.camera.data.clip_end = max(self.camera.data.clip_end, 400 * size)
         w = world.make(self, name, light, around, size, cut)
+        self._marks.append(before)  # only once the place is made: a refused place leaves no mark behind
         self._places.append(w)
         return w
 
