@@ -24,7 +24,7 @@ const BONES = ["root", "body", "neck", "head", "jaw", "ear.L", "ear.R", "eye.L",
 describe("the cartoon world's animals", () => {
   it("lists the animals, their movements and moods", () => {
     const c = catalog();
-    expect(Object.keys(c.animals).sort()).toEqual(["cow", "dog"]);
+    expect(Object.keys(c.animals).sort()).toEqual(["buffalo", "cow", "dog", "goat"]);
     expect(c.animalMoves).toEqual(["stand", "walk", "run", "eat", "rest"]);
     expect(c.animalMoods).toEqual(["calm", "happy", "alarmed"]);
   });
