@@ -71,12 +71,27 @@ describe.skipIf(!hasPython)("animal rules, the same in both kits", () => {
     both("animal_going", [halt, 2.5], 0);
     both("animal_going", [halt, 4], 1);
   });
-  it("walks or runs by speed", () => {
-    both("gait", [1.0, 1.6], "walk");
-    both("gait", [2.0, 1.6], "run");
-    // a big animal's legs go by metres / scale, so the switch does too: a cow twice the size walks at its own walk pace
-    both("gait", [1.52, 0.9, 2], "walk");
-    both("gait", [2.0, 0.9, 2], "run");
+  it("blends walk into run over a quarter second, never in one frame", () => {
+    // speeds sampled from t - FADE to t, five of them, oldest first
+    both("run_share", [[0.5, 0.5, 0.5, 0.5, 0.5], 0.9, 1], 0);
+    both("run_share", [[2, 2, 2, 2, 2], 0.9, 1], 1);
+    both("run_share", [[0.5, 0.5, 0.5, 2, 2], 0.9, 1], 0.352); // just switched: mostly still walking
+    both("run_share", [[0.5, 2, 2, 2, 2], 0.9, 1], 0.896);
+    both("run_share", [[1.5, 1.5, 1.5, 1.5, 1.5], 0.9, 2], 0); // a big animal at its own walk
+  });
+  it("gets up from rest slowly, and fades other moves as people do", () => {
+    // [move, seconds since it began, weight]: getting up from rest takes RISE (0.9 s), other changes FADE (0.25 s)
+    both("animal_acting", [[[0, "rest"], [3, "stand"]], 3.45], [["rest", 3.45, 0.5], ["stand", 0.45, 0.5]]);
+    both("animal_acting", [[[0, "walk"], [3, "eat"]], 3.125], [["walk", 3.125, 0.5], ["eat", 0.125, 0.5]]);
+    both("animal_acting", [[[0, "rest"], [3, "stand"]], 4], [["stand", 1, 1]]);
+    both("animal_acting", [[[0, "stand"]], 2], [["stand", 2, 1]]);
+  });
+  it("never walks off while lying or getting up", () => {
+    const path = [[0, [0, 0, 0]], [13, [0, 0, 0]], [15, [1, 0, 0]]];
+    both("rise_check", [[[0, "stand"], [10.5, "rest"], [12, "stand"]], path], null);
+    bothThrow("rise_check", [[[0, "stand"], [10.5, "rest"], [12.5, "stand"]], path], "The animal is still getting up at 13 s: start its path 0.9 s after stand.");
+    bothThrow("rise_check", [[[0, "stand"], [10.5, "rest"]], path], 'The animal is lying down at 13 s: give it "stand" before its path moves.');
+    both("rise_check", [[[0, "walk"]], path], null);
   });
   it("takes moves in the order given when two start together", () => {
     both("animal_moves", [[[0, "walk"], [0, "eat"]]], [[0, "walk"], [0, "eat"]]);

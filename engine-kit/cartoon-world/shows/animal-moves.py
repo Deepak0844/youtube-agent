@@ -6,7 +6,7 @@ EV = []
 TEXTS = []
 S = {}
 WAY = [(0.0, -5.0), (2.0, -5.0), (5.0, -3.95), (8.0, 0.85), (13.0, 0.85), (15.0, 1.55)]
-MOVES = [(0.0, "stand"), (8.0, "eat"), (10.5, "rest"), (13.0, "stand")]
+MOVES = [(0.0, "stand"), (8.0, "eat"), (10.5, "rest"), (12.0, "stand")]  # up a second before it walks on at 13
 MOODS = [(15.0, "calm"), (17.0, "happy"), (19.0, "alarmed")]
 
 

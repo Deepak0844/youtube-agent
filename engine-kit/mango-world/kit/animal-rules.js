@@ -36,8 +36,49 @@ export function animalGoing(path, t) {
   return w;
 }
 
-/** Walk or run: by the speed of an animal of the library's size, as its legs go by metres / scale. */
-export const gait = (speed, runFrom, scale = 1) => (speed / scale > runFrom ? "run" : "walk");
+
+export const RISE = 0.9; // seconds to get up from rest: an animal does not spring up
+
+/**
+ * How much the legs run (0 walk, 1 run), from speeds sampled over the last FADE seconds, oldest first: a change of
+ * pace blends over FADE instead of jumping in one frame.
+ */
+export function runShare(speeds, runFrom, scale = 1) {
+  return ease(speeds.filter((v) => v / scale > runFrom).length / speeds.length);
+}
+
+/**
+ * [move, seconds since it began, weight] for the moves showing at t (one, or two while fading). Moves sorted by time;
+ * leaving rest takes RISE, any other change FADE.
+ */
+export function animalActing(moves, t) {
+  let i = 0;
+  moves.forEach(([a], k) => {
+    if (a <= t) i = k;
+  });
+  const now = [moves[i][1], t - moves[i][0], 1];
+  if (i === 0) return [now];
+  const w = ease((t - moves[i][0]) / (moves[i - 1][1] === "rest" ? RISE : FADE));
+  if (w >= 1) return [now];
+  return [[moves[i - 1][1], t - moves[i - 1][0], 1 - w], [moves[i][1], t - moves[i][0], w]];
+}
+
+/** A path may not start while the animal lies down or is still getting up: its legs would snap straight up. */
+export function riseCheck(moves, path) {
+  const list = animalMoves(moves);
+  for (let k = 1; k < path.length; k++) {
+    const [a, p] = path[k - 1];
+    const q = path[k][1];
+    if (Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < 0.02) continue;
+    let i = 0;
+    list.forEach(([s], j) => {
+      if (s <= a) i = j;
+    });
+    if (list[i][1] === "rest") throw new Error(`The animal is lying down at ${a} s: give it "stand" before its path moves.`);
+    if (i && list[i - 1][1] === "rest" && a - list[i][0] < RISE) throw new Error(`The animal is still getting up at ${a} s: start its path ${RISE} s after stand.`);
+  }
+  return null;
+}
 
 /** A film's moves by time; two at the same time keep the order given (the later one is the one that shows). */
 export const animalMoves = (moves) => [...(moves ?? [[0, "stand"]])].sort((a, b) => a[0] - b[0]);

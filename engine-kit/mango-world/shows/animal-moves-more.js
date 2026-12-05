@@ -5,7 +5,7 @@ export const LINES = {};
 export const TEXTS = [];
 const S = {};
 const WAY = [[0, -5], [2, -5], [5, -3.95], [8, 0.85], [13, 0.85], [15, 1.55]];
-const MOVES = [[0, "stand"], [8, "eat"], [10.5, "rest"], [13, "stand"]];
+const MOVES = [[0, "stand"], [8, "eat"], [10.5, "rest"], [12, "stand"]]; // up a second before it walks on at 13
 const MOODS = [[15, "calm"], [17, "happy"], [19, "alarmed"]];
 const path = (y) => WAY.map(([t, x]) => [t, [x, y, 0]]);
 

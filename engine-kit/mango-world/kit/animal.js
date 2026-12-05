@@ -3,8 +3,8 @@
 import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { holder } from "./models.js";
-import { FADE, FilmError, actingAt, along, facing, pick, seedOf } from "./maths.js";
-import { animalCheck, animalEye, animalFrame, animalGoing, animalLook, animalMoves, gait } from "./animal-rules.js";
+import { FADE, FilmError, along, facing, pick, seedOf } from "./maths.js";
+import { animalActing, animalCheck, riseCheck, animalEye, animalFrame, animalGoing, animalLook, animalMoves, runShare } from "./animal-rules.js";
 
 const RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -82,7 +82,7 @@ export class Animal {
   }
 
   acting(moves, t) {
-    const parts = actingAt(moves, t).map((m) => [this.pose(m.move, LOOPS.has(m.move), { seconds: m.seconds }), m.weight]);
+    const parts = animalActing(moves, t).map(([move, seconds, weight]) => [this.pose(move, LOOPS.has(move), { seconds }), weight]);
     return parts.length === 1 ? parts[0][0] : blend(parts[0][0], parts[1][0], parts[1][1]);
   }
 
@@ -94,6 +94,7 @@ export class Animal {
   set(t, { at, turn, path, moves, mood = "calm", look, show = true } = {}) {
     try {
       animalCheck(path ?? null, look ?? null);
+      if (path) riseCheck(moves, path);
     } catch (e) {
       throw new FilmError(e.message);
     }
@@ -105,15 +106,10 @@ export class Animal {
     let heading = restTurn;
     let pose = this.acting(list, t);
     if (path) {
-      const [spot, metres, speed] = along(path, t);
+      const [spot, metres] = along(path, t);
       place = spot;
       const way = animalGoing(path, t);
-      if (way > 0) {
-        let g = gait(speed > 0 ? speed : along(path, t - FADE)[2], this.entry.runFrom, this.scale);
-        if (!this.moves[g]) g = "walk"; // no run yet: the walk, faster; feet still go by metres
-        const legs = this.pose(g, true, { metres: metres / this.scale, stride: this.entry.stride[g] ?? this.entry.stride.walk });
-        pose = blend(pose, legs, way);
-      }
+      if (way > 0) pose = blend(pose, this.legs(path, t, metres), way);
       heading = facing(path, t, restTurn);
     }
     const feel = this.pose(`mood-${mood}`, true, { seconds: t });
@@ -138,6 +134,15 @@ export class Animal {
       b.bone.scale.set(...["x", "y", "z"].map((k) => b.s[k] * (1 + (high - 1) * Math.min(1, Math.abs(up[k])))));
     }
     this.root.visible = show;
+  }
+
+  /** Walk or run by metres along the path; a change of pace blends over FADE. */
+  legs(path, t, metres) {
+    const speeds = [0, 1, 2, 3, 4].map((k) => along(path, t - FADE + (FADE * k) / 4)[2]);
+    const share = this.moves.run ? runShare(speeds, this.entry.runFrom, this.scale) : 0;
+    const leg = (g) => this.pose(g, true, { metres: metres / this.scale, stride: this.entry.stride[g] });
+    if (share <= 0) return leg("walk");
+    return share >= 1 ? leg("run") : blend(leg("walk"), leg("run"), share);
   }
 
   /** Turns the neck, then the head, towards a point. */
