@@ -21,6 +21,7 @@ const good = () => ({
     title: "Binary search finds a number in four guesses",
     caption: "Binary search halves a sorted list each time, so sixteen numbers need only four guesses.",
     hashtags: ["#binarysearch", "algorithms", "#learncoding"],
+    alt_text: "Binary search halving a row of sixteen sorted numbers",
   },
 });
 
@@ -147,6 +148,19 @@ describe("validateSeo: instagram", () => {
     expect(bad({ caption: "Binary search #extra" })).toContain("instagram caption");
     expect(bad({ caption: "x".repeat(2200) })).toContain("2200");
   });
+  it("rejects engagement bait but allows a soft save or send ask", () => {
+    for (const c of ["Tag a friend who needs this", "Tag 3 friends!", "Like if you learned something", "Comment YES below", "Follow for more"]) expect(bad({ caption: c })).toContain("engagement bait");
+    expect(bad({ caption: "Halving wins.\nSave this for your next exam, or send it to a friend learning to code." })).toBe("");
+  });
+  it("wants a short one-line alt text and stores it", () => {
+    expect(bad({ alt_text: "" })).toContain("instagram.alt_text");
+    expect(bad({ alt_text: "x".repeat(101) })).toContain("instagram alt_text");
+    expect(bad({ alt_text: "two\nlines" })).toContain("instagram alt_text");
+    expect(bad({ alt_text: "Binary search #coding" })).toContain("instagram alt_text");
+    const r = validateSeo(good(), ctx);
+    expect(r.ok && r.body.instagram!.altText).toBe("Binary search halving a row of sixteen sorted numbers");
+    expect(r.ok && instagramFull(r.body.instagram!)).not.toContain("halving a row");
+  });
   it("keeps Tamil vowel marks in hashtags", () => {
     const a = good();
     a.instagram.hashtags = ["#\u0b85\u0bb1\u0bbf\u0bb5\u0bbf\u0baf\u0bb2\u0bcd", "#\u0b95\u0ba3\u0bbf\u0ba4\u0bae\u0bcd", "#binarysearch"];
@@ -201,6 +215,8 @@ describe("search data and topic area", () => {
     expect(sys({ ...ctx, niche: "money" })).toContain("Never promise returns");
     expect(sys(ctx)).toContain("The first line is a hook");
     expect(sys(ctx)).toContain("built from words in the search phrases");
+    expect(sys(ctx)).toContain("save the Reel or send it");
+    expect(sys(ctx)).toContain('"alt_text"');
   });
   it("marks the keyword's source: a phrase people type (or part of one) is data, anything else a guess, and no data is a guess", () => {
     expect(validateSeo(good(), { ...ctx, keywords: ["binary search explained"] })).toMatchObject({ ok: true, body: { keywordSource: "autocomplete" } });

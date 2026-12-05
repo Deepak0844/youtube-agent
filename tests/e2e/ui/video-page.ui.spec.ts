@@ -32,7 +32,7 @@ const seoBody = (instagram?: object) => ({
   description: "Only on YouTube: why the sky is blue.", descriptionChecks: [], tags: ["blue sky"], pinnedComment: "What colour next?",
   ...(instagram && { instagram }),
 });
-const IG = { title: "Blue sky, explained fast", caption: "Only on Instagram: air scatters blue light the most.", hashtags: ["#bluesky", "#physics", "#light"] };
+const IG = { title: "Blue sky, explained fast", caption: "Only on Instagram: air scatters blue light the most.", hashtags: ["#bluesky", "#physics", "#light"], altText: "Sunlight scattering into a blue sky" };
 
 test("a Short keeps its YouTube and Instagram text in separate columns", async ({ page }) => {
   const v = await createVideoRow(db(), { format: "short", kind: "collage", language: "en", topic: `Reel ${Date.now()}` });
@@ -42,6 +42,7 @@ test("a Short keeps its YouTube and Instagram text in separate columns", async (
   const panel = page.getByTestId("instagram");
   await expect(panel.getByTestId("instagram-title")).toContainText(IG.title);
   await expect(panel.getByTestId("instagram-caption")).toContainText("#bluesky #physics #light");
+  await expect(panel.getByTestId("instagram-alt")).toContainText(IG.altText);
   await expect(panel.getByRole("button", { name: "Copy Instagram title" })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Copy Instagram caption" })).toHaveText("Copy all");
   await expect(panel.getByRole("link", { name: "Download video" })).toHaveAttribute("download", `reel-${v.id}.mp4`);

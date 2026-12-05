@@ -35,6 +35,17 @@ export async function InstagramTabPanel({ p }: { p: VideoPage }) {
           <H>Caption</H>
           <p data-testid="instagram-caption" lang={lang} className="m-0 max-w-[68ch] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{instagramFull(ig)}</p>
           <div><CopyField value={instagramFull(ig)} label="Copy Instagram caption" text="Copy all" /></div>
+
+          {ig.altText ? (
+            <>
+              <H>Alt text</H>
+              <div data-testid="instagram-alt" className="flex min-w-0 flex-col gap-1">
+                <span lang={lang} className="text-body [overflow-wrap:anywhere]">{ig.altText}</span>
+                <span className="text-small text-muted">Paste in Advanced settings, then Accessibility, then Alt text. Instagram search reads it.</span>
+                <div><CopyField value={ig.altText} label="Copy Instagram alt text" /></div>
+              </div>
+            </>
+          ) : null}
         </>
       )}
     </>
