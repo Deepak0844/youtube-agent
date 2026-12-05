@@ -207,7 +207,7 @@ async function loginAdmitted(db: Db, input: LoginInput): Promise<LoginResult> {
   return out.result;
 }
 
-export async function validateSession(db: Db, token: string, opts: { now?: Date } = {}): Promise<{ ok: true; sessionId: string } | { ok: false }> {
+export async function validateSession(db: Db, token: string, opts: { now?: Date; keepAlive?: boolean } = {}): Promise<{ ok: true; sessionId: string } | { ok: false }> {
   try {
     if (typeof token !== "string") return { ok: false };
     const th = hashToken(token); // throws on empty / > 256
@@ -220,7 +220,8 @@ export async function validateSession(db: Db, token: string, opts: { now?: Date 
     const now = opts.now ?? s.db_now;
     const e = sessionExpiry(now, s.created_at, s.last_seen_at);
     if (e.idleExpired || e.absoluteExpired) return { ok: false };
-    await db.query(
+    // keepAlive false: background polls must not stop the idle expiry.
+    if (opts.keepAlive !== false) await db.query(
       `update sessions set last_seen_at = clock_timestamp(), expires_at = clock_timestamp() + interval '8 hours'
         where id = $1 and revoked_at is null and last_seen_at < clock_timestamp() - interval '60 seconds'`,
       [s.id],

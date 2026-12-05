@@ -10,6 +10,7 @@ import { logoutAction } from "@/app/_actions/logout";
 import { cn, focusRing } from "@/ui/lib/cn";
 import { AccountMenu } from "@/ui/shell/account-menu";
 import { CommandMenu } from "@/ui/shell/command-menu";
+import { DesktopPopups } from "@/ui/shell/desktop-popups";
 import { NotificationBell } from "./bell";
 import { Mark } from "@/ui/shell/mark";
 import { BreadcrumbsLive } from "@/ui/shell/nav-live";
@@ -73,6 +74,7 @@ export function TopBar() {
           <NotificationBell />
         </Suspense>
         <AccountMenu signOut={logoutAction} />
+        <DesktopPopups />
       </div>
     </header>
   );

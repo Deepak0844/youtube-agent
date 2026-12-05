@@ -72,6 +72,7 @@ export async function notifyTransition(db: pg.Pool, ports: NotifyPorts, e: Trans
     const msg: ChannelMessage = { title, text, message: text ? `${title}: ${text}` : title };
     for (const d of decisions) {
       if (d.channel === "in_app" || ports.inAppOnly) continue;
+      if (d.channel === "desktop" && !ports.channels.desktop) continue; // the open browser tab shows it (/api/notifications)
       if (d.held) {
         await logAttempt(db, id, d.channel, "held", null);
         continue;

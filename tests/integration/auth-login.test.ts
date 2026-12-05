@@ -338,6 +338,16 @@ describe("sessions", () => {
     expect(Date.now() - (await seen()).getTime()).toBeLessThan(5000);
   });
 
+  it("background_poll_with_keepAlive_false_does_not_extend_idle_expiry", async () => {
+    const { token } = await session();
+    await q("update sessions set created_at = created_at - interval '5 minutes', last_seen_at = last_seen_at - interval '2 minutes'");
+    const before = (await q("select last_seen_at t, expires_at e from sessions")).rows[0];
+    expect((await validateSession(db.pool, token, { keepAlive: false })).ok).toBe(true);
+    const after = (await q("select last_seen_at t, expires_at e from sessions")).rows[0];
+    expect(after.t.getTime()).toBe(before.t.getTime()); // a poll is not the owner being there
+    expect(after.e.getTime()).toBe(before.e.getTime());
+  });
+
   it("logout_revokes_and_bad_token_is_noop", async () => {
     const { token } = await session();
     await logout(db.pool, "garbage");

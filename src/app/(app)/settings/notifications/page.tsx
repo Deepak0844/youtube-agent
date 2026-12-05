@@ -6,6 +6,7 @@ import { getPool } from "@/server/db/pool";
 import { recentChannelFailures } from "@/server/db/notify";
 import { loadNotifyForm } from "@/server/db/notify-settings";
 import { NotifyForm, type EventRow } from "./form";
+import { PopupPermission } from "./popup-permission";
 
 export const metadata = { title: "Notifications" };
 
@@ -44,6 +45,7 @@ async function Owned() {
           ))}
         </div>
       ) : null}
+      <PopupPermission />
       <NotifyForm
         master={form.master}
         quiet={{ enabled: form.quietHours.enabled, start: form.quietHours.start, end: form.quietHours.end, tz: form.quietHours.tz, urgent: form.quietHours.urgent_break_through === true }}

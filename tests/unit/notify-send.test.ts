@@ -1,37 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { OSASCRIPT_SOURCE, checkWebhookUrl, osascriptArgs, popupText } from "@/server/core/notify-send";
-import { createDesktopPort, createWebhookPort } from "@/server/providers/notify/senders";
+import { checkWebhookUrl } from "@/server/core/notify-send";
+import { createWebhookPort } from "@/server/providers/notify/senders";
 import { BlockedAddressError } from "@/server/net/safe-fetch";
-
-describe("popup text", () => {
-  it("keeps quotes and backslashes as data, flattens control characters", () => {
-    expect(popupText('a "b" \\ c\n\td')).toBe('a "b" \\ c d');
-    expect(popupText("x".repeat(500)).length).toBe(200);
-  });
-  it("never splices studio text into the script", () => {
-    const evil = '" & do shell script "touch /tmp/pwn" & "';
-    const args = osascriptArgs(evil, evil);
-    expect(args[1]).toBe(OSASCRIPT_SOURCE);
-    expect(args[1]).not.toContain("pwn");
-    expect(args.slice(2)).toEqual([evil, evil]);
-  });
-});
-
-describe("desktop port", () => {
-  it("runs osascript through execFile with an argument list on a Mac", async () => {
-    const exec = vi.fn((_f: string, _a: string[], cb: (e: Error | null) => void) => cb(null));
-    await createDesktopPort({ platform: "darwin", exec }).send({ title: "T", text: "x", message: "T: x" });
-    expect(exec).toHaveBeenCalledOnce();
-    expect(exec.mock.calls[0]![0]).toBe("osascript");
-  });
-  it("does nothing off a Mac, and reports a failing osascript", async () => {
-    const exec = vi.fn();
-    await createDesktopPort({ platform: "linux", exec }).send({ title: "T", text: "x", message: "m" });
-    expect(exec).not.toHaveBeenCalled();
-    const bad = createDesktopPort({ platform: "darwin", exec: (_f, _a, cb) => cb(new Error("boom")) });
-    await expect(bad.send({ title: "T", text: "x", message: "m" })).rejects.toThrow("boom");
-  });
-});
 
 describe("webhook address check", () => {
   it.each(["http://127.0.0.1/x", "http://localhost:8080/h", "https://192.168.1.5/h", "http://169.254.169.254/", "http://[::1]/h", "http://2130706433/", "ftp://example.com/x", "https://u:p@example.com/x", "not a url", "http://box.local/h"])("refuses %s", (u) => {
