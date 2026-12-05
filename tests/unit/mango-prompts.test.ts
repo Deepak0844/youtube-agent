@@ -210,7 +210,7 @@ describe("web drawing runs", () => {
 
 describe("the 3D world's animals in the treatment", () => {
   it("names the ready-made animals for a 3D style, and only there", () => {
-    for (const style of ["blender-3d", "cartoon-world"] as const) expect(PROMPTS.treatment(style)).toContain("Its animals: cow, dog (ready made; never draw an animal yourself).");
+    for (const style of ["blender-3d", "cartoon-world"] as const) expect(PROMPTS.treatment(style)).toContain("Its animals: cow, dog, goat, buffalo (ready made; never draw an animal yourself).");
     expect(PROMPTS.treatment("whiteboard")).not.toContain("Its animals:");
   });
 });

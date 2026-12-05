@@ -32,8 +32,23 @@ def animal_going(path, t):
     return w
 
 
-def gait(speed, run_from):
-    return "run" if speed > run_from else "walk"
+def gait(speed, run_from, scale=1.0):
+    """Walk or run: by the speed of an animal of the library's size, as its legs go by metres / scale."""
+    return "run" if speed / scale > run_from else "walk"
+
+
+def animal_moves(moves):
+    """A film's moves by time; two at the same time keep the order given (the later one is the one that shows)."""
+    return sorted(moves or [(0.0, "stand")], key=lambda m: m[0])
+
+
+def animal_check(path, look):
+    """What set() cannot follow, refused in words before it turns into a crash."""
+    if path is not None and len(path) == 0:
+        raise ValueError("An animal's path needs at least one [seconds, [x, y, z]].")
+    if look is not None and not (len(look) == 3 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in look)):
+        raise ValueError("An animal's look is a point [x, y, z].")
+    return None
 
 
 def animal_place(animal, place):

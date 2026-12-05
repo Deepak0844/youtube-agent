@@ -36,7 +36,18 @@ export function animalGoing(path, t) {
   return w;
 }
 
-export const gait = (speed, runFrom) => (speed > runFrom ? "run" : "walk");
+/** Walk or run: by the speed of an animal of the library's size, as its legs go by metres / scale. */
+export const gait = (speed, runFrom, scale = 1) => (speed / scale > runFrom ? "run" : "walk");
+
+/** A film's moves by time; two at the same time keep the order given (the later one is the one that shows). */
+export const animalMoves = (moves) => [...(moves ?? [[0, "stand"]])].sort((a, b) => a[0] - b[0]);
+
+/** What set() cannot follow, refused in words before it turns into a crash. */
+export function animalCheck(path, look) {
+  if (path !== null && path !== undefined && path.length === 0) throw new Error("An animal's path needs at least one [seconds, [x, y, z]].");
+  if (look !== null && look !== undefined && !(look.length === 3 && look.every((v) => typeof v === "number"))) throw new Error("An animal's look is a point [x, y, z].");
+  return null;
+}
 
 export function animalPlace(animal, place) {
   if (PLACES.includes(place) || (place === "home" && animal === "dog")) return null;

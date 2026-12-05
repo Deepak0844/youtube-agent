@@ -11,7 +11,7 @@ import cast
 from cast import FADE, FilmError, along, blend, lin, pick
 
 LOOPS = {"stand", "walk", "run", "eat"}  # the others ("rest") go down once and stay
-MOOD_ONLY = ("ear.", "tail.", "eye.")  # bones a mood takes over; its neck turn is added to the movement's
+MOOD_ONLY = ("ear.", "eye.")  # bones a mood takes over; its neck and tail turns are added to the movement's (a tucked or raised tail stays)
 
 
 class Animal:
@@ -75,7 +75,11 @@ class Animal:
 
         path: [(seconds, (x, y, z)), ...] for the whole film; it walks or runs between the places and faces the way it goes.
         moves: [(seconds, "eat"), ...] for the whole film. mood: how its ears, tail, eyes and neck go."""
-        moves = sorted(moves or [(0.0, "stand")])
+        try:
+            animal_rules.animal_check(path, look)
+        except ValueError as e:
+            raise FilmError(str(e)) from None
+        moves = animal_rules.animal_moves(moves)
         for _, m in moves:
             pick("animal move", m, self.lib.catalog["animalMoves"])
         pick("animal mood", mood, self.lib.catalog["animalMoods"])
@@ -86,7 +90,7 @@ class Animal:
             place, metres, speed, _ = along(path, t)
             going = animal_rules.animal_going(path, t)
             if going > 0:
-                gait = animal_rules.gait(speed if speed > 0 else along(path, t - FADE)[2], self.entry["runFrom"])
+                gait = animal_rules.gait(speed if speed > 0 else along(path, t - FADE)[2], self.entry["runFrom"], self.scale)
                 gait = gait if gait in self.clips else "walk"  # no run yet: the walk, faster; feet still go by metres
                 legs = self._pose(gait, True, metres=metres / self.scale, stride=self.entry["stride"].get(gait, self.entry["stride"]["walk"]))
                 pose = blend(pose, legs, going)
@@ -96,7 +100,7 @@ class Animal:
         for bone, (q, p) in feel.items():
             if bone.startswith(MOOD_ONLY):
                 pose[bone] = (q, p)
-            elif bone == "neck" and bone in pose:
+            elif (bone == "neck" or bone.startswith("tail.")) and bone in pose:
                 pose[bone] = (q @ pose[bone][0], pose[bone][1])
         self.root.location, self.root.scale = place, (self.scale,) * 3
         self.root.rotation_euler = (0, 0, math.radians(facing))

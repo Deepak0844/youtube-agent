@@ -3,15 +3,17 @@
 import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { holder } from "./models.js";
-import { FADE, actingAt, along, facing, pick, seedOf } from "./maths.js";
-import { animalEye, animalFrame, animalGoing, animalLook, gait } from "./animal-rules.js";
+import { FADE, FilmError, actingAt, along, facing, pick, seedOf } from "./maths.js";
+import { animalCheck, animalEye, animalFrame, animalGoing, animalLook, animalMoves, gait } from "./animal-rules.js";
 
 const RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
 const SIDE = new THREE.Vector3(1, 0, 0);
 const LOOPS = new Set(["stand", "walk", "run", "eat"]); // the others ("rest") go down once and stay
-// bones a mood takes over; its neck turn is added to the movement's. three takes the dots out of names.
-const moodOnly = (bone) => /^(ear|tail|eye)/.test(bone);
+// bones a mood takes over; its neck and tail turns are added to the movement's (a tucked or raised tail stays). three
+// takes the dots out of names.
+const moodOnly = (bone) => /^(ear|eye)/.test(bone);
+const moodAdds = (bone) => bone === "neck" || bone.startsWith("tail");
 const painted = new Map(); // one material for each source and coat colour
 
 function blend(a, b, w) {
@@ -90,7 +92,12 @@ export class Animal {
    * neck go.
    */
   set(t, { at, turn, path, moves, mood = "calm", look, show = true } = {}) {
-    const list = [...(moves ?? [[0, "stand"]])].sort((a, b) => a[0] - b[0]);
+    try {
+      animalCheck(path ?? null, look ?? null);
+    } catch (e) {
+      throw new FilmError(e.message);
+    }
+    const list = animalMoves(moves);
     for (const [, m] of list) pick("animal move", m, this.catalog.animalMoves);
     pick("animal mood", mood, this.catalog.animalMoods);
     const restTurn = turn ?? this.turn;
@@ -102,7 +109,7 @@ export class Animal {
       place = spot;
       const way = animalGoing(path, t);
       if (way > 0) {
-        let g = gait(speed > 0 ? speed : along(path, t - FADE)[2], this.entry.runFrom);
+        let g = gait(speed > 0 ? speed : along(path, t - FADE)[2], this.entry.runFrom, this.scale);
         if (!this.moves[g]) g = "walk"; // no run yet: the walk, faster; feet still go by metres
         const legs = this.pose(g, true, { metres: metres / this.scale, stride: this.entry.stride[g] ?? this.entry.stride.walk });
         pose = blend(pose, legs, way);
@@ -113,7 +120,7 @@ export class Animal {
     for (const [bone, v] of Object.entries(feel)) {
       if (moodOnly(bone)) pose[bone] = v;
       // three's bone turns hold the rest turn too: mood × rest⁻¹ × movement adds the mood's own turn once
-      else if (bone === "neck" && pose[bone]) pose[bone] = [v[0].clone().multiply(this.bones.get(bone).q.clone().invert()).multiply(pose[bone][0]), pose[bone][1]];
+      else if (moodAdds(bone) && pose[bone]) pose[bone] = [v[0].clone().multiply(this.bones.get(bone).q.clone().invert()).multiply(pose[bone][0]), pose[bone][1]];
     }
     this.root.position.set(...place);
     this.root.scale.setScalar(this.scale);

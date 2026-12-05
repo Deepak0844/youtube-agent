@@ -187,10 +187,10 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 ### Animals
 
 Ready made: never shape an animal yourself; use these. `a = kit.animal(name, coat=None, at=(0, 0, 0), turn=0.0, scale=1.0)` in `build`, after `kit.place`.
-- Animals: `cow` (coats `white-brown`, `white-black`, `brown`), `dog` (coats `brown`, `black`, `white-brown`). No coat: the first.
+- Animals: `cow` (coats `white-brown`, `white-black`, `brown`), `dog` (coats `brown`, `black`, `white-brown`), `goat` (coats `white`, `black`, `brown-white`), `buffalo` (coats `black`, `dark-grey`). No coat: the first.
 - Where: `street`, `village`, `beach`, `city`; in `home` only the `dog`. Any other place is refused.
 - `a.set(t, at=None, turn=None, path=None, moves=None, mood="calm", look=None, show=True)`, on every `update`, as a person: `path` walks it between places (feet keep to the ground at any speed), `moves=[(0.0, "stand")]` the whole film's list, `look=(X, Y, Z)` turns its head.
-- Moves: `stand`, `walk`, `run`, `eat`, `rest`. Faster than its `runFrom` (catalogue) on a path, it runs: give a running stretch about 1.5 m a second. `eat` lowers the head to food on the ground or a low heap (a cow's mouth reaches about 0.35 m, a dog's the ground) and chews. `rest` goes down once and stays: the dog sits, the cow lies; a later move gets it up.
+- Moves: `stand`, `walk`, `run`, `eat`, `rest`. Faster than its `runFrom` (catalogue) on a path, it runs: give a running stretch about 1.5 m a second. `eat` lowers the head to food on the ground or a low heap (a cow's mouth reaches about 0.35 m, a dog's the ground) and chews. `rest` goes down once and stays: the dog sits, the others lie; a later move gets it up.
 - Moods: `calm` (ears relaxed, tail hangs), `happy` (ears up, tail wags), `alarmed` (head up, ears forward, eyes wide).
 - No milking, patting, riding or rope.
 
