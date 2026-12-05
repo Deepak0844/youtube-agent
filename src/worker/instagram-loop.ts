@@ -1,0 +1,197 @@
+// The worker side of Instagram posting: once a minute, run every post that is due, exactly once.
+// Order per post: claim -> file check -> daily limit -> (public link) -> container -> upload -> wait until ready ->
+// mark publish_sent_at -> publish -> link. publish_sent_at is written BEFORE the publish call, so after a crash a row with it
+// and no media id is never published again: it asks the owner to check Instagram.
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import type pg from "pg";
+import { dueDecision, MISSED_AFTER_MS, READY_WAIT_MAX_MS } from "@/server/core/instagram-rules";
+import type { NotifyEventId } from "@/server/core/notify";
+import type { Keyring } from "@/server/core/vault-crypto";
+import { accountToken } from "@/server/db/instagram-accounts";
+import { claimPost, type ShortFile } from "@/server/db/instagram-posts";
+import { notifySafe, type NotifySend } from "@/server/db/notify";
+import { InstagramApiError, type AcctRef, type InstagramClient } from "@/server/providers/instagram/client";
+import type { PublicFiles } from "@/server/providers/instagram/tunnel";
+import { startReconcileLoop } from "./reconcile-loop";
+
+export interface PostDeps {
+  pool: pg.Pool;
+  ring: Keyring | (() => Keyring);
+  client: InstagramClient;
+  openPublicFile(files: { path: string; contentType: string }[]): Promise<PublicFiles>;
+  readShort(videoId: string): Promise<ShortFile>;
+  /** Storage root, for a post's cover_path. */
+  root: string;
+  notify?: NotifySend;
+  now(): Date;
+  /** Wait between container status checks. Default 10 s. */
+  pollMs?: number;
+}
+
+/** A `posting` row not touched for this long belongs to a run that stopped (crash, restart). */
+const STALE_MS = 2 * 60_000;
+
+interface PostRow {
+  id: string; video_id: string; account_id: string; due_at: Date; state: string; caption: string; file_sha256: string; cover_path: string | null;
+  container_id: string | null; publish_sent_at: Date | null; attempt_id: string | null; updated_at: Date;
+  username: string; way: "facebook" | "instagram"; ig_user_id: string; acct_status: "ok" | "reconnect"; token_expires_at: Date;
+}
+const SELECT = `select p.*, a.username, a.way, a.ig_user_id, a.status acct_status, a.token_expires_at
+  from instagram_posts p join instagram_accounts a on a.id = p.account_id`;
+
+/** A storage-relative path made absolute, or null when it would leave the storage root. */
+function insideRoot(root: string, rel: string): string | null {
+  const abs = path.resolve(root, rel);
+  return abs.startsWith(path.resolve(root) + path.sep) ? abs : null;
+}
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+async function notify(deps: PostDeps, p: { id: string; video_id: string }, event: NotifyEventId, to: string, detail: string) {
+  await notifySafe(deps.pool, deps.notify, { event, videoId: p.video_id, from: "instagram.posting", to, transitionId: `instagram.${p.id}.${to}`, detail });
+}
+
+/** Ends a post. Only the attempt that owns the row may write it. */
+async function finish(deps: PostDeps, p: PostRow, attemptId: string, state: "posted" | "failed" | "check_instagram", reason: string | null) {
+  const r = await deps.pool.query("update instagram_posts set state = $3, reason = $4, updated_at = now() where id = $1 and attempt_id = $2 and state = 'posting'", [p.id, attemptId, state, reason]);
+  if (!r.rowCount) return;
+  if (state === "posted") await notify(deps, p, "instagram_posted", "instagram.posted", `@${p.username}`);
+  else if (state === "failed") await notify(deps, p, "instagram_failed", "instagram.failed", `@${p.username}: ${reason ?? ""}`);
+  else await notify(deps, p, "instagram_check", "instagram.check", reason ?? "");
+}
+
+const touch = (deps: PostDeps, id: string, attemptId: string, set = "", args: unknown[] = []) =>
+  deps.pool.query(`update instagram_posts set updated_at = now()${set} where id = $1 and attempt_id = $2 and state = 'posting'`, [id, attemptId, ...args]);
+
+async function waitReady(deps: PostDeps, acct: AcctRef, p: PostRow, attemptId: string, containerId: string): Promise<string | null> {
+  const until = deps.now().getTime() + READY_WAIT_MAX_MS;
+  for (;;) {
+    const s = await deps.client.containerStatus(acct, containerId);
+    if (s.status === "FINISHED") return null;
+    if (s.status === "ERROR" || s.status === "EXPIRED") return `Instagram could not process the video: ${s.message || s.status}`;
+    if (s.status === "PUBLISHED") return "already_published";
+    if (deps.now().getTime() > until) return "Instagram took too long to process the video. Nothing was posted.";
+    await touch(deps, p.id, attemptId);
+    await wait(deps.pollMs ?? 10_000);
+  }
+}
+
+async function publishAndFinish(deps: PostDeps, acct: AcctRef, p: PostRow, attemptId: string, containerId: string, note: string | null) {
+  const ready = await waitReady(deps, acct, p, attemptId, containerId);
+  if (ready === "already_published") return finish(deps, p, attemptId, "check_instagram", `Could not confirm the post. Check @${p.username} on Instagram before posting again.`);
+  if (ready) return finish(deps, p, attemptId, "failed", ready);
+  const marked = await touch(deps, p.id, attemptId, ", publish_sent_at = now()");
+  if (!marked.rowCount) return; // no longer ours
+  let mediaId: string;
+  try {
+    mediaId = (await deps.client.publish(acct, containerId)).mediaId;
+  } catch (e) {
+    // The request may have reached Instagram. Never retry: the owner checks.
+    if (e instanceof InstagramApiError && e.code !== null && !e.isAuth) return finish(deps, p, attemptId, "failed", e.message);
+    return finish(deps, p, attemptId, "check_instagram", `Could not confirm the post. Check @${p.username} on Instagram before posting again.`);
+  }
+  await touch(deps, p.id, attemptId, ", media_id = $3", [mediaId]);
+  const link = await deps.client.permalink(acct, mediaId).catch(() => "");
+  await touch(deps, p.id, attemptId, ", permalink = $3", [link || null]);
+  return finish(deps, p, attemptId, "posted", note);
+}
+
+async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<void> {
+  const acct: AcctRef = { igUserId: p.ig_user_id, way: p.way, token: "" };
+  let link: PublicFiles | null = null;
+  try {
+    acct.token = await accountToken(deps.pool, deps.ring, p.account_id);
+    const file = await deps.readShort(p.video_id);
+    if (file.sha256 !== p.file_sha256) return await finish(deps, p, attemptId, "failed", "The video changed after it was queued. Queue it again.");
+    if ((await deps.client.publishLimitLeft(acct)) < 1) return await finish(deps, p, attemptId, "failed", "Instagram's daily post limit is reached. Try again tomorrow.");
+
+    const coverAbs = p.cover_path ? insideRoot(deps.root, p.cover_path) : null;
+    const files = [...(p.way === "instagram" ? [{ path: file.path, contentType: "video/mp4" }] : []), ...(coverAbs ? [{ path: coverAbs, contentType: "image/jpeg" }] : [])];
+    let note: string | null = null;
+    if (files.length > 0) {
+      try {
+        link = await deps.openPublicFile(files);
+      } catch (e) {
+        if (p.way === "instagram") return await finish(deps, p, attemptId, "failed", e instanceof Error ? e.message : "Could not open the public link for Instagram");
+        note = "Posted without the custom cover";
+      }
+    }
+    const videoUrl = p.way === "instagram" ? link!.urls[0]! : null;
+    const coverUrl = coverAbs && link ? link.urls[link.urls.length - 1] : undefined;
+    const reel = { caption: p.caption, ...(coverUrl ? { coverUrl } : { thumbOffsetMs: 0 }) };
+    const c = await deps.client.createContainer(acct, videoUrl ? { ...reel, videoUrl } : { ...reel, upload: "resumable" });
+    await touch(deps, p.id, attemptId, ", container_id = $3", [c.containerId]);
+    if (p.way === "facebook") {
+      if (!c.uploadUri) return await finish(deps, p, attemptId, "failed", "Instagram did not give an upload address. Nothing was posted.");
+      await deps.client.uploadFile(acct, c.uploadUri, await file.open(), file.bytes, AbortSignal.timeout(READY_WAIT_MAX_MS * 3));
+    }
+    await publishAndFinish(deps, acct, p, attemptId, c.containerId, note);
+  } catch (e) {
+    await failFromError(deps, p, attemptId, e);
+  } finally {
+    await link?.close().catch(() => undefined);
+  }
+}
+
+async function failFromError(deps: PostDeps, p: PostRow, attemptId: string, e: unknown) {
+  if (e instanceof InstagramApiError && e.isAuth) {
+    await deps.pool.query("update instagram_accounts set status = 'reconnect', updated_at = now() where id = $1 and status = 'ok'", [p.account_id]);
+    await notify(deps, p, "instagram_reconnect", "instagram.reconnect", `@${p.username}`);
+    return finish(deps, p, attemptId, "failed", `Reconnect @${p.username} in Settings`);
+  }
+  const msg = e instanceof Error ? e.message.slice(0, 300) : "Something went wrong. Nothing was posted.";
+  return finish(deps, p, attemptId, "failed", msg);
+}
+
+/** A `posting` row left by a run that stopped. Resume only what is safe; never publish twice; never post late. */
+async function recoverStale(deps: PostDeps, p: PostRow): Promise<void> {
+  const attemptId = randomUUID();
+  const took = await deps.pool.query(
+    "update instagram_posts set attempt_id = $3, updated_at = now() where id = $1 and state = 'posting' and attempt_id is not distinct from $2 and updated_at < $4",
+    [p.id, p.attempt_id, attemptId, new Date(deps.now().getTime() - STALE_MS)],
+  );
+  if (!took.rowCount) return;
+  if (p.publish_sent_at) return finish(deps, p, attemptId, "check_instagram", `Could not confirm the post. Check @${p.username} on Instagram before posting again.`);
+  const lateBy = deps.now().getTime() - p.updated_at.getTime();
+  if (!p.container_id || lateBy > MISSED_AFTER_MS) return finish(deps, p, attemptId, "failed", "The app stopped while posting. Nothing was posted. Post again.");
+  const acct: AcctRef = { igUserId: p.ig_user_id, way: p.way, token: "" };
+  try {
+    acct.token = await accountToken(deps.pool, deps.ring, p.account_id);
+    await publishAndFinish(deps, acct, p, attemptId, p.container_id, null);
+  } catch (e) {
+    await failFromError(deps, p, attemptId, e);
+  }
+}
+
+export async function runDuePosts(deps: PostDeps): Promise<void> {
+  const now = deps.now();
+  const stale = await deps.pool.query<PostRow>(`${SELECT} where p.state = 'posting' and p.updated_at < $1`, [new Date(now.getTime() - STALE_MS)]);
+  for (const p of stale.rows) await recoverStale(deps, p);
+  const due = await deps.pool.query<PostRow>(`${SELECT} where p.state = 'scheduled' and p.due_at <= $1 order by p.due_at`, [now]);
+  for (const p of due.rows) {
+    const d = dueDecision({ state: p.state, due_at: p.due_at }, { status: p.acct_status, token_expires_at: p.token_expires_at, username: p.username }, now);
+    if (!d.run) continue; // missed and blocked are marked by markMissedAndBlocked
+    const claim = await claimPost(deps.pool, p.id);
+    if (!claim) continue;
+    await runOne(deps, { ...p, attempt_id: claim.attemptId }, claim.attemptId);
+  }
+}
+
+/** The minute loop, single flight. A dry run uses the fake Instagram and never reaches Meta. */
+export function startInstagramLoop(o: {
+  pool: pg.Pool;
+  ring: () => Keyring;
+  root: string;
+  notify: NotifySend;
+  log(message: string): void;
+  client: InstagramClient;
+  openPublicFile: PostDeps["openPublicFile"];
+  readShort: PostDeps["readShort"];
+}): { stop(): Promise<void> } {
+  return startReconcileLoop({
+    intervalMs: 60_000,
+    log: (m) => o.log(`instagram: ${m}`),
+    run: () => runDuePosts({ pool: o.pool, ring: o.ring, client: o.client, openPublicFile: o.openPublicFile, readShort: o.readShort, root: o.root, notify: o.notify, now: () => new Date() }),
+  });
+}

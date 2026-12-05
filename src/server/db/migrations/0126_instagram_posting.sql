@@ -36,6 +36,7 @@ create table if not exists instagram_posts (
   state text not null check (state in ('scheduled', 'posting', 'posted', 'failed', 'missed', 'blocked', 'cancelled', 'check_instagram')),
   file_sha256 text not null,
   caption text not null,
+  cover_path text, -- storage-relative JPEG the owner made on the tab; null = Instagram's first frame
   container_id text,
   publish_sent_at timestamptz,
   media_id text,

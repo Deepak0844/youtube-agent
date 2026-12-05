@@ -30,6 +30,7 @@ export const NOTIFY_EVENTS = Object.freeze({
   publish_approval: ev("needs_you", "Publish approval needed", "gate.publish"),
   comment_replies: ev("needs_you", "Comment replies waiting", "gate.comment_reply"),
   needs_decision: ev("needs_you", "Needs your decision: a paid call may have run", "needs_decision", true),
+  instagram_missed: ev("needs_you", "Instagram post missed its time", "instagram.missed"),
   // Problems
   video_failed: ev("problems", "Video failed", "failed"),
   video_blocked: ev("problems", "Video blocked", "blocked"),
@@ -38,10 +39,14 @@ export const NOTIFY_EVENTS = Object.freeze({
   google_login_expired: ev("problems", "Google login expired, reconnect the channel", "google_login_expired"),
   run_failed: ev("problems", "Research or scheduler run failed", "run_failed"),
   backup_failed: ev("problems", "Backup failed", "backup_failed"),
+  instagram_failed: ev("problems", "Instagram post failed", "instagram.failed"),
+  instagram_check: ev("problems", "Check Instagram: the post may have gone out", "instagram.check"),
+  instagram_reconnect: ev("problems", "Instagram login expired, reconnect the account", "instagram.reconnect"),
   // Good news
   uploaded_private: ev("good_news", "Uploaded (private)", "uploaded_private"),
   scheduled_release_done: ev("good_news", "Scheduled release done", "scheduled_release_done"),
   weekly_review_ready: ev("good_news", "Weekly review ready", "weekly_review_ready"),
+  instagram_posted: ev("good_news", "Posted to Instagram", "instagram.posted"),
 } satisfies Record<string, NotifyEventDef>);
 
 export type NotifyEventId = keyof typeof NOTIFY_EVENTS;

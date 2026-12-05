@@ -7,6 +7,13 @@ import { dryRunRefusal } from "@/server/db/dry-run-guard";
 import type { ChildRegistry } from "@/server/render/child";
 import { defaultDryRunDeps, dryRunHandlers, productionHandlers, workerHooksFor, type StageHandlers } from "./handlers";
 import { loadKeyring } from "@/server/db/master-key";
+import { readShortFile } from "@/server/db/instagram-posts";
+import { notifyTransition, type NotifySend } from "@/server/db/notify";
+import { createInstagramClient } from "@/server/providers/instagram/client";
+import { createFakeInstagram } from "@/server/providers/instagram/fake";
+import { openPublicFile } from "@/server/providers/instagram/tunnel";
+import { realNotifyPorts } from "@/server/wiring/notify-ports";
+import { startInstagramLoop } from "./instagram-loop";
 import { createFakeUploader } from "@/server/providers/uploader/fake";
 import { youtubeStore } from "@/server/db/youtube-store";
 import { createYouTubeUploader } from "@/server/providers/uploader/youtube";
@@ -133,11 +140,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       // job-time checks pass (kill switch off, channel connected and confirmed, approval and file hash intact).
       const uploader = process.env.ENGINE_DRY_RUN === "1" ? createFakeUploader({ pool }) : createYouTubeUploader({ store: youtubeStore(pool, loadKeyring) });
       const worker = startWorker({ log, pool, handlers, readers: approvalReaders, ingest: true, hooks, uploader });
+      // Instagram posts: the owner's Post now and saved schedules, run once a minute. A dry run never reaches Meta.
+      const igSend: NotifySend = async (e) => notifyTransition(pool, await realNotifyPorts(pool), e);
+      const instagram = startInstagramLoop({
+        pool, ring: loadKeyring, root: storageRoot(), notify: igSend, log,
+        client: process.env.ENGINE_DRY_RUN === "1" ? createFakeInstagram() : createInstagramClient(),
+        openPublicFile: (files) => openPublicFile(files),
+        readShort: (videoId) => readShortFile(pool, storageRoot(), videoId),
+      });
       let exiting = false;
       const shutdown = () => {
         if (exiting) return;
         exiting = true;
-        void worker.stop().then(() => process.exit(0), () => process.exit(1));
+        void Promise.all([worker.stop(), instagram.stop()]).then(() => process.exit(0), () => process.exit(1));
       };
       process.on("SIGINT", shutdown);
       process.on("SIGTERM", shutdown);
