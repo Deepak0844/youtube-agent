@@ -17,6 +17,7 @@ import overlay
 import piece_computer
 import piece_engine
 import piece_water
+import place_rules
 import world
 from cast import FilmError
 
@@ -38,6 +39,12 @@ class Card:
     @property
     def lead(self):
         return None if self.point is None else (None, None, self.point)  # films made before point_at move the third item
+
+
+def drawn():
+    """The objects the view layer draws, read afresh."""
+    bpy.context.view_layer.update()
+    return [o for o in bpy.context.view_layer.objects if o is not None]
 
 
 class Kit:
@@ -62,6 +69,7 @@ class Kit:
         self._shown = []
         self._library = None
         self._places = []
+        self._marks, self._go, self._rooms, self._shown_place = [], None, None, 0  # two places: what each brought, which shows
         self._wells = []
         self._pieces, self._ground_by = [], None  # ready cut-open pieces; who drew the ground: "ground", "borewell" or "water"
         self._people = []
@@ -180,6 +188,7 @@ class Kit:
     def person(self, name, outfit="everyday", at=(0, 0, 0), turn=0.0, scale=1.0):
         """Somebody from the library. turn is in degrees; 0 faces the front (-Y). Move them with .set(t, ...) in update."""
         self._people.append(cast.Person(self.library, name, outfit, at, turn, scale))
+        self._people[-1].place_index = len(self._places) - 1 if self._places else None  # the place they belong to
         return self._people[-1]
 
     def borewell(self, x=-0.7, deep=6.0, width=0.6, layers=None, well=None):
@@ -213,11 +222,43 @@ class Kit:
         """Builds a place from the library round a point, with its sky and light. size is how many of your units one metre
         of the place takes; cut is how many metres of open ground show below the front edge (y = around's y). light=None is
         the place's first light. It returns the place: place.point(name) and, where the place has some, place.set(t, ...)."""
+        if len(self._places) >= 2:
+            raise FilmError("A film has at most two places.")
+        self._marks.append({o.as_pointer() for o in drawn()})
         self._lead = "FFFFFF"
         self.camera.data.clip_end = max(self.camera.data.clip_end, 400 * size)
         w = world.make(self, name, light, around, size, cut)
         self._places.append(w)
         return w
+
+    def go(self, place):
+        """With two places: show this one (what kit.place returned) in this frame. Call it in update; without it the
+        first place shows."""
+        i = next((i for i, w in enumerate(self._places) if w is place), None)
+        if i is None:
+            raise FilmError("kit.go takes a place that kit.place returned.")
+        self._go = i
+
+    def after_build(self):
+        """Called after the film's build: with two places, each place's things go into a collection of their own."""
+        if len(self._places) < 2:
+            return
+        scene = bpy.context.scene
+        self._rooms = []
+        for i in range(2):
+            c = bpy.data.collections.new(f"place_{i}")
+            scene.collection.children.link(c)
+            self._rooms.append(c)
+        before_first, before_second = self._marks
+        # the library's master copies are in no collection, so not in the view layer: they stay out
+        for o in drawn():
+            p = o.as_pointer()
+            if p in before_first or any(c.hide_render for c in o.users_collection):
+                continue  # made before any place: seen in both; or never drawn, like the importer's bone shapes
+            room = self._rooms[0 if p in before_second else 1]
+            for c in list(o.users_collection):  # people come in through the importer, into its own collection
+                c.objects.unlink(o)
+            room.objects.link(o)
 
     def ground(self, layers=None, holes=()):
         """Other layers for the open ground of the last place, from the top: [("soil", 0.9), ("sand", 2.0), ...] in metres,
@@ -445,6 +486,12 @@ class Kit:
         """Called after the film's update(t): moves the places, and notes the texts of this moment and where they point."""
         for w in self._places:
             w.update(t)
+        if self._rooms:
+            shown = self._shown_place = place_rules.shown_place(self._go, [w.name for w in self._places])
+            for i, c in enumerate(self._rooms):
+                c.hide_render = i != shown
+            bpy.context.scene.world = self._places[shown].sky_world
+        self._go = None  # a choice holds for one frame
         for well in self._wells:
             well.finish()
         for p in self._pieces:
@@ -478,6 +525,8 @@ class Kit:
         """True when somebody's face is behind a card of these half sizes in the middle of the picture at height y."""
         tall = SENSOR / 2 / LENS
         for p in self._people:
+            if self._rooms and p.place_index is not None and p.place_index != self._shown_place:
+                continue  # in the place not shown
             if all(o.hide_render for o in p.root.children_recursive if o.type == "MESH"):
                 continue
             at, size = p.root.matrix_world.translation, p.root.matrix_world.to_scale().z  # the root carries the person's scale

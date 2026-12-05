@@ -98,3 +98,26 @@ describe("what the film's AI is told about the places", () => {
     for (const [, m] of guide.matchAll(/kit\.([a-zA-Z]+)\(/g)) expect(browserKit, m).toMatch(new RegExp(`^ {2}(async )?${m}\\(`, "m"));
   });
 });
+
+describe("two places in one film", () => {
+  const py = readFileSync("engine-kit/blender/kit/kit.py", "utf8");
+  const js = readFileSync("engine-kit/mango-world/kit/kit.js", "utf8");
+  it("lets a film choose the place shown, in both looks", () => {
+    expect(py).toMatch(/^ {4}def go\(self, place\):/m);
+    expect(js).toMatch(/^ {2}go\(place\) \{/m);
+    for (const kit of [py, js]) {
+      expect(kit).toContain("A film has at most two places.");
+      expect(kit).toContain("kit.go takes a place that kit.place returned.");
+    }
+    expect(readFileSync("engine-kit/blender/kit/run.py", "utf8")).toMatch(/film\.build\(kit\)\n\s+kit\.after_build\(\)/);
+  });
+  it("switches only when there are two places", () => {
+    expect(py).toMatch(/def after_build\(self\):\n(\s+""".*"""\n)?\s+if len\(self\._places\) < 2:\n\s+return/);
+    expect(js).toMatch(/if \(this\.groups\) \{/);
+  });
+  it.skipIf(!hasPython)("shows the first place unless told otherwise", () => {
+    both("shown_place", [null, ["home", "street"]], 0);
+    both("shown_place", [1, ["home", "street"]], 1);
+    bothThrow("shown_place", [2, ["home", "street"]], "kit.go takes a place that kit.place returned.");
+  });
+});

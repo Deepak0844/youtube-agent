@@ -17,6 +17,7 @@ import { drive, edge } from "./places/city.js";
 import { roomLights, turnFan } from "./places/home.js";
 import { lamps, rackDoor } from "./places/datacentre.js";
 import { PlaceHandle } from "./places/handle.js";
+import { shownPlace } from "./place-rules.js";
 import { Mirror } from "./mirror.js";
 import { sky } from "./sky.js";
 import { blurPass } from "./blur.js";
@@ -99,6 +100,11 @@ export class Kit {
     this.world = new THREE.Group(); // everything in it stands in Blender's coordinates
     this.world.rotation.x = -Math.PI / 2;
     this.scene.add(this.world);
+    this.base = this.world; // with two places, this.world is the group of the place being built
+    this.groups = null; // with two places: each place's group, and its sky and light
+    this.skies = [];
+    this.goTo = null;
+    this.shown = 0;
     this.camera = new THREE.PerspectiveCamera((2 * Math.atan(SENSOR / 2 / LENS) * 180) / Math.PI, W / H, 0.1, 400);
     this.models = new Models();
     this.moving = [];
@@ -148,6 +154,17 @@ export class Kit {
     light ??= names[0];
     if (!names.includes(light)) throw new Error(`"${light}" is not a light of ${name}. Lights: ${names.join(", ")}.`);
     checkPlace(name, size, cut);
+    if (this.places.length >= 2) throw new Error("A film has at most two places.");
+    if (this.places.length === 1) {
+      // the first place and all that came after it go into a group of their own; what came before stays in both
+      const first = new THREE.Group();
+      const second = new THREE.Group();
+      first.add(...this.base.children.slice(this.mark));
+      this.base.add(first, second);
+      this.groups = [first, second];
+      this.world = second;
+    } else this.mark = this.base.children.length;
+    this.mirror = null;
     const info = await json(`places/${name}.json`);
     const L = info.lights[light];
     this.models.surfaces = info.surfaces;
@@ -204,11 +221,12 @@ export class Kit {
     }
     this.lights(info, L, light, root, size);
     roomLights(L.room ?? [], root, size);
-    this.clouds = sky(L, light === "night");
-    this.scene.add(this.clouds);
-    this.soft.push(this.clouds);
+    const clouds = sky(L, light === "night");
+    this.clouds = clouds;
+    this.scene.add(clouds);
+    this.soft.push(clouds);
     this.moving.push((t) => {
-      this.clouds.material.uniforms.time.value = t;
+      clouds.material.uniforms.time.value = t;
     });
     if (L.wet > 0) {
       const rain = new Rain(info, root, around[2] + size * (info.low + 0.02));
@@ -220,7 +238,15 @@ export class Kit {
       });
       if (road.length) this.mirror = new Mirror(road, this.width, this.height, rain.objects);
     }
+    this.skies.push({ clouds, environment: this.scene.environment, intensity: this.scene.environmentIntensity, mirror: this.mirror });
     return handle;
+  }
+
+  /** With two places: show this one (what kit.place returned) in this frame. Call it in update; without it the first shows. */
+  go(place) {
+    const i = this.places.indexOf(place);
+    if (i < 0) throw new Error("kit.go takes a place that kit.place returned.");
+    this.goTo = i;
   }
 
   lights(info, L, light, root, size) {
@@ -410,6 +436,7 @@ export class Kit {
     this.moves ??= readMoves((await this.models.load(asset(`models/${list.people.hero.file}`))).animations);
     const gltf = await this.models.load(asset(`models/${list.people[name].file}`));
     const person = new Person(this.models, gltf, list.people[name], this.moves, list, name, options);
+    person.place = this.places.length ? this.places.length - 1 : null; // the place they belong to
     this.world.add(person.root);
     this.people.push(person);
     return person;
@@ -507,6 +534,7 @@ export class Kit {
   heads() {
     return this.people.flatMap((p) => {
       if (!p.root.visible) return [];
+      if (this.groups && p.place !== null && p.place !== this.shown) return []; // in the place not shown
       const size = p.root.scale.z; // the root carries the person's scale
       const { x, y, z } = p.root.position;
       const at = this.seen([x, y, z + 1.55 * size]);
@@ -525,6 +553,17 @@ export class Kit {
   }
 
   draw(t) {
+    if (this.groups) {
+      const shown = (this.shown = shownPlace(this.goTo, this.places.map((p) => p.name)));
+      this.goTo = null; // a choice holds for one frame
+      for (const [i, g] of this.groups.entries()) g.visible = i === shown;
+      for (const [i, s] of this.skies.entries()) s.clouds.visible = i === shown;
+      const s = this.skies[shown];
+      this.scene.environment = s.environment;
+      this.scene.environmentIntensity = s.intensity;
+      this.clouds = s.clouds;
+      this.mirror = s.mirror;
+    }
     for (const move of this.moving) move(t);
     for (const p of this.places) p.reset();
     for (const well of this.wells) well.finish();

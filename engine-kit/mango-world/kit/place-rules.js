@@ -9,6 +9,13 @@ export function amount(name, value) {
 
 const frac = (x) => x - Math.floor(x);
 
+/** Which of the film's places shows: the one kit.go chose this frame, else the first. */
+export function shownPlace(chosen, places) {
+  if (chosen === null || chosen === undefined) return 0;
+  if (!(Number.isInteger(chosen) && chosen >= 0 && chosen < places.length)) throw new Error("kit.go takes a place that kit.place returned.");
+  return chosen;
+}
+
 /** Whether a data centre lamp is lit at t. Each lamp blinks at its own pace; busy is the share of time it is lit. */
 export function lampOn(t, index, busy) {
   amount("busy", busy);

@@ -245,7 +245,7 @@ class World:
         """The sky the camera sees, the even light everything gets, and one sun (or moon)."""
         L, s = self.light, bpy.context.scene
         w = bpy.data.worlds.new("sky")
-        s.world = w
+        s.world = self.sky_world = w
         t = w.node_tree
         t.nodes.clear()
         N, link = t.nodes.new, t.links.new
@@ -324,7 +324,7 @@ def glow(objects, strength):
         for s in getattr(o, "material_slots", []):
             kind = s.material.name.split(".")[0] if s.material else ""
             if kind in ("glass", "lamp", "headlight"):
-                name = f"{kind}_lit"
+                name = f"{kind}_lit_{strength:g}"  # a second place with other light must not take this one's
                 m = bpy.data.materials.get(name)
                 if m is None:
                     m = s.material.copy()

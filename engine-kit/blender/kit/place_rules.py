@@ -14,6 +14,15 @@ def frac(x):
     return x - math.floor(x)
 
 
+def shown_place(chosen, places):
+    """Which of the film's places shows: the one kit.go chose this frame, else the first."""
+    if chosen is None:
+        return 0
+    if not (isinstance(chosen, int) and 0 <= chosen < len(places)):
+        raise ValueError("kit.go takes a place that kit.place returned.")
+    return chosen
+
+
 def lamp_on(t, index, busy):
     """Whether a data centre lamp is lit at t. Each lamp blinks at its own pace; busy is the share of time it is lit."""
     amount("busy", busy)

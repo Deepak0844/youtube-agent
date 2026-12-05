@@ -53,6 +53,10 @@ Where things are (y runs away from the camera):
 | `home` | floor z -0.75, round the table | table top z 0 at (0, 0); sofa near (-2.4, 2) | living room left, kitchen right (counter top z 0.11), back wall y 2.6 |
 | `datacentre` | floor z 0; the aisle x -1.2 to 1.2, y 0.3 to 9 | racks left and right of the aisle from y 1.5 to 9; the server bay at (1.75, 0.3) | cooling unit and door at the back wall, y 9.5 |
 
+### Two places
+
+Use a second place only when the story goes there (home, then the data centre the message reaches). Make both in `build`: `home = kit.place("home")`, then `dc = kit.place("datacentre")`. Everything you add after a `kit.place` belongs to that place and is hidden while the other one shows, so each place needs its own person: `kit.person("hero", ...)` after each. What you add before the first `kit.place` shows in both. In `update`, `kit.go(dc)` shows that place in this frame; without it the first place shows. The change is a plain cut, so cut on a new shot with its own `kit.look(...)`. At most two places; `kit.ground`, `kit.borewell` and `kit.water_home` act on the last place made.
+
 ### The kit
 
 - People: `p = kit.person("hero", outfit="everyday", at=(x, y, z), turn=0, scale=1.0)` in `build`; `p.set(t, ...)` on every `update` (section 10).
