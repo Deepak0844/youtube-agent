@@ -20,7 +20,7 @@ create table if not exists instagram_accounts (
   page_id text,
   token_secret_name text not null,
   token_expires_at timestamptz not null,
-  status text not null default 'ok' check (status in ('ok', 'reconnect')),
+  status text not null default 'ok' check (status in ('ok', 'reconnect', 'disconnected')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

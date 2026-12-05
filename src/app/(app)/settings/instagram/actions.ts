@@ -1,7 +1,9 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireOwner } from "@/lib/auth/require-owner";
+import { disconnectAccount, startMetaConnect } from "@/server/db/instagram-accounts";
 import { loadKeyring } from "@/server/db/master-key";
 import { saveMetaApp } from "@/server/db/meta-app";
 import { getPool } from "@/server/db/pool";
@@ -31,4 +33,21 @@ export async function saveMetaAppAction(_prev: MetaSaveState, form: FormData): P
   if (!r.ok) return { status: "error", fieldErrors: r.fieldErrors };
   refresh();
   return { status: "saved", message: "Saved. The secrets are in the vault and cannot be shown again." };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Connect and Reconnect are the same step: a fresh login. redirect() throws, so it stays outside any try block.
+export async function connectInstagramAction(form: FormData): Promise<void> {
+  const { sessionId } = await requireOwner();
+  const way = form.get("way") === "instagram" ? "instagram" : "facebook";
+  const r = await startMetaConnect(getPool(), loadKeyring, { sessionId, appUrl: process.env.APP_URL, way });
+  redirect(r.ok ? r.url : `/settings/instagram?error=${r.reason}`);
+}
+
+export async function disconnectInstagramAction(form: FormData): Promise<void> {
+  await requireOwner();
+  const id = form.get("id");
+  if (typeof id === "string" && UUID_RE.test(id)) await disconnectAccount(getPool(), id);
+  refresh();
 }

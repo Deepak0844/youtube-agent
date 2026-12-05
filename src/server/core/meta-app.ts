@@ -2,6 +2,8 @@
 // Meta shows two pairs: the Facebook app id/secret (Facebook login) and a separate Instagram app id/secret (Instagram login).
 import { stripPastedTail, type Checked } from "./google-app";
 
+/** The Meta Graph API version every Instagram call uses. */
+export const GRAPH_VERSION = "v27.0";
 export const META_SECRET_NAME = "meta.app.secret";
 export const IG_APP_SECRET_NAME = "meta.instagram_app.secret";
 

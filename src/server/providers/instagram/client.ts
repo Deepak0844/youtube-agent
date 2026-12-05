@@ -1,15 +1,13 @@
 // Instagram Reels publishing (Meta Graph API). Every call goes through the injected `http` (production: safeFetch), so
 // tests use fakes. The token is sent in a header, never in a URL, and is scrubbed from every error message.
 import type { Readable } from "node:stream";
-import { safeFetch } from "@/server/net/safe-fetch";
+import { GRAPH_VERSION, defaultMetaHttp, type MetaHttp } from "@/server/net/meta-http";
 
-export const GRAPH_VERSION = "v27.0";
+export { GRAPH_VERSION, defaultMetaHttp, type MetaHttp };
 const HOST = { facebook: "https://graph.facebook.com", instagram: "https://graph.instagram.com" } as const;
 const UPLOAD_PREFIX = "https://rupload.facebook.com/ig-api-upload/";
 const UPLOAD_TIMEOUT_MS = 60 * 60_000;
 
-export type MetaHttp = (url: string, init?: RequestInit, opts?: { timeoutMs?: number }) => Promise<Response>;
-export const defaultMetaHttp: MetaHttp = (url, init, opts) => safeFetch(url, init, { mode: "indirect", ...(opts?.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}) });
 
 export interface AcctRef { igUserId: string; way: "facebook" | "instagram"; token: string }
 export interface ReelInput { caption: string; coverUrl?: string; thumbOffsetMs?: number }
