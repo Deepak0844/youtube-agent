@@ -15,7 +15,7 @@ export function metaRedirectUri(appUrl: string | undefined, way: IgWay): { ok: t
   return r.ok ? { ok: true, uri: new URL(r.uri).origin + META_CALLBACK[way] } : r;
 }
 
-/** Meta's Facebook Login for Business onboarding: the extras flag adds the "pick your Instagram account" step. */
+/** Facebook login. No IG_API_ONBOARDING extras: that Meta step loops on an account already linked to a Page (seen 2026-12-05). */
 export function buildFacebookAuthUrl(a: { appId: string; redirectUri: string; state: string }): string {
   const u = new URL(`https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth`);
   u.search = new URLSearchParams({
@@ -23,8 +23,6 @@ export function buildFacebookAuthUrl(a: { appId: string; redirectUri: string; st
     redirect_uri: a.redirectUri,
     state: a.state,
     response_type: "code",
-    display: "page",
-    extras: JSON.stringify({ setup: { channel: "IG_API_ONBOARDING" } }),
     scope: FACEBOOK_SCOPES.join(","),
   }).toString();
   return u.toString();
