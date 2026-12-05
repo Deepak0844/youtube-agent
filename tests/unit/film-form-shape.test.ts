@@ -48,6 +48,10 @@ describe("brief text: ladder shape", () => {
   it("is unchanged for a brief with no shape", () => {
     expect(briefText(base)).not.toMatch(/Script shape|Opening hook/);
   });
+  it("asks for the topic's search name in the first line when no hook is picked", () => {
+    expect(briefText(base)).toContain("within the first 3 seconds");
+    expect(briefText({ ...base, shape: "ladder", niche: "objects", hook })).not.toContain("First narration line:");
+  });
   it("names the shape, niche and hook for a ladder", () => {
     const t = briefText({ ...base, shape: "ladder", niche: "objects", hook });
     expect(t).toContain("Script shape: ladder (objects)");

@@ -59,7 +59,7 @@ export async function suggestHooksAction(form: FormData): Promise<SuggestHooksRe
   try {
     const db = getPool();
     const out = await createInsightsModel(db, () => defaultModelDeps(db, loadKeyring)).run({ kind: "hooks", prompt: p.user, system: p.system, maxUsd: HOOKS_CAP_USD, period: `${request}:${attempt}` });
-    const hooks = chooseHooks(out.text);
+    const hooks = chooseHooks(out.text, g("topic"));
     return hooks.length >= HOOKS_MIN_USABLE ? { ok: true, hooks } : { ok: false, message: "The model gave fewer than two usable hooks. Press Suggest hooks again." };
   } catch (e) {
     return { ok: false, message: e instanceof ModelUnavailable ? `Hooks are not available: ${e.message}.` : "Writing hooks failed. Try again." };
