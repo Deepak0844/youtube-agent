@@ -3,8 +3,8 @@
 import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { holder } from "./models.js";
-import { FADE, actingAt, along, facing, going, pick, seedOf } from "./maths.js";
-import { animalEye, animalFrame, animalLook, gait } from "./animal-rules.js";
+import { FADE, actingAt, along, facing, pick, seedOf } from "./maths.js";
+import { animalEye, animalFrame, animalGoing, animalLook, gait } from "./animal-rules.js";
 
 const RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -100,7 +100,7 @@ export class Animal {
     if (path) {
       const [spot, metres, speed] = along(path, t);
       place = spot;
-      const way = going(path, t);
+      const way = animalGoing(path, t);
       if (way > 0) {
         let g = gait(speed > 0 ? speed : along(path, t - FADE)[2], this.entry.runFrom);
         if (!this.moves[g]) g = "walk"; // no run yet: the walk, faster; feet still go by metres
@@ -112,7 +112,8 @@ export class Animal {
     const feel = this.pose(`mood-${mood}`, true, { seconds: t });
     for (const [bone, v] of Object.entries(feel)) {
       if (moodOnly(bone)) pose[bone] = v;
-      else if (bone === "neck" && pose[bone]) pose[bone] = [v[0].clone().multiply(pose[bone][0]), pose[bone][1]];
+      // three's bone turns hold the rest turn too: mood × rest⁻¹ × movement adds the mood's own turn once
+      else if (bone === "neck" && pose[bone]) pose[bone] = [v[0].clone().multiply(this.bones.get(bone).q.clone().invert()).multiply(pose[bone][0]), pose[bone][1]];
     }
     this.root.position.set(...place);
     this.root.scale.setScalar(this.scale);

@@ -84,7 +84,7 @@ class Animal:
         pose = self._acting(moves, t)
         if path:
             place, metres, speed, _ = along(path, t)
-            going = cast.Person._going(self, path, t)  # uses nothing of the person
+            going = animal_rules.animal_going(path, t)
             if going > 0:
                 gait = animal_rules.gait(speed if speed > 0 else along(path, t - FADE)[2], self.entry["runFrom"])
                 gait = gait if gait in self.clips else "walk"  # no run yet: the walk, faster; feet still go by metres

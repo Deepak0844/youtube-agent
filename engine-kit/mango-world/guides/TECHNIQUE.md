@@ -107,6 +107,7 @@ Check every item on your stills and contact sheets; fix before you stop:
 - A label shows only while the thing it names is in view.
 - The whole of the part being named is inside the frame.
 - No vehicle or large thing stands in front of a person: move the person aside before it arrives.
+- An animal stays off roads where vehicles run and never walks through walls or people.
 - Water, soil and rock are not shown as beads, balls or marbles.
 - No stretch longer than about 6 seconds shows only pipe or machine.
 

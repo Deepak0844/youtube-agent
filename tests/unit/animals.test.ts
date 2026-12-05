@@ -60,6 +60,16 @@ describe.skipIf(!hasPython)("animal rules, the same in both kits", () => {
     both("animal_frame", [24, false, 5.0, null, null], 24); // a non-looping move holds its last frame
     both("animal_frame", [24, true, -1, null, null], 0);
   });
+  it("keeps walking through the corners of a path, and fades in and out only where it starts and stops", () => {
+    const line = [[0, [0, 0, 0]], [2, [1, 0, 0]], [4, [2, 0, 0]]];
+    both("animal_going", [line, 2], 1);
+    both("animal_going", [line, 4], 0.104);
+    both("animal_going", [line, 4.3], 0);
+    both("animal_going", [line, -1], 0);
+    const halt = [[0, [0, 0, 0]], [2, [1, 0, 0]], [3, [1, 0, 0]], [5, [2, 0, 0]]];
+    both("animal_going", [halt, 2.5], 0);
+    both("animal_going", [halt, 4], 1);
+  });
   it("walks or runs by speed", () => {
     both("gait", [1.0, 1.6], "walk");
     both("gait", [2.0, 1.6], "run");

@@ -46,7 +46,7 @@ async function open(show: string, setting = "") {
   const run = async (job: BlenderJob) => {
     const lines: string[] = [];
     const r = await runBlenderJob(deps, film, job, { signal: new AbortController().signal, onLine: (l) => lines.push(l) });
-    for (const l of lines) if (/^(FILM ERROR|SAME|BAD)/.test(l)) console.log(l);
+    for (const l of lines) if (/^(FILM ERROR|SAME|BAD|slide )/.test(l)) console.log(l);
     if (r.code !== 0 || r.timedOut || lines.some((l) => l.startsWith("BAD"))) throw new Error(`${job.kind} failed: ${r.error ?? lines.slice(-8).join("\n")}`);
     return lines;
   };

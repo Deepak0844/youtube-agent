@@ -3,6 +3,7 @@
 export const PLACES = ["street", "village", "beach", "city"]; // where animals may be; in "home" only the dog
 const WHERE = "Animals go in street, village, beach or city; only the dog goes in home.";
 const FPS = 24;
+const FADE = 0.25; // seconds from one movement into the next, as for people
 const DEG = 180 / Math.PI;
 const mod = (a, b) => ((a % b) + b) % b;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -11,6 +12,28 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export function animalFrame(frames, loops, seconds = null, metres = null, stride = null) {
   const f = metres !== null && metres !== undefined ? (metres / stride) * frames : Math.max(0, seconds) * FPS;
   return loops ? mod(f, frames) : Math.min(f, frames);
+}
+
+const ease = (x) => {
+  const k = clamp(x, 0, 1);
+  return k * k * (3 - 2 * k);
+};
+
+/**
+ * How much it is on its way (0 to 1). Stretches that follow on without a stop are one walk, so the legs never fade
+ * towards standing at a corner while the body still moves: that would slide the planted feet.
+ */
+export function animalGoing(path, t) {
+  let w = 0;
+  let run = null;
+  for (let i = 1; i < path.length; i++) {
+    const [a, p] = path[i - 1];
+    const [b, q] = path[i];
+    if (Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) >= 0.02) run = run && run[1] === a ? [run[0], b] : [a, b];
+    else run = null;
+    if (run && run[0] <= t && t <= run[1] + FADE) w = Math.max(w, Math.min(ease((t - run[0]) / FADE), ease((run[1] - t) / FADE + 0.2)));
+  }
+  return w;
 }
 
 export const gait = (speed, runFrom) => (speed > runFrom ? "run" : "walk");
