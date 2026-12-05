@@ -16,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True  # leave nothing in the Blender kit
 sys.path.insert(0, os.path.join(HERE, "..", "..", "blender", "kit"))
 import cast  # noqa: E402
+import place_datacentre  # noqa: E402
 import world  # noqa: E402
 from kit import Kit  # noqa: E402
 
@@ -74,6 +75,12 @@ def moved(w):
             out.append({"kind": "afloat", "put": m.top, "x": m.x, "y": m.y, "turn": round(math.degrees(m.turn), 3)})
         elif isinstance(m, world.Traffic):
             out.append({"kind": "traffic", "puts": m.tops, "speed": m.speed, "flip": m.flip})
+        elif isinstance(m, place_datacentre.Lamps):  # the browser makes the lamps, from the same list
+            out.append({"kind": "lamps", "at": [[*map(float, p[:3]), p[3]] for p in place_datacentre.lamp_places()], "size": place_datacentre.LAMP})
+            for o in m.objects:
+                bpy.data.objects.remove(o)
+        elif isinstance(m, place_datacentre.RackDoor):
+            out.append({"kind": "rack-door", "name": m.o.name, "swing": place_datacentre.SWING})
     return out
 
 
@@ -103,7 +110,10 @@ def room_lights():
 
 def place(name, folder):
     info = {"surfaces": cast.SURFACES, "lights": {}}
-    for light, values in world.LIGHTS.items():
+    names = world.PLACE_LIGHTS[name]
+    base = names[0]  # the light the model file is saved in, and the one the others are compared with
+    for light in names:
+        values = world.ALL_LIGHTS[light]
         empty()
         kit = Kit([])
         kit.place(name, light=light)
@@ -113,14 +123,14 @@ def place(name, folder):
         to_sun = sun.matrix_world.to_quaternion() @ Vector((0, 0, 1))  # includes the fixed tilt World.sky adds
         movers = moved(w)
         here = shading()
-        if light == "sunny":
-            sunny = here
-        changed = {n: s for n, s in here.items() if s != sunny.get(n)}
+        if light == base:
+            first = here
+        changed = {n: s for n, s in here.items() if s != first.get(n)}
         info["lights"][light] = {**values, "toSun": blender_xyz(to_sun), "materials": changed, "room": room_lights()}
-        if light == "sunny":
+        if light == base:
             info["moving"] = movers
             info["noShadow"] = [o.name for o in bpy.data.objects if o.type == "MESH" and not o.visible_shadow]
-            info.update(puts=list(PUTS), lamps=list(LAMPS), rain=list(w.rain), low=w.low)
+            info.update(puts=list(PUTS), lamps=list(LAMPS), rain=list(w.rain), low=w.low, points={k: list(map(float, v)) for k, v in w.points.items()}, sets=w.defaults)
             if w.front:  # an outdoor place: what the browser needs to cut its ground open
                 back, earth = w.front
                 b = next(n for n in earth.node_tree.nodes if n.type == "BSDF_PRINCIPLED")

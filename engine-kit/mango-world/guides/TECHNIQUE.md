@@ -32,11 +32,12 @@ export function update(t, kit) { }     // sets the whole scene for the moment t 
 
 ### The place
 
-`await kit.place(name, { light: "sunny", around: [0, 0, 0], size: 1, cut: 0 })`, once, first in `build`. It brings the sky, the light, the weather (`"rain"` rains by itself) and the far background. Make no world, room or main lights of your own; a small light where something glows is fine.
+`const place = await kit.place(name, { light, around: [0, 0, 0], size: 1, cut: 0 })`, once, first in `build`. It brings the sky, the light, the weather (`"rain"` rains by itself) and the far background. Make no world, room or main lights of your own; a small light where something glows is fine.
 
-- `name`: `street`, `home`, `village`, `beach`, `city`. `light`: `sunny`, `rain`, `evening`, `night`.
+- `name`: `street`, `home`, `village`, `beach`, `city`, `datacentre`. `light`: `sunny`, `rain`, `evening`, `night` for the first five; `bright`, `dim` for `datacentre`. Leave it out for the place's first light.
+- `place.point(name)` is where a named point of the place is (for labels and for what stands there). `place.set(t, { ... })` changes what the place lets you change, on every `update` that wants it: `datacentre`: `busy: 0.5` (0 to 1, how many lamps are lit), `door: 0` (0 shut to 1 open, one rack's door). Points: `empty-bay` (stand `await kit.computer({ form: "server", at: place.point("empty-bay") })` here), `door-rack`, `cooling`, `door`.
 - Metres; Z is up; the camera looks from negative y. In outdoor places the ground is z = 0 and its front edge is y = 0. A point is `[x, y, z]`.
-- `cut: 8` shows 8 m of open ground below the front edge (not in `home`). `kit.ground(layers, holes)` changes its layers (`[["soil", 0.9], ["sand", 2.0], ["rock", 2.0]]`, from the top; kinds `soil sand clay gravel rock wetrock`) and cuts rooms into it (`holes`: `[[x0, x1, z0, z1]]`, about 1.1 m deep) for a pipe, a drain, a borehole or a tunnel.
+- `cut: 8` shows 8 m of open ground below the front edge (not in `home` or `datacentre`). `kit.ground(layers, holes)` changes its layers (`[["soil", 0.9], ["sand", 2.0], ["rock", 2.0]]`, from the top; kinds `soil sand clay gravel rock wetrock`) and cuts rooms into it (`holes`: `[[x0, x1, z0, z1]]`, about 1.1 m deep) for a pipe, a drain, a borehole or a tunnel.
 - `size` is how many of your units one metre takes, and `around` moves the place: use them to put a full-size room round a large model of a small thing.
 
 Where things are (y runs away from the camera):
@@ -48,6 +49,7 @@ Where things are (y runs away from the camera):
 | `city` | footpath y 0.3 to 1.9 | road y 2.3 to 9.3 (z 0.02), crossing x 3 to 5.2 | bus stop at (-2.6, 11), shops y 13, flyover far |
 | `beach` | dry sand where x is below 0, y 0.3 to 4 | sea to the right (x above 1), water level z -0.25; do not add water | huts and palms on the left |
 | `home` | floor z -0.75, round the table | table top z 0 at (0, 0); sofa near (-2.4, 2) | living room left, kitchen right (counter top z 0.11), back wall y 2.6 |
+| `datacentre` | floor z 0; the aisle x -1.2 to 1.2, y 0.3 to 9 | racks left and right of the aisle from y 1.5 to 9; the server bay at (1.75, 0.3) | cooling unit and door at the back wall, y 9.5 |
 
 ### The kit
 

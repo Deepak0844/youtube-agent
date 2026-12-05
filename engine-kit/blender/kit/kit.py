@@ -209,9 +209,10 @@ class Kit:
         return place, metres, heading
 
     # ---------------- places ----------------
-    def place(self, name, light="sunny", around=(0, 0, 0), size=1.0, cut=0.0):
+    def place(self, name, light=None, around=(0, 0, 0), size=1.0, cut=0.0):
         """Builds a place from the library round a point, with its sky and light. size is how many of your units one metre
-        of the place takes; cut is how many metres of open ground show below the front edge (y = around's y)."""
+        of the place takes; cut is how many metres of open ground show below the front edge (y = around's y). light=None is
+        the place's first light. It returns the place: place.point(name) and, where the place has some, place.set(t, ...)."""
         self._lead = "FFFFFF"
         self.camera.data.clip_end = max(self.camera.data.clip_end, 400 * size)
         w = world.make(self, name, light, around, size, cut)

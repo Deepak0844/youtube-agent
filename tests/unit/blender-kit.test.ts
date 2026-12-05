@@ -111,7 +111,7 @@ describe("blender kit", () => {
     const c = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { places: string[]; lights: string[] };
     const world = read("kit/world.py");
     const keys = (name: string) => [...(new RegExp(`^${name} = \\{$([\\s\\S]*?)^\\}$`, "m").exec(world)?.[1] ?? "").matchAll(/^ {4}"([a-z-]+)":/gm)].map((m) => m[1]);
-    expect(c.places).toEqual(["street", "home", "village", "beach", "city"]);
+    expect(c.places).toEqual(["street", "home", "village", "beach", "city", "datacentre"]);
     expect(keys("PLACES").sort()).toEqual([...c.places].sort());
     expect(c.lights).toEqual(["sunny", "rain", "evening", "night"]);
     expect(keys("LIGHTS")).toEqual(c.lights);
