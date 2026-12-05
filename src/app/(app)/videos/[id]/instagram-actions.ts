@@ -18,14 +18,10 @@ const when = (form: FormData): string | null => {
   return typeof v === "string" && v.length <= 20 ? v : null;
 };
 
-async function guard(): Promise<string | null> {
-  await requireOwner();
-  return assertActionOrigin();
-}
-
 /** Post now (no `when`) or Schedule (`when` = datetime-local, IST). */
 export async function queueInstagramPostAction(_prev: IgState, form: FormData): Promise<IgState> {
-  const bad = await guard();
+  await requireOwner();
+  const bad = await assertActionOrigin();
   if (bad) return { ok: false, message: bad };
   const video = parseIdForm(form, "videoId");
   const account = parseIdForm(form, "accountId");
@@ -38,7 +34,8 @@ export async function queueInstagramPostAction(_prev: IgState, form: FormData): 
 }
 
 export async function cancelInstagramPostAction(_prev: IgState, form: FormData): Promise<IgState> {
-  const bad = await guard();
+  await requireOwner();
+  const bad = await assertActionOrigin();
   if (bad) return { ok: false, message: bad };
   const id = parseIdForm(form, "postId");
   if (!id.ok) return { ok: false, message: BAD_FORM };
@@ -49,7 +46,8 @@ export async function cancelInstagramPostAction(_prev: IgState, form: FormData):
 
 /** A new time for a waiting or missed post; an empty `when` posts it now. */
 export async function rescheduleInstagramPostAction(_prev: IgState, form: FormData): Promise<IgState> {
-  const bad = await guard();
+  await requireOwner();
+  const bad = await assertActionOrigin();
   if (bad) return { ok: false, message: bad };
   const id = parseIdForm(form, "postId");
   const at = when(form);
@@ -66,7 +64,8 @@ export async function rescheduleInstagramPostAction(_prev: IgState, form: FormDa
 
 /** The cover the owner made on the tab, as a JPEG, kept for posting. */
 export async function saveReelCoverAction(_prev: IgState, form: FormData): Promise<IgState> {
-  const bad = await guard();
+  await requireOwner();
+  const bad = await assertActionOrigin();
   if (bad) return { ok: false, message: bad };
   const id = parseIdForm(form, "videoId");
   const file = form.get("cover");
