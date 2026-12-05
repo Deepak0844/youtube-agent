@@ -11,12 +11,16 @@ import { latestContent } from "./videos";
 export type ThumbnailRequest = { ok: true; stageRunId: string } | { ok: false; message: string };
 
 /**
- * Owner asked for the thumbnail card of a LONG video, optionally with one of their own pictures on it. Only queues the on-demand
+ * Owner asked for the thumbnail of a LONG video: a moment of the film (atS seconds, or about a third in), or one of their own pictures,
+ * with the title written on it unless withTitle is false. Only queues the on-demand
  * `thumbnail` stage (free, local, no model call). One run at a time per video; asking again queues a fresh run and a new `thumbnail`
  * content version, which voids an earlier approval by the hash. The chosen picture rides in the run's request, like Re-frame's format.
  */
-export async function requestThumbnail(db: pg.Pool, queue: EnqueueOnly, videoId: string, o: { assetId?: string | null; sessionId?: string } = {}): Promise<ThumbnailRequest> {
+export async function requestThumbnail(db: pg.Pool, queue: EnqueueOnly, videoId: string, o: { assetId?: string | null; atS?: number | null; withTitle?: boolean; sessionId?: string } = {}): Promise<ThumbnailRequest> {
   const assetId = o.assetId ?? null;
+  const atS = o.atS ?? null;
+  const withTitle = o.withTitle !== false;
+  if (atS !== null && !(Number.isFinite(atS) && atS >= 0 && atS <= 36_000)) return { ok: false, message: "The moment must be a number of seconds into the film." };
   if (assetId !== null) {
     const a = await getAsset(db, assetId).catch(() => null);
     if (!a || a.deletedAt) return { ok: false, message: "That picture was not found." };
@@ -30,9 +34,9 @@ export async function requestThumbnail(db: pg.Pool, queue: EnqueueOnly, videoId:
     const busy = await c.query("select 1 from stage_runs where video_id = $1 and name = 'thumbnail' and status in ('queued', 'running', 'needs_decision')", [videoId]);
     if (busy.rowCount) return { ok: false, message: "A thumbnail is already being drawn for this video." };
     const n = await c.query<{ n: string }>("select count(*)::text as n from stage_runs where video_id = $1 and name = 'thumbnail'", [videoId]);
-    const hash = sha256Hex(canonicalJson({ stage: "thumbnail", video: videoId, asset: assetId, n: Number(n.rows[0]!.n) }));
+    const hash = sha256Hex(canonicalJson({ stage: "thumbnail", video: videoId, asset: assetId, atS, withTitle, n: Number(n.rows[0]!.n) }));
     const id = uuidv7();
-    const ins = await c.query("insert into stage_runs (id, video_id, name, status, input_hash, result) values ($1, $2, 'thumbnail', 'queued', $3, $4) on conflict do nothing", [id, videoId, hash, JSON.stringify({ request: { assetId } })]);
+    const ins = await c.query("insert into stage_runs (id, video_id, name, status, input_hash, result) values ($1, $2, 'thumbnail', 'queued', $3, $4) on conflict do nothing", [id, videoId, hash, JSON.stringify({ request: { assetId, atS, withTitle } })]);
     if (!ins.rowCount) return { ok: false, message: "A thumbnail was just requested. Look again." };
     return { ok: true, stageRunId: id, hash };
   });
