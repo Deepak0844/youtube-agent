@@ -65,7 +65,14 @@ const MAX_STDOUT = 32 * 1024 * 1024;
 /** A film run also streams every partial message, beside the pictures it is shown: several times more output. */
 const MAX_FILM_STDOUT = 128 * 1024 * 1024;
 
-interface Exit { searches: number; stopped: string | null; code: number | null; timedOut: boolean; aborted: boolean; result: Record<string, unknown> | null; model: string | null; toolCalls: Record<string, number> }
+interface Exit { searches: number; stopped: string | null; code: number | null; timedOut: boolean; aborted: boolean; result: Record<string, unknown> | null; model: string | null; toolCalls: Record<string, number>; tooMuch: boolean; seen: Map<string, { model: string; usage: Record<string, unknown> }> }
+
+/** A run with no result line (stopped, cancelled, timed out, cut off): its use from the replies seen while it ran, not $0. */
+function liveUsage(exit: Exit): EngineUsage {
+  const sum = (k: string) => [...exit.seen.values()].reduce((a, s) => a + num(s.usage[k]), 0);
+  const usd = [...exit.seen.values()].reduce((a, s) => a + (usdOf(s.model, s.usage) ?? 0), 0) + exit.searches * SEARCH_USD;
+  return { inputTokens: sum("input_tokens"), outputTokens: sum("output_tokens"), cacheReadTokens: sum("cache_read_input_tokens"), cacheCreationTokens: sum("cache_creation_input_tokens"), costUsdEquiv: usd };
+}
 
 const ENGINE_TOOL = /^mcp__engine__([a-z_]{1,40})$/;
 
@@ -77,6 +84,7 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
     let timedOut = false;
     let aborted = false;
     let stopped: string | null = null;
+    let tooMuch = false;
     let replies = 0;
     let searches = 0;
     // The reply being streamed. Claude Code's `assistant` lines repeat the reply's starting usage (a few output tokens) and
@@ -84,7 +92,10 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
     // former let a Rs 400 film spend Rs 460.
     let streamed = false;
     let live: { id: string; model: string; usage: Record<string, unknown>; chars: number } | null = null;
+    // Every reply's latest figures, kept so a run with no result line (stopped, cancelled, timed out) still records its use.
+    const seen = new Map<string, { model: string; usage: Record<string, unknown> }>();
     const see = (reply: { id: string; model: string; usage: Record<string, unknown>; chars: number; searches?: number }) => {
+      if (!reply.searches) seen.set(reply.id, { model: reply.model, usage: reply.usage });
       if (!watch || stopped) return;
       stopped = watch(reply);
       if (stopped) killGroup();
@@ -119,9 +130,11 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
     // never leaves Claude running unseen. If the process cannot be tracked, it is stopped at once.
     let startedAtEpoch = Math.floor(started / 1000);
     let registered = false;
+    // The close handler waits for this, so a Claude that ends before its row is written still has the row removed.
+    let registering: Promise<void> = Promise.resolve();
     if (child.pid && d.registry) {
       const pid = child.pid;
-      void (async () => {
+      registering = (async () => {
         const info = await readProcInfo(pid);
         if (!info) return; // already gone
         startedAtEpoch = info.startedAtEpoch;
@@ -131,7 +144,7 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
     }
     child.stdout.on("data", (c: Buffer) => {
       size += c.length;
-      if (size > (d.maxStdoutBytes ?? (args.includes("--include-partial-messages") ? MAX_FILM_STDOUT : MAX_STDOUT))) { killGroup(); return; }
+      if (size > (d.maxStdoutBytes ?? (args.includes("--include-partial-messages") ? MAX_FILM_STDOUT : MAX_STDOUT))) { tooMuch = true; killGroup(); return; }
       buf += c.toString("utf8");
       let nl: number;
       while ((nl = buf.indexOf("\n")) >= 0) {
@@ -166,8 +179,9 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
     child.on("close", (code) => {
       clearTimeout(timer);
       signal.removeEventListener("abort", onAbort);
-      if (child.pid && d.registry && registered) void d.registry.unregister(child.pid, startedAtEpoch).catch(() => undefined);
-      resolve({ code, timedOut, aborted, stopped, result, model, toolCalls, searches });
+      const pid = child.pid;
+      void registering.then(() => (pid && d.registry && registered ? d.registry.unregister(pid, startedAtEpoch) : undefined)).catch(() => undefined);
+      resolve({ code, timedOut, aborted, stopped, result, model, toolCalls, searches, seen, tooMuch });
     });
     child.stdin.on("error", () => undefined);
     child.stdin.end(prompt);
@@ -205,11 +219,11 @@ export async function runEngine(d: EngineDeps, req: EngineRequest): Promise<Engi
     // A resumed session's total_cost_usd also holds its earlier runs, so a resumed run is priced from its own tokens.
     // A model without a price keeps the total: too high is safer than nothing for a limit.
     const ownUsd = req.session?.resume && u ? usdOf(exit.model ?? req.model ?? "", u) : null;
-    const usage: EngineUsage = {
+    const usage: EngineUsage = r ? {
       inputTokens: num(u?.input_tokens), outputTokens: num(u?.output_tokens), costUsdEquiv: ownUsd === null ? num(r?.total_cost_usd) : ownUsd + exit.searches * SEARCH_USD,
       ...(u && Object.hasOwn(u, "cache_read_input_tokens") ? { cacheReadTokens: num(u.cache_read_input_tokens) } : {}),
       ...(u && Object.hasOwn(u, "cache_creation_input_tokens") ? { cacheCreationTokens: num(u.cache_creation_input_tokens) } : {}),
-    };
+    } : liveUsage(exit);
     const details: EngineRunDetails = { model: exit.model, durationMs: r && Object.hasOwn(r, "duration_ms") ? Math.round(num(r.duration_ms)) : null, durationApiMs: r && Object.hasOwn(r, "duration_api_ms") ? Math.round(num(r.duration_api_ms)) : null, toolCalls: exit.toolCalls };
     const turns = num(r?.num_turns);
     const end = async (status: "succeeded" | "failed" | "killed", message: string | null, ok?: EngineResult): Promise<EngineResult> => {
@@ -239,6 +253,7 @@ export async function runEngine(d: EngineDeps, req: EngineRequest): Promise<Engi
     if (r?.is_error === true && isLoginProblem(text)) return end("failed", `${LOGIN_MESSAGE.replace(/\.$/, "")}, then run the step again.`);
     if (r?.subtype === "error_max_turns") return end("failed", "Claude used all its turns without finishing.");
     // No result line at all: Claude was cut off (app restart, laptop sleep, crash), not a Claude-side error. Say so, and that Run again is safe.
+    if (!r && exit.tooMuch) return end("failed", "Claude wrote more than the app allows for one run, so the run was stopped. Press Run again; if it happens again, ask for a smaller step.");
     if (!r) return end("failed", "Claude Code was cut off before it finished (the app restarted, the computer slept, or it crashed). Press Run again.");
     if (r.is_error === true || r.subtype !== "success" || exit.code !== 0) return end("failed", "Claude Code stopped with an error.");
     return end("succeeded", null, { ok: true, text, usage, turns, workDir: ws.workDir });
