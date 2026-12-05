@@ -131,7 +131,7 @@ describe("runFilm", () => {
   });
 
   it("a failed first run keeps what was spent and its session, so Retry does not pay for the research again", async () => {
-    const w = world({ ai: (r, n) => (n === 1 ? { ok: false, limit: false, message: "Stopped: this film reached about ₹410, over its ₹400 limit.", usd: 3.8 } : undefined) });
+    const w = world({ ai: (r, n) => (n === 1 ? { ok: false, limit: false, message: "Stopped: this film reached about ₹410, over its ₹400 limit.", usd: 3.8, turns: 12 } : undefined) });
     const s = newFilmState(brief);
     expect(await runFilm(w.deps, s)).toEqual({ status: "failed", message: "Stopped: this film reached about ₹410, over its ₹400 limit." });
     expect(s.spentUsd).toBeCloseTo(3.8);
@@ -139,6 +139,28 @@ describe("runFilm", () => {
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting" });
     expect(w.runs[1]!.session).toEqual({ id: w.runs[0]!.session.id, resume: true });
     expect(w.runs[1]!.keepWork).toBe(true);
+  });
+
+  it("a first run that never reached Claude (no turns, no usage) starts a new session next time", async () => {
+    const w = world({ ai: (r, n) => (n === 1 ? { ok: false, limit: false, message: "Claude Code stopped with an error.", usd: 0 } : undefined) });
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    expect(s.session).toBeUndefined();
+    await runFilm(w.deps, s);
+    expect(w.runs[1]!.session.resume).toBe(false);
+  });
+
+  it("a run refused before it starts (over the limit) keeps the cut-off step open, so Allow more carries on", async () => {
+    const w = world({ ai: (r, n) => (n === 2 ? { ok: false, limit: true, resumeAt: new Date("2026-11-30T10:00:00Z"), usd: 1 } : n === 3 ? { ok: false, limit: false, notStarted: true, message: "Stopped: over its ₹400 limit.", usd: 0 } : undefined) });
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "paused" });
+    const rows = s.rows.length;
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "failed", message: "Stopped: over its ₹400 limit." });
+    expect(s.open).toBe("build");
+    expect(s.rows).toHaveLength(rows);
+    await runFilm(w.deps, s);
+    expect(w.runs.at(-1)!.prompt).toContain("You were stopped part way");
   });
 
   it("a failed first run whose session Claude says is gone starts a new one next time", async () => {

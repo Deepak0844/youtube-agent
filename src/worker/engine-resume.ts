@@ -20,6 +20,7 @@ export async function resumeLimitedSteps(db: pg.Pool, queue: EnqueueOnly, reader
       if (!row) continue;
       const r = await rerunStage(db, queue, due.videoId, row.name as StageName, readers);
       if (r.enqueued.length + r.enqueueFailed.length > 0) queued += 1;
+      else if (r.held) await unmarkResumed(db, due.runId); // held back by the breaker: try again at a later sweep
     } catch (e) {
       // Not live any more, already running, or nothing to redo: nothing to resume. Anything else (a database blip) gives
       // the run back, so the next sweep tries again instead of leaving the film paused for ever.

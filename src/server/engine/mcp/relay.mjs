@@ -33,7 +33,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       // whole run times out. A notification (no id) needs no answer.
       let id;
       try { id = JSON.parse(line)?.id; } catch { /* not JSON: nothing to answer */ }
-      if (typeof id === "string" || typeof id === "number") process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32603, message: "The app's tool did not answer (it timed out or the worker stopped). Try the tool again, or finish without it." } }) + "\n");
+      if (typeof id === "string" || typeof id === "number") process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32603, message: "The app's tool did not answer (it timed out or the worker stopped). It may still be running: check its result files before trying again, or finish without it." } }) + "\n");
     }
   });
 });

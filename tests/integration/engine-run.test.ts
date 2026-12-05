@@ -91,6 +91,16 @@ describe("runEngine", () => {
     expect(await row(v)).toMatchObject({ status: "killed", error: "Stopped: over the limit." });
   });
 
+  it("a stopped run records what it used from the replies seen, not $0", async () => {
+    const v = await video();
+    let n = 0;
+    await runEngine(deps(), req(v, { mode: "spend" }, { kind: "film", watch: () => (++n >= 2 ? "Stopped: over the limit." : null) }));
+    const r = await row(v);
+    expect(r.status).toBe("killed");
+    expect(Number(r.input_tokens) + Number(r.output_tokens)).toBeGreaterThan(0);
+    expect(Number(r.cost)).toBeGreaterThan(0);
+  });
+
   // Captured from Claude Code 2.1.332 against a fake API that reports 50,000 output tokens. The `assistant` lines carry only
   // the reply's starting figure (3) and one block each; the real figure comes in message_delta. A film that read the former
   // passed its Rs 400 limit and spent Rs 460 (2026-11-30).

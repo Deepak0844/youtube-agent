@@ -187,7 +187,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     },
     async ai(r) {
       const over = overLimit(state.spentUsd, rate, film.limitInr);
-      if (over) return { ok: false, limit: false, message: over, usd: 0 };
+      if (over) return { ok: false, limit: false, notStarted: true, message: over, usd: 0 };
       ctx.log(`AI: ${r.step}`);
       progress.step(r.step);
       const scratch = await mkdtemp(path.join(tmpdir(), "mango-seed-"));

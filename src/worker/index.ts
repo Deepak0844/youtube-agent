@@ -166,7 +166,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const shutdown = () => {
         if (exiting) return;
         exiting = true;
-        void Promise.all([worker.stop(), instagram.stop()]).then(() => process.exit(0), () => process.exit(1));
+        // The single-worker lock holds a pool connection: it goes back first, or the pool's close waits for it until the deadline.
+        void single.release().then(() => Promise.all([worker.stop(), instagram.stop()])).then(() => process.exit(0), () => process.exit(1));
       };
       process.on("SIGINT", shutdown);
       process.on("SIGTERM", shutdown);

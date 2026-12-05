@@ -26,7 +26,7 @@ export interface AiRequest {
 export type AiOutcome =
   | { ok: true; usd: number; usage: EngineUsage; turns: number }
   | { ok: false; limit: true; resumeAt: Date; usd: number; usage?: EngineUsage; turns?: number }
-  | { ok: false; limit: false; message: string; noSession?: boolean; usd: number; usage?: EngineUsage; turns?: number };
+  | { ok: false; limit: false; message: string; noSession?: boolean; notStarted?: boolean; usd: number; usage?: EngineUsage; turns?: number };
 
 export interface FilmDeps {
   ai(r: AiRequest): Promise<AiOutcome>;
@@ -112,6 +112,14 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
     const asked = !resume && step !== "treatment" ? `${PROMPTS.here(s.brief.style)}\n\n${PROMPTS.reread}\n\n${task}` : task;
     const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: step === "treatment", inputs: inputs(), keepWork: resume });
+    // Refused before anything started (the film is over its limit): nothing changed, so the open step and its session stay
+    // as they were and the next try still carries on where the cut-off run stopped.
+    if (!r.ok && !r.limit && r.notStarted) {
+      if (!resume) delete s.session;
+      s.open = interrupted ? step : null;
+      await deps.save(s);
+      throw new Stop({ status: "failed", message: r.message });
+    }
     s.spentUsd += r.usd;
     const u = r.usage; // a stopped run reports what it used too
     s.rows.push({ step, minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
@@ -120,7 +128,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         s.open = null;
         // Claude saves the session even for a run cut off part way (limit, time, error): only when it says the session is gone
         // does the next try start a new one. Keeping it means Retry does not pay for the research again.
-        if (r.noSession) delete s.session;
+        // A first run with no turn and no usage never reached Claude, so it saved no session either.
+        if (r.noSession || (!resume && !r.turns && !r.usage)) delete s.session;
         await deps.save(s);
         throw new Stop({ status: "failed", message: r.message });
       }
@@ -155,7 +164,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
 
   try {
     if (!s.done.includes("treatment")) {
-      // s.shapeFix is set only while a repair run is open (it was stopped part way): resume that, do not research again.
+      // s.shapeFix is set once the plan has failed its shape check (a repair is open or failed): Retry repairs again, at most one
+      // repair per try, and never researches again.
       if (!s.shapeFix) {
         await ai("treatment", PROMPTS.treatment(s.brief.style, s.brief));
         await need("film/FACTS.md");
