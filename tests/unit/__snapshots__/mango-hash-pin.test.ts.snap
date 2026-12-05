@@ -1,0 +1,47 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Mango input hashes stay the same > short, wide, 3D, sent back and forced 1`] = `
+{
+  "draft": "9f049855c231162bee8ce498fc469743fe8a380339d46570828e07b1739491ed",
+  "look": "e8773f963124ab2ff08b0f6952b2bb821318bfef5973bf4ef7914956ee9c5c5f",
+  "qa": "90f1c18f701c2ac6a926def358e10ea368227a06bf7ade9758cc356f15bc935c",
+  "render": "56a06c2a70dde649bfbd65a3c51cb74ca2566e18b4fa23910b0cfe7b7998b2fc",
+}
+`;
+
+exports[`Mango input hashes stay the same > short, wide, 3D, sent back and forced 2`] = `
+{
+  "draft": "5a3d040bf69c580d1458d22bdcd623eecd6d878b194715ca775f00933106f664",
+  "look": "869e7b2f11a655737288813c554879d7a6648f6317e50daa54ece1ea4b160b2b",
+  "qa": "3f822cca01b8d14e058d76554a976e47a1dcf9bc8888e549eaa013820527b81e",
+  "render": "88bbf6ac4457199a6f85deeff98a1596816a4dd16da61683a631280270fdcc09",
+}
+`;
+
+exports[`Mango input hashes stay the same > short, wide, 3D, sent back and forced 3`] = `
+{
+  "draft": "9f049855c231162bee8ce498fc469743fe8a380339d46570828e07b1739491ed",
+  "look": "19522409a79bcbfb4effbb58ba9a004eee9cd0adf7dc8e92d94b3720b760f37e",
+  "qa": "18981e138c860ca7ae9e29b558a1743e4f26302d83c1f22c26811a8ffd8e37cb",
+  "render": "0edca0c53b723a7197a71474517f305e0828c9de8d241ecc228ea15b422946d2",
+}
+`;
+
+exports[`Mango input hashes stay the same > short, wide, 3D, sent back and forced 4`] = `
+{
+  "draft": "9c1a2c2e2b1422cb25b85e047d75cf8e0c17b27952d799b4db18d05881c6cdc1",
+  "look": "1294164b700df6ff45d2601c0a7fce3edf544088d5a581a536c3fa02423d9eb3",
+  "qa": "7e19c013ba8e91c8d1b38699344df4d3848216d78cdbed845ad6b4993923007e",
+  "render": "24d8676279295cb3d2849d0c29f102a44d5250b4fb1306021d0ee83b74224f5f",
+}
+`;
+
+exports[`Mango input hashes stay the same > the first action of a new film is the same 1`] = `
+[
+  {
+    "inputHash": "9f049855c231162bee8ce498fc469743fe8a380339d46570828e07b1739491ed",
+    "kind": "enqueue",
+    "stage": "draft",
+  },
+]
+`;

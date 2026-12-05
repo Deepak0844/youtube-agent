@@ -27,7 +27,7 @@ const queue = { enqueue: async (id: string, fence: number, seq: number) => (queu
 
 /** A tsx video whose draft step was stopped by the limit, resuming at `resumeAt`. */
 async function paused(resumeAt: Date): Promise<{ videoId: string }> {
-  const v = await createVideoRow(db.pool, { format: "short", kind: "tsx", language: "en", topic: "engine" });
+  const v = await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "engine" });
   const stageRunId = await insertQueuedStage(db.pool, { videoId: v.id, name: "draft", inputHash: "h0" });
   await db.pool.query("update stage_runs set status = 'failed', result = '{\"error\":\"Claude limit reached.\"}'::jsonb where id = $1", [stageRunId]);
   const r = await startEngineRun(db.pool, { videoId: v.id, stageRunId, kind: "research" });

@@ -9,12 +9,9 @@ import {
   ACTIVE_STATUSES,
   expectedInputHash,
   FORCE_RERUN_STAGES,
-  FORCE_RERUN_LONG_ONLY,
-  ttsRerunProblem,
   nextActions,
   routeFor,
   chainPrev,
-  OFF_CHAIN_STAGES,
   type Action,
   type ContentKindName,
   type PipelineView,
@@ -23,7 +20,6 @@ import {
 } from "@/server/core/pipeline-plan";
 import type { StageQueue } from "@/server/queue/job-queue";
 import { admitStage, releaseProbe } from "@/server/db/breakers";
-import { resolveRoute } from "@/server/db/media-registry";
 import { getSetting } from "@/server/db/settings";
 import { cancelQueuedStage, requestCancel } from "@/server/db/stages";
 import { gateWaitInput, notifySafe, type NotifySend, type TransitionInput } from "@/server/db/notify";
@@ -50,8 +46,6 @@ export interface PipelineReaders {
   filmFeedback?(db: pg.PoolClient, videoId: string): Promise<string | null>;
   /** 3D films: "<number of test-picture send-backs>:<newest note>", or null. */
   lookFeedback?(db: pg.PoolClient, videoId: string): Promise<string | null>;
-  /** Long videos: the note on the newest outline send-back, or null. Optional: readers without it mean "never sent back". */
-  outlineFeedback?(db: pg.PoolClient, videoId: string): Promise<string | null>;
 }
 export const NO_DECISIONS: PipelineReaders = {
   approvedGates: async () => new Set<GateId>(),
@@ -68,8 +62,6 @@ export interface AdvanceResult {
   action: Action | null;
   /** set when the breaker for the next stage is open ("paused: breaker open until <time>") */
   held?: BreakerHold;
-  /** forced narration only: the voice route it was allowed under */
-  routed?: { provider: string; voice: string };
 }
 
 interface VideoLocked {
@@ -96,15 +88,6 @@ interface VideoLocked {
 
 const VIDEO_LOCK_COLS = "id, format, kind, kind_origin, language, topic, notes, style, caption_style, status, stage_nonces, length_min_minutes, length_max_minutes, derived_from, derive_from_scene, derive_to_scene";
 
-/** The finished content of a long video a clip is made from. A new version of any of these makes the derived short stale. */
-export const DERIVE_SOURCE_KINDS = ["script", "scenes", "beats", "evidence", "narration", "captions"] as const;
-
-async function derivedSourceDigest(c: pg.PoolClient, sourceId: string | null): Promise<string> {
-  if (!sourceId) return "gone";
-  const r = await c.query<{ kind: string; sha256: string }>("select distinct on (kind) kind, sha256 from video_content where video_id = $1 and kind = any($2::text[]) order by kind, version desc", [sourceId, [...DERIVE_SOURCE_KINDS]]);
-  return sha256Hex(canonicalJson(Object.fromEntries(r.rows.map((x) => [x.kind, x.sha256]))));
-}
-
 async function lockVideo(c: pg.PoolClient, videoId: string): Promise<VideoLocked> {
   const r = await c.query<VideoLocked>(`select ${VIDEO_LOCK_COLS} from videos where id = $1 for update`, [videoId]);
   const v = r.rows[0];
@@ -118,14 +101,7 @@ async function buildView(c: pg.PoolClient, v: VideoLocked, readers: PipelineRead
     [v.id],
   );
   const shas: PipelineView["content"] = {};
-  let paid = false;
-  for (const row of content.rows) {
-    shas[row.kind] = row.sha256;
-    if (row.kind === "cost_plan") {
-      const items = (row.body as { items?: unknown } | null)?.items;
-      paid = Array.isArray(items) && items.length > 0;
-    }
-  }
+  for (const row of content.rows) shas[row.kind] = row.sha256;
   const runsQ = await c.query<{ name: string; status: RunStatus; input_hash: string }>(
     "select distinct on (name) name, status, input_hash from stage_runs where video_id = $1 order by name, created_at desc, id desc",
     [v.id],
@@ -140,13 +116,11 @@ async function buildView(c: pg.PoolClient, v: VideoLocked, readers: PipelineRead
     kind: v.kind,
     film,
     format: v.format,
-    flags: { requireEvidence, paidGeneration: paid, ...(v.derive_from_scene !== null ? { derived: true } : {}), ...(film3d ? { film3d: true } : {}) },
+    flags: { requireEvidence, ...(film3d ? { film3d: true } : {}) },
     // A long video's chosen length range is part of its parameters (a short adds nothing, so every short hash stays what it was).
     paramsHash: sha256Hex(canonicalJson({ format: v.format, kind: v.kind_origin ?? v.kind, language: v.language, topic: v.topic, notes: v.notes, ...(v.format === "long" ? { length: [v.length_min_minutes, v.length_max_minutes] } : {}), ...(v.derive_from_scene !== null ? { derive: [v.derived_from, v.derive_from_scene, v.derive_to_scene] } : {}), ...(filmRow?.shape === "ladder" || filmRow?.shape === "story" ? { script: [filmRow.shape, filmRow.niche, filmRow.hook, ...(filmRow.theme ? [filmRow.theme] : [])] } : {}) })),
-    ...(v.derive_from_scene !== null ? { derivedSource: await derivedSourceDigest(c, v.derived_from) } : {}),
     feedback: film && readers.filmFeedback ? await readers.filmFeedback(c, v.id) : await readers.feedback(c, v.id),
     ...(film3d && readers.lookFeedback ? { lookFeedback: await readers.lookFeedback(c, v.id) } : {}),
-    ...(v.format === "long" && readers.outlineFeedback ? { outlineFeedback: await readers.outlineFeedback(c, v.id) } : {}),
     content: shas,
     runs,
     approved: await readers.approvedGates(c, v.id),
@@ -296,11 +270,9 @@ export const localVoiceUrl = async (db: pg.Pool | pg.PoolClient): Promise<string
  */
 export async function forceRerunStage(db: pg.Pool, queue: EnqueueOnly, videoId: string, stage: StageName, readers: PipelineReaders = NO_DECISIONS): Promise<AdvanceResult> {
   if (!FORCE_RERUN_STAGES.includes(stage)) throw new Error("force_rerun_not_allowed");
-  let routed: { provider: string; voice: string } | undefined;
   const decided = await inTx(db, async (c) => {
     const v = await lockVideo(c, videoId);
     if (!LIVE_VIDEO.includes(v.status)) throw new Error(`video is ${v.status}`);
-    if (FORCE_RERUN_LONG_ONLY.includes(stage) && v.format !== "long") throw new Error("force_rerun_not_allowed");
     const view = await buildView(c, v, readers);
     const plan = routeFor(view);
     const idx = plan.findIndex((s) => s.stage === stage);
@@ -313,17 +285,10 @@ export async function forceRerunStage(db: pg.Pool, queue: EnqueueOnly, videoId: 
     for (const step of plan.slice(0, idx + 1)) {
       const r = view.runs[step.stage];
       if (r?.status !== "succeeded" || r.inputHash !== expectedInputHash(view, step.stage, prevHash)) throw new Error("pipeline_not_settled");
-      if (!OFF_CHAIN_STAGES.includes(step.stage)) prevHash = r.inputHash;
+      prevHash = r.inputHash;
     }
     const earlier = chainPrev(plan, idx); // none when the route starts with this step (a Mango film: only the check)
     if ((await c.query("select 1 from uploads where video_id = $1 and status <> 'upload_failed' limit 1", [videoId])).rowCount) throw new Error("force_rerun_uploaded");
-    if (stage === "tts") {
-      const route = await resolveRoute(c, "voice", { format: v.format, videoKind: v.kind });
-      const localUrl = route?.provider === "local_openai" ? await localVoiceUrl(c) : null;
-      const problem = ttsRerunProblem(route?.provider, localUrl);
-      if (problem) throw new Error(`voice_problem:${problem}`);
-      routed = { provider: route!.provider, voice: route!.voice ?? "" };
-    }
     const nonce = uuidv7();
     await c.query("update videos set stage_nonces = stage_nonces || jsonb_build_object($2::text, $3::text) where id = $1", [videoId, stage, nonce]);
     const want = expectedInputHash({ ...view, nonces: { ...view.nonces, [stage]: nonce } }, stage, earlier ? view.runs[earlier.stage]!.inputHash : null);
@@ -334,7 +299,7 @@ export async function forceRerunStage(db: pg.Pool, queue: EnqueueOnly, videoId: 
     await c.query("update videos set status = 'active', updated_at = now() where id = $1", [videoId]);
     return { created: [{ id, inputHash: want }], held: undefined as BreakerHold | undefined };
   });
-  return { ...(await deliver(queue, decided.created)), ...(routed && { routed }), action: null, ...(decided.held ? { held: decided.held } : {}) };
+  return { ...(await deliver(queue, decided.created)), action: null, ...(decided.held ? { held: decided.held } : {}) };
 }
 
 /**

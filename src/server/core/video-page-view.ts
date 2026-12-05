@@ -1,6 +1,5 @@
 import type { GateId } from "@/server/core/gates";
-import { FORCE_RERUN_LONG_ONLY, FORCE_RERUN_STAGES, ttsRerunProblem, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
-import { microToUsd } from "@/server/core/llm-catalog";
+import { FORCE_RERUN_STAGES, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
 
 // Pure view-model for the video page (/videos/[id]). No IO: tab parsing, the stage strip's plain words, the time estimate
 // rule, and the QA findings shape. Nothing here invents a number: no estimate unless there are enough past runs.
@@ -42,10 +41,10 @@ const LOG_CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2
 export const logTime = (at: Date): string => LOG_CLOCK.format(at);
 
 export const STAGE_LABELS: Record<StageName, string> = {
-  outline: "Outline", draft: "Draft", look: "Test pictures", pictures: "Pictures", build: "Build", generate: "Generate", tts: "Narration", render: "Render", tsx_author: "Code scene", voice: "Voice", sfx: "Sound", qa: "Check", thumbnail: "Thumbnail", seo: "Titles", reply_drafts: "Reply drafts",
+  draft: "Draft", look: "Test pictures", render: "Render", qa: "Check", thumbnail: "Thumbnail", seo: "Titles", reply_drafts: "Reply drafts",
 };
 const VERB: Record<StageName, string> = {
-  outline: "Planning the outline", draft: "Drafting", look: "Making test pictures", pictures: "Finding pictures", build: "Building", generate: "Generating", tts: "Recording narration", render: "Rendering", tsx_author: "Writing and rendering the code scene", voice: "Mixing voice", sfx: "Adding sound", qa: "Checking quality", thumbnail: "Drawing the thumbnail", seo: "Writing titles", reply_drafts: "Drafting replies",
+  draft: "Drafting", look: "Making test pictures", render: "Rendering", qa: "Checking quality", thumbnail: "Drawing the thumbnail", seo: "Writing titles", reply_drafts: "Drafting replies",
 };
 
 /** Samples needed before a time estimate is shown. */
@@ -140,20 +139,9 @@ export function headline(views: readonly StageView[], status: string): string {
 export const rerunOffered = (runStatus: RunStatus | undefined, videoStatus: string): boolean =>
   (runStatus === "failed" || runStatus === "cancelled") && (videoStatus === "active" || videoStatus === "waiting");
 
-/** "Re-run this step" is offered for a finished free step (render, voice, sfx, qa; the code scene of a long video, which reuses its saved chapters; tts only while the current voice route is free) of a live video with nothing running and no upload. */
-export const forceRerunOffered = (stage: StageName, runStatus: RunStatus | undefined, videoStatus: string, anyActive = false, hasUpload = false, voiceProvider?: string | null, localUrl?: string | null, format?: "short" | "long"): boolean =>
-  FORCE_RERUN_STAGES.includes(stage) && (!FORCE_RERUN_LONG_ONLY.includes(stage) || format === "long") && (stage !== "tts" || ttsRerunProblem(voiceProvider, localUrl) === null) && runStatus === "succeeded" && (videoStatus === "active" || videoStatus === "waiting") && !anyActive && !hasUpload;
-
-export interface VoiceId { provider: string; voice: string }
-/** The narration voice setting no longer matches the voice that made the narration. Unknown stored voice (old rows) is never "changed". */
-export const voiceChanged = (stored: VoiceId | null, current: VoiceId | null): boolean =>
-  stored !== null && current !== null && (stored.provider !== current.provider || (current.voice !== "" && stored.voice !== current.voice)); // route without a named voice (edge default): provider only
-
-/** What a re-run costs: only the cost plan knows; the generate step is the one paid step it lists. */
-export function rerunCostNote(stage: StageName, planTotalMicroUsd: number | null): string {
-  if (stage !== "generate") return "Not part of the cost plan: no paid items.";
-  return planTotalMicroUsd && planTotalMicroUsd > 0 ? `Costs up to $${microToUsd(planTotalMicroUsd)} (the cost plan's paid items).` : "No paid items in the cost plan.";
-}
+/** "Re-run this step" is offered for a finished free step (the check) of a live video with nothing running and no upload. */
+export const forceRerunOffered = (stage: StageName, runStatus: RunStatus | undefined, videoStatus: string, anyActive = false, hasUpload = false): boolean =>
+  FORCE_RERUN_STAGES.includes(stage) && runStatus === "succeeded" && (videoStatus === "active" || videoStatus === "waiting") && !anyActive && !hasUpload;
 
 export type Severity = "info" | "warn" | "block";
 export interface QaFinding {
@@ -206,15 +194,3 @@ export function scriptSuggestion(result: unknown): { kind: string; name: string;
 export const CHAPTER_DRAW_MINUTES = 19;
 export const CHAPTER_DRAW_INR = 370;
 
-/** For a long code-scene video's script: how many chapters will be drawn (the chapter number in the beat ids c1_b1, c2_b1 ...) and what that takes, in plain words. Null when no beat names a chapter. */
-export function longDrawNote(beats: ReadonlyArray<{ id: string }>): string | null {
-  const chapters = new Set<number>();
-  for (const b of beats) {
-    const m = /^c(\d{1,2})_/.exec(b.id);
-    if (m) chapters.add(Number(m[1]));
-  }
-  const n = chapters.size;
-  if (n === 0) return null;
-  const hours = (n * CHAPTER_DRAW_MINUTES) / 60;
-  return `Approving this script starts the drawing: ${n} chapters, one Claude run each. Nothing is billed here (it uses your Claude subscription), but plan for about ${hours.toFixed(1)} hours and about \u20B9${(n * CHAPTER_DRAW_INR).toLocaleString("en-IN")} of usage at API prices. A usage limit pauses it and finished chapters are kept. This is an estimate from earlier runs.`;
-}

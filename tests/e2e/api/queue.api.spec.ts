@@ -163,7 +163,7 @@ test.describe("publish", () => {
   });
 });
 
-test.describe("parked stages, breaker, uploads, cancel, dry run", () => {
+test.describe("parked stages, breaker, uploads, cancel", () => {
   test("resolving a parked step needs a session, the dollar figure the page showed and the billing check", async ({ request }) => {
     const { stageId, videoId } = await seedParked(`parked-${stamp()}`);
     const token = await mintSession();
@@ -203,16 +203,5 @@ test.describe("parked stages, breaker, uploads, cancel, dry run", () => {
     expect(await succeeded(await requeue({ origin: ORIGIN }, id))).toBe(false);
     expect(await succeeded(await requeue({ cookie: token, origin: ORIGIN }, id))).toBe(false); // no such upload
     expect(await succeeded(await requeue({ cookie: token, origin: ORIGIN }, "not-a-uuid"))).toBe(false);
-  });
-
-  test("the dry run does not exist in a production build without ENGINE_DRY_RUN: 404, no video made", async ({ request }) => {
-    const token = await mintSession();
-    const before = await count("select count(*)::int as n from videos where notes = 'dry run'");
-    const withSession = await post(request, "startDryRunAction", {}, { cookie: token, origin: ORIGIN });
-    expect(await succeeded(withSession)).toBe(false);
-    expect(withSession.status()).toBe(404);
-    const anon = await post(request, "startDryRunAction", {}, { origin: ORIGIN });
-    expect(await succeeded(anon)).toBe(false);
-    expect(await count("select count(*)::int as n from videos where notes = 'dry run'")).toBe(before);
   });
 });

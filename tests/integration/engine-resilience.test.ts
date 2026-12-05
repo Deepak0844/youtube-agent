@@ -1,6 +1,6 @@
 import { POLICY_DEFAULTS } from "@/server/core/policy";
 import { UPLOAD_CAPS } from "@/server/core/publish-rules";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
@@ -16,6 +16,7 @@ import { cancelVideoById, decideGate, sendUploadAgain, type Queues } from "@/ser
 import { createEventBus } from "@/server/queue/event-bus";
 import { createEventStream } from "@/server/queue/event-stream";
 import { withTestDb, type TestDb } from "../support/db";
+import { FAKE_RENDER_CALLS } from "../support/fake-mango-stages";
 import {
   counts, killAllEngineWorkers, openWorld, ownerStep, refusalGuard, uploadState, prepareEngineTables, runToUploaded, supervise, uploadStatus, violations, waitUntil, dump,
   type World,
@@ -49,15 +50,10 @@ afterAll(async () => {
 // A connected channel counts its quota against the policy budget (8000), so 5 uploads fit in a day, not the 6 of UPLOAD_CAPS.
 const DAILY_UPLOADS = Math.min(UPLOAD_CAPS.maxPerDay, Math.floor(POLICY_DEFAULTS.quotaBudget / UPLOAD_CAPS.costUnits));
 const N_LOAD = Number(process.env.ENGINE_LOAD_N ?? 30);
-const STAGES = ["draft", "pictures", "build", "generate", "tts", "render", "voice", "sfx", "qa"];
-const GATES = ["script", "cost", "video", "evidence", "publish"];
+const STAGES = ["draft", "render", "qa"];
+const GATES = ["script", "video", "evidence", "publish"];
 const q = (sql: string, args: unknown[] = []) => db.pool.query(sql, args);
 
-/** How many paid calls one undisturbed run makes: one per planned image, plus the narration. */
-async function plannedCalls(videoId: string): Promise<number> {
-  const plan = (await q("select body from video_content where video_id = $1 and kind = 'cost_plan' order by version desc limit 1", [videoId])).rows[0]?.body as { items: unknown[] };
-  return plan.items.length + 1;
-}
 const stageRow = async (videoId: string, name: string) => (await q("select id, status, fence, input_hash from stage_runs where video_id = $1 and name = $2 order by created_at desc limit 1", [videoId, name])).rows[0] as { id: string; status: string; fence: string; input_hash: string } | undefined;
 const callsFor = async (videoId: string) => (await q("select count(*)::int n from engine_calls e join spend_intents i on i.call_key = e.real_key join stage_runs s on s.id = i.stage_run_id where s.video_id = $1", [videoId])).rows[0].n as number;
 const callsAt = async (videoId: string, stage: string) => (await q("select count(*)::int n from engine_calls e join spend_intents i on i.call_key = e.real_key join stage_runs s on s.id = i.stage_run_id where s.video_id = $1 and s.name = $2", [videoId, stage])).rows[0].n as number;
@@ -84,7 +80,7 @@ describe("happy path", () => {
     const c = await counts(db.pool, videoId);
     expect(c.stageRuns).toEqual(Object.fromEntries(STAGES.map((s) => [s, 1])));
     expect((await q("select status from stage_runs where video_id = $1", [videoId])).rows.every((r) => r.status === "succeeded")).toBe(true);
-    const planned = await plannedCalls(videoId);
+    const planned = FAKE_RENDER_CALLS;
     expect(c.providerCalls).toBe(planned);
     expect((await q("select count(*)::int n from fake_provider_calls where call_key not like 'fake:upload:%'")).rows[0].n).toBe(planned);
     await expectFinished(videoId, planned);
@@ -98,9 +94,9 @@ describe("crash: SIGKILL at the five points", () => {
   // (a) before the call is reserved, (d) after settle before commit, (e) after commit before the worker moves on:
   // the restart finishes with zero repeat calls (finished calls are replayed from the intents table).
   for (const [point, stage, nth, label] of [
-    ["a", "generate", 0, "before_a_provider_call"],
-    ["d", "generate", 0, "after_settle_before_commit"],
-    ["e", "generate", 0, "after_commit_before_advance"],
+    ["a", "render", 0, "before_a_provider_call"],
+    ["d", "render", 0, "after_settle_before_commit"],
+    ["e", "render", 0, "after_commit_before_advance"],
   ] as const) {
     it(`crash_${label}_resumes_with_zero_repeat_calls`, async () => {
       const sup = supervise(w, { crash: { stage, point, nth } });
@@ -109,7 +105,7 @@ describe("crash: SIGKILL at the five points", () => {
       await runToUploaded(w, videoId);
       await sup.stop();
       expect(sup.crashes()).toBe(1); // it really died, once
-      const planned = await plannedCalls(videoId);
+      const planned = FAKE_RENDER_CALLS;
       expect(await callsFor(videoId)).toBe(planned); // exactly the planned calls: nothing repeated
       expect((await counts(db.pool, videoId)).stageRuns).toEqual(Object.fromEntries(STAGES.map((s) => [s, 1])));
       await expectFinished(videoId, planned);
@@ -123,27 +119,27 @@ describe("crash: SIGKILL at the five points", () => {
     ["c", "keep_spent_and_rerun", "after_the_provider_returned_before_settle"],
   ] as const) {
     it(`crash_${label}_parks_with_the_reservation_then_the_owner_resolves_it`, async () => {
-      const sup = supervise(w, { crash: { stage: "tts", point, nth: 0 } });
+      const sup = supervise(w, { crash: { stage: "render", point, nth: 0 } });
       await sup.current().ready();
       const videoId = await w.newVideo();
-      await runToUploaded(w, videoId, { parked: "none", until: async () => (await stageRow(videoId, "tts"))?.status === "needs_decision" });
+      await runToUploaded(w, videoId, { parked: "none", until: async () => (await stageRow(videoId, "render"))?.status === "needs_decision" });
       expect(sup.crashes()).toBe(1);
-      const parked = (await stageRow(videoId, "tts"))!;
+      const parked = (await stageRow(videoId, "render"))!;
       const d = await getDecision(db.pool, parked.id);
       expect(d).toMatchObject({ reason: "paid_call_may_have_run", maxCostMicroUsd: 1000 }); // the dollar figure is the reservation of the one line in flight
       const callsAtPark = await callsFor(videoId);
       await new Promise((r) => setTimeout(r, 1500)); // the reconciler keeps running; it must leave the parked stage alone
       expect(await callsFor(videoId)).toBe(callsAtPark);
-      expect((await stageRow(videoId, "tts"))!.status).toBe("needs_decision");
+      expect((await stageRow(videoId, "render"))!.status).toBe("needs_decision");
 
       const taken = await runToUploaded(w, videoId, { parked: choice });
       await sup.stop();
       expect(taken.filter((t) => t.kind === "parked")).toMatchObject([{ choice, ok: true }]);
       // the old call key reached the provider once; the owner's rerun is a NEW stage row with new keys
-      const planned = await plannedCalls(videoId);
-      expect(await callsAt(videoId, "tts")).toBe(2);
+      const planned = FAKE_RENDER_CALLS;
+      expect(await callsAt(videoId, "render")).toBe(planned + 1); // the parked run's one call, then a full new run
       expect(await callsFor(videoId)).toBe(planned + 1);
-      expect((await q("select count(*)::int n from stage_runs where video_id = $1 and name = 'tts'", [videoId])).rows[0].n).toBe(2);
+      expect((await q("select count(*)::int n from stage_runs where video_id = $1 and name = 'render'", [videoId])).rows[0].n).toBe(2);
       const old = (await q("select status, actual_micro_usd from spend_intents where stage_run_id = $1", [parked.id])).rows;
       expect(old.length).toBe(1);
       expect(old[0].status).toBe(choice === "release_and_rerun" ? "failed_known" : "done");
@@ -154,26 +150,25 @@ describe("crash: SIGKILL at the five points", () => {
 
 describe("stall", () => {
   it("lease_expiring_during_a_paid_call_records_the_money_once_discards_the_result_and_never_calls_twice", async () => {
-    w.setPlan({ hang: { stage: "tts", ms: 5000 } });
+    w.setPlan({ hang: { stage: "render", ms: 5000 } });
     const worker = w.spawnWorker();
     await worker.ready();
     const videoId = await w.newVideo();
-    await runToUploaded(w, videoId, { until: async () => (await callsAt(videoId, "tts")) === 1 });
-    const stuck = (await stageRow(videoId, "tts"))!;
+    await runToUploaded(w, videoId, { until: async () => (await callsAt(videoId, "render")) === 1 });
+    const stuck = (await stageRow(videoId, "render"))!;
     expect(stuck.status).toBe("running");
     await q("update stage_runs set lease_until = clock_timestamp() - interval '1 second' where id = $1", [stuck.id]);
     // the reconciler parks it (an open paid call), then the provider finally answers
-    await waitUntil(async () => (await stageRow(videoId, "tts"))!.status === "needs_decision", "stalled stage parked", 20_000);
+    await waitUntil(async () => (await stageRow(videoId, "render"))!.status === "needs_decision", "stalled stage parked", 20_000);
     await waitUntil(async () => (await q("select status from spend_intents where stage_run_id = $1", [stuck.id])).rows[0]?.status === "done", "late settle recorded", 20_000);
     await new Promise((r) => setTimeout(r, 1000));
 
-    expect(await callsAt(videoId, "tts")).toBe(1); // no second call
-    expect((await stageRow(videoId, "tts"))!.status).toBe("needs_decision"); // not committed, not retried
-    expect((await q("select count(*)::int n from video_content where video_id = $1 and kind = 'narration'", [videoId])).rows[0].n).toBe(0);
-    const dir = path.join(w.root, "videos", videoId);
-    expect(readdirSync(dir).filter((f) => f.endsWith(".wav"))).toEqual([]); // nothing promoted
+    expect(await callsAt(videoId, "render")).toBe(1); // no second call
+    expect((await stageRow(videoId, "render"))!.status).toBe("needs_decision"); // not committed, not retried
+    expect((await q("select count(*)::int n from video_content where video_id = $1 and kind = 'video'", [videoId])).rows[0].n).toBe(0);
+    expect(existsSync(path.join(w.root, "videos", videoId, "final.mp4"))).toBe(false); // nothing promoted
     const tts = (await q("select status, actual_micro_usd a from spend_intents where stage_run_id = $1", [stuck.id])).rows;
-    expect(tts).toEqual([{ status: "done", a: "1000" }]); // the fake voice charged 1000 micro-USD, recorded once
+    expect(tts).toEqual([{ status: "done", a: "1000" }]); // the fake render call charged 1000 micro-USD, recorded once
     expect(Number((await q("select reserved_micro_usd r from budgets where scope like 'day:%'")).rows[0].r)).toBe(0);
     const d = await getDecision(db.pool, stuck.id);
     expect(d).toMatchObject({ reason: "settled_late", maxCostMicroUsd: 0 });
@@ -181,7 +176,7 @@ describe("stall", () => {
     w.setPlan({});
     await runToUploaded(w, videoId, { parked: "use_result" });
     await worker.stop();
-    const planned = await plannedCalls(videoId);
+    const planned = FAKE_RENDER_CALLS;
     expect(await callsFor(videoId)).toBe(planned); // using the stored result paid for nothing again
     await expectFinished(videoId, planned);
   }, 240_000);
@@ -221,7 +216,7 @@ describe("duplicate delivery", () => {
     expect(up).toHaveLength(1);
     expect(up[0].attempt).toBe(1);
     expect((await q("select count(*)::int n from fake_provider_calls where call_key = $1", [`fake:upload:${up[0].id}`])).rows[0].n).toBe(1);
-    await expectFinished(videoId, await plannedCalls(videoId));
+    await expectFinished(videoId, FAKE_RENDER_CALLS);
   }, 240_000);
 });
 
@@ -235,41 +230,41 @@ describe("redis wipe", () => {
     await runToUploaded(w, videoId);
     await worker.stop();
     expect((await counts(db.pool, videoId)).stageRuns).toEqual(Object.fromEntries(STAGES.map((s) => [s, 1])));
-    await expectFinished(videoId, await plannedCalls(videoId));
+    await expectFinished(videoId, FAKE_RENDER_CALLS);
   }, 240_000);
 
   it("ii_a_flush_in_the_middle_of_a_run_loses_nothing_and_repeats_nothing", async () => {
-    w.setPlan({ hang: { stage: "generate", ms: 1500, nth: 1 } });
+    w.setPlan({ hang: { stage: "render", ms: 1500, nth: 1 } });
     const worker = w.spawnWorker();
     await worker.ready();
     const videoId = await w.newVideo();
-    await runToUploaded(w, videoId, { until: async () => (await callsAt(videoId, "generate")) === 2 }); // inside a paid call
+    await runToUploaded(w, videoId, { until: async () => (await callsAt(videoId, "render")) === 2 }); // inside a paid call
     await w.flushRedis();
     w.setPlan({});
     await runToUploaded(w, videoId);
     await worker.stop();
     expect((await counts(db.pool, videoId)).stageRuns).toEqual(Object.fromEntries(STAGES.map((s) => [s, 1])));
-    await expectFinished(videoId, await plannedCalls(videoId));
+    await expectFinished(videoId, FAKE_RENDER_CALLS);
   }, 240_000);
 
   it("iii_a_video_parked_at_a_gate_survives_a_flush_and_an_approval_during_the_outage_still_advances_it", async () => {
     const worker = w.spawnWorker();
     await worker.ready();
     const videoId = await w.newVideo();
-    await runToUploaded(w, videoId, { skipGates: ["cost"], until: async () => (await readNextAction(db.pool, videoId, approvalReaders))?.kind === "wait_gate" && (await readNextAction(db.pool, videoId, approvalReaders) as { gate: string }).gate === "cost" });
+    await runToUploaded(w, videoId, { skipGates: ["video"], until: async () => (await readNextAction(db.pool, videoId, approvalReaders))?.kind === "wait_gate" && (await readNextAction(db.pool, videoId, approvalReaders) as { gate: string }).gate === "video" });
     await w.flushRedis();
     // The owner approves while the queue is unreachable: the approval is recorded, the enqueue fails, the worker's sweep carries on.
     const down: Queues = {
       stage: { enqueue: async () => { throw new Error("redis is down"); } },
       upload: { enqueueUpload: async () => { throw new Error("redis is down"); } },
     };
-    const live = (await liveGateHash(db.pool, videoId, "cost"))!;
-    const r = await decideGate(db.pool, down, w.session, { videoId, gate: "cost", seenHash: live.hash, seenVersions: versionsKey(live.versions), note: undefined }, "approve", { root: w.root });
+    const live = (await liveGateHash(db.pool, videoId, "video"))!;
+    const r = await decideGate(db.pool, down, w.session, { videoId, gate: "video", seenHash: live.hash, seenVersions: versionsKey(live.versions), note: undefined, captionsChecked: true }, "approve", { root: w.root });
     expect(r.ok).toBe(true);
     await runToUploaded(w, videoId);
     await worker.stop();
     expect((await counts(db.pool, videoId)).stageRuns).toEqual(Object.fromEntries(STAGES.map((s) => [s, 1])));
-    await expectFinished(videoId, await plannedCalls(videoId));
+    await expectFinished(videoId, FAKE_RENDER_CALLS);
   }, 240_000);
 
   it("iv_a_live_feed_client_reconnects_with_its_last_id_and_sees_no_gap_and_no_duplicate", async () => {
@@ -298,9 +293,9 @@ describe("redis wipe", () => {
       await worker.ready();
       const videoId = await w.newVideo();
       const first = open(await latestEventId(db.pool), seen[0]!);
-      await runToUploaded(w, videoId, { until: async () => seen[0]!.length >= 6 });
+      await runToUploaded(w, videoId, { until: async () => seen[0]!.length >= 3 });
       await w.flushRedis(); // the wake-up channel is wiped under a connected client
-      await runToUploaded(w, videoId, { until: async () => seen[0]!.length >= 12 });
+      await runToUploaded(w, videoId, { until: async () => seen[0]!.length >= 5 }); // the Mango route is short: close before the video ends
       await first.close(); // the tab goes away
       const last = seen[0]!.at(-1)!;
       await w.flushRedis();
@@ -313,7 +308,8 @@ describe("redis wipe", () => {
       await worker.stop();
       const got = [...seen[0]!, ...seen[1]!];
       expect(got).toEqual(all); // no gap, no duplicate, in order
-      expect(seen[0]!.length).toBeGreaterThanOrEqual(12);
+      expect(seen[0]!.length).toBeGreaterThanOrEqual(5);
+      expect(seen[1]!.length).toBeGreaterThan(0); // the reconnect really had something to catch up on
       expect(await violations(db.pool)).toEqual([]);
     } finally {
       await bus.close();
@@ -323,25 +319,25 @@ describe("redis wipe", () => {
 
 describe("cancel", () => {
   it("cancel_in_the_middle_of_a_stage_makes_no_new_paid_call_afterwards", async () => {
-    w.setPlan({ hang: { stage: "generate", ms: 3000, nth: 0 } });
+    w.setPlan({ hang: { stage: "render", ms: 3000, nth: 0 } });
     const worker = w.spawnWorker();
     await worker.ready();
     const videoId = await w.newVideo();
-    await runToUploaded(w, videoId, { until: async () => (await callsAt(videoId, "generate")) === 1 });
+    await runToUploaded(w, videoId, { until: async () => (await callsAt(videoId, "render")) === 1 });
     const r = await cancelVideoById(db.pool, w.session, videoId);
     expect(r.ok).toBe(true);
-    await new Promise((res) => setTimeout(res, 5000)); // the hung call returns; the engine must not buy the next image
+    await new Promise((res) => setTimeout(res, 5000)); // the hung call returns; the engine must not make the next paid call
     await waitUntil(async () => (await q("select count(*)::int n from stage_runs where video_id = $1 and status in ('queued','running')", [videoId])).rows[0].n === 0, "nothing left running", 20_000).catch(async (e) => { throw new Error(`${e.message}\n${await dump(db.pool, videoId)}\n${JSON.stringify((await q("select name, status, cancel_requested, result from stage_runs where video_id = $1", [videoId])).rows)}`); });
     expect(await callsFor(videoId)).toBe(1);
     expect((await q("select status from videos where id = $1", [videoId])).rows[0].status).toBe("cancelled");
-    expect((await q("select count(*)::int n from stage_runs where video_id = $1 and name in ('tts','render')", [videoId])).rows[0].n).toBe(0);
+    expect((await q("select count(*)::int n from stage_runs where video_id = $1 and name = 'qa'", [videoId])).rows[0].n).toBe(0);
     await worker.stop();
     expect(await violations(db.pool)).toEqual([]);
   }, 240_000);
 });
 
 describe("approval races", () => {
-  const input = async (videoId: string, gate: "script" | "cost") => {
+  const input = async (videoId: string, gate: "script") => {
     const live = (await liveGateHash(db.pool, videoId, gate))!;
     return { videoId, gate, seenHash: live.hash, seenVersions: versionsKey(live.versions), note: undefined as string | undefined };
   };
@@ -349,7 +345,7 @@ describe("approval races", () => {
     await runToUploaded(w, videoId, { skipGates: ["script"], until: async () => { const n = await readNextAction(db.pool, videoId, approvalReaders); return n?.kind === "wait_gate" && n.gate === "script"; } });
   };
 
-  it("approving_twice_at_once_builds_once", async () => {
+  it("approving_twice_at_once_renders_once", async () => {
     const worker = w.spawnWorker();
     await worker.ready();
     const videoId = await w.newVideo();
@@ -359,8 +355,8 @@ describe("approval races", () => {
     expect([x.ok, y.ok].filter(Boolean).length).toBeGreaterThanOrEqual(1);
     await runToUploaded(w, videoId);
     await worker.stop();
-    expect((await counts(db.pool, videoId)).stageRuns.build).toBe(1);
-    await expectFinished(videoId, await plannedCalls(videoId));
+    expect((await counts(db.pool, videoId)).stageRuns.render).toBe(1);
+    await expectFinished(videoId, FAKE_RENDER_CALLS);
   }, 240_000);
 
   it("approve_after_send_back_with_the_old_hash_is_refused_and_the_rewrite_needs_a_fresh_approval", async () => {
@@ -377,7 +373,7 @@ describe("approval races", () => {
     const stale = await decideGate(db.pool, w.queues, w.session, old, "approve");
     expect(stale).toMatchObject({ ok: false, message: "This changed while you were looking. Review again." });
     expect((await q("select count(*)::int n from approvals where video_id = $1 and gate = 'script' and decision = 'approved'", [videoId])).rows[0].n).toBe(0);
-    expect((await counts(db.pool, videoId)).stageRuns.build).toBeUndefined();
+    expect((await counts(db.pool, videoId)).stageRuns.render).toBeUndefined();
     // The engine also refuses to approve text identical to what was sent back; the real rewrite is different (here: one word changed).
     const same = await decideGate(db.pool, w.queues, w.session, await input(videoId, "script"), "approve");
     expect(same.ok).toBe(false);
@@ -389,25 +385,27 @@ describe("approval races", () => {
     await runToUploaded(w, videoId);
     await worker.stop();
     expect((await counts(db.pool, videoId)).stageRuns.draft).toBe(2);
-    await expectFinished(videoId, await plannedCalls(videoId));
+    await expectFinished(videoId, FAKE_RENDER_CALLS);
   }, 240_000);
 
-  it("approve_racing_a_send_back_exactly_one_wins_and_build_never_runs_on_unapproved_text", async () => {
+  it("approve_racing_a_send_back_exactly_one_wins_and_render_never_runs_on_unapproved_text", async () => {
     const worker = w.spawnWorker();
     await worker.ready();
     const videoId = await w.newVideo();
     await atScript(videoId);
     const i = await input(videoId, "script");
     const initialDraft = await stageRow(videoId, "draft");
-    const initialScriptSha = (await q("select sha256 from video_content where video_id = $1 and kind = 'script' order by version desc limit 1", [videoId])).rows[0].sha256 as string;
+    const beatsSha = async () => (await q("select sha256 from video_content where video_id = $1 and kind = 'beats' order by version desc limit 1", [videoId])).rows[0].sha256 as string;
+    const renderInput = (prev: string, beats: string) => stageInputHash("render", { prev, beats, narration: "none", scenes: "none" }, {});
+    const initialBeatsSha = await beatsSha();
     const [ap, sb] = await Promise.all([
       decideGate(db.pool, w.queues, w.session, i, "approve"),
       decideGate(db.pool, w.queues, w.session, { ...i, note: "Shorter hook, please" }, "send_back"),
     ]);
     const allowedBuildInputs = new Set<string>();
-    if (ap.ok) allowedBuildInputs.add(stageInputHash("build", { prev: initialDraft!.input_hash, script: initialScriptSha }, {}));
+    if (ap.ok) allowedBuildInputs.add(renderInput(initialDraft!.input_hash, initialBeatsSha));
     // approve and send-back can both be recorded (approve first, then the owner sends it back); what must hold is that the
-    // text build used is the text that was approved at the moment it started.
+    // text render used is the text that was approved at the moment it started.
     expect(ap.ok || sb.ok).toBe(true);
     if (sb.ok) {
       // The dry-run LLM is deterministic and rewrites the same words. Model a real accepted rewrite so the
@@ -422,17 +420,17 @@ describe("approval races", () => {
       const beats = { beats: [{ id: "b1", text: body.narration }] };
       await addContent(db.pool, videoId, "beats", { body: beats, sha256: sha256Hex(canonicalJson(beats)) });
       const rewrittenDraft = await stageRow(videoId, "draft");
-      allowedBuildInputs.add(stageInputHash("build", { prev: rewrittenDraft!.input_hash, script: sha256Hex(canonicalJson(body)) }, {}));
+      allowedBuildInputs.add(renderInput(rewrittenDraft!.input_hash, await beatsSha()));
     }
     await runToUploaded(w, videoId);
     await worker.stop();
-    const builds = (await q("select input_hash from stage_runs where video_id = $1 and name = 'build' order by created_at", [videoId])).rows as Array<{ input_hash: string }>;
+    const builds = (await q("select input_hash from stage_runs where video_id = $1 and name = 'render' order by created_at", [videoId])).rows as Array<{ input_hash: string }>;
     expect(builds.length).toBeGreaterThanOrEqual(1);
     expect(builds.every((build) => allowedBuildInputs.has(build.input_hash))).toBe(true);
     const approvedHashes = new Set((await q("select content_hash from approvals where video_id = $1 and gate = 'script' and decision = 'approved'", [videoId])).rows.map((r) => r.content_hash));
     const finalScript = (await liveGateHash(db.pool, videoId, "script"))!.hash;
     expect(approvedHashes.has(finalScript)).toBe(true); // the script that shipped was approved as shipped
-    await expectFinished(videoId, await plannedCalls(videoId));
+    await expectFinished(videoId, FAKE_RENDER_CALLS);
   }, 240_000);
 });
 

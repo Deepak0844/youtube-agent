@@ -18,7 +18,6 @@ import { InstagramTabPanel } from "./instagram-tab";
 import { MediaBox } from "./media-box";
 import { PageHead, Progress } from "./page-head";
 import { Script } from "./script-views";
-import { SoundTabPanel } from "./sound-tab";
 import { Split } from "./switches";
 import { TitlesTabPanel } from "./titles-tab";
 import { TodoStrip } from "./todo-strip";
@@ -104,7 +103,6 @@ function Panel({ tab, p, gate, rate }: { tab: GroupId; p: VideoPage; gate: Param
       return (
         <div className="vpage-cols vpage-cols-3">
           <Box title="Quality check" testid="qa-box"><Quality p={p} /></Box>
-          <Box title="Sound" testid="sound-box"><SoundTabPanel p={p} /></Box>
           <Box title="Evidence" testid="evidence-box"><EvidenceTabPanel p={p} /></Box>
         </div>
       );

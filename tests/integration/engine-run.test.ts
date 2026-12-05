@@ -34,7 +34,7 @@ const deps = (over: Partial<EngineDeps> = {}): EngineDeps => ({
   env: { PATH: process.env.PATH, HOME: process.env.HOME, USER: "u", LANG: "C", TERM: "dumb", DATABASE_URL: "postgres://secret", ANTHROPIC_API_KEY: "sk-secret", VAULT_KEY: "v" },
   tools: () => [], now: () => new Date("2026-11-13T12:00:00Z"), killGraceMs: 200, ...over,
 });
-const video = async () => (await createVideoRow(db.pool, { format: "short", kind: "tsx", language: "en", topic: "engine" })).id;
+const video = async () => (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "engine" })).id;
 const req = (videoId: string, job: Record<string, unknown>, over: Record<string, unknown> = {}) => ({ videoId, stageRunId: STAGE, kind: "build" as const, prompt: JSON.stringify(job), long: false, signal: new AbortController().signal, ...over });
 const row = async (videoId: string) => (await db.pool.query("select status, input_tokens, output_tokens, cost_usd_equiv::text as cost, turns, resume_at, error from engine_runs where video_id = $1 order by started_at desc limit 1", [videoId])).rows[0];
 

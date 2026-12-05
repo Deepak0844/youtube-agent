@@ -1,10 +1,9 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { contrast } from "../../remotion/kit/look";
-import { captionStyleOf, CAPTION_STYLES, DEFAULT_STYLE, LEGACY_STYLE_IDS, PRESETS, STYLE_IDS, pageWords, presetOf, styleGuidance, styleHashParts } from "../../remotion/kit/presets";
+import { captionStyleOf, CAPTION_STYLES, DEFAULT_STYLE, LEGACY_STYLE_IDS, PRESETS, STYLE_IDS, pageWords, presetOf, styleGuidance } from "../../remotion/kit/presets";
 import { defaultTheme } from "../../remotion/kit/theme";
 import { TRANSITION_FRAMES, type CaptionWord } from "../../remotion/kit/timeline";
-import { expectedInputHash, type PipelineView } from "@/server/core/pipeline-plan";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const w = (word: string, startS: number, endS = startS + 0.3): CaptionWord => ({ word, startS, endS });
@@ -105,26 +104,6 @@ describe("default reproduces today", () => {
   it("the caption layer overrides any preset", () => {
     expect(captionStyleOf(PRESETS.neon_flat, "punchy_captions").layout).toBe("paged");
     expect(captionStyleOf(PRESETS.neon_flat, null).layout).toBe("pill");
-  });
-});
-
-describe("hashes", () => {
-  const view: PipelineView = {
-    kind: "collage", format: "short", flags: { requireEvidence: false, paidGeneration: false }, paramsHash: "p", feedback: null,
-    content: {}, runs: {}, approved: new Set(),
-  };
-  it("no style: build and render hashes equal the old ones", () => {
-    for (const stage of ["build", "render"] as const) {
-      expect(expectedInputHash({ ...view, style: { style: null, captionStyle: null } }, stage, "x")).toBe(expectedInputHash(view, stage, "x"));
-    }
-    expect(styleHashParts(null, null)).toEqual({});
-  });
-  it("a chosen style changes build and render only", () => {
-    const s = { ...view, style: { style: "neon_flat", captionStyle: null } };
-    expect(expectedInputHash(s, "build", "x")).not.toBe(expectedInputHash(view, "build", "x"));
-    expect(expectedInputHash(s, "render", "x")).not.toBe(expectedInputHash(view, "render", "x"));
-    expect(expectedInputHash(s, "draft", null)).toBe(expectedInputHash(view, "draft", null));
-    expect(expectedInputHash(s, "tts", "x")).toBe(expectedInputHash(view, "tts", "x"));
   });
 });
 

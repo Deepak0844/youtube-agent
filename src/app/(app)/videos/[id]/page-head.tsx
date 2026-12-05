@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Check, X } from "lucide-react";
 import { microToUsd } from "@/server/core/llm-catalog";
 import type { StageName } from "@/server/core/pipeline-plan";
-import { STAGE_LABELS, stepBar, publishStep, forceRerunOffered, voiceChanged, type StepBarState } from "@/server/core/video-page-view";
+import { STAGE_LABELS, stepBar, publishStep, forceRerunOffered, type StepBarState } from "@/server/core/video-page-view";
 import { FORMAT_WORDS, KIND_WORDS, LANGUAGE_WORDS, STATUS_WORDS } from "@/server/core/videos-view";
 import type { VideoPage } from "@/server/db/video-page";
 import { focusRing } from "@/ui/lib/cn";
@@ -21,7 +21,7 @@ const dt = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "shor
 /** Steps whose free "re-run this step" the app offers right now. A film's finished render has nothing to redo. */
 export function forceOffered(p: VideoPage) {
   const anyActive = Object.values(p.runStatus).some((r) => r === "queued" || r === "running" || r === "needs_decision");
-  return p.stages.filter((s) => !(p.film && s.stage === "render") && forceRerunOffered(s.stage as StageName, p.runStatus[s.stage as StageName], p.head.status, anyActive, p.hasUpload, p.voice.current?.provider ?? null, p.voice.localUrl, p.head.format));
+  return p.stages.filter((s) => !(p.film && s.stage === "render") && forceRerunOffered(s.stage as StageName, p.runStatus[s.stage as StageName], p.head.status, anyActive, p.hasUpload));
 }
 
 function Cost({ p }: { p: VideoPage }) {
@@ -67,7 +67,7 @@ export function PageHead({ p, cancel }: { p: VideoPage; cancel: boolean }) {
           {cancel || force.length > 0 ? (
             <Pop label="⋯" name="More" testid="more-button">
               {force.map((s) => (
-                <ForceRerunForm key={s.stage} videoId={p.head.id} stage={s.stage} label={STAGE_LABELS[s.stage as StageName]} {...(s.stage === "tts" && { hint: "Narration, picture render, mix and check run again.", changed: voiceChanged(p.voice.stored, p.voice.current) })} {...(s.stage === "tsx_author" && { hint: "Saved chapters are reused (no new drawing); they are re-rendered. Voice, sound and check run again." })} />
+                <ForceRerunForm key={s.stage} videoId={p.head.id} stage={s.stage} label={STAGE_LABELS[s.stage as StageName]} />
               ))}
               {cancel ? <CancelForm videoId={p.head.id} topic={p.head.topic} /> : null}
             </Pop>

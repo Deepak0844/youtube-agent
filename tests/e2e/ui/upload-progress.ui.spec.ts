@@ -17,7 +17,7 @@ test.afterAll(async () => {
 const stamp = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
 async function seedUpload(topic: string, set: string): Promise<string> {
-  const v = await createVideoRow(db(), { format: "short", kind: "collage", language: "en", topic, channelId: "UC-e2e" });
+  const v = await createVideoRow(db(), { format: "short", kind: "mango", language: "en", topic, channelId: "UC-e2e" });
   await ensureChannel(db(), "UC-e2e");
   const id = uuidv7();
   await db().query(

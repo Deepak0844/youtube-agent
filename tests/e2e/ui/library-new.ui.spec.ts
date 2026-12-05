@@ -66,7 +66,7 @@ test("New video offers the film form, says the cost, and explains why a film can
 
 test("Videos filters narrow the list and an unmatched filter shows the empty state", async ({ page }) => {
   const topic = `Filter me ${stamp()}`;
-  await createVideoRow(db(), { format: "short", kind: "collage", language: "ml", topic });
+  await createVideoRow(db(), { format: "short", kind: "mango", language: "ml", topic });
 
   await page.goto("/videos?language=ml");
   await expect(page.locator("[data-video]", { hasText: topic })).toHaveCount(1);

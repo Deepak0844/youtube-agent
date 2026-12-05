@@ -1,6 +1,5 @@
 import { buildBeatRows } from "@/server/core/beat-rows";
 import { scriptSchema } from "@/server/core/script-contract";
-import { longDrawNote } from "@/server/core/video-page-view";
 import type { GateItem } from "@/server/db/queue-data";
 import type { VideoPage } from "@/server/db/video-page";
 import { factRows } from "@/server/mango/content";
@@ -70,8 +69,6 @@ function panesOf(p: VideoPage, card: GateItem | undefined, rate: number) {
 }
 
 export function Script({ p, card, rate }: { p: VideoPage; card: GateItem | undefined; rate: number }) {
-  const parsed = p.script && !p.film ? scriptSchema.safeParse(p.script.body) : null;
-  const drawNote = parsed?.success && p.head.format === "long" && p.head.kind === "tsx" && !p.script!.approved ? longDrawNote(parsed.data.beats) : null;
   const plan = filmPlanOf(p, card);
   return (
     <ScriptBox
@@ -80,7 +77,6 @@ export function Script({ p, card, rate }: { p: VideoPage; card: GateItem | undef
         <>
           {plan && plan.skipped.length > 0 ? <SkippedFacts skipped={plan.skipped} /> : null}
           {p.scriptSuggestion ? <p data-testid="type-suggestion" className="m-0 text-small text-muted [overflow-wrap:anywhere]">Suggested video type: {p.scriptSuggestion.name}. {p.scriptSuggestion.reason} This is only a suggestion; the type is not changed.</p> : null}
-          {drawNote ? <p data-testid="long-draw-note" className="m-0 max-w-[68ch] text-small text-muted [overflow-wrap:anywhere]">{drawNote}</p> : null}
         </>
       }
       panes={panesOf(p, card, rate)}

@@ -14,7 +14,7 @@ const IG = { title: "Blue sky, explained fast", caption: "Air scatters blue ligh
 const seo = { version: 1, scriptHash: "x", keyword: "blue sky", options: [{ angle: "a", text: "Blue sky", checks: [] }], description: "d", descriptionChecks: [], tags: [], pinnedComment: "", instagram: IG };
 
 async function short(name: string) {
-  const v = await createVideoRow(db(), { format: "short", kind: "collage", language: "en", topic: `${name} ${Date.now()}` });
+  const v = await createVideoRow(db(), { format: "short", kind: "mango", language: "en", topic: `${name} ${Date.now()}` });
   await addContent(db(), v.id, "titles", { body: seo, sha256: sha256Hex(`t${v.id}`) });
   const bytes = Buffer.from(`mp4-${v.id}`);
   const rel = `videos/${v.id}/final.mp4`;

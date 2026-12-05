@@ -10,7 +10,7 @@ const noPageScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
 test("a new video: old ?tab= addresses open their group and each empty part says so", async ({ page }) => {
-  const v = await createVideoRow(db(), { format: "short", kind: "collage", language: "en", topic: `Empty tabs ${Date.now()}` });
+  const v = await createVideoRow(db(), { format: "short", kind: "mango", language: "en", topic: `Empty tabs ${Date.now()}` });
   await page.goto(`/videos/${v.id}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Empty tabs");
   await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "main");
@@ -21,7 +21,7 @@ test("a new video: old ?tab= addresses open their group and each empty part says
     await expect(page.getByTestId("tab-panel")).toContainText(text);
     await noPageScroll(page);
   }
-  await expect(page.getByTestId("stage-strip").locator("li")).toHaveCount(7);
+  await expect(page.getByTestId("stage-strip").locator("li")).toHaveCount(3); // draft, render, check
   await page.goto(`/videos/${v.id}?tab=bogus`);
   await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "main");
   await noPageScroll(page);
@@ -35,7 +35,7 @@ const seoBody = (instagram?: object) => ({
 const IG = { title: "Blue sky, explained fast", caption: "Only on Instagram: air scatters blue light the most.", hashtags: ["#bluesky", "#physics", "#light"], altText: "Sunlight scattering into a blue sky" };
 
 test("a Short keeps its YouTube and Instagram text in separate columns", async ({ page }) => {
-  const v = await createVideoRow(db(), { format: "short", kind: "collage", language: "en", topic: `Reel ${Date.now()}` });
+  const v = await createVideoRow(db(), { format: "short", kind: "mango", language: "en", topic: `Reel ${Date.now()}` });
   await addContent(db(), v.id, "titles", { body: seoBody(IG), sha256: sha256Hex(`t${v.id}`) });
   await addContent(db(), v.id, "video", { filePath: `videos/${v.id}/final.mp4`, sha256: sha256Hex(`v${v.id}`) });
   await page.goto(`/videos/${v.id}?tab=instagram`);
@@ -56,7 +56,7 @@ test("a Short keeps its YouTube and Instagram text in separate columns", async (
 });
 
 test("a Short with old titles and no video says so in the Instagram column", async ({ page }) => {
-  const v = await createVideoRow(db(), { format: "short", kind: "collage", language: "en", topic: `Old titles ${Date.now()}` });
+  const v = await createVideoRow(db(), { format: "short", kind: "mango", language: "en", topic: `Old titles ${Date.now()}` });
   await addContent(db(), v.id, "titles", { body: seoBody(), sha256: sha256Hex(`t${v.id}`) });
   await page.goto(`/videos/${v.id}?tab=instagram`);
   await expect(page.getByTestId("tab-panel")).toContainText("No Instagram text yet");
@@ -66,7 +66,7 @@ test("a Short with old titles and no video says so in the Instagram column", asy
 });
 
 test("a long video has no Instagram column", async ({ page }) => {
-  const v = await createVideoRow(db(), { format: "long", kind: "collage", language: "en", topic: `Long ${Date.now()}` });
+  const v = await createVideoRow(db(), { format: "long", kind: "mango", language: "en", topic: `Long ${Date.now()}` });
   try {
     await page.goto(`/videos/${v.id}?tab=instagram`);
     await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "publish");
@@ -80,7 +80,7 @@ test("a long video has no Instagram column", async ({ page }) => {
 
 test("a seeded video shows its script, beats and cost", async ({ page }) => {
   const topic = `Seeded ${Date.now()}`;
-  const v = await createVideoRow(db(), { format: "short", kind: "collage", language: "en", topic });
+  const v = await createVideoRow(db(), { format: "short", kind: "mango", language: "en", topic });
   await addContent(db(), v.id, "script", { body: script(topic), sha256: sha256Hex(`s${v.id}`) });
   await addContent(db(), v.id, "beats", { body: { beats: [{ id: "hook", text: "hook" }, { id: "why", text: "why" }] }, sha256: sha256Hex(`b${v.id}`) });
   await addContent(db(), v.id, "cost_plan", { body: costPlan, sha256: sha256Hex(`c${v.id}`) });

@@ -11,10 +11,8 @@ import { resetBreaker } from "@/server/db/breakers";
 import { getDecision, resolveDecision } from "@/server/db/decision";
 import { checkParkedJob } from "@/server/db/job-check";
 import type { JobCheckers } from "@/server/providers/media-types";
-import { DRY_RUN_NOTES } from "@/lib/dry-run";
-import { advanceVideo, cancelVideo, createVideo, readNextAction, type EnqueueOnly } from "@/server/db/pipeline";
+import { advanceVideo, cancelVideo, readNextAction, type EnqueueOnly } from "@/server/db/pipeline";
 import { approvePublish, requeueUpload } from "@/server/db/publish";
-import { dryRunRefusal } from "@/server/db/dry-run-guard";
 import type { UploadQueue } from "@/server/queue/job-queue";
 
 // What the /queue buttons do, minus the framework: the caller (actions.ts) has already run requireOwner() and passes the
@@ -221,14 +219,3 @@ export async function sendUploadAgain(db: pg.Pool, q: Queues, actor: GateActor, 
   return { ok: true, message: "Sent to the uploader again." };
 }
 
-/** Development helper: a plain short video the engine picks up. Real providers decide what it costs; the dry-run handlers (Task 20) make it free. */
-export async function startDryRun(db: pg.Pool, q: Queues, actor: GateActor, env: Record<string, string | undefined> = process.env): Promise<ActionResult> {
-  if (actorProblem(actor)) return refuse(ACTOR_REASON);
-  // Same guard the worker applies before it will use fake providers: opt-in, not production, throwaway database, no stored provider key.
-  const why = await dryRunRefusal(db, env as NodeJS.ProcessEnv).catch(() => "The dry run guard could not check the database.");
-  if (why) return refuse(why);
-  const v = await createVideo(db, { format: "short", kind: "collage", language: "en", topic: "Dry run: why the sky is blue", notes: DRY_RUN_NOTES });
-  await recordAudit(db, "dryrun.started", { videoId: v.id, sessionId: actor.sessionId });
-  await advance(db, q.stage, v.id);
-  return { ok: true, message: "Dry run started." };
-}

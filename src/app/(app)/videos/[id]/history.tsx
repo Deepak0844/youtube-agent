@@ -27,7 +27,6 @@ export function History({ p }: { p: VideoPage }) {
                 <Pill tone={STATE_TONE[s.state]}>{STATE_WORDS[s.state]}</Pill>
               </div>
               <p className="m-0 text-small text-muted [overflow-wrap:anywhere]">{s.detail}{s.timeLeft ? ` · ${s.timeLeft}` : ""}</p>
-              {s.stage === "tts" && p.voice.stored ? <p data-testid="narration-voice" className="m-0 text-small text-muted [overflow-wrap:anywhere]">Voice: {p.voice.stored.provider} / {p.voice.stored.voice}</p> : null}
             </li>
           ))}
         </ol>

@@ -36,7 +36,7 @@ describe("addIdea", () => {
     expect(await listIdeas(db.pool)).toHaveLength(0);
   });
   it("rejects a topic too like an existing video topic", async () => {
-    await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "Binary search in 40 seconds" });
+    await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "Binary search in 40 seconds" });
     const r = await addIdea(db.pool, actor, idea("binary search"));
     expect(r).toMatchObject({ ok: false });
   });

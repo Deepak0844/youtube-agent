@@ -38,7 +38,7 @@ const deps = (): EngineDeps => ({
   seeds: { skillsDir: path.join(seeds, "skills"), refDirs: [{ from: path.join(seeds, "brand"), to: "brand" }] }, tools: () => [],
 });
 const run = async (mode: string) => {
-  const v = (await createVideoRow(db.pool, { format: "short", kind: "tsx", language: "en", topic: "hostile" })).id;
+  const v = (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "hostile" })).id;
   return runEngine(deps(), { videoId: v, stageRunId: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91", kind: "build", prompt: JSON.stringify({ mode }), long: false, signal: new AbortController().signal });
 };
 
