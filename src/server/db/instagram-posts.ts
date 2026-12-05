@@ -2,9 +2,13 @@
 // owner clicked Post now or saved a schedule. claimPost is the one door into `posting`: a single conditional update, so
 // two workers or two clicks can never both run one post.
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import type pg from "pg";
+import { istInputToDate, scheduleProblem } from "@/server/core/instagram-rules";
+import { instagramFull, type InstagramText } from "@/server/core/seo";
 import { recordAudit } from "@/server/db/audit";
 import { latestContent } from "@/server/db/videos";
 import { hashStoredFile, openStoredFile } from "@/server/storage/hash-file";
@@ -61,4 +65,64 @@ export async function readShortFile(pool: pg.Pool, root: string, videoId: string
   const rel = v.filePath;
   const h = await hashStoredFile(root, rel);
   return { path: path.join(root, rel), sha256: h.sha256, bytes: h.bytes, open: () => openStoredFile(root, rel, h, { timeoutMs: 6 * 3600_000 }) };
+}
+
+/** Where the owner's chosen Reel cover is kept (storage-relative). One per Short; saving again replaces it. */
+export const REEL_COVER_PATH = (videoId: string) => `instagram/${videoId}/cover.jpg`;
+const COVER_MAX_BYTES = 8 * 1024 * 1024;
+
+export async function saveReelCover(root: string, videoId: string, jpeg: Buffer): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (jpeg.length < 3 || jpeg[0] !== 0xff || jpeg[1] !== 0xd8 || jpeg[2] !== 0xff) return { ok: false, error: "The cover must be a JPEG." };
+  if (jpeg.length >= COVER_MAX_BYTES) return { ok: false, error: "The cover must be under 8 MB." };
+  const dest = path.join(root, REEL_COVER_PATH(videoId));
+  await mkdir(path.dirname(dest), { recursive: true });
+  const tmp = `${dest}.${randomUUID()}.tmp`;
+  await writeFile(tmp, jpeg, { flag: "wx" });
+  await rename(tmp, dest);
+  return { ok: true };
+}
+
+/**
+ * What the tab's Post now / Schedule does, all read on the server: the Short's Instagram text, its video file's real hash,
+ * and the saved cover. Nothing from the browser except which video, which account, and the IST time.
+ */
+export async function queueInstagramPost(
+  pool: pg.Pool,
+  root: string,
+  a: { videoId: string; accountId: string } & ({ kind: "now" } | { kind: "scheduled"; dueAtIst: string }),
+  now: Date,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const v = await pool.query<{ format: string }>("select format from videos where id = $1", [a.videoId]);
+  if (v.rows[0]?.format !== "short") return { ok: false, error: "Only Shorts can be posted as Reels." };
+  let dueAt = now;
+  if (a.kind === "scheduled") {
+    const problem = scheduleProblem(a.dueAtIst, now);
+    if (problem) return { ok: false, error: problem };
+    dueAt = istInputToDate(a.dueAtIst)!;
+  }
+  const titles = await latestContent(pool, a.videoId, "titles");
+  const ig = (titles?.body as { instagram?: Partial<InstagramText> } | null)?.instagram;
+  if (!ig || typeof ig.title !== "string" || typeof ig.caption !== "string" || !Array.isArray(ig.hashtags)) return { ok: false, error: "Write the Instagram text first." };
+  const caption = instagramFull(ig as InstagramText);
+  if ([...caption].length > 2200) return { ok: false, error: "The caption is over Instagram's 2200 characters. Regenerate the text." };
+  let file: ShortFile;
+  try {
+    file = await readShortFile(pool, root, a.videoId);
+  } catch {
+    return { ok: false, error: "This Short has no video file yet." };
+  }
+  const cover = existsSync(path.join(root, REEL_COVER_PATH(a.videoId))) ? REEL_COVER_PATH(a.videoId) : null;
+  const r = await createPost(pool, { videoId: a.videoId, accountId: a.accountId, kind: a.kind, dueAt, caption, fileSha256: file.sha256, coverPath: cover });
+  return "error" in r ? { ok: false, error: r.error } : { ok: true };
+}
+
+export interface PostView { id: string; username: string; state: PostState; kind: "now" | "scheduled"; dueAt: Date; permalink: string | null; reason: string | null }
+
+export async function listPostsForVideo(pool: Pick<pg.Pool, "query">, videoId: string): Promise<PostView[]> {
+  const { rows } = await pool.query<{ id: string; username: string; state: PostState; kind: "now" | "scheduled"; due_at: Date; permalink: string | null; reason: string | null }>(
+    `select p.id, a.username, p.state, p.kind, p.due_at, p.permalink, p.reason from instagram_posts p join instagram_accounts a on a.id = p.account_id
+      where p.video_id = $1 order by p.created_at desc limit 20`,
+    [videoId],
+  );
+  return rows.map((r) => ({ id: r.id, username: r.username, state: r.state, kind: r.kind, dueAt: r.due_at, permalink: r.permalink, reason: r.reason }));
 }

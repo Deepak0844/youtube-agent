@@ -1,21 +1,31 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { instagramFull } from "@/server/core/seo";
+import { listAccounts } from "@/server/db/instagram-accounts";
+import { listPostsForVideo, REEL_COVER_PATH } from "@/server/db/instagram-posts";
+import { storageRoot } from "@/server/storage/paths";
 import { getPool } from "@/server/db/pool";
 import { loadSeoTab } from "@/server/db/seo";
 import type { VideoPage } from "@/server/db/video-page";
+import { InstagramPostPanel } from "./instagram-post-panel";
 import { ReelCover } from "./reel-cover";
 import { CopyField, WriteTitlesForm } from "./titles-forms";
 
 const H = ({ children }: { children: React.ReactNode }) => <h3 className="m-0 text-section font-medium">{children}</h3>;
 
-// The Instagram tab (Shorts only): the video file and the Reel's title and caption, for the owner to post by hand. The text
-// is written together with the YouTube text (one model call). No YouTube text is shown here.
+// The Instagram tab (Shorts only): post or schedule the Reel to a connected account, or download it and post by hand. The
+// text is written together with the YouTube text (one model call). No YouTube text is shown here.
 export async function InstagramTabPanel({ p }: { p: VideoPage }) {
-  const t = await loadSeoTab(getPool(), p.head.id);
+  const pool = getPool();
+  const [t, accounts, posts] = await Promise.all([loadSeoTab(pool, p.head.id), listAccounts(pool), listPostsForVideo(pool, p.head.id)]);
   const ig = t.body?.instagram;
   const lang = p.head.language;
+  const hasCover = existsSync(path.join(storageRoot(), REEL_COVER_PATH(p.head.id)));
   return (
     <>
-      <p className="m-0 text-small text-muted">You upload this to Instagram yourself.</p>
+      <H>Post to Instagram</H>
+      <InstagramPostPanel videoId={p.head.id} accounts={accounts} posts={posts} hasVideo={!!p.videoSrc} hasText={!!ig} hasCover={hasCover} />
+      <p className="m-0 text-small text-muted">Or post it yourself: download the video and copy the text.</p>
       {p.videoSrc
         ? <a href={p.videoSrc} download={`reel-${p.head.id}.mp4`} className="inline-flex min-h-11 w-fit items-center text-body underline sm:min-h-9">Download video</a>
         : <p className="m-0 text-body text-muted">No video yet. It can be downloaded after the video is made.</p>}
@@ -51,7 +61,7 @@ export async function InstagramTabPanel({ p }: { p: VideoPage }) {
           {p.videoSrc ? (
             <>
               <H>Cover</H>
-              <ReelCover src={p.videoSrc} title={ig.title} videoId={p.head.id} />
+              <ReelCover src={p.videoSrc} title={ig.title} videoId={p.head.id} canPost={accounts.length > 0} />
             </>
           ) : null}
         </>
