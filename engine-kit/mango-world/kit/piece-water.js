@@ -48,7 +48,7 @@ export class WaterHome extends Piece {
     for (const [k, amount] of Object.entries(flows)) {
       const on = show && amount > 0;
       this.cores[k].visible = on;
-      beads(this.paths[k], t, amount, this.n[k]).forEach(([p, d], i) => {
+      beads(this.paths[k], t, this.n[k]).forEach(([p, d], i) => {
         this.beads[k][i].position.set(...p);
         this.beads[k][i].quaternion.setFromUnitVectors(ALONG, new THREE.Vector3(...d));
         this.beads[k][i].visible = on;

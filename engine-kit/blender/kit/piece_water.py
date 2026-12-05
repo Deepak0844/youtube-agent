@@ -49,7 +49,7 @@ class WaterHome(Piece):
         for k, amount in flows.items():
             on = show and amount > 0
             self.cores[k].hide_render = not on
-            for b, (p, d) in zip(self.beads[k], piece_rules.beads(self.paths[k], t, amount, self.n[k])):
+            for b, (p, d) in zip(self.beads[k], piece_rules.beads(self.paths[k], t, self.n[k])):
                 b.rotation_mode = "QUATERNION"
                 b.location, b.rotation_quaternion, b.hide_render = p, Vector(d).to_track_quat("Z", "Y"), not on
         self.mark(mark)

@@ -36,6 +36,14 @@ describe("the ready cut-open pieces", () => {
       expect([p.kit, p.guide], form).toEqual(["computer", "computer"]);
     }
   });
+  it("has the engines, one and four cylinders", () => {
+    const one = "cylinder piston connecting-rod crank intake-valve exhaust-valve spark-plug intake-pipe exhaust-pipe".split(" ");
+    expect(Object.keys(catalog().pieces["engine-1"]!.parts).sort()).toEqual([...one].sort());
+    const each = ["cylinder", "piston", "connecting-rod", "intake-valve", "exhaust-valve", "spark-plug"];
+    const four = ["crank", "intake-pipe", "exhaust-pipe", ...each.flatMap((p) => [1, 2, 3, 4].map((k) => `${p}-${k}`))];
+    expect(Object.keys(catalog().pieces["engine-4"]!.parts).sort()).toEqual(four.sort());
+    for (const n of ["engine-1", "engine-4"]) expect([catalog().pieces[n]!.kit, catalog().pieces[n]!.guide]).toEqual(["engine", "engine"]);
+  });
   it("has a node in the model for every part", () => {
     for (const [name, p] of Object.entries(catalog().pieces)) {
       const nodes = names(glb(p.file));

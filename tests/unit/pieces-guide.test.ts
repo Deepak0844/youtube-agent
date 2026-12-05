@@ -35,8 +35,10 @@ describe("the pieces' guides", () => {
       const guides = seeds.refDirs!.find((r) => r.to === "guides")!.from;
       expect(existsSync(path.join(guides, "pieces", "water-home.md")), style).toBe(true);
       const world = seeds.refDirs!.find((r) => r.to === "world")!.from;
-      const seen = JSON.parse(readFileSync(path.join(world, "catalog.json"), "utf8")) as { pieces: Record<string, object> };
+      const seen = JSON.parse(readFileSync(path.join(world, "catalog.json"), "utf8")) as { pieces: Record<string, { kit: string }> };
       for (const p of Object.values(seen.pieces)) expect(Object.keys(p).sort()).toEqual(["guide", "kit", "what"]);
+      // each look is told its own kit method's name
+      expect(seen.pieces["water-home"]!.kit, style).toBe(style === "cartoon-world" ? "waterHome" : "water_home");
     }
     rmSync(scratch, { recursive: true, force: true });
   });

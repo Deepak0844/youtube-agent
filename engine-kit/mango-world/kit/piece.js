@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { holder } from "./models.js";
 import { FilmError } from "./maths.js";
-import { known, placed } from "./piece-rules.js";
+import { known, placed, ready } from "./piece-rules.js";
 
 /** Runs a pure rule; its Error becomes a film error. */
 export function rule(fn, ...args) {
@@ -43,6 +43,7 @@ export class Piece {
     this.moved = {};
     this.lit = new Map();
     this.wasSet = false;
+    this.drawn = false; // a frame has been drawn: from now on point() needs set() first
   }
 
   part(name) {
@@ -68,6 +69,7 @@ export class Piece {
 
   point(name) {
     rule(known, this.name, this.names, name);
+    rule(ready, this.name, this.wasSet, this.drawn);
     const p = new THREE.Vector3(...this.entry.parts[name]).applyMatrix4(this.moved[name] ?? new THREE.Matrix4());
     return placed(p.toArray(), this.at, this.scale);
   }
@@ -107,6 +109,7 @@ export class Piece {
   finish() {
     if (!this.wasSet) this.hide();
     this.wasSet = false;
+    this.drawn = true;
   }
 
   hide() {

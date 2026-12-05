@@ -37,7 +37,7 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
   // What the world holds: its names and pictures, never the model files (the helper puts those in the box itself).
   const world = path.join(scratch, "world");
   await cp(path.join(WORLD, "catalog.json"), path.join(world, "catalog.json"));
-  await trimPieces(path.join(world, "catalog.json"));
+  await trimPieces(path.join(world, "catalog.json"), web);
   await cp(path.join(WORLD, "sheets"), path.join(world, "sheets"), { recursive: true });
   if (filmDir) await addKept(world, path.join(filmDir, "kept3d"));
   const core = path.join(scratch, "core");
@@ -51,11 +51,15 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
   return { refDirs: [...refDirs, { from: kit, to: "kit" }, ...(web ? [] : [{ from: path.join(KIT_3D, "skills"), to: "skills" }]), { from: world, to: "world" }, { from: core, to: "core" }] };
 }
 
-/** Every 3D film reads the catalogue in full: of each ready piece it keeps only what, the kit method and the guide. */
-async function trimPieces(file: string): Promise<void> {
+/**
+ * Every 3D film reads the catalogue in full: of each ready piece it keeps only what, the kit method and the guide. The
+ * catalogue names the Blender method (water_home); the browser kit's is waterHome.
+ */
+async function trimPieces(file: string, web: boolean): Promise<void> {
   const catalog = JSON.parse(await readFile(file, "utf8")) as { pieces?: Record<string, { what: string; kit: string; guide: string }> };
   if (!catalog.pieces) return;
-  catalog.pieces = Object.fromEntries(Object.entries(catalog.pieces).map(([n, { what, kit, guide }]) => [n, { what, kit, guide }]));
+  const method = (kit: string) => (web ? kit.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()) : kit);
+  catalog.pieces = Object.fromEntries(Object.entries(catalog.pieces).map(([n, { what, kit, guide }]) => [n, { what, kit: method(kit), guide }]));
   await writeFile(file, JSON.stringify(catalog));
 }
 

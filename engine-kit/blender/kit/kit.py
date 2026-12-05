@@ -15,6 +15,7 @@ import cast
 import objects
 import overlay
 import piece_computer
+import piece_engine
 import piece_water
 import world
 from cast import FilmError
@@ -244,6 +245,12 @@ class Kit:
         """A computer cut open: form "desktop" (side cover off) or "server" (slides out of its rack). Call
         .set(t, open=, power=, spun=, data=, heat=, out=, mark=) in update; read ref/guides/pieces/computer.md."""
         self._pieces.append(piece_computer.Computer(self, form, at, scale))
+        return self._pieces[-1]
+
+    def engine(self, cylinders=1, at=(0, 0, 0), scale=1.0):
+        """A petrol engine cut open, 1 or 4 cylinders. Call .set(t, angle=, fuel=True, mark=) in update; .phase(angle,
+        cylinder=1) says the stroke. Read ref/guides/pieces/engine.md."""
+        self._pieces.append(piece_engine.Engine(self, cylinders, at, scale))
         return self._pieces[-1]
 
     def water(self, x0, x1, y0, y1, z, waves=0.1, deep=1.0):

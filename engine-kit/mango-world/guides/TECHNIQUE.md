@@ -86,6 +86,7 @@ When the film shows a hole drilled or dug into the ground for water, use these r
 When the topic is one of these, show it with the ready piece, never with your own drawing of it or of any of its parts.
 - Home water (ground sump, pump, roof tank, kitchen tap, sink, drain): use `kit.waterHome`; read `ref/guides/pieces/water-home.md` first.
 - A computer (desktop tower or a server in its rack: board, processor, memory, storage, fan, data moving): use `kit.computer`; read `ref/guides/pieces/computer.md` first.
+- A petrol engine (piston, rod, crank, valves, spark plug, the four strokes; one or four cylinders): use `kit.engine`; read `ref/guides/pieces/engine.md` first.
 
 ## Before the owner sees it
 

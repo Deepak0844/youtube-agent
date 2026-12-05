@@ -23,7 +23,7 @@ Parts: `sump`, `pump`, `rising-pipe`, `tank`, `float`, `down-pipe`, `tap`, `sink
 
 ## Labels and people
 
-`w.point("tank")` is where a part is now (the float moves); use it for `kit.label(id, x, y, point=...)` in `build`, and for a person's `look`.
+`w.point("tank")` is where a part is now (the float moves); use it for `kit.label(id, x, y, point=...)` in `build`, and for a person's `look` (in `update`, after this piece's `.set(t, ...)`).
 Stand a person beside the house, for example at `(x + 2.0, 0.45, 0)`; never in front of the cut face (y below 0).
 
 Camera, whole piece: `kit.look((x + 0.4, -11.5, 2.4), (x + 0.2, 0.4, 1.45))`. The kitchen: `kit.look((x + 0.9, -4.6, 1.3), (x + 0.7, 0.4, 0.6))`.

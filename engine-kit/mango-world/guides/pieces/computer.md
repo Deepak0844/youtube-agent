@@ -23,7 +23,7 @@ Parts: `case`, `board`, `processor`, `cooler`, `memory`, `storage`, `power-suppl
 
 ## Labels and people
 
-`pc.point("memory")` is where a part is now (it follows `out`); use it for a person's `look`, and for `kit.label(id, x, y, { point })` in `build` (a label's point is set once: label a slid-out server's parts only where it stays).
+`pc.point("memory")` is where a part is now (it follows `out`); use it for a person's `look` (in `update`, after this piece's `.set(t, ...)`), and for `kit.label(id, x, y, { point })` in `build` (a label's point is set once: label a slid-out server's parts only where it stays).
 A person stands beside it, for example at `[1.2, 0.5, 0]`, never in front of the open side.
 
 Camera on the desktop's parts: `kit.look([0.1, -3.6, 1.3], [0, 0.7, 1.2])`. On a slid-out server from above: `kit.look([0, -2.0, 2.6], [0, 0, 1.1])`.
