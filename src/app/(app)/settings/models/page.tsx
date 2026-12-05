@@ -18,9 +18,6 @@ import { Pill } from "@/ui/primitives/pill";
 import { EmptyFrame } from "@/ui/domain/empty-frame";
 import { getLastTests, type LastTest } from "@/server/db/llm-test";
 import { LastTestLine } from "./last-test";
-import { getEvalBadges } from "@/server/db/llm-eval";
-import type { Badge } from "@/server/core/eval-rules";
-import { EvalBadge } from "./eval-badge";
 import { claudeLogin } from "@/server/llm/claude-login";
 import { AiSourceForm, ConnectClaudeForm, TestClaudeCodeButton } from "./ai-source";
 import { EMPTY_MODEL, IdButton, ModelForm, RouteForm, TestModelButton, TestVisionButton, type ModelFormValues } from "./model-form";
@@ -41,8 +38,8 @@ export default function ModelsPage() {
 async function Owned() {
   await requireOwner();
   const db = getPool();
-  const [models, routes, defaults, local, tests, badges, cc] = await Promise.all([listModels(db), listRoutes(db), listDefaults(db), localServices(db), getLastTests(db), getEvalBadges(db), getClaudeCodeStatus(db)]);
-  return <Models models={models} routes={routes} defaults={defaults} local={local} tests={tests} badges={badges} cc={cc} />;
+  const [models, routes, defaults, local, tests, cc] = await Promise.all([listModels(db), listRoutes(db), listDefaults(db), localServices(db), getLastTests(db), getClaudeCodeStatus(db)]);
+  return <Models models={models} routes={routes} defaults={defaults} local={local} tests={tests} cc={cc} />;
 }
 
 const usd = (micro: number) => `$${microToUsd(micro)}`;
@@ -186,7 +183,7 @@ function ClaudeCodeSection({ cc }: { cc: ClaudeCodeStatus }) {
   );
 }
 
-function Models({ models, routes, defaults, local, tests, badges, cc }: { models: ModelRow[]; routes: Record<string, string>; defaults: CatalogDefault[]; local: string[]; tests: Map<string, LastTest>; badges: Map<string, Badge>; cc: ClaudeCodeStatus }) {
+function Models({ models, routes, defaults, local, tests, cc }: { models: ModelRow[]; routes: Record<string, string>; defaults: CatalogDefault[]; local: string[]; tests: Map<string, LastTest>; cc: ClaudeCodeStatus }) {
   const providers = PROVIDERS.map((p) => ({ id: p.id, label: p.label }));
   const byId = new Map(models.map((m) => [m.id, m]));
   return (
@@ -254,7 +251,6 @@ function Models({ models, routes, defaults, local, tests, badges, cc }: { models
                     {m.isFree || m.prices ? <TestModelButton id={m.id} label={m.label} free={m.isFree} /> : <p className="text-small text-faint">Add a price to test this model.</p>}
                     {m.provider !== "claude_code" && (m.isFree || m.prices) ? <TestVisionButton id={m.id} label={m.label} free={m.isFree} /> : null}
                     <LastTestLine test={tests.get(m.id)} />
-                    <EvalBadge badge={badges.get(m.id)} />
                   </div>
                   <details className="group mt-3">
                     <summary className="inline-flex min-h-11 cursor-pointer items-center text-body font-medium text-text underline underline-offset-4 sm:min-h-9">Edit {m.label}</summary>

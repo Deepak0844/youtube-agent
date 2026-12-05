@@ -6,7 +6,7 @@
 // no terminal needs --yes-spend). Calls go through the same adapters and ctx.paid as production, booked against a dedicated
 // `smoke:<run>` budget capped at --cap (hard max 2 USD), so your real budgets are untouched. Only a local development database
 // is accepted. Raw provider responses (keys and credentials stripped) go to .data/smoke/fixtures/ (gitignored).
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -22,9 +22,9 @@ import { ensureCapScope, ensureScopeCopies, periodScopes } from "@/server/db/bud
 import { getPriceRule } from "@/server/db/media-registry";
 import { loadKeyring } from "@/server/db/master-key";
 import { createPgPaidCallPorts } from "@/server/db/paid-call-adapter";
-import { openEvalStage } from "@/server/db/llm-eval";
 import { getPool } from "@/server/db/pool";
-import { commitStage, failStage } from "@/server/db/stages";
+import { commitStage, failStage, type Claim } from "@/server/db/stages";
+import { uuidv7 } from "@/server/core/ids";
 import { getSecret, hasSecret } from "@/server/db/vault";
 import { safeFetch } from "@/server/net/safe-fetch";
 import { createElevenLabsSound } from "@/server/providers/sound/elevenlabs";
@@ -32,6 +32,19 @@ import { createStockProvider, defaultFetcher } from "@/server/providers/stock";
 import { connectEdge, createEdgeVoice, type WebSocketLike } from "@/server/providers/voice/edge";
 import type { SafeFetch } from "@/server/providers/voice/eleven-types";
 import { createElevenLabsVoice } from "@/server/providers/voice/elevenlabs";
+
+/** One synthetic stage per smoke call (no video): running, fence 1, its own lease owner. The reconciler ends it if abandoned. */
+async function openSmokeStage(db: import("pg").Pool, runId: string, index: number): Promise<Claim> {
+  const id = uuidv7();
+  const workerId = `llm-eval:${uuidv7()}`;
+  const hash = createHash("sha256").update(`llm_eval:${runId}:${index}:${id}`).digest("hex");
+  const { rows } = await db.query<{ lease_until: Date }>(
+    `insert into stage_runs (id, video_id, name, status, input_hash, fence, lease_owner, lease_until)
+     values ($1, '00000000-0000-0000-0000-000000000000', 'llm_eval', 'running', $2, 1, $3, clock_timestamp() + interval '1 hour') returning lease_until`,
+    [id, hash, workerId],
+  );
+  return { stageRunId: id, fence: 1, workerId, leaseUntil: rows[0]!.lease_until, jobId: "" };
+}
 
 const ROOT = path.resolve(".data/smoke");
 const FIXTURES = path.join(ROOT, "fixtures");
@@ -224,7 +237,7 @@ async function main(): Promise<void> {
         if (i > 0) await sleep(2000); // free-tier rate limits: strictly one call at a time, with a pause
         out.write(`\n${job.label}: quote $${microToUsd(job.quoteMicro)}\n`);
         if (!args.yesSpend && job.quoteMicro > 0 && !/^y(es)?$/i.test((await rl.question("Make this call? y/N ")).trim())) { results.set(job.id, { state: "declined", msg: "declined" }); continue; }
-        const claim = await openEvalStage(db, `smoke-${runId}`, i);
+        const claim = await openSmokeStage(db, `smoke-${runId}`, i);
         const ctx = createStageContext({ stage: { id: claim.stageRunId, name: "llm_eval", inputHash: "smoke", videoId: "00000000-0000-0000-0000-000000000000" }, claim, config: buildEngineConfig(new Map()), signal: stop.signal, paid: ports }).ctx;
         ctx.attemptDir = outDir;
         const before = job.provider === "elevenlabs" ? await account(`account-before-${job.id}`) : null;
