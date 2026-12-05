@@ -275,10 +275,17 @@ class Thing:
 
     def spout(self):
         """Where water comes out, for kit.pour: a point in the world, for things the catalogue gives a spout."""
-        if "spout" not in self.entry:
-            can = [n for n, e in self.lib.catalog["objects"].items() if "spout" in e]
-            raise FilmError(f'"{self.name}" has no spout. Objects that have one: {", ".join(can)}.')
-        return tuple(self.root.location + Matrix.Rotation(self.root.rotation_euler.z, 3, "Z") @ (Vector(self.entry["spout"]) * self.scale))
+        return self._point("spout")
+
+    def stand(self):
+        """Where a cut-open engine goes (kit.engine's at): a point in the world, for things the catalogue gives a stand."""
+        return self._point("stand")
+
+    def _point(self, key):
+        if key not in self.entry:
+            can = [n for n, e in self.lib.catalog["objects"].items() if key in e]
+            raise FilmError(f'"{self.name}" has no {key}. Objects that have one: {", ".join(can)}.')
+        return tuple(self.root.location + Matrix.Rotation(self.root.rotation_euler.z, 3, "Z") @ (Vector(self.entry[key]) * self.scale))
 
     def set(self, at=None, turn=None, rolled=None, show=True, open=None, reach=None):
         """rolled: metres driven, turns the wheels. open: 0 to 1, a house's front or a drill's mast. reach: metres, a drill's rod."""

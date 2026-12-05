@@ -387,6 +387,10 @@ export function needSpout(objects, name) {
   need("spout" in objects[name], `"${name}" has no spout. Objects that have one: ${those(objects, (e) => "spout" in e)}.`);
 }
 
+export function needStand(objects, name) {
+  need("stand" in objects[name], `"${name}" has no stand. Objects that have one: ${those(objects, (e) => "stand" in e)}.`);
+}
+
 /** A hand pump's handle at t, 1 up and 0 down, in step with the "pump" move that begins at start. */
 export function stroke(t, start = 0) {
   return 0.5 + 0.5 * Math.cos((Math.PI * 2 * Math.max(0, t - start)) / 1.5);

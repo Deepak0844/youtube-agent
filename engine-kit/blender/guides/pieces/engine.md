@@ -4,7 +4,10 @@ The four strokes of a petrol engine: intake, compression, power, exhaust. One cy
 
 ## Make it
 
-In `build`: `e = kit.engine(cylinders=1, at=(0, 0, 0), scale=1.0)`; `cylinders=4` for the four-cylinder engine. Any place; a workshop corner of the street or village reads well.
+In `build`, on its stand in the library's mechanic's corner (street or village):
+`shop = kit.add("workshop", at=(0, 0, 0))`, then `e = kit.engine(cylinders=1, at=shop.stand(), scale=0.6)`; `cylinders=4` for the four-cylinder engine. Keep scale 0.6 there: it fits the stand and the workbench. Never stand a bare engine on a road or in a room: without the workshop it has no reason to be there.
+
+The workshop is 6 m wide and 3.5 m deep, open to -y: floor, back and left walls, a tool board, a workbench with a vice and a toolbox, tyres, an oil drum. A person stands beside the engine, for example at the workshop's `(2.0, 0.6, 0)`. Good cameras for the demo: one cylinder `kit.look((1.4, -4.6, 2.0), (0.3, 1.4, 1.05))`, four `kit.look((0.9, -4.8, 1.8), (0.5, 1.3, 1.0))` (workshop at the origin).
 
 Size at scale 1: one cylinder is 1.6 m wide and 2.8 m high (shown big so its parts read on a phone); four cylinders are 3 m wide and 2.4 m high. Both stand from y 0 to 0.8; the camera looks from -y.
 
@@ -23,7 +26,6 @@ Four cylinders: `piston-1` to `piston-4`, and the same for `connecting-rod`, `in
 ## Labels and people
 
 `e.point("piston")` is where a part is now (it follows the crank); use it for a person's `look` (in `update`, after this piece's `.set(t, ...)`). A label's point is set once, in `build`: label parts that stand still (`cylinder`, `spark-plug`, `intake-pipe`, `exhaust-pipe`, `crank`).
-A person stands beside it, for example at `(2.0, 0.4, 0)`.
 
 Camera on one cylinder: `kit.look((0.2, -6.5, 1.6), (0.0, 0.4, 1.5))`. On four: `kit.look((0.0, -7.5, 1.5), (0.0, 0.4, 1.3))`.
 Show one full slow cycle with each stroke named before speeding up.

@@ -85,7 +85,8 @@ describe("the cartoon world library", () => {
     expect(of("vehicles")).toEqual(list("auto car bus lorry drill-lorry motorbike bicycle boat"));
     expect(of("plants")).toEqual(list("neem bush coconut banana grass-patch crop-row palm-small"));
     expect(of("buildings")).toEqual(list("house-a house-b house-c house-village shop apartment hut wall light-pole bus-stop traffic-light tower"));
-    expect(of("things")).toEqual(list("bucket pot hand-pump tap pipe pipe-bend water-tank ladder shovel hammer barrel cone sign-board table chair sofa shelf bed stove fridge ceiling-fan lamp window-frame well rock"));
+    expect(of("things")).toEqual(list("bucket pot hand-pump tap pipe pipe-bend water-tank ladder shovel hammer barrel cone sign-board table chair sofa shelf bed stove fridge ceiling-fan lamp window-frame well rock workshop"));
+    expect(c.objects.workshop).toMatchObject({ stand: [0.6, 1.0, 0.22] }); // where kit.engine stands in it
     expect(of("space")).toEqual(["globe"]); // part of the space place
     expect(Object.values(c.objects).filter((o) => !["vehicles", "plants", "buildings", "things", "space"].includes(o.group))).toEqual([]);
   });

@@ -405,8 +405,73 @@ def window_frame():
     save("window-frame")
 
 
+def tyre(b, rubber, hub, at):
+    """A car tyre lying flat."""
+    r0, r1, h = 0.20, 0.33, 0.20
+    prof = [(r0, 0.02), (r0 + 0.02, 0.0), (r1 - 0.03, 0.0), (r1, 0.04), (r1, h - 0.04), (r1 - 0.03, h), (r0 + 0.02, h), (r0, h - 0.02), (r0, 0.02)]
+    b.lathe(rubber, prof, at, 36)
+    b.lathe(hub, [(0, 0.06), (r0 + 0.005, 0.06), (r0 + 0.005, 0.14), (0, 0.14)], at, 24)
+
+
+def workshop():
+    """A mechanic's corner: floor, back and left walls, a tool board, a workbench with a vice and a toolbox, tyres, an
+    oil drum and a low steel stand in the middle for a cut-open engine (its top: the catalogue's "stand"). Open to -Y."""
+    b = Build()
+    wall, floor = main("workshop", 0.8), mat("shop_floor", "9A9C98", 0.85)
+    stain, steel, dark = mat("oil_stain", "5F625F", 0.5), mat("tool_steel", "C9CED3", 0.3, 0.8), mat("stand_dark", "2E3236", 0.5, 0.4)
+    yellow, board = mat("hazard_yellow", "F2B21F", 0.5), mat("tool_board", "B98A55", 0.75)
+    bench, red, rubber = mat("bench_wood", "8A5A34", 0.65), mat("toolbox_red", "C9402F", 0.4), mat("tyre_rubber", "2A2A2C", 0.8)
+    # floor and walls
+    b.box(floor, -3.0, 3.0, -0.4, 3.0, -0.03, 0.012, 0.01)  # a little over the place's ground: no flicker
+    b.lathe(stain, [(0, 0.013), (0.45, 0.013), (0.45, 0.016), (0, 0.016)], (0.6, 1.25, 0), 40)
+    b.box(wall, -3.0, 3.0, 3.0, 3.15, 0.0, 3.2, 0.01)
+    b.box(wall, -3.15, -3.0, -0.4, 3.15, 0.0, 3.2, 0.01)
+    b.box(mat("wall_base", "6E5A4A", 0.8), -3.0, 3.0, 2.98, 3.0, 0.0, 0.35, 0.0)
+    # tool board with tools hanging on it
+    b.box(board, -2.75, -0.55, 2.95, 2.98, 1.15, 2.35, 0.01)
+    for k, x in enumerate((-2.55, -2.38, -2.21, -2.04)):  # spanners, smallest first
+        ln = 0.26 + 0.05 * k
+        b.box(steel, x - 0.016, x + 0.016, 2.92, 2.95, 1.95 - ln, 1.95, 0.006)
+        b.box(steel, x - 0.04, x + 0.04, 2.92, 2.95, 1.95, 2.02, 0.01)  # the spanner's head
+    b.box(red, -1.80, -1.74, 2.92, 2.95, 1.45, 1.95, 0.01)  # hammer handle
+    b.box(steel, -1.86, -1.68, 2.91, 2.95, 1.95, 2.03, 0.012)  # hammer head
+    for x, c in ((-1.45, "2F7FC1"), (-1.30, "F2B21F"), (-1.15, "2E8B57")):  # screwdrivers
+        b.box(mat(f"grip_{c}", c, 0.5), x - 0.025, x + 0.025, 2.92, 2.95, 1.85, 2.05, 0.012)
+        b.box(steel, x - 0.007, x + 0.007, 2.925, 2.945, 1.62, 1.85, 0.003)
+    b.box(mat("saw_blade", "DDE3E8", 0.3, 0.7), -0.95, -0.62, 2.92, 2.945, 1.55, 1.70, 0.004)
+    b.box(bench, -1.00, -0.92, 2.92, 2.95, 1.70, 1.80, 0.01)
+    # workbench, vice and toolbox
+    b.box(bench, -2.85, -0.45, 2.25, 2.92, 0.86, 0.94, 0.012)
+    for x in (-2.75, -0.55):
+        for y in (2.33, 2.84):
+            b.box(bench, x - 0.04, x + 0.04, y - 0.04, y + 0.04, 0.0, 0.86, 0.006)
+    b.box(bench, -2.79, -0.51, 2.30, 2.88, 0.22, 0.26, 0.008)  # lower shelf
+    b.box(mat("vice_blue", "2F5E8C", 0.4, 0.5), -2.70, -2.40, 2.28, 2.48, 0.94, 1.10, 0.012)
+    b.box(steel, -2.68, -2.42, 2.22, 2.28, 0.96, 1.08, 0.008)
+    b.rod(steel, (-2.55, 2.20, 1.02), (-2.55, 2.10, 1.02), 0.012, seg=10)
+    b.rod(steel, (-2.68, 2.10, 1.02), (-2.42, 2.10, 1.02), 0.012, seg=10)
+    b.box(red, -1.55, -0.95, 2.45, 2.80, 0.94, 1.20, 0.02)
+    b.box(mat("toolbox_lid", "A8322A", 0.4), -1.57, -0.93, 2.43, 2.82, 1.20, 1.25, 0.015)
+    b.rod(steel, (-1.38, 2.62, 1.31), (-1.12, 2.62, 1.31), 0.014, seg=10)
+    # tyres: a stack and one leaning on the wall
+    for k in range(3):
+        tyre(b, rubber, steel, (2.35, 2.35, 0.20 * k))
+    b.rod(rubber, (1.55, 2.86, 0.33), (1.55, 2.66, 0.33), 0.33, seg=36, bevel=0.03)
+    b.rod(steel, (1.55, 2.86, 0.33), (1.55, 2.62, 0.33), 0.205, seg=24)
+    # oil drum
+    b.lathe(mat("drum_blue", "2F7FC1", 0.4, 0.3), [(0, 0), (0.29, 0), (0.30, 0.02), (0.29, 0.30), (0.30, 0.32), (0.29, 0.58), (0.30, 0.60), (0.29, 0.86), (0.28, 0.88), (0, 0.88)], (2.45, 1.10, 0), 32)
+    # the engine stand: a low steel frame with yellow edges
+    b.box(dark, -0.45, 1.65, 0.85, 1.65, 0.0, 0.18, 0.02)
+    for x0, x1, y0, y1 in ((-0.50, 1.70, 0.80, 0.88), (-0.50, 1.70, 1.62, 1.70), (-0.50, -0.42, 0.80, 1.70), (1.62, 1.70, 0.80, 1.70)):
+        b.box(yellow, x0, x1, y0, y1, 0.0, 0.22, 0.01)
+    # a hanging tube light
+    b.box(mat("tube_light", "FFF6DC", 0.3), -1.9, -0.7, 2.86, 2.94, 2.75, 2.80, 0.01)
+    b.done("workshop")
+    save("workshop")
+
+
 MAKERS = {"bucket": bucket, "pot": pot, "hand-pump": hand_pump, "tap": tap, "pipe": pipe, "pipe-bend": pipe_bend, "water-tank": water_tank, "ladder": ladder, "shovel": shovel, "hammer": hammer, "barrel": barrel, "cone": cone, "sign-board": sign_board,
-          "table": table, "chair": chair, "sofa": sofa, "shelf": shelf, "bed": bed, "stove": stove, "fridge": fridge, "ceiling-fan": ceiling_fan, "lamp": lamp, "window-frame": window_frame}
+          "table": table, "chair": chair, "sofa": sofa, "shelf": shelf, "bed": bed, "stove": stove, "fridge": fridge, "ceiling-fan": ceiling_fan, "lamp": lamp, "window-frame": window_frame, "workshop": workshop}
 # held: how people hold it (cast.py); grip: metres from its z = 0 to the hand
 INFO = {n: {"group": "things", "colours": c.split(), **more} for n, c, more in (
     ("bucket", "2F7FC1 D8432F 2E8B57", {"held": "hang", "grip": 0.456}), ("pot", "D3D8DC DBA445 C4703A", {"held": "arms", "grip": 0.17}), ("hand-pump", "2E7DB5 2E8B57 C9402F", {"swing": {"axis": "x", "closed": -9, "open": 21, "hinge": [0, 0.06, 1.2], "rest": -16.1}, "held": "handle", "spout": [0, -0.44, 0.74]}), ("tap", "C9402F 2F7FC1", {}),
@@ -414,4 +479,6 @@ INFO = {n: {"group": "things", "colours": c.split(), **more} for n, c, more in (
     ("shovel", "C9402F 2F7FC1 F2B21F", {"held": "pole", "grip": 1.13}), ("hammer", "C9402F 2F7FC1 F2B21F", {"held": "tool", "grip": 0.055}), ("barrel", "2F7FC1 C9402F 2E8B57", {}), ("cone", "F26A21", {}), ("sign-board", "F7F3E8 2E8B57 F7C531", {}),
     ("table", "C48A4E F4F1EA 8A5A34", {}), ("chair", "C9402F 2F7FC1 F4F1EA", {}), ("sofa", "3F8F8A D8734A 5B6FA8", {}), ("shelf", "B5763F F4F1EA 5B4636", {}), ("bed", "3E8EC4 D8734A 7BAF6A", {}), ("stove", "C9402F 20262B", {}),
     ("fridge", "C9402F DDE3E8 3E6FB0", {}), ("ceiling-fan", "F4F1EA 8A5A34 5B6FA8", {"hangs": True}), ("lamp", "FFE2A8 E88F6A 9CC3C9", {}), ("window-frame", "8A5A34 F4F1EA 2F7F86", {}),
+    # stand: the top of the engine stand, where a cut-open engine (kit.engine, at its guide's scale) is put
+    ("workshop", "D9D2BF 7FA7C0 E8C872", {"stand": [0.6, 1.0, 0.22]}),
 )}

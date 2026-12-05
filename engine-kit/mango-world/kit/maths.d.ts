@@ -40,6 +40,7 @@ export function wellWater(at: { depth: number; water: number | null; dug: number
 export function needAble(objects: Record<string, object>, name: string, what: "open" | "reach"): void;
 export function needHeld(objects: Record<string, object>, name: string): void;
 export function needSpout(objects: Record<string, object>, name: string): void;
+export function needStand(objects: Record<string, object>, name: string): void;
 export function stroke(t: number, start?: number): number;
 export function swingPoint(point: Place, hinge: Place, axis: string, degrees: number): Place;
 type Texts = { id: string; text: string }[];

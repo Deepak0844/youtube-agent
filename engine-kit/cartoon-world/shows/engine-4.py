@@ -12,10 +12,11 @@ def angle(t):
 
 def build(kit):
     kit.place("street", light="sunny")
-    S["e"] = kit.engine(cylinders=4, at=(0.0, 0.0, 0.0))
+    shop = kit.add("workshop", at=(0.0, 0.0, 0.0))
+    S["e"] = kit.engine(cylinders=4, at=shop.stand(), scale=0.6)
     kit.label("order", -0.4, 0.75, point=S["e"].point("spark-plug-1"))
 
 
 def update(t, kit):
     S["e"].set(t, angle=angle(t))
-    kit.look((0, -7.6, 1.25), (0, 0.4, 1.0))
+    kit.look((0.9, -4.8, 1.8), (0.5, 1.3, 1.0))
