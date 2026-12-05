@@ -14,6 +14,7 @@ import borewell
 import cast
 import objects
 import overlay
+import piece_computer
 import piece_water
 import world
 from cast import FilmError
@@ -237,6 +238,12 @@ class Kit:
         """Home water, cut open, standing at x on the front of a place with cut=2 or more; it draws the ground itself.
         Call .set(t, sump=, tank=, pump=, tap=, ...) in update; .point(part) for labels; read ref/guides/pieces/water-home.md."""
         self._pieces.append(piece_water.WaterHome(self, x))
+        return self._pieces[-1]
+
+    def computer(self, form="desktop", at=(0, 0, 0), scale=1.0):
+        """A computer cut open: form "desktop" (side cover off) or "server" (slides out of its rack). Call
+        .set(t, open=, power=, spun=, data=, heat=, out=, mark=) in update; read ref/guides/pieces/computer.md."""
+        self._pieces.append(piece_computer.Computer(self, form, at, scale))
         return self._pieces[-1]
 
     def water(self, x0, x1, y0, y1, z, waves=0.1, deep=1.0):

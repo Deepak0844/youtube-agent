@@ -34,7 +34,9 @@ describe.skipIf(!hasPython)("the cut-open pieces' rules, the same in both looks"
 describe("home water in both kits", () => {
   const read = (f: string) => readFileSync(f, "utf8");
   it("ships its files into the Blender box", () => {
-    for (const f of ["piece_rules.py", "piece.py", "piece_water.py"]) expect(read("helper/blender/box.ts")).toContain(`"${f}"`);
+    for (const f of ["piece_rules.py", "piece.py", "piece_water.py", "piece_computer.py"]) expect(read("helper/blender/box.ts")).toContain(`"${f}"`);
+    expect(read("engine-kit/blender/kit/kit.py")).toContain("def computer(self");
+    expect(read("engine-kit/mango-world/kit/kit.js")).toContain("async computer(");
     expect(read("engine-kit/blender/kit/kit.py")).toContain("def water_home(self");
     expect(read("engine-kit/mango-world/kit/kit.js")).toContain("async waterHome(");
   });
@@ -57,5 +59,17 @@ describe("home water in both kits", () => {
     expect(() => takeGround("water", "ground")).toThrow(msg);
     expect(takeGround(null, "water")).toBe("water");
     expect(takeGround("borewell", "ground")).toBe("ground");
+  });
+});
+
+describe.skipIf(!hasPython)("the computer's rules, the same in both looks", () => {
+  it("works out what runs", () => {
+    both("computer_state", [{ form: "server", open: 1, power: false, spun: 3, data: { "storage-memory": 1 }, heat: 1, out: 0.5 }], { open: 1, fan: 0, data: {}, heat: 0, out: 0.5 });
+    both("computer_state", [{ form: "desktop", open: 0, power: true, spun: 0.25, data: { "storage-memory": -0.5 }, heat: 0, out: 0 }], { open: 0, fan: 90, data: { "storage-memory": -0.5 }, heat: 0, out: 0 });
+    both("computer_state", [{ form: "desktop", power: true, spun: 1.5 }], { open: 0, fan: 180, data: {}, heat: 0, out: 0 });
+    bothThrow("computer_state", [{ form: "server", open: 2, power: false, spun: 0, data: {}, heat: 0, out: 0 }], "open must be from 0 to 1.");
+    bothThrow("computer_state", [{ form: "desktop", out: 1 }], "only a server slides out: leave out out=.");
+    bothThrow("computer_state", [{ form: "laptop" }], 'computer form is "desktop" or "server", not "laptop".');
+    bothThrow("computer_state", [{ form: "server", power: true, data: { wifi: 1 } }], '"wifi" is not a path of the computer. Paths: network-board, storage-memory, memory-processor, processor-network.');
   });
 });

@@ -23,6 +23,7 @@ import { buildGround } from "./ground.js";
 import { Cracks } from "./cracks.js";
 import { Borewell } from "./borewell.js";
 import { WaterHome } from "./piece-water.js";
+import { Computer } from "./piece-computer.js";
 import { Dig, Pour, Smoke, Pipeline } from "./effects.js";
 import { Overlay, loadFonts } from "./overlay.js";
 import { allPlaced, cardAt, checkBorewell, checkPlace, checkWaterHome, ease, faceBehind, groundLayers, hex, needGround, pick, stroke, takeGround, travel } from "./maths.js";
@@ -292,6 +293,18 @@ export class Kit {
     const entry = (await this.catalog()).pieces["water-home"];
     const piece = new WaterHome(this, entry, await this.models.load(asset(`models/${entry.file}`)), x);
     this.face(null, entry.rooms.map(([x0, x1, z0, z1]) => [x0 + x, x1 + x, z0, z1]));
+    this.pieces.push(piece);
+    return piece;
+  }
+
+  /**
+   * A computer cut open: form "desktop" (side cover off) or "server" (slides out of its rack). Call
+   * .set(t, { open, power, spun, data, heat, out, mark }) before each draw. Read ref/guides/pieces/computer.md.
+   */
+  async computer({ form = "desktop", at = [0, 0, 0], scale = 1 } = {}) {
+    const list = await this.catalog();
+    const entry = list.pieces[form === "server" ? "server" : "desktop"];
+    const piece = new Computer(this, form, entry, await this.models.load(asset(`models/${entry.file}`)), at, scale);
     this.pieces.push(piece);
     return piece;
   }

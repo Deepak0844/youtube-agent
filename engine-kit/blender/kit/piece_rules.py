@@ -66,3 +66,22 @@ def beads(points, t, amount, n):
 
 
 FLOW = 0.9  # metres a second at full flow
+
+
+COMPUTER_PATHS = ["network-board", "storage-memory", "memory-processor", "processor-network"]
+
+
+def computer_state(form, open=0.0, power=False, spun=0.0, data=None, heat=0.0, out=0.0):
+    """What a computer shows now. Off: the fan stands, no data moves, nothing is hot."""
+    if form not in ("desktop", "server"):
+        raise ValueError(f'computer form is "desktop" or "server", not "{form}".')
+    if out and form != "server":
+        raise ValueError("only a server slides out: leave out out=.")
+    open, heat, out = amount("open", open), amount("heat", heat), amount("out", out)
+    data = dict(data or {})
+    for path in data:
+        if path not in COMPUTER_PATHS:
+            raise ValueError(f'"{path}" is not a path of the computer. Paths: {", ".join(COMPUTER_PATHS)}.')
+    if not power:
+        return {"open": open, "fan": 0.0, "data": {}, "heat": 0.0, "out": out}
+    return {"open": open, "fan": spun * 360 % 360, "data": data, "heat": heat, "out": out}
