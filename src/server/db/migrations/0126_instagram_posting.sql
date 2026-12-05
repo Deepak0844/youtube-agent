@@ -1,11 +1,12 @@
 -- Posting Shorts to Instagram as Reels (spec 2026-12-05-instagram-auto-post). Login keys and the Meta app secret live only
 -- in the vault: these tables hold vault entry names, never secrets. Table grants come from the default privileges (0004).
 
--- The owner's Meta developer app. At most one row.
+-- The owner's Meta developer app. At most one row. ig_app_id: the separate Instagram app id Meta shows for Instagram login.
 create table if not exists meta_apps (
   id uuid primary key default gen_random_uuid(),
   one_row boolean not null default true unique check (one_row),
   app_id text not null check (app_id ~ '^[0-9]{10,20}$'),
+  ig_app_id text check (ig_app_id ~ '^[0-9]{10,20}$'),
   updated_at timestamptz not null default now()
 );
 

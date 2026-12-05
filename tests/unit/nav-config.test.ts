@@ -43,7 +43,7 @@ describe("nav config", () => {
     expect(labels("Publish")).toEqual(["Engagement", "Analytics"]);
     const settings = areas.find((a) => a.area === "Settings")!;
     expect(settings.sections!.map((s) => [s.section, s.items.map((i) => i.label)])).toEqual([
-      ["You", ["Account", "Channels", "Google app", "Notifications"]],
+      ["You", ["Account", "Channels", "Google app", "Instagram", "Notifications"]],
       ["AI and media", ["Models", "Providers", "Keys", "Assets"]],
       ["Money and safety", ["Budgets", "Policies", "Schedule"]],
       ["System", ["System", "Audit log", "API tokens"]],

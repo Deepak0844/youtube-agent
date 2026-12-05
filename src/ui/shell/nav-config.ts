@@ -36,6 +36,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   setting("You", "Account", "/settings/account", 1, "settings.account"),
   setting("You", "Channels", "/settings/channels", 5, "settings.channels"),
   setting("You", "Google app", "/settings/google", 1, "settings.google"),
+  setting("You", "Instagram", "/settings/instagram", 5, "settings.instagram"),
   setting("You", "Notifications", "/settings/notifications", 7, "settings.notifications"),
   setting("AI and media", "Models", "/settings/models", 1, "settings.models"),
   setting("AI and media", "Providers", "/settings/providers", 3, "settings.providers"),

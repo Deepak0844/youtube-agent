@@ -6,6 +6,7 @@ export const FLAGS: Record<string, boolean> = {
   "settings.models": true,
   "settings.keys": true,
   "settings.google": true,
+  "settings.instagram": true,
   "settings.audit": true,
   "settings.system": true,
   // Phase 2.
