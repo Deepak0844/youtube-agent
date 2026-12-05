@@ -548,3 +548,58 @@ describe("continue a saved session", () => {
     expect(insertCalls(s)).toHaveLength(0);
   });
 });
+
+describe("review fixes (continue safety and the retry budget)", () => {
+  const has = (last?: number) => reply("", 308, last === undefined ? {} : { range: `bytes=0-${last}` });
+  const quotaUnits = async () => Number((await db.ownerPool.query("select coalesce(sum(units), 0)::int n from quota_usage")).rows[0].n);
+
+  it("continue_without_a_readable_saved_session_is_unclear_never_new_session", async () => {
+    const s = server(); // nothing saved in the vault
+    const p = progress();
+    await expect(go(s, { ...target(), mode: "continue" }, p)).rejects.toThrow(/saved YouTube upload/);
+    expect(insertCalls(s)).toHaveLength(0);
+    expect(await quotaUnits()).toBe(0);
+    expect(p.seen[0]).toBe(1);
+  });
+
+  it("continue_with_a_vault_error_is_unclear_never_new_session", async () => {
+    const store = { ...youtubeStore(db.pool, ring), getSecret: async () => { throw new Error("decrypt_failed"); } };
+    const s = server();
+    await expect(uploader(s, { store }).upload(UPLOAD, progress().fn, new AbortController().signal, { ...target(), mode: "continue" })).rejects.toThrow(/saved YouTube upload/);
+    expect(insertCalls(s)).toHaveLength(0);
+  });
+
+  it("continue_with_a_bad_saved_address_is_unclear_never_new_session", async () => {
+    await youtubeStore(db.pool, ring).putSecret(sessionSecretName(UPLOAD), "https://evil.example/upload?id=1", { hint: false });
+    const s = server();
+    await expect(go(s, { ...target(), mode: "continue" })).rejects.toThrow(/saved YouTube upload/);
+    expect(insertCalls(s)).toHaveLength(0);
+    expect(s.calls.some((c) => c.url.includes("evil.example"))).toBe(false);
+  });
+
+  it("continue_needs_no_sign_in_to_go_on", async () => {
+    await youtubeStore(db.pool, ring).putSecret(sessionSecretName(UPLOAD), SESSION_URI, { hint: false });
+    const store = { ...youtubeStore(db.pool, ring), accessToken: async () => ({ ok: false as const, reason: "needs_reconnect" as const }) };
+    const s = server({ status: () => has(3) });
+    const p = progress();
+    expect(await uploader(s, { store }).upload(UPLOAD, p.fn, new AbortController().signal, { ...target(), mode: "continue" })).toEqual({ kind: "uploaded", youtubeId: "vid123" });
+    expect(p.seen[0]).toBe(1);
+    expect(insertCalls(s)).toHaveLength(0);
+  });
+
+  it("continue_never_returns_a_clear_failure_before_asking", async () => {
+    await youtubeStore(db.pool, ring).putSecret(sessionSecretName(UPLOAD), SESSION_URI, { hint: false });
+    const store = { ...youtubeStore(db.pool, ring), accessToken: async () => ({ ok: false as const, reason: "needs_reconnect" as const }) };
+    const s = server(); // the question never gets an answer
+    const p = progress();
+    await expect(uploader(s, { store }).upload(UPLOAD, p.fn, new AbortController().signal, { ...target(), mode: "continue" })).rejects.toThrow(/did not confirm/);
+    expect(p.seen[0]).toBe(1);
+  });
+
+  it("same_byte_answers_do_not_restart_the_30_minutes", async () => {
+    const s = server({ chunk: (n) => (n === 1 ? reply("", 308, { range: "bytes=0-3" }) : reply("boom", 503)), status: () => has(3) });
+    await expect(go(s, target())).rejects.toThrow(/did not confirm/);
+    expect(clock.now).toBeGreaterThanOrEqual(1_800_000);
+    expect(clock.now).toBeLessThan(1_900_000);
+  });
+});

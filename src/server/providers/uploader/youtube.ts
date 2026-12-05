@@ -91,6 +91,8 @@ export interface YouTubeUploaderDeps {
 export const RESUME_BUDGET_MS = 30 * 60_000;
 /** Waits between tries after a drop; the last one repeats. */
 export const RESUME_BACKOFF_MS = [5_000, 15_000, 30_000, 60_000] as const;
+/** Why a continue stops when its saved session cannot be used: it never falls back to a new session. */
+const SAVED_UNREADABLE = "the saved YouTube upload could not be read; check YouTube Studio";
 /** A sign-in older than this is fetched again before the read-back (Google access tokens last about an hour). */
 const TOKEN_FRESH_MS = 50 * 60_000;
 
@@ -190,14 +192,23 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
       // The session address is a bearer-style capability: delete it once the upload ended clearly. An unclear end keeps it for the check.
       const dropSession = async () => void (await deps.store.deleteSecret(sessionSecretName(uploadId)).catch(() => false));
       try {
-        // 1. token (not a YouTube call), then the quota reservation, BEFORE the insert call
-        const tok = await deps.store.accessToken(http, target.channelRowId);
-        if (!tok.ok) {
-          return { kind: "failed", reason: tok.reason === "unavailable" ? "could not get a YouTube sign-in right now; try again" : "the channel needs to be reconnected or confirmed (Settings, Channels)" };
-        }
-        const auth = { authorization: `Bearer ${tok.accessToken}` };
-        const tokenAt = now();
+        // 1. the sign-in (not a YouTube call). A continue needs none to go on (the session address is the capability): it signs in
+        //    only for the read-back, so a sign-in problem can never turn an unclear upload into a clear failure.
         const total = target.bytes;
+        const continuing = target.mode === "continue";
+        let auth: Record<string, string> | null = null;
+        let tokenAt = 0;
+        const signIn = async (): Promise<UploadOutcome | null> => {
+          const tok = await deps.store.accessToken(http, target.channelRowId);
+          if (!tok.ok) return { kind: "failed", reason: tok.reason === "unavailable" ? "could not get a YouTube sign-in right now; try again" : "the channel needs to be reconnected or confirmed (Settings, Channels)" };
+          auth = { authorization: `Bearer ${tok.accessToken}` };
+          tokenAt = now();
+          return null;
+        };
+        if (!continuing) {
+          const no = await signIn();
+          if (no) return no;
+        }
         // 3. Progress. 1 byte of progress makes the job treat any throw as "check Studio first", so it is reported right before
         // the first byte may leave (or the first question about a saved session). `reported` is the highest value the job
         // accepted; the heartbeat repeats exactly that (never a lower, stale number). Reports and heartbeats run one at a time,
@@ -330,6 +341,11 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
 
           // 2. open a new resumable session: reserve the quota first (videos.insert). Returns the session or a clear failure.
           const openSession = async (): Promise<string | UploadOutcome> => {
+          if (continuing) throw new Unclear(SAVED_UNREADABLE); // a continue never opens a new session
+          if (auth === null) {
+            const no = await signIn();
+            if (no) return no;
+          }
           if (!(await deps.store.reserveQuota("videos.insert"))) return { kind: "failed", reason: `not enough YouTube quota left today (this upload costs ${quotaCost("videos.insert")} units)` };
 
           // 2. open the resumable session
@@ -338,7 +354,7 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
           if (target.visibility === "private" && target.publishAt !== null) status.publishAt = new Date(target.publishAt).toISOString();
           const init = await send(INIT_URL, {
             method: "POST",
-            headers: { ...auth, "content-type": "application/json; charset=UTF-8", "x-upload-content-length": String(target.bytes), "x-upload-content-type": "video/mp4" },
+            headers: { ...(auth ?? {}), "content-type": "application/json; charset=UTF-8", "x-upload-content-length": String(target.bytes), "x-upload-content-type": "video/mp4" },
             body: JSON.stringify({ snippet: { title: d.title, description: d.description, tags: d.tags, categoryId: String(d.categoryId), defaultLanguage: d.language }, status }),
           }, signal);
           if (init.status >= 400 && init.status < 500) throw await rejectionOf(init);
@@ -364,7 +380,16 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
 
           // A saved session (an earlier attempt that ended unclear): ask YouTube before anything else. Only a retry (after "Check on
           // YouTube") may open a new session when the saved one is gone; a continue stays unclear.
-          const saved = await deps.store.getSecret(sessionSecretName(uploadId)).catch(() => null);
+          // A continue goes live first: from here every throw is recorded as unclear (bytes went out in an earlier attempt).
+          if (continuing) await goLive();
+          let saved: string | null;
+          try {
+            saved = await deps.store.getSecret(sessionSecretName(uploadId));
+          } catch {
+            if (continuing) throw new Unclear(SAVED_UNREADABLE);
+            saved = null;
+          }
+          if (continuing && (saved === null || !saved.startsWith(SESSION_PREFIX))) throw new Unclear(SAVED_UNREADABLE);
           if (saved !== null && !saved.startsWith(SESSION_PREFIX)) await dropSession();
           else if (saved !== null) {
             await goLive();
@@ -409,8 +434,8 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
             }
             if (st.kind === "gone") throw new Unclear("YouTube no longer has this upload");
             if (st.next < sent) throw new Unclear("YouTube kept less data than was sent");
+            if (st.next > sent) budgetFrom = now(); // only real progress restarts the 30 minutes
             sent = st.next;
-            budgetFrom = now();
             await report(Math.max(reported, sent), { sendingFrom: sent });
           }
         } finally {
@@ -421,12 +446,11 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
 
         // 6. read back what YouTube actually kept (an unaudited project may be forced to private). A failed read-back never
         //    undoes the success: the video exists. The sign-in may have expired during a long upload: get a fresh one first.
-        let readAuth = auth;
-        if (now() - tokenAt > TOKEN_FRESH_MS) {
-          const again = await deps.store.accessToken(http, target.channelRowId).catch(() => null);
-          if (again?.ok) readAuth = { authorization: `Bearer ${again.accessToken}` };
-        }
-        await readBack(deps.store, http, readAuth, signal, uploadId, youtubeId, target.visibility);
+        const before = auth as Record<string, string> | null; // assigned inside signIn
+        if (before === null || now() - tokenAt > TOKEN_FRESH_MS) await signIn().catch(() => null);
+        const readAuth = auth as Record<string, string> | null;
+        if (readAuth === null) await note(deps.store, uploadId, "readback_failed");
+        else await readBack(deps.store, http, readAuth, signal, uploadId, youtubeId, target.visibility);
         await dropSession();
         return { kind: "uploaded", youtubeId };
       } catch (e) {
