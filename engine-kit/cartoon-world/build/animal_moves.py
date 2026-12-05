@@ -16,6 +16,9 @@ V = Vector
 S, TAU = math.sin, math.tau
 DUTY = 0.7  # the share of a walk a foot is on the ground
 PHASE = {"back.L": 0.0, "front.L": 0.25, "back.R": 0.5, "front.R": 0.75}
+RUN_DUTY = 0.4  # a trot: each foot is down for less than half, with a moment in the air
+RUN_PHASE = {"back.L": 0.0, "front.R": 0.0, "back.R": 0.5, "front.L": 0.5}  # diagonal pairs together
+RUN_STRIDE, RUN_PERIOD = 2.0, 0.55  # times the walk's
 
 
 def ease(x):
@@ -23,13 +26,13 @@ def ease(x):
     return x * x * (3 - 2 * x)
 
 
-def _foot(p, stride, lift):
-    """One foot of a walk at its own phase p: on the ground for DUTY, moving backwards under the body."""
+def _foot(p, stride, lift, duty=DUTY):
+    """One foot at its own phase p: on the ground for `duty`, moving backwards under the body."""
     p %= 1.0
-    if p < DUTY:
-        k = p / DUTY
+    if p < duty:
+        k = p / duty
         return -stride / 2 + stride * k, 0.0, -8 * ease((k - 0.8) / 0.2)
-    k = (p - DUTY) / (1 - DUTY)
+    k = (p - duty) / (1 - duty)
     return stride / 2 - stride * ease(k), lift * S(math.pi * k), 18 * S(math.pi * k)
 
 
@@ -47,14 +50,58 @@ def walk(a, u):
     return out
 
 
+def run(a, u):
+    h, stride, w = a["hip_h"], a["stride"] * RUN_STRIDE, S(TAU * u)
+    out = {"body": (0, -0.07 * h + 0.05 * h * abs(math.cos(TAU * u)), 2.5 * S(2 * TAU * u)), "neck": (-8 + 3 * S(2 * TAU * u + 0.6), 0),
+           "tail": [(12, 4 * w), (8, 6 * S(TAU * u - 0.5)), (6, 6 * S(TAU * u - 1.0))]}
+    for leg, off in RUN_PHASE.items():
+        out[leg] = _foot(u + off, stride, 0.26 * h, RUN_DUTY)
+    return out
+
+
+def eat(a, u):
+    """Head down to food on the ground or in a heap, chewing; the front of the body sinks a little."""
+    chew, w = S(3 * TAU * u), S(TAU * u)
+    return {"body": (0, -0.05 * a["hip_h"], -9), "neck": (-68 + 2 * chew, 2 * w), "head": -22, "jaw": 5 + 5 * chew,
+            "tail": [(-4, 5 * w), (-3, 5 * S(TAU * u - 0.6)), (-2, 4 * S(TAU * u - 1.2))]}
+
+
+def rest(a, u):
+    """Goes down once and stays: the dog sits, the others lie with their legs folded under."""
+    k, h = ease(u), a["hip_h"]
+    if a["rest"] == "sit":
+        return {"body": (0.04 * h * k, -0.20 * h * k, 34 * k), "neck": (-26 * k, 0), "head": -6 * k,
+                "back.L": (-0.30 * h * k, 0, 0), "back.R": (-0.30 * h * k, 0, 0),
+                "tail": [(-30 * k, 0), (-20 * k, 0), (-10 * k, 0)]}
+    return {"body": (0, -0.56 * h * k, 0), "neck": (-12 * k, 0), "head": 6 * k,
+            "front.L": (0.30 * h * k, 0.04 * h * k, 70 * k), "front.R": (0.30 * h * k, 0.04 * h * k, 70 * k),
+            "back.L": (-0.22 * h * k, 0.02 * h * k, 0), "back.R": (-0.22 * h * k, 0.02 * h * k, 0),
+            "tail": [(-30 * k, 8 * k), (-30 * k, 8 * k), (-10 * k, 0)]}
+
+
 def calm(a, u):
     w = S(TAU * u)
     return {"ears": (0, 10 + 3 * w), "tail": [(-4, 5 * w), (-3, 5 * S(TAU * u - 0.6)), (-2, 4 * S(TAU * u - 1.2))]}
 
 
+def happy(a, u):
+    wags = 6 if a["paw"] else 2  # a dog wags fast, a cow swishes
+    w = S(wags * TAU * u)
+    up = 22 if a["paw"] else 0
+    return {"ears": (-8, -6 + 2 * S(TAU * u)), "neck": (3 + 1.5 * S(2 * TAU * u), 0),
+            "tail": [(up, 22 * w), (up * 0.4, 26 * S(wags * TAU * u - 0.5)), (up * 0.2, 24 * S(wags * TAU * u - 1.0))]}
+
+
+def alarmed(a, u):
+    w = S(TAU * u)
+    lift = 1.0 if a["paw"] else 0.35  # a long hoofed tail held high reads as a stick
+    return {"neck": (14, 0), "ears": (-22, -4), "tail": [(18 * lift, 2 * w), (10 * lift, 2 * w), (6 * lift, 2 * w)]}
+
+
 # name: (pose function, seconds for this animal, whether it repeats)
-MOVES = {"stand": (stand, lambda a: 4.0, True), "walk": (walk, lambda a: a["period"], True)}
-MOODS = {"calm": (calm, 3.0)}
+MOVES = {"stand": (stand, lambda a: 4.0, True), "walk": (walk, lambda a: a["period"], True),
+         "run": (run, lambda a: a["period"] * RUN_PERIOD, True), "eat": (eat, lambda a: 2.0, True), "rest": (rest, lambda a: 1.6, False)}
+MOODS = {"calm": (calm, 3.0), "happy": (happy, 3.0), "alarmed": (alarmed, 3.0)}
 MOOD_BONES = ("neck", "ear.L", "ear.R", "eye.L", "eye.R", "tail.1", "tail.2", "tail.3")  # what a mood moves
 
 
@@ -156,9 +203,9 @@ def bake(rig, a, list_):
         pb.rotation_quaternion, pb.location = (1, 0, 0, 0), (0, 0, 0)
 
 
-def measure(a, list_):
-    """How far the body goes in one walk with no foot sliding: how fast a planted foot moves backwards, times the walk's
-    length. Read from the walk's own poses."""
-    k0, k1 = 0.1 * DUTY, 0.6 * DUTY
-    y0, y1 = walk(a, k0)["back.L"][0], walk(a, k1)["back.L"][0]
+def measure(a, list_, fn=walk, duty=DUTY):
+    """How far the body goes in one round of a movement with no foot sliding: how fast a planted foot moves backwards,
+    times the round. Read from the movement's own poses."""
+    k0, k1 = 0.1 * duty, 0.6 * duty
+    y0, y1 = fn(a, k0)["back.L"][0], fn(a, k1)["back.L"][0]
     return (y1 - y0) / (k1 - k0)
