@@ -9,6 +9,7 @@ import { dryRunRefusal } from "@/server/db/dry-run-guard";
 import { loadInrRate } from "@/server/db/system-settings";
 import { loadQueue } from "@/server/db/queue-data";
 import { listUploads } from "@/server/db/upload-actions";
+import { LIVE_REFRESH_MS } from "@/server/core/upload-progress-text";
 import { Pill } from "@/ui/primitives/pill";
 import { cn, focusRing } from "@/ui/lib/cn";
 import { EmptyState } from "@/ui/states/empty-state";
@@ -68,7 +69,7 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
         </div>
         {dryRun ? <DryRunForm /> : null}
       </div>
-      <LiveFeed />
+      <LiveFeed everyMs={uploads.some((u) => u.status === "uploading") ? LIVE_REFRESH_MS : undefined} />
 
       {q.breakers.length > 0 ? (
         <section aria-labelledby="paused-h" className="flex flex-col gap-3 rounded-card bg-pill-warning-bg p-pad text-pill-warning-ink">

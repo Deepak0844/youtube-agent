@@ -1,6 +1,6 @@
 import type { UploadListRow } from "@/server/db/upload-actions";
 import { Pill } from "@/ui/primitives/pill";
-import { CheckOnYoutubeForm, RetryUploadForm } from "./forms";
+import { CheckOnYoutubeForm, ContinueUploadForm, RetryUploadForm } from "./forms";
 
 const ist = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 const LABEL: Record<UploadListRow["status"], string> = { publish_approved: "Approved, waiting", uploading: "Uploading", uploaded: "Uploaded", upload_failed: "Failed" };
@@ -25,8 +25,8 @@ export function UploadsSection({ rows }: { rows: UploadListRow[] }) {
             <p className="m-0 text-small text-muted">
               {u.channelTitle ?? "channel not found"} · {u.visibility ?? "visibility not set"}
               {u.publishAt ? ` · goes live ${ist.format(new Date(u.publishAt))} IST` : ""}
-              {u.status === "uploading" && u.bytesTotal ? ` · ${Math.round((u.bytesSent / u.bytesTotal) * 100)}%` : ""}
             </p>
+            {u.status === "uploading" ? <p data-testid="upload-progress" className="m-0 text-small tabular-nums">{u.progressText}</p> : null}
             {u.status === "uploaded" && u.youtubeId ? (
               u.keptPrivate ? (
                 <p role="note" className="m-0 max-w-[68ch] rounded-card bg-pill-warning-bg p-3 text-body text-pill-warning-ink">
@@ -39,10 +39,12 @@ export function UploadsSection({ rows }: { rows: UploadListRow[] }) {
             {u.status === "upload_failed" && u.unclear ? (
               <div className="flex flex-col gap-2">
                 <p role="note" className="m-0 max-w-[68ch] rounded-card bg-pill-warning-bg p-3 text-body text-pill-warning-ink">
+                  {u.canContinue ? `${u.progressText ?? ""} Continue picks up where YouTube stopped. ` : ""}
                   Check YouTube Studio first: this video may already be live. Nothing is sent again on its own.
                   {u.checkedNotFound ? " The channel's recent uploads did not show it." : ""}
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
+                  {u.canContinue ? <ContinueUploadForm uploadId={u.id} topic={u.topic} /> : null}
                   <CheckOnYoutubeForm uploadId={u.id} topic={u.topic} />
                   {u.checkedNotFound ? <RetryUploadForm uploadId={u.id} topic={u.topic} /> : null}
                 </div>

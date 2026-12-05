@@ -82,6 +82,8 @@ export interface VideoPage {
   hasUpload: boolean;
   /** the newest upload's state, for the Publish step */
   uploadStatus: Awaited<ReturnType<typeof uploadFor>>;
+  /** While the latest upload is uploading: how much has gone up, as a whole percent (null when not uploading or size unknown). */
+  uploadPct: number | null;
   /** Voice that made the narration (null on old rows) and the voice route now (null when none). */
   voice: { stored: VoiceId | null; current: VoiceId | null; localUrl: string | null };
   /** Median past duration per stage (ms), or null when fewer than 3 past runs exist. */
@@ -233,6 +235,10 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
 
   const hasUpload = ((await db.query("select 1 from uploads where video_id = $1 and status <> 'upload_failed' limit 1", [videoId])).rowCount ?? 0) > 0;
   const uploadStatus = await uploadFor(db, videoId);
+  const up = uploadStatus === "uploading"
+    ? (await db.query<{ sent: string; total: string | null }>("select bytes_sent::text as sent, bytes_total::text as total from uploads where video_id = $1 order by created_at desc limit 1", [videoId])).rows[0]
+    : undefined;
+  const uploadPct = up && up.total !== null && Number(up.total) > 0 ? Math.min(100, Math.floor((Number(up.sent) / Number(up.total)) * 100)) : null;
   const narr = asObj((await latestContent(db, videoId, "narration"))?.body);
   const stored = typeof narr.voice_provider === "string" && typeof narr.voice_name === "string" ? { provider: narr.voice_provider, voice: narr.voice_name } : null;
   const route = await resolveRoute(db, "voice", { format: head.format, videoKind: head.kind });
@@ -320,7 +326,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
 
   return {
     film: panel,
-    head, kindNote: v.kind_origin === "tsx" ? KIND_NOTE_TSX_FALLBACK : null, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: head.kind === "tsx" ? frameReviewNote((await latestContent(db, videoId, "frame_review"))?.body) : null, stages, runStatus, hasUpload, uploadStatus, voice, estimates, openGate, script, scriptSuggestion: suggestion,
+    head, kindNote: v.kind_origin === "tsx" ? KIND_NOTE_TSX_FALLBACK : null, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: head.kind === "tsx" ? frameReviewNote((await latestContent(db, videoId, "frame_review"))?.body) : null, stages, runStatus, hasUpload, uploadStatus, uploadPct, voice, estimates, openGate, script, scriptSuggestion: suggestion,
     beats: beats?.body ?? null,
     evidence: evidence ? { body: evidence.body, fileSrc: sign?.(evidence.filePath) ?? null } : null,
     titles: titles?.body ?? null,

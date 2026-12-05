@@ -8,6 +8,7 @@ import { recordAudit } from "./audit";
 import { getSetting } from "./settings";
 import { CHECKED_NOT_FOUND_SQL, CONTINUE_WAIT_MIN, finishUpload, isUnclearReason, UNCLEAR_COOLDOWN_MIN, unclearCleared } from "./uploads";
 import { addContent, latestContent } from "./videos";
+import { progressLine } from "@/server/core/upload-progress-text";
 import { getAccessToken, reserveQuota, type GoogleHttp } from "./youtube-channels";
 
 // The owner's three publish actions besides the gate itself: choose visibility/schedule/channel, ask YouTube whether an
@@ -219,6 +220,8 @@ export interface UploadListRow {
   etaSec: number | null;
   /** while uploading after a drop: until when it keeps trying (ISO); null otherwise */
   retryUntil: string | null;
+  /** the progress line for the screen (see upload-progress-text), worked out with the database clock; null when none */
+  progressText: string | null;
 }
 
 /** Speed since sending last (re)started, and time left; hidden until there are 10 seconds of data, and when not uploading. */
@@ -240,14 +243,15 @@ export async function listUploads(db: pg.Pool, limit = 50): Promise<UploadListRo
             exists (select 1 from upload_log l where l.upload_id = u.id and ${CHECKED_NOT_FOUND_SQL}) as checked,
             (${CAN_CONTINUE_SQL}) as can_continue,
             (extract(epoch from clock_timestamp() - u.speed_from_at))::float8 as speed_secs, u.speed_from_bytes::text,
-            case when u.status = 'uploading' then u.retry_until::text end as retry_until
+            case when u.status = 'uploading' then u.retry_until::text end as retry_until,
+            (extract(epoch from clock_timestamp()) * 1000)::float8 as now_ms
        from uploads u join videos v on v.id = u.video_id left join youtube_channels c on c.channel_id = u.channel_id
       order by u.created_at desc, u.id limit $1`,
     [limit],
   );
   return rows.map((r) => {
     const meta = isObj(r.meta) ? r.meta : {};
-    return {
+    const row = {
       id: r.id, videoId: r.video_id, topic: r.topic, status: r.status, unclear: r.status === "upload_failed" && r.youtube_id === null && isUnclearReason(r.failure_reason),
       checkedNotFound: r.checked, reason: r.failure_reason, channelTitle: r.channel_title,
       visibility: typeof meta.visibility === "string" ? meta.visibility : null, publishAt: typeof meta.publish_at === "string" ? meta.publish_at : null,
@@ -255,5 +259,6 @@ export async function listUploads(db: pg.Pool, limit = 50): Promise<UploadListRo
       canContinue: isUnclearReason(r.failure_reason) && r.can_continue === true,
       ...speedOf(r),
     };
+    return { ...row, progressText: progressLine(row, Number(r.now_ms)) };
   });
 }
