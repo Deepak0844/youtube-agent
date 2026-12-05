@@ -32,12 +32,15 @@ interface Server {
   list?: () => Response;
   throwOnChunk?: number;
   thumb?: () => Response;
+  /** Answer to the n-th "how much do you have?" question (default: 503 = unknown). */
+  status?: (n: number) => Response;
   http: GoogleHttp;
 }
 // A fake Google. Nothing here touches the network.
-function server(o: Partial<Pick<Server, "init" | "chunk" | "list" | "throwOnChunk" | "thumb">> = {}): Server {
+function server(o: Partial<Pick<Server, "init" | "chunk" | "list" | "throwOnChunk" | "thumb" | "status">> = {}): Server {
   const s: Server = { calls: [], ...o, http: async () => reply({}) };
   let chunks = 0;
+  let asks = 0;
   s.http = async (url, init) => {
     const headers = Object.fromEntries(new Headers(init?.headers).entries());
     s.calls.push({ url, method: init?.method ?? "GET", headers, body: init?.body === undefined ? "" : Buffer.from(init.body as Buffer).toString("utf8") });
@@ -45,6 +48,10 @@ function server(o: Partial<Pick<Server, "init" | "chunk" | "list" | "throwOnChun
     if (url.includes("userinfo")) return reply({ sub: "sub-1", email: "me@example.com" });
     if (url.includes("/youtube/v3/channels")) return reply({ items: [{ id: "UCchan1", snippet: { title: "My Channel" } }] });
     if (url.includes("&part=snippet")) return s.init ? s.init() : reply({}, 200, { location: SESSION_URI });
+    if (url.includes("upload_id=") && /^bytes \*\//.test(headers["content-range"] ?? "")) {
+      asks++;
+      return s.status ? s.status(asks) : reply("boom", 503);
+    }
     if (url.includes("upload_id=")) {
       chunks++;
       if (s.throwOnChunk === chunks) throw new TypeError("socket hang up");
@@ -61,7 +68,8 @@ function server(o: Partial<Pick<Server, "init" | "chunk" | "list" | "throwOnChun
   return s;
 }
 const insertCalls = (s: Server) => s.calls.filter((c) => c.url.includes("&part=snippet"));
-const putCalls = (s: Server) => s.calls.filter((c) => c.method === "PUT");
+const putCalls = (s: Server) => s.calls.filter((c) => c.method === "PUT" && !c.headers["content-range"]!.startsWith("bytes */"));
+const askCalls = (s: Server) => s.calls.filter((c) => c.method === "PUT" && c.headers["content-range"]!.startsWith("bytes */"));
 
 let rowId: string;
 beforeAll(async () => {
@@ -79,6 +87,7 @@ beforeEach(async () => {
   rowId = (await listAccounts(db.pool))[0]!.channels[0]!.id;
   await confirmChannel(db.pool, rowId, SESSION);
   await db.ownerPool.query("truncate quota_usage");
+  clock = fakeTime();
 });
 
 function target(o: { visibility?: "private" | "unlisted" | "public"; publishAt?: string | null; stream?: () => Readable; bytes?: number } = {}): UploadTarget {
@@ -89,10 +98,18 @@ function target(o: { visibility?: "private" | "unlisted" | "public"; publishAt?:
     open: async () => (o.stream ? o.stream() : Readable.from([BYTES.subarray(0, 3), BYTES.subarray(3, 9), BYTES.subarray(9)])),
   };
 }
-const uploader = (s: Server) => createYouTubeUploader({ store: youtubeStore(db.pool, ring), http: s.http, chunkBytes: 4 });
+// A fake clock: waits pass at once and move the clock, so 30 minutes of retrying take no real time.
+function fakeTime() {
+  const t = { at: 0, sleeps: [] as number[] };
+  return { ...t, get now() { return t.at; }, sleeps: t.sleeps, deps: { now: () => t.at, sleep: async (ms: number, signal: AbortSignal) => { if (signal.aborted) throw new Error("aborted"); t.sleeps.push(ms); t.at += ms; } } };
+}
+let clock = fakeTime();
+const uploader = (s: Server, o: { chunkBytes?: number; store?: ReturnType<typeof youtubeStore> } = {}) =>
+  createYouTubeUploader({ store: o.store ?? youtubeStore(db.pool, ring), http: s.http, chunkBytes: o.chunkBytes ?? 4, ...clock.deps });
 const progress = () => {
   const seen: number[] = [];
-  return { seen, fn: async (n: number) => void seen.push(n) };
+  const notes: unknown[] = [];
+  return { seen, notes, fn: async (n: number, note?: unknown) => { seen.push(n); if (note) notes.push(note); } };
 };
 const go = (s: Server, t: UploadTarget, p = progress()) => uploader(s).upload(UPLOAD, p.fn, new AbortController().signal, t);
 const logOf = async () => (await db.ownerPool.query("select event from upload_log where upload_id = $1 order by id", [UPLOAD])).rows.map((r: { event: string }) => r.event);
@@ -114,7 +131,7 @@ describe("youtube uploader", () => {
     expect(p.seen[0]).toBe(1);
     expect(p.seen.at(-1)).toBe(10);
     expect(await hasSecret(db.pool, sessionSecretName(UPLOAD))).toBe(false); // a clear end deletes the session address
-    expect(await logOf()).toEqual(["sent_title: My title", "readback_ok: private"]);
+    expect(await logOf()).toEqual(["sent_title: My title", "session_opened", "readback_ok: private"]);
     // insert (1600) + read-back (1) are reserved before their calls
     expect(Number((await db.ownerPool.query("select units from quota_usage where day = $1", [quotaDay(new Date())])).rows[0].units)).toBe(1601);
   });
@@ -237,7 +254,7 @@ describe("youtube uploader", () => {
   it("records what YouTube kept when it is not what was approved (still a success: the video exists)", async () => {
     const s = server({ list: () => reply({ items: [{ status: { privacyStatus: "private" } }] }) });
     expect(await go(s, target({ visibility: "public" }))).toEqual({ kind: "uploaded", youtubeId: "vid123" });
-    expect(await logOf()).toEqual(["sent_title: My title", "privacy_mismatch: approved=public reported=private"]);
+    expect(await logOf()).toEqual(["sent_title: My title", "session_opened", "privacy_mismatch: approved=public reported=private"]);
   });
 
   it("a session address outside googleapis.com is refused and no bytes go there", async () => {
@@ -306,5 +323,103 @@ describe("ask YouTube how much it has", () => {
   it("chunk_is_2_mib_and_256k_multiple", () => {
     expect(CHUNK_BYTES).toBe(2 * 1024 * 1024);
     expect(CHUNK_BYTES % (256 * 1024)).toBe(0);
+  });
+});
+
+describe("keep trying after a drop (30 minutes)", () => {
+  const has = (last?: number) => reply("", 308, last === undefined ? {} : { range: `bytes=0-${last}` });
+  const ranges = (s: Server) => putCalls(s).map((c) => c.headers["content-range"]);
+
+  it("drop_in_first_piece_resumes_from_zero", async () => {
+    const s = server({ throwOnChunk: 1, status: () => has() });
+    expect(await go(s, target())).toEqual({ kind: "uploaded", youtubeId: "vid123" });
+    expect(ranges(s)).toEqual(["bytes 0-3/10", "bytes 0-3/10", "bytes 4-7/10", "bytes 8-9/10"]);
+    expect(insertCalls(s)).toHaveLength(1);
+  });
+
+  it("short_308_resumes_from_youtube_byte", async () => {
+    const s = server({ chunk: (n, range) => (n === 2 ? reply("", 308, { range: "bytes=0-5" }) : range.endsWith("/10") && range.includes("-9/") ? reply({ id: "vid123" }) : reply("", 308, { range: `bytes=0-${/-(\d+)\//.exec(range)![1]}` })), status: () => has(5) });
+    expect(await go(s, target())).toEqual({ kind: "uploaded", youtubeId: "vid123" });
+    expect(ranges(s)).toEqual(["bytes 0-3/10", "bytes 4-7/10", "bytes 6-9/10"]);
+    expect(putCalls(s)[2]!.body).toBe("6789");
+  });
+
+  it("drop_mid_upload_resumes_from_youtube_byte", async () => {
+    const s = server({ throwOnChunk: 2, status: () => has(3) });
+    const p = progress();
+    expect(await go(s, target(), p)).toEqual({ kind: "uploaded", youtubeId: "vid123" });
+    expect(ranges(s)).toEqual(["bytes 0-3/10", "bytes 4-7/10", "bytes 4-7/10", "bytes 8-9/10"]);
+    expect(insertCalls(s)).toHaveLength(1);
+    expect(p.notes).toEqual([{ waitingUntil: expect.any(Date) }, { sendingFrom: 4 }]);
+    expect(p.seen.every((n, i) => i === 0 || n >= p.seen[i - 1]!)).toBe(true);
+  });
+
+  it("waits_back_off_5_15_30_60", async () => {
+    const s = server({ throwOnChunk: 2, status: (n) => (n <= 4 ? reply("boom", 503) : has(3)) });
+    expect((await go(s, target())).kind).toBe("uploaded");
+    expect(clock.sleeps).toEqual([5_000, 15_000, 30_000, 60_000, 60_000]);
+  });
+
+  it("gives_up_after_30_minutes_as_unclear", async () => {
+    const s = server({ throwOnChunk: 2 });
+    await expect(go(s, target())).rejects.toThrow(/did not confirm/);
+    expect(clock.now).toBeGreaterThanOrEqual(1_800_000);
+    expect(clock.now).toBeLessThan(1_860_000);
+    expect(await hasSecret(db.pool, sessionSecretName(UPLOAD))).toBe(true);
+  });
+
+  it("good_piece_resets_the_budget", async () => {
+    // each trouble lasts 5+15+30+60*25 s = 25.8 min; together they pass 30 min, but the good piece between restarts the count
+    const s = server({ throwOnChunk: 1, chunk: (n, range) => (n === 3 ? (() => { throw new TypeError("socket hang up"); })() : range.includes("8-9") ? reply({ id: "vid123" }) : reply("", 308, { range: `bytes=0-${/-(\d+)\//.exec(range)![1]}` })),
+      status: (n) => (n === 29 ? has() : n === 58 ? has(3) : reply("boom", 503)) });
+    expect(await go(s, target())).toEqual({ kind: "uploaded", youtubeId: "vid123" });
+    expect(clock.now).toBeGreaterThan(1_800_000);
+  });
+
+  it("clear_refusal_is_not_retried", async () => {
+    const s = server({ chunk: (n) => (n === 2 ? reply({ error: { errors: [{ reason: "quotaExceeded" }] } }, 403) : reply("", 308, { range: "bytes=0-3" })) });
+    expect(await go(s, target())).toEqual({ kind: "failed", reason: "YouTube says the daily quota is used up" });
+    expect(clock.sleeps).toEqual([]);
+  });
+
+  it("youtube_kept_less_than_reported_is_unclear", async () => {
+    const s = server({ throwOnChunk: 3, status: () => has(2) });
+    await expect(uploader(s, { chunkBytes: 3 }).upload(UPLOAD, progress().fn, new AbortController().signal, target())).rejects.toThrow(/kept less/);
+  });
+
+  it("read_back_uses_fresh_token_after_long_wait", async () => {
+    let n = 0;
+    const store = { ...youtubeStore(db.pool, ring), accessToken: async () => ({ ok: true as const, accessToken: n++ === 0 ? "tokA" : "tokB" }) };
+    const s = server({ throwOnChunk: 1, chunk: (k, range) => (k === 3 ? (() => { throw new TypeError("socket hang up"); })() : range.includes("8-9") ? reply({ id: "vid123" }) : reply("", 308, { range: `bytes=0-${/-(\d+)\//.exec(range)![1]}` })),
+      status: (k) => (k === 29 ? has() : k === 58 ? has(3) : reply("boom", 503)) });
+    expect(await uploader(s, { store }).upload(UPLOAD, progress().fn, new AbortController().signal, target())).toEqual({ kind: "uploaded", youtubeId: "vid123" });
+    expect(insertCalls(s)[0]!.headers.authorization).toBe("Bearer tokA");
+    expect(s.calls.find((c) => c.url.includes("videos?part=status"))!.headers.authorization).toBe("Bearer tokB");
+  });
+
+  it("token_refresh_fails_before_read_back_still_uploaded", async () => {
+    let n = 0;
+    const store = { ...youtubeStore(db.pool, ring), accessToken: async () => (n++ === 0 ? { ok: true as const, accessToken: "tokA" } : { ok: false as const, reason: "unavailable" as const }) };
+    const s = server({ throwOnChunk: 1, chunk: (k, range) => (k === 3 ? (() => { throw new TypeError("socket hang up"); })() : range.includes("8-9") ? reply({ id: "vid123" }) : reply("", 308, { range: `bytes=0-${/-(\d+)\//.exec(range)![1]}` })),
+      status: (k) => (k === 29 ? has() : k === 58 ? has(3) : reply("boom", 503)) });
+    expect(await uploader(s, { store }).upload(UPLOAD, progress().fn, new AbortController().signal, target())).toEqual({ kind: "uploaded", youtubeId: "vid123" });
+  });
+
+  it("file_changed_during_wait_fails_clean", async () => {
+    let opens = 0;
+    const stream = () => (opens++ === 0 ? Readable.from([BYTES]) : new Readable({ read() { this.destroy(new StoredFileError(FILE_CHANGED_MESSAGE)); } }));
+    const s = server({ throwOnChunk: 2, status: () => has(3) });
+    expect(await go(s, target({ stream }))).toMatchObject({ kind: "failed", reason: expect.stringMatching(/changed after it was approved; nothing was published/) });
+    expect(await hasSecret(db.pool, sessionSecretName(UPLOAD))).toBe(false);
+    expect(putCalls(s).every((c) => !c.headers["content-range"]!.endsWith("-9/10"))).toBe(true);
+  });
+
+  it("abort_during_wait_stops_at_once", async () => {
+    const ac = new AbortController();
+    const s = server({ throwOnChunk: 2, status: () => has(3) });
+    const up = createYouTubeUploader({ store: youtubeStore(db.pool, ring), http: s.http, chunkBytes: 4, now: () => 0, sleep: async () => { ac.abort(); throw new Error("aborted"); } });
+    await expect(up.upload(UPLOAD, progress().fn, ac.signal, target())).rejects.toThrow();
+    expect(askCalls(s)).toHaveLength(0);
+    expect(putCalls(s)).toHaveLength(2);
   });
 });

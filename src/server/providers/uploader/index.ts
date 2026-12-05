@@ -1,5 +1,5 @@
 import type { Readable } from "node:stream";
-import type { UploadOutcome } from "@/server/db/uploads";
+import type { ProgressNote, UploadOutcome } from "@/server/db/uploads";
 
 /** What the upload job verified at job time: the uploader sends exactly this file and nothing else. */
 export interface UploadTarget {
@@ -31,7 +31,7 @@ export interface UploadTarget {
 // One-shot upload of an approved file. Same shape the upload job already takes (db/upload-job.ts); `target` is added
 // by the publish job (worker/stages/publish-upload.ts). A fake may ignore it; a real uploader (Phase 5) must use it.
 export interface Uploader {
-  upload(uploadId: string, onProgress: (bytesSent: number) => Promise<void>, signal: AbortSignal, target?: UploadTarget): Promise<UploadOutcome>;
+  upload(uploadId: string, onProgress: (bytesSent: number, note?: ProgressNote) => Promise<void>, signal: AbortSignal, target?: UploadTarget): Promise<UploadOutcome>;
   /**
    * Sets an already-uploaded video's thumbnail (YouTube thumbnails.set). `png` is the approved picture, already read and
    * hash-checked by the caller. Never throws: a refusal is a plain sentence. Optional: an uploader without it sets none.

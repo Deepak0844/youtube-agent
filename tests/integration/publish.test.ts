@@ -562,6 +562,13 @@ describe("worker runtime uploads consumer", () => {
 });
 
 // ---- Real uploader through the whole job, against a FAKE Google (no network) ----
+/** Waits after a drop pass at once on a fake clock, so the 30-minute retry window takes no real time. */
+function instantClock() {
+  let t = 0;
+  return { now: () => t, sleep: async (ms: number) => void (t += ms) };
+}
+/** A "how much do you have?" question (empty PUT) rather than a piece of the video. */
+const isAsk = (init?: RequestInit) => /^bytes \*\//.test(new Headers(init?.headers).get("content-range") ?? "");
 describe("youtube upload outcomes through the job", () => {
   const ring = makeKeyring(randomBytes(32).toString("base64"));
   const json = (b: unknown, status = 200, h: Record<string, string> = {}) => new Response(JSON.stringify(b), { status, headers: h });
@@ -571,6 +578,7 @@ describe("youtube upload outcomes through the job", () => {
     f.http = async (url, init) => {
       if (url.includes("oauth2.googleapis.com/token")) return json({ access_token: "at" });
       if (url.includes("&part=snippet,status")) { f.inserts++; await o.onInit?.(); if (o.init) return o.init(); return json({}, 200, { location: "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=S" }); }
+      if (init?.method === "PUT" && isAsk(init)) return json({}, 503);
       if (init?.method === "PUT") { f.puts++; if (o.throwFinal) throw new TypeError("socket hang up"); return o.final ? o.final() : json({ id: "ytvid1" }); }
       if (url.includes("videos?part=status")) return json({ items: [{ status: { privacyStatus: o.privacy ?? "private" } }] });
       if (url.includes("channels?part=contentDetails")) return json({ items: [{ id: "UC-test", contentDetails: { relatedPlaylists: { uploads: "UUtest" } } }] });
@@ -582,7 +590,7 @@ describe("youtube upload outcomes through the job", () => {
   const uploaderFor = async (f: Fake) => {
     await saveOwnGoogleApp(db.pool, ring, { clientId: "123456789012-abcdefghijklmnopqrstuv12.apps.googleusercontent.com", clientSecret: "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1" });
     await putSecret(db.pool, ring, "tok-uc-test", "1//refresh", { hint: false });
-    return createYouTubeUploader({ store: youtubeStore(db.pool, ring), http: f.http });
+    return createYouTubeUploader({ store: youtubeStore(db.pool, ring), http: f.http, ...instantClock() });
   };
   const actorFor = async () => ({ kind: "session", sessionId: await newSession() }) as const;
   /** Pretend the attempt ended `min` minutes ago (the cooldown is measured from finished_at). */
@@ -700,6 +708,7 @@ describe("unclear uploads: cooldown, stall, race, session, recheck", () => {
   const http = (o: { final?: () => Response; onInit?: () => Promise<void>; playlist?: () => Promise<unknown> } = {}): GoogleHttp => async (url, init) => {
     if (url.includes("oauth2.googleapis.com/token")) return json({ access_token: "at" });
     if (url.includes("&part=snippet,status")) { await o.onInit?.(); return json({}, 200, { location: SESSION_URI }); }
+    if (init?.method === "PUT" && isAsk(init)) return json({}, 503);
     if (init?.method === "PUT") { puts++; return o.final ? o.final() : json({ id: "ytvid1" }); }
     if (url.includes("videos?part=status")) return json({ items: [{ status: { privacyStatus: "private" } }] });
     if (url.includes("channels?part=contentDetails")) return json({ items: [{ id: "UC-test", contentDetails: { relatedPlaylists: { uploads: "UUtest" } } }] });
@@ -709,7 +718,7 @@ describe("unclear uploads: cooldown, stall, race, session, recheck", () => {
   const upFor = async (h: GoogleHttp) => {
     await saveOwnGoogleApp(db.pool, ring, { clientId: "123456789012-abcdefghijklmnopqrstuv12.apps.googleusercontent.com", clientSecret: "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1" });
     await putSecret(db.pool, ring, "tok-uc-test", "1//refresh", { hint: false });
-    return createYouTubeUploader({ store: youtubeStore(db.pool, ring), http: h });
+    return createYouTubeUploader({ store: youtubeStore(db.pool, ring), http: h, ...instantClock() });
   };
   const actorFor = async () => ({ kind: "session", sessionId: await newSession() }) as const;
   const aged = (uploadId: string, min = 20) => db.ownerPool.query("update uploads set finished_at = finished_at - ($2::int * interval '1 minute') where id = $1", [uploadId, min]);
