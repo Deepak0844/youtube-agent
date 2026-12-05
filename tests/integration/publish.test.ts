@@ -578,7 +578,7 @@ describe("youtube upload outcomes through the job", () => {
     f.http = async (url, init) => {
       if (url.includes("oauth2.googleapis.com/token")) return json({ access_token: "at" });
       if (url.includes("&part=snippet,status")) { f.inserts++; await o.onInit?.(); if (o.init) return o.init(); return json({}, 200, { location: "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=S" }); }
-      if (init?.method === "PUT" && isAsk(init)) return json({}, 503);
+      if (init?.method === "PUT" && isAsk(init)) return json({}, 404); // the saved session is gone
       if (init?.method === "PUT") { f.puts++; if (o.throwFinal) throw new TypeError("socket hang up"); return o.final ? o.final() : json({ id: "ytvid1" }); }
       if (url.includes("videos?part=status")) return json({ items: [{ status: { privacyStatus: o.privacy ?? "private" } }] });
       if (url.includes("channels?part=contentDetails")) return json({ items: [{ id: "UC-test", contentDetails: { relatedPlaylists: { uploads: "UUtest" } } }] });
@@ -708,7 +708,7 @@ describe("unclear uploads: cooldown, stall, race, session, recheck", () => {
   const http = (o: { final?: () => Response; onInit?: () => Promise<void>; playlist?: () => Promise<unknown> } = {}): GoogleHttp => async (url, init) => {
     if (url.includes("oauth2.googleapis.com/token")) return json({ access_token: "at" });
     if (url.includes("&part=snippet,status")) { await o.onInit?.(); return json({}, 200, { location: SESSION_URI }); }
-    if (init?.method === "PUT" && isAsk(init)) return json({}, 503);
+    if (init?.method === "PUT" && isAsk(init)) return json({}, 404); // the saved session is gone
     if (init?.method === "PUT") { puts++; return o.final ? o.final() : json({ id: "ytvid1" }); }
     if (url.includes("videos?part=status")) return json({ items: [{ status: { privacyStatus: "private" } }] });
     if (url.includes("channels?part=contentDetails")) return json({ items: [{ id: "UC-test", contentDetails: { relatedPlaylists: { uploads: "UUtest" } } }] });
