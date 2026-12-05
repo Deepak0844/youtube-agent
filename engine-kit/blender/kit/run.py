@@ -163,6 +163,7 @@ def main(argv):
     kit = Kit(film.TEXTS)
     settings()
     film.build(kit)
+    kit.after_build()
     kit.check_all_placed()
     if mode == "stills":
         os.makedirs(os.path.join(OUT, "stills"), exist_ok=True)

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 const python = readFileSync("engine-kit/blender/kit/kit.py", "utf8");
 const browser = readFileSync("engine-kit/mango-world/kit/kit.js", "utf8");
 /** Blender's own insides: a browser film has no use for them. */
-const ONLY_BLENDER = new Set(["library", "stage", "from_bm", "after_update", "draw_cards", "check_all_placed"]);
+const ONLY_BLENDER = new Set(["library", "stage", "from_bm", "after_update", "after_build", "draw_cards", "check_all_placed"]);
 
 const wanted = [...python.slice(python.indexOf("class Kit:")).matchAll(/^ {4}def ([a-z]\w*)\(/gm)]
   .map((m) => m[1]!)
