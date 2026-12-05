@@ -423,3 +423,62 @@ describe("keep trying after a drop (30 minutes)", () => {
     expect(putCalls(s)).toHaveLength(2);
   });
 });
+
+describe("settle a lost last-piece answer by asking YouTube", () => {
+  const has = (last?: number) => reply("", 308, last === undefined ? {} : { range: `bytes=0-${last}` });
+  const finals = (s: Server) => putCalls(s).filter((c) => c.headers["content-range"]!.endsWith("-9/10"));
+
+  it("last_piece_lost_answer_youtube_says_done", async () => {
+    const s = server({ throwOnChunk: 3, status: () => reply({ id: "abc123" }, 200) });
+    expect(await go(s, target())).toEqual({ kind: "uploaded", youtubeId: "abc123" });
+    expect(finals(s)).toHaveLength(1);
+  });
+
+  it("last_piece_lost_answer_youtube_says_not_done_resends", async () => {
+    let checks = 0;
+    const s = server({ throwOnChunk: 3, status: () => has(7) });
+    const t = { ...target(), preFinal: async () => (checks++, null) };
+    expect(await go(s, t)).toEqual({ kind: "uploaded", youtubeId: "vid123" });
+    expect(checks).toBe(2);
+    expect(finals(s)).toHaveLength(2);
+  });
+
+  it("approval_changed_before_resend_of_last_piece", async () => {
+    let checks = 0;
+    const s = server({ throwOnChunk: 3, status: () => has(7) });
+    const t = { ...target(), preFinal: async () => (checks++ === 0 ? null : "approval_changed") };
+    await expect(go(s, t)).rejects.toThrow(/last piece/);
+    expect(await hasSecret(db.pool, sessionSecretName(UPLOAD))).toBe(true);
+    expect(finals(s)).toHaveLength(1);
+  });
+
+  it("superseded_before_resend_of_last_piece", async () => {
+    const s = server({ throwOnChunk: 3, status: () => has(7) });
+    let resumed = false;
+    const fn = async (_n: number, note?: unknown) => {
+      if (note && "sendingFrom" in (note as object)) return void (resumed = true);
+      if (resumed) throw new Error("upload attempt superseded");
+    };
+    await expect(uploader(s).upload(UPLOAD, fn, new AbortController().signal, target())).rejects.toThrow(/superseded/);
+    expect(finals(s)).toHaveLength(1);
+  });
+
+  it("last_piece_5xx_answer_asks_youtube", async () => {
+    const s = server({ chunk: (n, range) => (range.includes("8-9") ? reply("boom", 503) : reply("", 308, { range: `bytes=0-${n * 4 - 1}` })), status: () => reply({ id: "abc123" }, 201) });
+    expect(await go(s, target())).toEqual({ kind: "uploaded", youtubeId: "abc123" });
+  });
+
+  it("last_piece_unclear_after_30_minutes_keeps_session", async () => {
+    const s = server({ throwOnChunk: 3 });
+    await expect(go(s, target())).rejects.toThrow(/did not confirm/);
+    expect(await hasSecret(db.pool, sessionSecretName(UPLOAD))).toBe(true);
+  });
+
+  it("file_changed_after_last_piece_went_out_is_unclear_not_failed", async () => {
+    let opens = 0;
+    const stream = () => (opens++ === 0 ? Readable.from([BYTES]) : new Readable({ read() { this.destroy(new StoredFileError(FILE_CHANGED_MESSAGE)); } }));
+    const s = server({ throwOnChunk: 3, status: () => has(7) });
+    await expect(go(s, target({ stream }))).rejects.toThrow(/last piece/);
+    expect(await hasSecret(db.pool, sessionSecretName(UPLOAD))).toBe(true);
+  });
+});

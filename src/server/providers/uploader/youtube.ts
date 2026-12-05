@@ -247,6 +247,7 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
           // `sent` = bytes YouTube confirmed. `budgetFrom` = the last good piece: trouble may last RESUME_BUDGET_MS from there.
           let sent = 0;
           let budgetFrom = now();
+          let lastPieceSent = false;
 
           // One PUT of a piece. "drop" = no clear answer (network, timeout, 5xx/408, or YouTube kept less than sent): ask and resume.
           const put = async (data: Buffer, start: number, last: boolean): Promise<string | null | "drop"> => {
@@ -263,13 +264,14 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
             }
             if (last) {
               // The final answer decides whether a video exists, so ONLY a 200/201 with an id is a result. Anything else (4xx
-              // included) could be a lost, late or misrouted answer for a video that was created: unclear.
+              // included) could be a lost, late or misrouted answer for a video that was created: ask YouTube (askYouTube says
+              // "done" with the id, or "has" = no video yet).
               if (res.status === 200 || res.status === 201) {
                 const id = ((await res.json().catch(() => null)) as { id?: unknown } | null)?.id;
                 if (typeof id === "string" && YT_ID.test(id)) return id;
                 throw new Unclear("YouTube accepted the upload but its answer had no video id");
               }
-              throw new Unclear();
+              return "drop";
             }
             if (res.status === 308) {
               const m = /^bytes=0-(\d+)$/.exec(res.headers.get("range") ?? "");
@@ -328,8 +330,9 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
             if (stop) {
               return { kind: "failed", outcome: { kind: "failed", reason: stop === "approval_changed" ? "the approval changed before the last piece was sent; nothing was published" : stop === "policy" ? "publishing was switched off or not allowed before the last piece was sent; nothing was published" : `stopped before the last piece was sent: ${stop}` } };
             }
-            // Liveness right before the final PUT: if this attempt was superseded, onProgress throws and we stop (nothing sent).
+            // Liveness right before the final PUT (every send of it): if this attempt was superseded, onProgress throws and we stop.
             await report(Math.max(1, sent));
+            lastPieceSent = true; // from here a video may exist even if no answer comes back
             const id = await put(held, at, true);
             return id === null || id === "drop" ? { kind: "drop" } : { kind: "uploaded", id };
           };
@@ -354,6 +357,8 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
               break;
             }
             if (step.kind === "failed") {
+              // Once the last piece went out, Google may still finish that request: never "nothing was published".
+              if (lastPieceSent) throw new Unclear("stopped after the last piece had already been sent once; check YouTube Studio");
               await dropSession();
               return step.outcome;
             }
