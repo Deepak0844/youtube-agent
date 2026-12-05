@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Queue } from "bullmq";
 import { createJobQueue, type StageQueue, type UploadQueue } from "@/server/queue/job-queue";
 import * as uploadsModule from "@/server/db/uploads";
-import { finishUpload, manualRetry, markStalled, reportProgress, startUpload, STALLED_REASON, type StartCtx } from "@/server/db/uploads";
+import { continueUpload, finishUpload, manualRetry, markStalled, reportProgress, startUpload, STALLED_REASON, STUDIO_FIRST_PREFIX, type StartCtx } from "@/server/db/uploads";
 import { handleUploadJob, runUpload, type UploadJobDeps } from "@/server/db/upload-job";
 import { uuidv7 } from "@/server/core/ids";
 import { withTestDb, type TestDb } from "../support/db";
@@ -277,9 +277,11 @@ describe("manualRetry", () => {
   });
 
   it("no_automatic_retry_function_exists", () => {
-    // Every export that could move a row is on this allow-list; only manualRetry may leave upload_failed. Added: constants, a pure reason test, and unclearCleared (a read-only SELECT).
+    // Every export that could move a row is on this allow-list; only manualRetry and continueUpload (both human-requested; a
+    // continue only ever goes on with the saved YouTube session) may leave upload_failed. Added: constants, a pure reason test,
+    // and unclearCleared (a read-only SELECT).
     expect(Object.keys(uploadsModule).sort()).toEqual(
-      ["CHECKED_NOT_FOUND_SQL", "DUPLICATE_SKIPPED_REASON", "STALLED_REASON", "STALL_MS", "STUDIO_FIRST_PREFIX", "UNCLEAR_COOLDOWN_MIN", "finishUpload", "isUnclearReason", "manualRetry", "markStalled", "reportProgress", "startUpload", "unclearCleared"].sort(),
+      ["CHECKED_NOT_FOUND_SQL", "CONTINUE_WAIT_MIN", "DUPLICATE_SKIPPED_REASON", "STALLED_REASON", "STALL_MS", "STUDIO_FIRST_PREFIX", "UNCLEAR_COOLDOWN_MIN", "continueUpload", "finishUpload", "isUnclearReason", "manualRetry", "markStalled", "reportProgress", "startUpload", "unclearCleared"].sort(),
     );
   });
 });
@@ -899,6 +901,91 @@ describe("runUpload survives a failing database", () => {
     ).rejects.toThrow("connection terminated");
     expect(lines).toHaveLength(1);
     expect(JSON.parse(lines[0]!)).toMatchObject({ event: "upload_job.finish_failed", uploadId: id, attempt: 1, youtubeId: "yt-lost?" });
+    expect((await row(id)).status).toBe("uploading");
+  });
+});
+
+describe("resume columns (upload resume)", () => {
+  it("progress_note_sending_from_sets_speed_start_and_clears_wait", async () => {
+    const id = await newUpload();
+    const s = await startUpload(db.pool, id, ctx());
+    if (!s.started) throw new Error("not started");
+    const until = new Date(Date.now() + 30 * 60_000);
+    expect(await reportProgress(db.pool, id, s.attempt, 1, { waitingUntil: until })).toBe(true);
+    expect((await row(id)).retry_until.getTime()).toBe(until.getTime());
+    expect(await reportProgress(db.pool, id, s.attempt, 500_000, { sendingFrom: 500_000 })).toBe(true);
+    const r = await row(id);
+    expect(Number(r.speed_from_bytes)).toBe(500_000);
+    expect(r.speed_from_at).not.toBeNull();
+    expect(r.retry_until).toBeNull();
+  });
+
+  it("progress_note_from_stale_attempt_is_refused", async () => {
+    const id = await newUpload();
+    await startUpload(db.pool, id, ctx());
+    await finishUpload(db.pool, id, 1, { kind: "failed", reason: "net" });
+    await manualRetry(db.pool, id, rctx());
+    const before = await row(id);
+    expect(await reportProgress(db.pool, id, 1, 10, { waitingUntil: new Date() })).toBe(false);
+    expect(await row(id)).toEqual(before);
+  });
+
+  it("start_resets_resume_columns", async () => {
+    const id = await newUpload();
+    await startUpload(db.pool, id, ctx());
+    await reportProgress(db.pool, id, 1, 10, { waitingUntil: new Date(Date.now() + 60_000) });
+    await finishUpload(db.pool, id, 1, { kind: "failed", reason: "net" });
+    await manualRetry(db.pool, id, rctx());
+    const r = await row(id);
+    expect(Number(r.speed_from_bytes)).toBe(0);
+    expect(Math.abs(r.speed_from_at.getTime() - r.started_at.getTime())).toBeLessThan(1000);
+    expect(r.retry_until).toBeNull();
+  });
+
+  it("continue_attempts_are_not_counted_as_quota", async () => {
+    const id = await newUpload();
+    await startUpload(db.pool, id, ctx());
+    await finishUpload(db.pool, id, 1, { kind: "failed", reason: "net" });
+    await db.pool.query("update uploads set attempt = 5, continue_attempts = 4 where id = $1", [id]);
+    const q2 = { ...CAPS, dailyQuotaUnits: 2, costUnits: 1 };
+    // 5 attempts, 4 of them continues: 1 counted + 1 new <= 2
+    expect(await manualRetry(db.pool, id, rctx({ caps: q2 }))).toEqual({ started: true, attempt: 6 });
+  });
+});
+
+describe("continueUpload", () => {
+  async function unclearFailed(reason = `${STUDIO_FIRST_PREFIX}net`): Promise<string> {
+    const id = await newUpload();
+    await startUpload(db.pool, id, ctx());
+    await reportProgress(db.pool, id, 1, 1);
+    await finishUpload(db.pool, id, 1, { kind: "failed", reason });
+    await db.pool.query("update uploads set failure_reason = $2 where id = $1", [id, reason]);
+    return id;
+  }
+  const age = (id: string, min: number) => db.ownerPool.query("update uploads set finished_at = finished_at - ($2::int * interval '1 minute') where id = $1", [id, min]);
+
+  it("continue_refused_before_3_minutes", async () => {
+    const id = await unclearFailed();
+    expect(await continueUpload(db.pool, id, ctx())).toEqual({ started: false, reason: "not_continuable" });
+    await age(id, 4);
+    expect(await continueUpload(db.pool, id, ctx())).toEqual({ started: true, attempt: 2 });
+    const r = await row(id);
+    expect(r.continue_attempts).toBe(1);
+    expect(await logs(id)).toContain("continue_started");
+  });
+
+  it("continue_refused_for_clear_failure", async () => {
+    const id = await unclearFailed("YouTube refused the title");
+    await age(id, 10);
+    expect(await continueUpload(db.pool, id, ctx())).toEqual({ started: false, reason: "not_continuable" });
+  });
+
+  it("continue_starts_new_attempt_and_old_attempt_cannot_write", async () => {
+    const id = await unclearFailed();
+    await age(id, 10);
+    expect(await continueUpload(db.pool, id, ctx())).toEqual({ started: true, attempt: 2 });
+    expect(await reportProgress(db.pool, id, 1, 5)).toBe(false);
+    expect(await finishUpload(db.pool, id, 1, { kind: "failed", reason: "late" })).toBe(false);
     expect((await row(id)).status).toBe("uploading");
   });
 });

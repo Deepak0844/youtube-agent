@@ -23,7 +23,7 @@ import { randomBytes } from "node:crypto";
 import { makeKeyring } from "@/server/core/vault-crypto";
 import { saveOwnGoogleApp } from "@/server/db/google-app";
 import { putSecret } from "@/server/db/vault";
-import { checkOnYoutube, listUploads, requestRetry, savePublishChoice } from "@/server/db/upload-actions";
+import { checkOnYoutube, listUploads, requestContinue, requestRetry, savePublishChoice } from "@/server/db/upload-actions";
 import { youtubeStore } from "@/server/db/youtube-store";
 import { createYouTubeUploader } from "@/server/providers/uploader/youtube";
 import type { GoogleHttp } from "@/server/db/youtube-channels";
@@ -562,15 +562,23 @@ describe("worker runtime uploads consumer", () => {
 });
 
 // ---- Real uploader through the whole job, against a FAKE Google (no network) ----
+/** Waits after a drop pass at once on a fake clock, so the 30-minute retry window takes no real time. */
+function instantClock() {
+  let t = 0;
+  return { now: () => t, sleep: async (ms: number) => void (t += ms) };
+}
+/** A "how much do you have?" question (empty PUT) rather than a piece of the video. */
+const isAsk = (init?: RequestInit) => /^bytes \*\//.test(new Headers(init?.headers).get("content-range") ?? "");
 describe("youtube upload outcomes through the job", () => {
   const ring = makeKeyring(randomBytes(32).toString("base64"));
   const json = (b: unknown, status = 200, h: Record<string, string> = {}) => new Response(JSON.stringify(b), { status, headers: h });
   interface Fake { http: GoogleHttp; puts: number; inserts: number }
-  function google(o: { final?: () => Response; init?: () => Response; onInit?: () => Promise<void>; throwFinal?: boolean; privacy?: string; playlist?: unknown | (() => Promise<unknown>) } = {}): Fake {
+  function google(o: { final?: () => Response; init?: () => Response; onInit?: () => Promise<void>; throwFinal?: boolean; privacy?: string; playlist?: unknown | (() => Promise<unknown>); ask?: () => Response } = {}): Fake {
     const f: Fake = { puts: 0, inserts: 0, http: async () => json({}) };
     f.http = async (url, init) => {
       if (url.includes("oauth2.googleapis.com/token")) return json({ access_token: "at" });
       if (url.includes("&part=snippet,status")) { f.inserts++; await o.onInit?.(); if (o.init) return o.init(); return json({}, 200, { location: "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=S" }); }
+      if (init?.method === "PUT" && isAsk(init)) return o.ask ? o.ask() : json({}, 404); // default: the saved session is gone
       if (init?.method === "PUT") { f.puts++; if (o.throwFinal) throw new TypeError("socket hang up"); return o.final ? o.final() : json({ id: "ytvid1" }); }
       if (url.includes("videos?part=status")) return json({ items: [{ status: { privacyStatus: o.privacy ?? "private" } }] });
       if (url.includes("channels?part=contentDetails")) return json({ items: [{ id: "UC-test", contentDetails: { relatedPlaylists: { uploads: "UUtest" } } }] });
@@ -582,7 +590,7 @@ describe("youtube upload outcomes through the job", () => {
   const uploaderFor = async (f: Fake) => {
     await saveOwnGoogleApp(db.pool, ring, { clientId: "123456789012-abcdefghijklmnopqrstuv12.apps.googleusercontent.com", clientSecret: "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1" });
     await putSecret(db.pool, ring, "tok-uc-test", "1//refresh", { hint: false });
-    return createYouTubeUploader({ store: youtubeStore(db.pool, ring), http: f.http });
+    return createYouTubeUploader({ store: youtubeStore(db.pool, ring), http: f.http, ...instantClock() });
   };
   const actorFor = async () => ({ kind: "session", sessionId: await newSession() }) as const;
   /** Pretend the attempt ended `min` minutes ago (the cooldown is measured from finished_at). */
@@ -650,6 +658,78 @@ describe("youtube upload outcomes through the job", () => {
     expect(await requestRetry(db.pool, q, uploadId, actor)).toMatchObject({ ok: false });
   });
 
+  it("continue_does_not_need_check_on_youtube", async () => {
+    const { uploadId, q } = await approved();
+    // the last piece gets no clear answer and YouTube does not answer the question for 30 minutes: unclear, session kept
+    await run(uploadId, await uploaderFor(google({ final: () => json({}, 503), ask: () => json({}, 503) })));
+    expect((await row(uploadId)).failure_reason).toMatch(/^check YouTube Studio first/);
+    const actor = await actorFor();
+    expect(await requestContinue(db.pool, q, uploadId, actor)).toMatchObject({ ok: false, message: expect.stringMatching(/3 minutes/) });
+    await aged(uploadId, 4);
+    expect((await listUploads(db.pool))[0]).toMatchObject({ canContinue: true });
+    expect(await requestContinue(db.pool, q, uploadId, actor)).toMatchObject({ ok: true });
+    const f2 = google({ ask: () => json({ id: "ytvid9" }, 200) });
+    expect(await run(uploadId, await uploaderFor(f2))).toEqual({ started: true });
+    expect(await row(uploadId)).toMatchObject({ status: "uploaded", youtube_id: "ytvid9", continue_attempts: 1 });
+    expect([f2.puts, f2.inserts]).toEqual([0, 0]);
+  });
+
+  it("continue_refused_without_saved_session", async () => {
+    const { uploadId, q } = await approved();
+    await run(uploadId, await uploaderFor(google({ final: () => json({}, 503), ask: () => json({}, 503) })));
+    await db.ownerPool.query("delete from secrets where name like 'youtube.upload.%'");
+    await aged(uploadId, 10);
+    expect((await listUploads(db.pool))[0]).toMatchObject({ canContinue: false });
+    expect(await requestContinue(db.pool, q, uploadId, await actorFor())).toMatchObject({ ok: false });
+  });
+
+  it("continue_when_youtube_lost_the_session_stays_unclear", async () => {
+    const { uploadId, q } = await approved();
+    await run(uploadId, await uploaderFor(google({ final: () => json({}, 503), ask: () => json({}, 503) })));
+    await aged(uploadId, 4);
+    expect(await requestContinue(db.pool, q, uploadId, await actorFor())).toMatchObject({ ok: true });
+    const f2 = google(); // the question says: session gone
+    await run(uploadId, await uploaderFor(f2));
+    expect(await row(uploadId)).toMatchObject({ status: "upload_failed", youtube_id: null });
+    expect((await row(uploadId)).failure_reason).toMatch(/^check YouTube Studio first.*no longer has this upload/);
+    expect(f2.inserts).toBe(0);
+  });
+
+  it("check_on_youtube_after_continue_searches_from_first_session_open", async () => {
+    const { uploadId } = await approved();
+    await run(uploadId, await uploaderFor(google({ final: () => json({}, 503), ask: () => json({}, 503) })));
+    // the session was opened an hour ago; a later continue moved started_at to now
+    await db.ownerPool.query("update upload_log set at = clock_timestamp() - interval '60 minutes' where upload_id = $1 and event = 'session_opened'", [uploadId]);
+    await db.ownerPool.query("update uploads set started_at = clock_timestamp() - interval '5 minutes' where id = $1", [uploadId]);
+    await aged(uploadId);
+    const hit = { items: [{ snippet: { title: "t", resourceId: { videoId: "early1" }, publishedAt: new Date(Date.now() - 40 * 60_000).toISOString() } }] };
+    expect(await checkOnYoutube(db.pool, ring, google({ playlist: hit }).http, uploadId, await actorFor())).toMatchObject({ ok: true, message: expect.stringMatching(/Found it/) });
+  });
+
+  it("list_uploads_speed_eta_and_retry_until", async () => {
+    const { uploadId } = await approved();
+    await db.ownerPool.query(
+      `update uploads set status = 'uploading', started_at = clock_timestamp(), bytes_total = 1000000, bytes_sent = 600000, speed_from_bytes = 100000,
+         speed_from_at = clock_timestamp() - interval '100 seconds', retry_until = clock_timestamp() + interval '20 minutes' where id = $1`, [uploadId]);
+    const l = (await listUploads(db.pool))[0]!;
+    expect(l.speedBps).toBeGreaterThan(4900);
+    expect(l.speedBps).toBeLessThan(5100);
+    expect(l.etaSec).toBeGreaterThan(75);
+    expect(l.etaSec).toBeLessThan(85);
+    expect(l.retryUntil).not.toBeNull();
+    await db.ownerPool.query("update uploads set status = 'upload_failed', finished_at = clock_timestamp() where id = $1", [uploadId]);
+    const f = (await listUploads(db.pool))[0]!;
+    expect([f.retryUntil, f.speedBps, f.etaSec]).toEqual([null, null, null]);
+  });
+
+  it("list_uploads_hides_speed_for_the_first_10_seconds", async () => {
+    const { uploadId } = await approved();
+    await db.ownerPool.query(
+      `update uploads set status = 'uploading', started_at = clock_timestamp(), bytes_total = 1000000, bytes_sent = 20000, speed_from_bytes = 0,
+         speed_from_at = clock_timestamp() - interval '3 seconds' where id = $1`, [uploadId]);
+    expect((await listUploads(db.pool))[0]).toMatchObject({ speedBps: null, etaSec: null });
+  });
+
   it("a clear 4xx is a plain failure that the owner may send again without a check", async () => {
     const { uploadId, q } = await approved();
     const f = google({ init: () => json({ error: { errors: [{ reason: "quotaExceeded" }] } }, 403) });
@@ -700,6 +780,7 @@ describe("unclear uploads: cooldown, stall, race, session, recheck", () => {
   const http = (o: { final?: () => Response; onInit?: () => Promise<void>; playlist?: () => Promise<unknown> } = {}): GoogleHttp => async (url, init) => {
     if (url.includes("oauth2.googleapis.com/token")) return json({ access_token: "at" });
     if (url.includes("&part=snippet,status")) { await o.onInit?.(); return json({}, 200, { location: SESSION_URI }); }
+    if (init?.method === "PUT" && isAsk(init)) return json({}, 404); // the saved session is gone
     if (init?.method === "PUT") { puts++; return o.final ? o.final() : json({ id: "ytvid1" }); }
     if (url.includes("videos?part=status")) return json({ items: [{ status: { privacyStatus: "private" } }] });
     if (url.includes("channels?part=contentDetails")) return json({ items: [{ id: "UC-test", contentDetails: { relatedPlaylists: { uploads: "UUtest" } } }] });
@@ -709,7 +790,7 @@ describe("unclear uploads: cooldown, stall, race, session, recheck", () => {
   const upFor = async (h: GoogleHttp) => {
     await saveOwnGoogleApp(db.pool, ring, { clientId: "123456789012-abcdefghijklmnopqrstuv12.apps.googleusercontent.com", clientSecret: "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1" });
     await putSecret(db.pool, ring, "tok-uc-test", "1//refresh", { hint: false });
-    return createYouTubeUploader({ store: youtubeStore(db.pool, ring), http: h });
+    return createYouTubeUploader({ store: youtubeStore(db.pool, ring), http: h, ...instantClock() });
   };
   const actorFor = async () => ({ kind: "session", sessionId: await newSession() }) as const;
   const aged = (uploadId: string, min = 20) => db.ownerPool.query("update uploads set finished_at = finished_at - ($2::int * interval '1 minute') where id = $1", [uploadId, min]);

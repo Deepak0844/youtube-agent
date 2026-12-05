@@ -12,6 +12,7 @@ import { Spinner } from "@/ui/primitives/spinner";
 import { presetOf } from "../../../../../remotion/kit/presets";
 import { CancelForm } from "../../queue/forms";
 import { LiveFeed } from "../../queue/live-feed";
+import { LIVE_REFRESH_MS } from "@/server/core/upload-progress-text";
 import { ForceRerunForm } from "./controls";
 
 const usd = (micro: number) => `$${microToUsd(micro)}`;
@@ -78,7 +79,7 @@ export function PageHead({ p, cancel }: { p: VideoPage; cancel: boolean }) {
         <span>{LANGUAGE_WORDS[p.head.language]}</span>
         <span data-testid="video-kind">Type: {KIND_WORDS[p.head.kind]}, {FORMAT_WORDS[p.head.format].toLowerCase()}</span>
         <span>Started {dt.format(new Date(p.head.createdAt))} IST</span>
-        <LiveFeed everyMs={p.film?.running ? 5000 : undefined} />
+        <LiveFeed everyMs={p.uploadStatus === "uploading" ? LIVE_REFRESH_MS : p.film?.running ? 5000 : undefined} />
       </p>
     </header>
   );
@@ -95,7 +96,7 @@ const STEP_WORD: Record<StepBarState, string> = { done: "done", waiting: "waitin
 
 /** One line of steps, ending in Publish: done ✓, waiting for you, running, failed ✕, to do; words and marks, not colour alone. */
 export function Progress({ p }: { p: VideoPage }) {
-  const steps = [...stepBar(p.stages), { label: "Publish", state: publishStep(p.uploadStatus, p.openGate) }];
+  const steps = [...stepBar(p.stages), { label: p.uploadPct !== null ? `Publish · ${p.uploadPct}%` : "Publish", state: publishStep(p.uploadStatus, p.openGate) }];
   return (
     // tabIndex: with four or more steps the bar scrolls on a phone, and the keyboard must be able to scroll it.
     <ol tabIndex={0} aria-label="Progress" data-testid="step-bar" className={`m-0 flex min-w-0 shrink-0 list-none overflow-x-auto rounded-card border border-border bg-surface p-0 ${focusRing}`}>

@@ -11,7 +11,7 @@ import { cancelVideoById, decideGate, decideParkedStage, editOutline, resetBreak
 import { jobCheckers } from "./job-checkers";
 import { loadKeyring } from "@/server/db/master-key";
 import { istToUtcIso } from "@/server/core/publish-rules";
-import { checkOnYoutube, requestRetry, savePublishChoice } from "@/server/db/upload-actions";
+import { checkOnYoutube, requestContinue, requestRetry, savePublishChoice } from "@/server/db/upload-actions";
 import { defaultGoogleHttp } from "@/server/db/youtube-channels";
 import { webStageQueue, webUploadQueue } from "@/server/queue/web-queues";
 
@@ -133,4 +133,13 @@ export async function retryUploadAction(_prev: QueueState, form: FormData): Prom
   const p = parseIdForm(form, "uploadId");
   if (!p.ok) return bad(p.message);
   return done(await requestRetry(getPool(), webUploadQueue(), p.value, { kind: "session", sessionId: owner.sessionId }));
+}
+
+export async function continueUploadAction(_prev: QueueState, form: FormData): Promise<QueueState> {
+  const owner = await requireOwner();
+  const origin = await assertActionOrigin();
+  if (origin) return bad(origin);
+  const p = parseIdForm(form, "uploadId");
+  if (!p.ok) return bad(p.message);
+  return done(await requestContinue(getPool(), webUploadQueue(), p.value, { kind: "session", sessionId: owner.sessionId }));
 }

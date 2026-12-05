@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { safeReason } from "@/server/core/paid-call";
 import { notifyUploadEnd, type NotifySend } from "./notify";
-import { finishUpload, reportProgress, startUpload, STUDIO_FIRST_PREFIX, type InternalOutcome, type StartCtx, type UploadOutcome } from "./uploads";
+import { finishUpload, reportProgress, startUpload, STUDIO_FIRST_PREFIX, type InternalOutcome, type ProgressNote, type StartCtx, type UploadOutcome } from "./uploads";
 
 export interface UploadJobDeps {
   // Current approval hash / file sha / caps, read fresh at job time (never from the job payload).
@@ -9,7 +9,7 @@ export interface UploadJobDeps {
   uploader: {
     // onProgress throws UploadSupersededError (and aborts `signal`) when this attempt is no longer the live one:
     // the uploader must stop.
-    upload(uploadId: string, onProgress: (bytesSent: number) => Promise<void>, signal: AbortSignal): Promise<UploadOutcome>;
+    upload(uploadId: string, onProgress: (bytesSent: number, note?: ProgressNote) => Promise<void>, signal: AbortSignal): Promise<UploadOutcome>;
   };
   // One JSON line per call; defaults to console.error. Used when recording the outcome fails twice.
   warn?(line: string): void;
@@ -53,8 +53,8 @@ export async function runUpload(pool: pg.Pool, deps: UploadJobDeps, uploadId: st
   try {
     const returned = await deps.uploader.upload(
       uploadId,
-      async (bytes) => {
-        if (!(await reportProgress(pool, uploadId, attempt, bytes))) {
+      async (bytes, note) => {
+        if (!(await reportProgress(pool, uploadId, attempt, bytes, note))) {
           ac.abort();
           throw new UploadSupersededError();
         }

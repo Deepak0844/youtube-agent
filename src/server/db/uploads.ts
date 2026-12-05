@@ -79,6 +79,7 @@ async function guardedStart(
   from: "publish_approved" | "upload_failed",
   recheck?: StartRecheck,
   capsFor?: CapsFor,
+  continuing = false,
 ): Promise<StartResult> {
   assertId(uploadId);
   assertCtx(ctx);
@@ -109,6 +110,14 @@ async function guardedStart(
         if (row.file_sha === null) return { started: false, reason: "file_changed" } as const;
         if (row.channel_id === null) return { started: false, reason: "no_channel" } as const;
         if (from === "upload_failed" && row.youtube_id !== null) return { started: false, reason: "already_on_youtube" } as const;
+        if (continuing) {
+          // Only an unclear failure, and only once any request of the old attempt is dead (request limit 2 min < CONTINUE_WAIT_MIN).
+          const c = await q.query<{ failure_reason: string | null; aged: boolean }>(
+            `select failure_reason, coalesce(finished_at <= clock_timestamp() - interval '${CONTINUE_WAIT_MIN} minutes', false) as aged from uploads where id = $1`,
+            [uploadId],
+          );
+          if (!isUnclearReason(c.rows[0]?.failure_reason ?? null) || !c.rows[0]?.aged) return { started: false, reason: "not_continuable" } as const;
+        }
 
         if (recheck) {
           const refusal = await recheck(q as pg.PoolClient, { uploadId, videoId: row.video_id, approvalHash: row.approval_hash });
@@ -131,7 +140,7 @@ async function guardedStart(
         const { rows: stat } = await q.query<{ n: string; last: Date | null; attempts: string; now: Date }>(
           `select count(*) filter (where started_at >= ${PACIFIC_DAY_START} and id <> $2) as n,
                   max(started_at) filter (where id <> $2) as last,
-                  coalesce(sum(greatest(attempt, 1)) filter (where started_at >= ${PACIFIC_DAY_START}), 0) as attempts,
+                  coalesce(sum(greatest(attempt - continue_attempts, 1)) filter (where started_at >= ${PACIFIC_DAY_START}), 0) as attempts,
                   clock_timestamp() as now
              from uploads
             where channel_id = $1 and started_at is not null`,
@@ -157,15 +166,17 @@ async function guardedStart(
           `update uploads
               set status = 'uploading', attempt = attempt + 1, started_at = clock_timestamp(),
                   last_progress_at = clock_timestamp(), bytes_sent = 0, finished_at = null, failure_reason = null,
+                  speed_from_bytes = 0, speed_from_at = clock_timestamp(), retry_until = null,
+                  continue_attempts = continue_attempts + $3::int,
                   updated_at = clock_timestamp()
             where id = $1 and status = $2
         returning attempt`,
-          [uploadId, from],
+          [uploadId, from, continuing ? 1 : 0],
         );
         if (res.rowCount !== 1) return { started: false, reason: wrongStatus } as const;
         await q.query("insert into upload_log (upload_id, event) values ($1, $2)", [
           uploadId,
-          from === "publish_approved" ? "started" : "manual_retry",
+          from === "publish_approved" ? "started" : continuing ? "continue_started" : "manual_retry",
         ]);
         return { started: true, attempt: res.rows[0]!.attempt } as const;
       },
@@ -197,16 +208,43 @@ export async function manualRetry(db: Db, uploadId: string, ctx: RetryCtx, opts:
   return guardedStart(db, uploadId, { ...ctx, ...(ignore ? { ignoreLoggedYoutubeId: true as const } : { ignoreLoggedYoutubeId: undefined }) }, "upload_failed", opts.recheck, opts.capsFor);
 }
 
+/** Extra state an uploader may report: sending restarted from a byte (speed counts from here), or waiting after a drop. */
+export type ProgressNote = { sendingFrom: number } | { waitingUntil: Date };
+
+/** A continue may start only this long after the unclear attempt ended (one request times out after 2 minutes). */
+export const CONTINUE_WAIT_MIN = 3;
+
+/**
+ * upload_failed -> uploading for an UNCLEAR failure, continuing its saved YouTube session (the uploader asks YouTube first and
+ * never opens a new session in this mode, so no second video is possible). Needs no "Check on YouTube": YouTube's own answer
+ * about the session is the check. Refused (`not_continuable`) for a clear failure or sooner than CONTINUE_WAIT_MIN after it ended.
+ * The attempt is counted in continue_attempts and so left out of the quota count.
+ */
+export async function continueUpload(db: Db, uploadId: string, ctx: StartCtx, opts: { recheck?: StartRecheck; capsFor?: CapsFor } = {}): Promise<StartResult> {
+  assertId(uploadId);
+  const clean: Record<string, unknown> = { ...ctx };
+  delete clean.ignoreLoggedYoutubeId;
+  delete clean.humanConfirmedNotOnYouTube;
+  return guardedStart(db, uploadId, clean as StartCtx, "upload_failed", opts.recheck, opts.capsFor, true);
+}
+
 // Monotonic and bounded: a lower value than recorded, a value above bytes_total, or a stale attempt is ignored (false).
-export async function reportProgress(db: Db, uploadId: string, attempt: number, bytesSent: number): Promise<boolean> {
+export async function reportProgress(db: Db, uploadId: string, attempt: number, bytesSent: number, note?: ProgressNote): Promise<boolean> {
   assertId(uploadId);
   assertAttempt(attempt);
   if (!Number.isSafeInteger(bytesSent) || bytesSent < 0) throw new RangeError(`bytesSent must be a non-negative safe integer, got ${bytesSent}`);
+  const from = note && "sendingFrom" in note ? note.sendingFrom : null;
+  if (from !== null && (!Number.isSafeInteger(from) || from < 0)) throw new RangeError(`sendingFrom must be a non-negative safe integer, got ${from}`);
+  const until = note && "waitingUntil" in note ? note.waitingUntil : null;
+  if (until !== null && !(until instanceof Date && Number.isFinite(until.getTime()))) throw new RangeError("waitingUntil must be a valid Date");
   const res = await db.query(
-    `update uploads set bytes_sent = $3::bigint, last_progress_at = clock_timestamp(), updated_at = clock_timestamp()
+    `update uploads set bytes_sent = $3::bigint, last_progress_at = clock_timestamp(), updated_at = clock_timestamp(),
+            speed_from_bytes = case when $4::bigint is null then speed_from_bytes else $4::bigint end,
+            speed_from_at = case when $4::bigint is null then speed_from_at else clock_timestamp() end,
+            retry_until = case when $4::bigint is not null then null when $5::timestamptz is not null then $5::timestamptz else retry_until end
       where id = $1 and status = 'uploading' and attempt = $2
         and bytes_sent <= $3::bigint and (bytes_total is null or $3::bigint <= bytes_total)`,
-    [uploadId, attempt, String(bytesSent)],
+    [uploadId, attempt, String(bytesSent), from === null ? null : String(from), until === null ? null : until.toISOString()],
   );
   return res.rowCount === 1;
 }

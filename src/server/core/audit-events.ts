@@ -85,6 +85,8 @@ export const AUDIT_EVENTS = {
   "stage.force_rerun_requested": "The owner asked to run a finished free step again (detail: video id, stage, session id)",
   "video.cancelled": "The owner cancelled a video",
   "upload.retry_requested": "The owner asked to send a failed upload again (detail: upload id, session id, whether Studio was checked first)",
+  "upload.continue_requested": "The owner asked to continue an unclear upload on its saved YouTube session (detail: upload id, session id)",
+  "upload.continue_started": "A continue of an unclear upload started its new attempt (detail: upload id, video id, approval id, attempt)",
   "upload.retry_started": "A human-requested re-send began after the job-time checks (detail: upload id, video id, approval id, attempt)",
   "upload.retry_refused": "A re-send was refused at job time (detail: upload id, reason)",
   "upload.checked": "The owner asked YouTube whether an unclear upload is live (detail: upload id, session id, outcome; never a token)",
