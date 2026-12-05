@@ -6,7 +6,7 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
-from animal_moves import MOODS, MOVES, RUN_DUTY, bake, measure, run
+from animal_moves import MOODS, MOVES, RUN_DUTY, RUN_PERIOD, bake, measure, run
 from common import add_ball, add_capsule, add_loft, finish, mat, melt, save
 
 V = Vector
@@ -131,13 +131,20 @@ def skin_weights(o, rig, list_):
     for v in o.data.vertices:
         w = {}
         for n, a, b in segs:
+            fade = 1.0
             if "." in n:
                 if (n.endswith(".L") and v.co.x < 0) or (n.endswith(".R") and v.co.x > 0):
                     continue
-                if v.co.z > hip_h * 1.12 or abs(v.co.y - a.y) > hip_h * 0.34:  # a leg moves only the skin round itself
+                # a leg moves only the skin round itself, fading out above the hip and before and behind the leg: a
+                # hard edge here creased the skin as the leg swung
+                fz = (hip_h * 1.3 - v.co.z) / (hip_h * 0.2)
+                fy = (hip_h * 0.52 - abs(v.co.y - a.y)) / (hip_h * 0.2)
+                k = max(0.0, min(1.0, fz, fy))
+                fade = k * k * (3 - 2 * k)
+                if fade <= 0:
                     continue
             u = max(0.0, min(1.0, (v.co - a).dot(b - a) / (b - a).length_squared))
-            w[n] = 1 / max((v.co - a.lerp(b, u)).length, 0.01) ** 6
+            w[n] = fade / max((v.co - a.lerp(b, u)).length, 0.01) ** 6
         # the flank and belly stay with the body: a leg takes over only going down from the hip
         limb = sum(x for n, x in w.items() if "." in n)
         if limb:
@@ -278,7 +285,7 @@ def make(name):
     if a["tuft"]:
         ball("tuft", end, (a["tuft"] * 0.7, a["tuft"] * 0.7, a["tuft"] * 1.5), patch, rig, "tail.3")
     else:
-        ball("tailtip", end, r1 * 1.5, patch, rig, "tail.3")
+        ball("tailtip", end, r1 * 1.05, patch, rig, "tail.3")  # a rounded end as wide as the tail, never a knob
     for n, _, ankle, toe in list_:
         if "_foot" in n:
             fr = a["lower"][1]
@@ -294,7 +301,9 @@ def make(name):
     walk = measure(a, list_)
     running = measure(a, list_, run, RUN_DUTY)
     INFO[name] = {"file": f"animal-{name}.glb", "size": size, "coats": a["coats"], "stride": {"walk": round(walk, 4), "run": round(running, 4)},
-                  "runFrom": round(1.5 * walk / a["period"], 3), "rest": a["rest"], "headSize": round(max(a["head_r"]) * 1.4, 3)}
+                  # natural speeds; the switch to running is halfway between (geometric mean), so neither looks too slow or fast
+                  "pace": {"walk": round(walk / a["period"], 2), "run": round(running / (a["period"] * RUN_PERIOD), 2)},
+                  "runFrom": round(math.sqrt(walk / a["period"] * running / (a["period"] * RUN_PERIOD)), 3), "rest": a["rest"], "headSize": round(max(a["head_r"]) * 1.4, 3)}
     save(f"animal-{name}", animated=True)
 
 

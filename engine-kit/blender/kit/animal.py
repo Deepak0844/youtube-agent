@@ -63,12 +63,8 @@ class Animal:
         return out
 
     def _acting(self, moves, t):
-        i = max((k for k, (a, _) in enumerate(moves) if a <= t), default=0)
-        now = self._pose(moves[i][1], moves[i][1] in LOOPS, t - moves[i][0])
-        w = cast.ease((t - moves[i][0]) / FADE)
-        if i == 0 or w >= 1:
-            return now
-        return blend(self._pose(moves[i - 1][1], moves[i - 1][1] in LOOPS, t - moves[i - 1][0]), now, w)
+        parts = [(self._pose(m, m in LOOPS, s), w) for m, s, w in animal_rules.animal_acting(moves, t)]
+        return parts[0][0] if len(parts) == 1 else blend(parts[0][0], parts[1][0], parts[1][1])
 
     def set(self, t, at=None, turn=None, path=None, moves=None, mood="calm", look=None, show=True):
         """The animal at the moment t.
@@ -77,6 +73,8 @@ class Animal:
         moves: [(seconds, "eat"), ...] for the whole film. mood: how its ears, tail, eyes and neck go."""
         try:
             animal_rules.animal_check(path, look)
+            if path:
+                animal_rules.rise_check(moves, path)
         except ValueError as e:
             raise FilmError(str(e)) from None
         moves = animal_rules.animal_moves(moves)
@@ -87,13 +85,10 @@ class Animal:
         place, facing = Vector(self._at if at is None else at), rest_turn
         pose = self._acting(moves, t)
         if path:
-            place, metres, speed, _ = along(path, t)
+            place, metres, _, _ = along(path, t)
             going = animal_rules.animal_going(path, t)
             if going > 0:
-                gait = animal_rules.gait(speed if speed > 0 else along(path, t - FADE)[2], self.entry["runFrom"], self.scale)
-                gait = gait if gait in self.clips else "walk"  # no run yet: the walk, faster; feet still go by metres
-                legs = self._pose(gait, True, metres=metres / self.scale, stride=self.entry["stride"].get(gait, self.entry["stride"]["walk"]))
-                pose = blend(pose, legs, going)
+                pose = blend(pose, self._legs(path, t, metres), going)
             facing = cast.Person._facing(self, path, t, rest_turn)
         feel = self._pose(f"mood-{mood}", True, t)
         pose = dict(pose)
@@ -115,6 +110,15 @@ class Animal:
                 b.scale = cast.Person._eye_scale(self, b.name, high)
         for o in self.shown:
             o.hide_render = not show
+
+    def _legs(self, path, t, metres):
+        """Walk or run by metres along the path; a change of pace blends over FADE."""
+        speeds = [along(path, t - FADE + FADE * k / 4)[2] for k in range(5)]
+        share = animal_rules.run_share(speeds, self.entry["runFrom"], self.scale) if "run" in self.clips else 0.0
+        leg = lambda g: self._pose(g, True, metres=metres / self.scale, stride=self.entry["stride"][g])
+        if share <= 0:
+            return leg("walk")
+        return leg("run") if share >= 1 else blend(leg("walk"), leg("run"), share)
 
     def _looking(self, pose, side, up):
         """Turns the neck, then the head, towards a point."""

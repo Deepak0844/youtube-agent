@@ -32,9 +32,42 @@ def animal_going(path, t):
     return w
 
 
-def gait(speed, run_from, scale=1.0):
-    """Walk or run: by the speed of an animal of the library's size, as its legs go by metres / scale."""
-    return "run" if speed / scale > run_from else "walk"
+RISE = 0.9  # seconds to get up from rest: an animal does not spring up
+
+
+def run_share(speeds, run_from, scale=1.0):
+    """How much the legs run (0 walk, 1 run), from speeds sampled over the last FADE seconds, oldest first: a change of
+    pace blends over FADE instead of jumping in one frame."""
+    share = sum(1 for v in speeds if v / scale > run_from) / len(speeds)
+    return _ease(share)
+
+
+def animal_acting(moves, t):
+    """[move, seconds since it began, weight] for the moves showing at t (one, or two while fading). Moves sorted by
+    time; leaving rest takes RISE, any other change FADE."""
+    i = max((k for k, (a, _) in enumerate(moves) if a <= t), default=0)
+    now = [moves[i][1], t - moves[i][0], 1]
+    if i == 0:
+        return [now]
+    fade = RISE if moves[i - 1][1] == "rest" else FADE
+    w = _ease((t - moves[i][0]) / fade)
+    if w >= 1:
+        return [now]
+    return [[moves[i - 1][1], t - moves[i - 1][0], 1 - w], [moves[i][1], t - moves[i][0], w]]
+
+
+def rise_check(moves, path):
+    """A path may not start while the animal lies down or is still getting up: its legs would snap straight up."""
+    moves = animal_moves(moves)
+    for (a, p), (_, q) in zip(path, path[1:]):
+        if math.dist(p, q) < 0.02:
+            continue
+        i = max((k for k, (s, _) in enumerate(moves) if s <= a), default=0)
+        if moves[i][1] == "rest":
+            raise ValueError(f'The animal is lying down at {a:g} s: give it "stand" before its path moves.')
+        if i and moves[i - 1][1] == "rest" and a - moves[i][0] < RISE:
+            raise ValueError(f"The animal is still getting up at {a:g} s: start its path {RISE:g} s after stand.")
+    return None
 
 
 def animal_moves(moves):
