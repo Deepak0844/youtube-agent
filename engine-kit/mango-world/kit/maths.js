@@ -442,6 +442,7 @@ export function faceBehind(heads, w, h, y) {
 /** What kit.place refuses, in the words of the Blender kit (world.make). */
 export function checkPlace(name, size, cut) {
   need(!(name === "home" && cut), '"home" is a room and has no open ground: leave out cut, or use street, village, beach or city.');
+  need(!cut || ["home", "street", "village", "beach", "city"].includes(name), `"${name}" has no open ground: leave out cut, or use street, village, beach or city.`);
   need(size > 0 && cut >= 0, "kit.place needs a size above 0 and a cut of 0 or more.");
 }
 

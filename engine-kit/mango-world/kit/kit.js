@@ -15,6 +15,8 @@ import { Pond } from "./places/pond.js";
 import { Sea, afloat } from "./places/sea.js";
 import { drive, edge } from "./places/city.js";
 import { roomLights, turnFan } from "./places/home.js";
+import { lamps, rackDoor } from "./places/datacentre.js";
+import { PlaceHandle } from "./places/handle.js";
 import { Mirror } from "./mirror.js";
 import { sky } from "./sky.js";
 import { blurPass } from "./blur.js";
@@ -103,6 +105,7 @@ export class Kit {
     this.soft = []; // left out of contact shading and of the depth the blur reads
     this.wells = [];
     this.pieces = []; // ready cut-open pieces
+    this.places = []; // what kit.place returned, one a place
     this.groundBy = null; // who drew the ground: "ground", "borewell" or "water"
     this.people = [];
     this.suns = [];
@@ -138,10 +141,12 @@ export class Kit {
    * A place from the library round a point, with its sky and light. size: your units for one metre of the place; cut: how
    * many metres of open ground show below the front edge.
    */
-  async place(name, { light = "sunny", around = [0, 0, 0], size = 1, cut = 0 } = {}) {
+  async place(name, { light, around = [0, 0, 0], size = 1, cut = 0 } = {}) {
     const list = await this.catalog();
     pick("place", name, list.places);
-    pick("light", light, list.lights);
+    const names = list.placeLights[name];
+    light ??= names[0];
+    if (!names.includes(light)) throw new Error(`"${light}" is not a light of ${name}. Lights: ${names.join(", ")}.`);
     checkPlace(name, size, cut);
     const info = await json(`places/${name}.json`);
     const L = info.lights[light];
@@ -170,6 +175,8 @@ export class Kit {
       root.add(thing);
       things.push(thing);
     }
+    const handle = new PlaceHandle(name, info, root);
+    this.places.push(handle);
     // what the place moves, or makes for itself (world.World.moving)
     for (const m of info.moving ?? []) {
       if (m.kind === "pond") {
@@ -179,6 +186,8 @@ export class Kit {
       } else if (m.kind === "fan") this.moving.push(turnFan(things[m.put]));
       else if (m.kind === "afloat") this.moving.push(afloat(things[m.put], m));
       else if (m.kind === "traffic") this.moving.push(drive(m.puts.map((i) => things[i]), m));
+      else if (m.kind === "lamps") this.moving.push(lamps(m, root, handle));
+      else if (m.kind === "rack-door") this.moving.push(rackDoor(m, base, handle));
       else if (m.kind === "sea") {
         const sea = new Sea(cut > 0, info.ground.half);
         root.add(...sea.meshes);
@@ -211,6 +220,7 @@ export class Kit {
       });
       if (road.length) this.mirror = new Mirror(road, this.width, this.height, rain.objects);
     }
+    return handle;
   }
 
   lights(info, L, light, root, size) {
@@ -516,6 +526,7 @@ export class Kit {
 
   draw(t) {
     for (const move of this.moving) move(t);
+    for (const p of this.places) p.reset();
     for (const well of this.wells) well.finish();
     for (const p of this.pieces) p.finish();
     if (this.people.some((p) => p.held)) {

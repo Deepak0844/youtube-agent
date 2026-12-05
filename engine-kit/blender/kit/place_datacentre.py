@@ -7,7 +7,6 @@ import math
 import bpy
 
 import place_rules
-import world as W
 from cast import lin
 
 LIGHTS = {
@@ -24,6 +23,7 @@ SWING = 100.0  # degrees the rack door turns when open
 
 def boxes(w, name, bs, material):
     """Many boxes as one object: (x0, x1, y0, y1, z0, z1) each."""
+    import world as W  # here, not above: world imports this file
     verts, faces = [], []
     for x0, x1, y0, y1, z0, z1 in bs:
         k = len(verts)
@@ -53,6 +53,7 @@ def lamp_places():
 
 
 def make(w):
+    import world as W
     dim = w.light_name == "dim"
     w.height, w.low, w.rain = (lambda x, y: 0.0), 0.0, (-SIDE, SIDE, 0.0)
     w.defaults = {"busy": 0.5, "door": 0.0}
