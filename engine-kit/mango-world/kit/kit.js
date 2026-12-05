@@ -8,6 +8,8 @@ import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { Models, holder } from "./models.js";
 import { Thing } from "./thing.js";
+import { Animal } from "./animal.js";
+import { animalPlace } from "./animal-rules.js";
 import { Person, readMoves } from "./person.js";
 import { Water } from "./water.js";
 import { Rain } from "./rain.js";
@@ -32,7 +34,7 @@ import { Computer } from "./piece-computer.js";
 import { Engine } from "./piece-engine.js";
 import { Dig, Pour, Smoke, Pipeline } from "./effects.js";
 import { Overlay, loadFonts } from "./overlay.js";
-import { allPlaced, cardAt, checkBorewell, checkPlace, checkWaterHome, ease, faceBehind, groundLayers, hex, needGround, pick, stroke, takeGround, travel } from "./maths.js";
+import { FilmError, allPlaced, cardAt, checkBorewell, checkPlace, checkWaterHome, ease, faceBehind, groundLayers, hex, needGround, pick, stroke, takeGround, travel } from "./maths.js";
 
 // Some library models have surfaces that point inwards (Blender does not mind). A shadow is looked up a little along the
 // surface's direction, so such a surface would stand in its own shadow: look towards the camera's side of it instead.
@@ -116,6 +118,8 @@ export class Kit {
     this.places = []; // what kit.place returned, one a place
     this.groundBy = null; // who drew the ground: "ground", "borewell" or "water"
     this.people = [];
+    this.animals = [];
+    this.animalMoves = {};
     this.suns = [];
 
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(this.width, this.height, { samples: 4, type: THREE.HalfFloatType }));
@@ -179,6 +183,7 @@ export class Kit {
     root.scale.setScalar(size);
     this.world.add(root);
     this.root = root;
+    this.placeName = name;
     const base = this.models.finish((await this.models.load(asset(`places/${name}.glb`))).scene.clone(true), null, 0, L.materials);
     root.add(holder(base));
     const bare = new Set((info.noShadow ?? []).map((n) => THREE.PropertyBinding.sanitizeNodeName(n)));
@@ -460,6 +465,24 @@ export class Kit {
     return person;
   }
 
+  /** An animal from the library, in the last place. Move it with .set(t, {at, turn, path, moves, mood, look, show}). */
+  async animal(name, options) {
+    const list = await this.catalog();
+    pick("animal", name, Object.keys(list.animals));
+    if (!this.placeName) throw new FilmError("kit.animal needs a kit.place(...) before it.");
+    try {
+      animalPlace(name, this.placeName);
+    } catch (e) {
+      throw new FilmError(e.message);
+    }
+    const gltf = await this.models.load(asset(`models/${list.animals[name].file}`));
+    this.animalMoves[name] ??= readMoves(gltf.animations);
+    const animal = new Animal(this.models, gltf, list.animals[name], this.animalMoves[name], list, name, options);
+    this.world.add(animal.root);
+    this.animals.push(animal);
+    return animal;
+  }
+
   /** Open water with waves. Call .set(t, {amount, rise}) before each draw. */
   water(x0, x1, y0, y1, z, options) {
     const water = new Water(this.last?.info.surfaces ?? {}, x0, x1, y0, y1, z, options);
@@ -548,9 +571,9 @@ export class Kit {
     this.overlay.show(shown);
   }
 
-  /** Where the heads of the people in view are: {x, y, reach: half a head}, in the screen's -1 to 1. */
+  /** Where the heads of the people and animals in view are: {x, y, reach: half a head}, in the screen's -1 to 1. */
   heads() {
-    return this.people.flatMap((p) => {
+    const people = this.people.flatMap((p) => {
       if (!p.root.visible) return [];
       if (this.groups && p.place !== null && p.place !== this.shown) return []; // in the place not shown
       const size = p.root.scale.z; // the root carries the person's scale
@@ -558,6 +581,15 @@ export class Kit {
       const at = this.seen([x, y, z + 1.55 * size]);
       return at ? [{ x: at.x, y: at.y, reach: (0.22 * size) / at.far / at.tall }] : [];
     });
+    this.world.updateMatrixWorld(true);
+    // animals: the head bone, so it follows the head down when the animal eats or rests
+    const animals = this.animals.flatMap((a) => {
+      if (!a.root.visible) return [];
+      const { at: point, size } = a.head(this.world);
+      const at = this.seen(point);
+      return at ? [{ x: at.x, y: at.y, reach: size / at.far / at.tall }] : [];
+    });
+    return [...people, ...animals];
   }
 
   /** blur, 0 to 1, softens what lies behind the target. */

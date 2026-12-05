@@ -107,6 +107,7 @@ Check every item on your stills and contact sheets; fix before you stop:
 - A label shows only while the thing it names is in view.
 - The whole of the part being named is inside the frame.
 - No vehicle or large thing stands in front of a person: move the person aside before it arrives.
+- An animal stays off roads where vehicles run and never walks through walls or people.
 - Water, soil and rock are not shown as beads, balls or marbles.
 - No stretch longer than about 6 seconds shows only pipe or machine.
 
@@ -177,6 +178,15 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 
 - Wheels turn with `rolled` (metres). `open` (0 to 1): `house-a` and `house-c` swing the front open to show empty rooms (the catalogue's `rooms`: furnish them); `drill-lorry` raises its mast. `reach` (metres below ground, mast up first): `drill-lorry`.
 - `ceiling-fan` hangs from its z and spins with `turn` (about `t * 300`).
+
+### Animals
+
+Ready made: never shape an animal yourself; use these. `a = await kit.animal(name, { coat, at, turn, scale })` in `build`, after `kit.place`.
+- Animals: `cow` (coats `white-brown`, `white-black`, `brown`), `dog` (coats `brown`, `black`, `white-brown`). No coat: the first.
+- Where: `street`, `village`, `beach`, `city`; in `home` only the `dog`. Any other place is refused.
+- `a.set(t, { at, turn, path, moves, mood: "calm", look, show: true })`, on every `update`, as a person: `path` walks it between places (feet keep to the ground at any speed), `moves: [[0.0, "stand"]]` the whole film's list, `look: [X, Y, Z]` turns its head.
+- Moves: `stand`, `walk`. Moods: `calm`.
+- No milking, patting, riding or rope.
 
 ### A thing we do not have
 
