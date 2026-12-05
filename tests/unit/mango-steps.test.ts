@@ -130,13 +130,23 @@ describe("runFilm", () => {
     expect(s.rows).toMatchObject([{ step: "treatment", turns: 7, input: 5, output: 900, cacheRead: 5900, cacheWrite: 238_000, usd: 0.9 }]);
   });
 
-  it("a failed first run keeps what was spent and starts a new session next time", async () => {
+  it("a failed first run keeps what was spent and its session, so Retry does not pay for the research again", async () => {
     const w = world({ ai: (r, n) => (n === 1 ? { ok: false, limit: false, message: "Stopped: this film reached about ₹410, over its ₹400 limit.", usd: 3.8 } : undefined) });
     const s = newFilmState(brief);
     expect(await runFilm(w.deps, s)).toEqual({ status: "failed", message: "Stopped: this film reached about ₹410, over its ₹400 limit." });
     expect(s.spentUsd).toBeCloseTo(3.8);
-    expect(s.session).toBeUndefined();
+    expect(s.session).toBe(w.runs[0]!.session.id);
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting" });
+    expect(w.runs[1]!.session).toEqual({ id: w.runs[0]!.session.id, resume: true });
+    expect(w.runs[1]!.keepWork).toBe(true);
+  });
+
+  it("a failed first run whose session Claude says is gone starts a new one next time", async () => {
+    const w = world({ ai: (r, n) => (n === 1 ? { ok: false, limit: false, message: "No conversation found", noSession: true, usd: 0 } : undefined) });
+    const s = newFilmState(brief);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "failed" });
+    expect(s.session).toBeUndefined();
+    await runFilm(w.deps, s);
     expect(w.runs[1]!.session.resume).toBe(false);
   });
 
@@ -228,6 +238,18 @@ describe("runFilm: ladder shape", () => {
     bad.files["film/TURNS.json"] = turns(2);
     expect(await runFilm(bad.deps, newFilmState(ladder))).toMatchObject({ status: "failed", message: expect.stringContaining("at least 4 turns") });
     expect(steps(bad.runs)).toEqual(["treatment", "treatment"]);
+  });
+
+  it("Retry after a failed repair checks the plan again instead of repairing an old list", async () => {
+    const w = world5();
+    w.files["film/TURNS.json"] = turns(2);
+    const s = newFilmState(ladder);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "failed" });
+    expect(s.shapeFix?.[0]).toContain("at least 4 turns");
+    w.files["film/TURNS.json"] = turns(5); // fixed by hand between the tries
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(steps(w.runs)).toEqual(["treatment", "treatment"]); // no research again and no paid repair
+    expect(s.shapeFix).toBeUndefined();
   });
 
   it("asks for a repair when TURNS.json is missing, then fails if it is still missing", async () => {

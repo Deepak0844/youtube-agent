@@ -118,8 +118,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (!r.ok) {
       if (!r.limit) {
         s.open = null;
-        // A first run that failed may have saved no session, and Claude says when a saved one is gone: the next try starts a new one.
-        if (!resume || r.noSession) delete s.session;
+        // Claude saves the session even for a run cut off part way (limit, time, error): only when it says the session is gone
+        // does the next try start a new one. Keeping it means Retry does not pay for the research again.
+        if (r.noSession) delete s.session;
         await deps.save(s);
         throw new Stop({ status: "failed", message: r.message });
       }
@@ -165,14 +166,18 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       const shape = s.brief.shape === "ladder" || s.brief.shape === "story" ? s.brief.shape : null;
       if (shape) {
         const check = async (): Promise<string[]> => shapeProblems(shape, await deps.readWork(SIDECAR[shape]), parseLines(await need("film/lines.json")), s.brief.hook, minTurnsFor(s.brief.seconds[1]));
-        let problems = s.shapeFix ?? (await check());
+        // A repair cut off part way (s.open) carries on with its list; any other try checks the plan again, so a Retry never
+        // pays for a repair against problems that are already gone or changed.
+        let problems = s.shapeFix && s.open === "treatment" ? s.shapeFix : await check();
         if (problems.length) {
           s.shapeFix = problems;
           await deps.save(s);
           await ai("treatment", PROMPTS.shapeFix(problems, SIDECAR[shape]));
-          delete s.shapeFix;
           problems = await check();
         }
+        if (problems.length) s.shapeFix = problems;
+        else delete s.shapeFix;
+        await deps.save(s);
         if (problems.length) throw new Stop({ status: "failed", message: problems.join(" ") });
         files.push(SIDECAR[shape]);
       }

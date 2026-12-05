@@ -4,6 +4,7 @@ import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import type { Transcriber } from "@/server/providers/stt/voicestudio-stt";
 import { RendererUnavailable } from "./blender-renderer";
+import { NotProcessedError } from "@/server/core/error-class";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import type { MangoSize } from "./jobs";
 import { syncFilm } from "./sync";
@@ -98,7 +99,8 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
     await copyRegular(finalPath, out);
   } catch (e) {
     // A Mac that cannot draw is no fault of the film: it must not reach the AI's fix round.
-    if (!(e instanceof KnownFailure) || e instanceof RendererUnavailable) throw e;
+    // A helper that stopped or could not run the job is no fault of the film: no AI fix round is paid for it.
+    if (!(e instanceof KnownFailure) || e instanceof RendererUnavailable || e instanceof NotProcessedError) throw e;
     return { finalPath: "", failures: [e.message] };
   }
 

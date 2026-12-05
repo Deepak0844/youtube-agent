@@ -10,7 +10,7 @@ import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { MangoJob, MangoRequest, MangoSize } from "./jobs";
 import { OBJECT_NAME } from "./model-file";
-import type { Drawn } from "./renderer";
+import { stillTime, type Drawn } from "./renderer";
 import type { AiStep } from "./steps";
 import { syncFilm } from "./sync";
 import { approvedProblem, parseLines, type FilmLine, type Voiced } from "./voice";
@@ -111,7 +111,8 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
   const needs = (n: number) => {
     if (n > left()) throw new ToolMessage(`This needs ${n} ${n === 1 ? "picture" : "pictures"} and this run has ${left()} left. Ask for fewer, or finish with what you have seen.`);
   };
-  const frames = async (times: number[]): Promise<string[]> => {
+  const frames = async (asked: number[]): Promise<string[]> => {
+    const times = asked.map(stillTime);
     const r = await draw({ kind: "stills", times });
     return times.map((t) => {
       const f = r.files.find((x) => x === `stills/t_${t}.jpg`);
