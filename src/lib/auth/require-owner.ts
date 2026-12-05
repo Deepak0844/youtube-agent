@@ -20,9 +20,9 @@ export async function requireOwner(): Promise<{ sessionId: string }> {
 const unauthorized = () => Response.json({ error: "unauthorized" }, { status: 401, headers: { "cache-control": "no-store" } });
 
 /** Route handlers: returns the session, or a 401 Response the handler must return as-is. */
-export async function requireOwnerApi(request: Request): Promise<{ sessionId: string } | Response> {
+export async function requireOwnerApi(request: Request, opts: { keepAlive?: boolean } = {}): Promise<{ sessionId: string } | Response> {
   const token = readSessionCookie(request.headers.get("cookie"));
   if (!token) return unauthorized();
-  const s = await validateSession(getPool(), token);
+  const s = await validateSession(getPool(), token, opts);
   return s.ok ? { sessionId: s.sessionId } : unauthorized();
 }
