@@ -39,7 +39,7 @@ const SEO_ANSWER = {
   hashtags: ["#science"],
   tags: ["microwave heating", "microwave oven", "how microwaves work", "water heating", "kitchen science", "science explained", "physics basics", "no flame cooking"],
   pinned_comment: "What should we explain next?",
-  instagram: { title: "Microwave heating needs no flame at all", caption: "Microwave heating, in plain words. The waves heat the water inside.", hashtags: ["#microwaveheating", "#kitchenscience", "#physics"] },
+  instagram: { title: "Microwave heating needs no flame at all", caption: "Microwave heating, in plain words. The waves heat the water inside.", hashtags: ["#microwaveheating", "#kitchenscience", "#physics"], alt_text: "Microwave heating shown as waves warming water in a cup" },
 };
 
 export type Size = "1080x1920" | "1920x1080";

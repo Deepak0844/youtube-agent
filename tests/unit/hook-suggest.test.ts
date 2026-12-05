@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseHooks, HOOKS_SYSTEM, HOOKS_SHOWN, hookPrompt, parseHooks } from "@/server/core/hook-suggest";
+import { chooseHooks, HOOKS_SYSTEM, HOOKS_SHOWN, hookPrompt, namesTopic, parseHooks } from "@/server/core/hook-suggest";
 
 const h = (text: string, formula = "invention-ladder", textEn = text) => ({ text, textEn, formula });
 const json = (list: unknown[]) => JSON.stringify({ hooks: list });
@@ -66,5 +66,23 @@ describe("chooseHooks", () => {
   it("scores the English version of a Tamil hook", () => {
     const c = chooseHooks(json([h("நீங்கள் ஒரு கதவை அடைத்தால், உங்களிடம் பூட்டு இருக்கிறது.", "invention-ladder", "If you wedge a door shut, you have a lock.")]));
     expect(c[0]!.score).toBeGreaterThan(0);
+  });
+});
+
+describe("hooks name the topic early", () => {
+  it("asks for the topic's search name in the first 3 seconds", () => {
+    expect(hookPrompt({ topic: "How a microwave works", lang: "en" }).user).toContain("first 3 seconds");
+  });
+  it("finds a topic word, plurals included, and skips the check for a topic with no English words", () => {
+    expect(namesTopic("Microwaves never heat the plate.", "How a microwave works")).toBe(true);
+    expect(namesTopic("Your food hides a secret.", "How a microwave works")).toBe(false);
+    expect(namesTopic("Anything at all.", "நுண்ணலை அடுப்பு")).toBe(true);
+  });
+  it("puts hooks that name the topic first", () => {
+    const raw = JSON.stringify({ hooks: [
+      { text: "Why does your food get hot before you even notice anything at all?", textEn: "Why does your food get hot before you even notice anything at all?", formula: "the-question" },
+      { text: "A microwave heats water, not the plate.", textEn: "A microwave heats water, not the plate.", formula: "the-question" },
+    ] });
+    expect(chooseHooks(raw, "How a microwave works")[0]!.textEn).toContain("microwave");
   });
 });

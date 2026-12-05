@@ -19,6 +19,8 @@ export const IG_TITLE_MAX = 125;
 export const IG_CAPTION_MAX = 2200;
 export const IG_TAGS_MIN = 3;
 export const IG_TAGS_MAX = 5;
+/** Instagram's custom alt text box; search reads it too */
+export const IG_ALT_MAX = 100;
 export const ANGLES = ["clear", "curiosity", "number"] as const;
 export type Angle = (typeof ANGLES)[number];
 
@@ -26,11 +28,14 @@ const BANNED = /\b(best (?:ever|in the world)|guaranteed?|you (?:won'?t|will not
 
 const IG_GENERIC = new Set(["reels", "explore", "viral", "fyp", "shorts"]);
 const LINK = /https?:\/\/|www\./i;
+/** Asks Meta demotes as engagement bait. English only, like BANNED. */
+const BAIT = /\btag\s+(?:a|your|\d+|three|two)\s+(?:friends?|people)\b|\b(?:like|comment|share|follow)\s+(?:if|for)\b|\bcomment\s+["'\w]+\s+(?:below|for|to get)\b/i;
 
 const igSchema = z.object({
   title: z.string().trim().min(1),
   caption: z.string().trim().min(1),
   hashtags: z.array(z.string()).max(30),
+  alt_text: z.string().trim().min(1),
 });
 
 const modelSchema = z.object({
@@ -47,8 +52,9 @@ const modelSchema = z.object({
 
 export interface Check { id: string; label: string; ok: boolean }
 export interface SeoOption { angle: Angle; text: string; checks: Check[] }
-/** The Instagram Reel text. Reels have no title field: the title is the caption's first line. Hashtags keep their "#". */
-export interface InstagramText { title: string; caption: string; hashtags: string[] }
+/** The Instagram Reel text. Reels have no title field: the title is the caption's first line. Hashtags keep their "#".
+ * altText goes in Advanced settings > Alt text, not the caption; absent on text written before it existed. */
+export interface InstagramText { title: string; caption: string; hashtags: string[]; altText?: string }
 export interface SeoBody {
   version: 1;
   /** sha256 of the approved script these were written for */
@@ -149,7 +155,7 @@ export function instagramFull(ig: InstagramText): string {
 function validateInstagram(raw: unknown, keyword: string): { text?: InstagramText; problems: string[] } {
   const parsed = igSchema.safeParse(raw);
   if (!parsed.success) return { problems: parsed.error.issues.map((i) => `${["instagram", ...i.path].join(".")}: ${i.message}`).slice(0, 3) };
-  const { title, caption } = parsed.data;
+  const { title, caption, alt_text: altText } = parsed.data;
   const hashtags = parsed.data.hashtags.map((h) => h.replace(/[#\s]+/g, "")).filter(Boolean);
   const problems: string[] = [];
   if (title.includes("\n") || [...title].length > IG_TITLE_MAX) problems.push(`instagram title: one line, ${IG_TITLE_MAX} characters or fewer`);
@@ -160,12 +166,15 @@ function validateInstagram(raw: unknown, keyword: string): { text?: InstagramTex
     if (hasBanned(text)) problems.push(`instagram ${part}: contains an unsupported claim`);
     if (/#[\p{L}\p{N}_]/u.test(text)) problems.push(`instagram ${part}: put hashtags only in "hashtags"`);
   }
+  if (BAIT.test(caption)) problems.push('instagram caption: no engagement bait ("tag a friend", "like if", "comment X below"); ask for a save or a send instead');
+  if (altText.includes("\n") || [...altText].length > IG_ALT_MAX) problems.push(`instagram alt_text: one line, ${IG_ALT_MAX} characters or fewer`);
+  if (LINK.test(altText) || /#[\p{L}\p{N}_]/u.test(altText)) problems.push("instagram alt_text: no links or hashtags");
   const lower = hashtags.map((h) => h.toLowerCase());
   if (hashtags.length < IG_TAGS_MIN || hashtags.length > IG_TAGS_MAX) problems.push(`instagram hashtags: give ${IG_TAGS_MIN}-${IG_TAGS_MAX} (got ${hashtags.length})`);
   if (new Set(lower).size !== lower.length) problems.push("instagram hashtags: no repeats");
   if (lower.some((h) => IG_GENERIC.has(h))) problems.push(`instagram hashtags: no generic ones (${[...IG_GENERIC].map((g) => `#${g}`).join(", ")})`);
   if (hashtags.some((h) => !/^[\p{L}\p{M}\p{N}_]+$/u.test(h))) problems.push("instagram hashtags: letters, numbers and _ only");
-  const text: InstagramText = { title, caption, hashtags: hashtags.map((h) => `#${h}`) };
+  const text: InstagramText = { title, caption, hashtags: hashtags.map((h) => `#${h}`), altText };
   if ([...instagramFull(text)].length > IG_CAPTION_MAX) problems.push(`instagram caption: title, caption and hashtags together must be ${IG_CAPTION_MAX} characters or fewer`);
   return { text, problems };
 }
@@ -243,11 +252,12 @@ export function seoMessages(ctx: SeoContext, topic: string): Message[] {
     ? `
 - "instagram": text for the same video posted as an Instagram Reel, written for Instagram search with the words a viewer would type. Do not copy the YouTube description. Only say what the script says.
   - "title": the caption's first line, ${IG_TITLE_MAX} characters or fewer, containing the search phrase. No ALL CAPS words or unsupported claims.
-  - "caption": a few short natural lines that use the words people would search for. The first line is a hook that makes a stranger keep reading.
+  - "caption": a few short natural lines that use the words people would search for. The first line is a hook that makes a stranger keep reading. The last line is one soft ask to save the Reel or send it to someone it would help, tied to the topic. Never "tag a friend", "like if", "comment X below" or similar bait.
+  - "alt_text": one plain line, ${IG_ALT_MAX} characters or fewer, saying what the video shows, with the search phrase. No hashtags or links.
   - "hashtags": ${IG_TAGS_MIN}-${IG_TAGS_MAX} different hashtags specific to this topic, built from words in the search phrases and the topic area. Never ${[...IG_GENERIC].map((g) => `#${g}`).join(", ")}. Letters, numbers and _ only.
   - No links, and no hashtags inside "title" or "caption". All three together: ${IG_CAPTION_MAX} characters or fewer.`
     : "";
-  const igShape = short ? `,"instagram":{"title":"...","caption":"...","hashtags":["#..."]}` : "";
+  const igShape = short ? `,"instagram":{"title":"...","caption":"...","hashtags":["#..."],"alt_text":"..."}` : "";
   return [
     {
       role: "system",
