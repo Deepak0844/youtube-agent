@@ -293,10 +293,10 @@ export async function listAccounts(pool: Pick<pg.Pool, "query">): Promise<Accoun
   const { rows } = await pool.query<{
     aid: string; email: string; id: string | null; channel_id: string; title: string; status: ChannelView["status"];
     production: boolean; allow_public: boolean; made_for_kids: boolean; synthetic_disclosure_default: boolean;
-    max_uploads_per_day: number; min_hours_between_uploads: number; default_language: string; category_id: number; default_style: ChannelSettingsInput["defaultStyle"];
+    max_uploads_per_day: number; min_hours_between_uploads: number; default_language: string; category_id: number;
   }>(
     `select a.id as aid, a.email, c.id, c.channel_id, c.title, c.status, c.production, c.allow_public, c.made_for_kids, c.synthetic_disclosure_default,
-            c.max_uploads_per_day, c.min_hours_between_uploads, c.default_language, c.category_id, c.default_style
+            c.max_uploads_per_day, c.min_hours_between_uploads, c.default_language, c.category_id
        from google_accounts a
        left join youtube_channels c on c.google_account_id = a.id order by a.created_at, a.id, c.created_at, c.id`,
   );
@@ -310,7 +310,7 @@ export async function listAccounts(pool: Pick<pg.Pool, "query">): Promise<Accoun
         settings: {
           production: r.production, allowPublic: r.allow_public, madeForKids: r.made_for_kids, synthetic: r.synthetic_disclosure_default,
           maxUploadsPerDay: r.max_uploads_per_day, minHoursBetweenUploads: r.min_hours_between_uploads, language: r.default_language,
-          categoryId: r.category_id, defaultStyle: r.default_style,
+          categoryId: r.category_id,
         },
       });
     }
@@ -321,7 +321,7 @@ export async function listAccounts(pool: Pick<pg.Pool, "query">): Promise<Accoun
 const COLUMNS = {
   production: "production", allowPublic: "allow_public", madeForKids: "made_for_kids", synthetic: "synthetic_disclosure_default",
   maxUploadsPerDay: "max_uploads_per_day", minHoursBetweenUploads: "min_hours_between_uploads", language: "default_language",
-  categoryId: "category_id", defaultStyle: "default_style",
+  categoryId: "category_id",
 } as const satisfies Record<keyof ChannelSettingsInput, string>;
 
 export type SaveChannelResult = { ok: true; changed: string[] } | { ok: false; reason: string };

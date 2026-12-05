@@ -8,7 +8,7 @@ import { renderPlan, type RenderRequest } from "@/server/render/render-job";
 const IMAGE = "sha256:" + "b".repeat(64);
 const HOST = { cpus: 2, memoryMb: 3000 };
 const job: RenderRequest = {
-  kind: "thumbnail", name: "ytstudio-render-run1-abcd1234", inDir: "/data/videos/v1/attempt-1/render-in", outDir: "/data/videos/v1/attempt-1/render-out",
+  kind: "mango-sound", sound: { fps: 30, grain: 0 }, name: "ytstudio-render-run1-abcd1234", inDir: "/data/videos/v1/attempt-1/render-in", outDir: "/data/videos/v1/attempt-1/render-out",
   worker: "w-1", config: { timeoutS: 600, cpus: 2, memoryMb: 3000, pids: 512 },
 };
 const done: ChildResult = { code: 0, signal: null, truncated: false, timedOut: false, aborted: false };

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { STYLE_IDS } from "../../../remotion/kit/presets";
 
 // Pure rules for the per-channel safety switches (Phase 5 slice 2). No IO. Fails closed.
 
@@ -39,7 +38,6 @@ export const channelSettingsSchema = z
     minHoursBetweenUploads: z.number().int().min(0).max(168),
     language: z.string().regex(/^([a-z]{2,3}(-[A-Za-z0-9]{2,8})?)?$/),
     categoryId: z.number().int().min(1).max(99),
-    defaultStyle: z.enum(STYLE_IDS).nullable(),
   })
   .strict();
 export type ChannelSettingsInput = z.infer<typeof channelSettingsSchema>;

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { CAPTION_STYLE_IDS, STYLE_IDS } from "../../../remotion/kit/presets";
 import { cleanText } from "@/server/core/ideas";
 import { LANGS } from "@/server/core/lang";
 
@@ -8,11 +7,11 @@ import { LANGS } from "@/server/core/lang";
 export const SERIES_LIMITS = { titleMin: 3, title: 80, premise: 1000, partTitle: 200, oneLine: 400, parts: 50, capUsdMax: 1_000_000 } as const;
 export const SERIES_FORMATS = ["short", "long", "mixed"] as const;
 
-/** Only keys the app already knows: the voice id the voice stage takes, the scene-kit style and the caption style. */
+/** Only keys the app already knows: the voice id. `style` and `captionStyle` belonged to the removed scene kit: old series may still carry them, nothing reads them. */
 export const seriesSettingsSchema = z.strictObject({
   voice: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "Use letters, numbers, - and _ for the voice id.").optional(),
-  style: z.enum(STYLE_IDS, "Pick one of the listed styles.").optional(),
-  captionStyle: z.enum(CAPTION_STYLE_IDS, "Pick a listed caption style.").optional(),
+  style: z.string().max(64).optional(),
+  captionStyle: z.string().max(64).optional(),
 });
 export type SeriesSettings = z.infer<typeof seriesSettingsSchema>;
 
@@ -39,7 +38,7 @@ export function parseSeriesForm(form: FormData): Parsed<NewSeriesInput> {
     cap = Math.round(usd * 1_000_000);
   }
   const settings: Record<string, string> = {};
-  for (const k of ["voice", "style", "captionStyle"]) if (g(k).trim()) settings[k] = g(k).trim();
+  if (g("voice").trim()) settings.voice = g("voice").trim();
   const r = newSeriesSchema.safeParse({
     title: cleanText(g("title"), 1000),
     premise: cleanText(g("premise"), SERIES_LIMITS.premise),

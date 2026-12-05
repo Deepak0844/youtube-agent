@@ -9,7 +9,6 @@ import { focusRing } from "@/ui/lib/cn";
 import { Pill } from "@/ui/primitives/pill";
 import { Pop } from "@/ui/primitives/pop";
 import { Spinner } from "@/ui/primitives/spinner";
-import { presetOf } from "../../../../../remotion/kit/presets";
 import { CancelForm } from "../../queue/forms";
 import { LiveFeed } from "../../queue/live-feed";
 import { LIVE_REFRESH_MS } from "@/server/core/upload-progress-text";
@@ -75,7 +74,7 @@ export function PageHead({ p, cancel }: { p: VideoPage; cancel: boolean }) {
         </div>
       </div>
       <p className="m-0 flex min-w-0 flex-wrap gap-x-3 text-small text-muted">
-        <span data-testid="video-style">Style: {p.film ? p.film.style : `${presetOf(p.head.style).label}${p.head.captionStyle ? ", punchy captions" : ""}`}</span>
+        {p.film ? <span data-testid="video-style">Style: {p.film.style}</span> : null}
         <span>{LANGUAGE_WORDS[p.head.language]}</span>
         <span data-testid="video-kind">Type: {KIND_WORDS[p.head.kind]}, {FORMAT_WORDS[p.head.format].toLowerCase()}</span>
         <span>Started {dt.format(new Date(p.head.createdAt))} IST</span>

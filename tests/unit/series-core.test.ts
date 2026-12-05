@@ -16,16 +16,16 @@ describe("parseSeriesForm", () => {
     expect(parseSeriesForm(form({ title: "Series one", capUsd: "" }))).toMatchObject({ ok: true, value: { capMicroUsd: null } });
     expect(parseSeriesForm(form({ title: "Series one", capUsd: "0" }))).toMatchObject({ ok: true, value: { capMicroUsd: 0 } });
   });
-  it("refuses short titles, bad caps, unknown languages and unknown styles", () => {
+  it("refuses short titles, bad caps and unknown languages", () => {
     expect(parseSeriesForm(form({ title: "ab" }))).toMatchObject({ ok: false });
     expect(parseSeriesForm(form({ title: "Series one", capUsd: "-1" }))).toMatchObject({ ok: false });
     expect(parseSeriesForm(form({ title: "Series one", capUsd: "abc" }))).toMatchObject({ ok: false });
     expect(parseSeriesForm(form({ title: "Series one", language: "xx" }))).toMatchObject({ ok: false });
-    expect(parseSeriesForm(form({ title: "Series one", style: "nope" }))).toMatchObject({ ok: false });
   });
-  it("keeps only known settings", () => {
+  it("keeps only known settings: the voice; old style fields are dropped", () => {
     const r = parseSeriesForm(form({ title: "Series one", style: "flat_motion", captionStyle: "punchy_captions", voice: "abc_123" }));
-    expect(r).toMatchObject({ ok: true, value: { settings: { style: "flat_motion", captionStyle: "punchy_captions", voice: "abc_123" } } });
+    expect(r).toMatchObject({ ok: true, value: { settings: { voice: "abc_123" } } });
+    expect((r as { value: { settings: object } }).value.settings).toEqual({ voice: "abc_123" });
     expect(parseSeriesForm(form({ title: "Series one", voice: "bad voice!" }))).toMatchObject({ ok: false });
   });
   it("rejects a channel id with odd characters", () => {

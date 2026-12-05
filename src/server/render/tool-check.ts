@@ -47,7 +47,7 @@ export async function runToolChecks(o: { exec?: Exec; env?: Record<string, strin
       out.push(badCheck("render_image", "Cannot be checked until Docker runs."));
     } else {
       out.push(okCheck("docker", `version ${info.dockerVersion} (through the render service)`));
-      out.push(info.image.pinned ? okCheck("render_image", "Built and ready.") : badCheck("render_image", "Not built on this computer (run npm run image:render)."));
+      out.push(info.image.pinned ? okCheck("render_image", "Built and ready.") : badCheck("render_image", "Not built on this computer (run npm run image:mango-render)."));
     }
     out.push(await drawingRow(o.env ?? process.env));
     return out;

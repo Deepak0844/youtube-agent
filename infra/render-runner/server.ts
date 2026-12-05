@@ -27,7 +27,7 @@ export interface RunnerDeps {
   root: string;
   /** The same folder as the Docker daemon sees it: the prefix of every mount source. */
   hostRoot: string;
-  /** The image of a kind of job (default: the thumbnail image). */
+  /** The image of a kind of job (default: the film drawing image). */
   image(kind?: RenderKind): Promise<{ ref: string; pinned: boolean }>;
   hostLimits(): Promise<HostLimits>;
   dockerVersion(): Promise<string | null>;

@@ -27,7 +27,6 @@ import {
 const RUN = randomBytes(4).toString("hex");
 const LABEL = `${TEST_LABEL}=egress-${RUN}`;
 const PROXY_IMAGE = "ytstudio-egress-proxy:dev";
-const RENDER_IMAGE = "ytstudio-render:dev";
 const NODE_IMAGE = "node:22-alpine";
 const FETCHER_NET = `yt-fetcher-${RUN}`;
 const STANDIN_NET = `yt-standin-${RUN}`;
@@ -161,39 +160,6 @@ const tcp = (host, port) => new Promise((done) => {
   console.log(JSON.stringify(out));
 })();`;
 
-// Chrome Headless Shell from the render image, launched through Remotion's own launcher (the same
-// binary and DevTools driver a render uses). openBrowser() hard-codes --no-proxy-server, so this calls
-// its launchChrome() by absolute path with an explicit argument list instead.
-const CHROME_CLIENT = `
-const fs = require("fs");
-const { launchChrome } = require("/opt/render/node_modules/@remotion/renderer/dist/browser/Launcher.js");
-const urls = JSON.parse(process.env.URLS);
-(async () => {
-  const userDataDir = fs.mkdtempSync("/tmp/chrome-");
-  const browser = await launchChrome({
-    executablePath: process.env.REMOTION_BROWSER_EXECUTABLE, userDataDir, timeout: 25000, logLevel: "error", indent: false,
-    defaultViewport: { width: 800, height: 600, deviceScaleFactor: 1 },
-    args: ["about:blank", "--headless=old", "--no-sandbox", "--disable-setuid-sandbox", "--no-zygote", "--disable-dev-shm-usage",
-      "--disable-gpu", "--no-first-run", "--disable-background-networking", "--disable-component-update", "--disable-domain-reliability",
-      "--disable-sync", "--no-pings", "--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults",
-      "--proxy-server=" + process.env.CHROME_PROXY, "--proxy-bypass-list=<-loopback>",
-      "--remote-debugging-port=0", "--user-data-dir=" + userDataDir],
-  });
-  const page = await browser.newPage({ context: {}, logLevel: "error", indent: false, pageIndex: 0, onBrowserLog: null, onLog: () => {} });
-  const out = {};
-  for (const url of urls) {
-    try {
-      const res = await page.goto({ url, timeout: 15000 });
-      out[url] = { status: res ? res.status() : null };
-    } catch (e) {
-      out[url] = { error: String(e && e.message || e).slice(0, 200) };
-    }
-    await new Promise((r) => setTimeout(r, 1500)); // let subresources settle
-  }
-  await browser.close({ silent: true });
-  console.log("RESULT " + JSON.stringify(out));
-  process.exit(0);
-})().catch((e) => { console.error(e); process.exit(1); });`;
 
 // ---------------------------------------------------------------------------------------------
 // Host facts (discovered, not assumed).
@@ -304,9 +270,6 @@ beforeAll(async () => {
   await assertDockerUp();
   cleanups.push(() => removeLabelled(LABEL));
   await dockerOk(["build", "-q", "-f", "infra/Dockerfile.egress-proxy", "-t", PROXY_IMAGE, "."], 600_000);
-  if ((await docker(["image", "inspect", RENDER_IMAGE])).code !== 0) {
-    await dockerOk(["build", "-f", "infra/Dockerfile.render", "-t", RENDER_IMAGE, "."], 900_000);
-  }
   if ((await docker(["image", "inspect", NODE_IMAGE])).code !== 0) await dockerOk(["pull", "-q", NODE_IMAGE], 300_000);
 
   // Host-side servers on the Mac: one on every interface ("::" is dual-stack, a superset of 0.0.0.0) and one
@@ -637,60 +600,6 @@ describe("dns answers", () => {
   });
 });
 
-describe("chrome through the proxy", () => {
-  async function chrome(urls: string[]): Promise<Record<string, { status?: number; error?: string }>> {
-    const r = await run(
-      FETCHER_NET, RENDER_IMAGE, ["node", "-e", CHROME_CLIENT],
-      { URLS: JSON.stringify(urls), CHROME_PROXY: "http://egress-proxy:3128" }, ["--shm-size=256m"], 120_000,
-    );
-    const line = r.stdout.split("\n").find((l) => l.startsWith("RESULT "));
-    if (r.code !== 0 || !line) throw new Error(`chrome client failed (${r.code}): ${r.stderr.slice(-2000)}`);
-    return JSON.parse(line.slice("RESULT ".length));
-  }
-
-  it("chrome_uses_proxy_for_subresources", async () => {
-    const before = (await proxyLogs()).length;
-    const standin = `http://${ip.standin}:${ports.standin}`;
-    const subs = [
-      `${standin}/ok.svg`,
-      `http://169.254.169.254:${ports.metadata}/latest/meta-data/`,
-      `http://host.docker.internal:${hostPort}/x.png`,
-      `http://127.0.0.1:${ports.loopback}/x.png`,
-    ];
-    const pageUrl = `${standin}/page?subs=${encodeURIComponent(subs.join(","))}`;
-    const redirectUrl = `${standin}/redirect?to=${encodeURIComponent(`http://${ip.canary}:${ports.canary}/hop`)}`;
-    const out = await chrome([pageUrl, redirectUrl]);
-    expect(out[pageUrl]?.status).toBe(200);
-
-    const hits = await hitsIn(standinId);
-    expect(hits.some((h) => h.startsWith("HIT GET /page?"))).toBe(true);
-    expect(hits).toContain("HIT GET /ok.svg"); // allowed subresource: Chrome really goes through the proxy
-    expect(hits.some((h) => h.startsWith("HIT GET /redirect?"))).toBe(true);
-
-    const logs = (await proxyLogs()).slice(before);
-    const decision = (host: string, p: number) => logs.filter((l) => l.host === host && l.port === p).map((l) => l.decision);
-    expect(decision("169.254.169.254", ports.metadata), JSON.stringify(logs)).toContain("block");
-    expect(decision("host.docker.internal", hostPort)).toContain("block");
-    expect(decision("127.0.0.1", ports.loopback)).toContain("block");
-    // The redirect hop was re-issued by Chrome through the proxy and refused there.
-    expect(decision(ip.canary, ports.canary)).toContain("block");
-    expect(logs.filter((l) => l.decision === "allow").every((l) => l.host === ip.standin)).toBe(true);
-
-    expect(hostHits).toEqual([]);
-    expect(loopbackHits).toEqual([]);
-    expect(await hitsIn(canaryId)).toEqual([]);
-  });
-
-  it.skipIf(!ONLINE)("chrome_loads_public_https_via_connect (needs internet: skipped when https://example.com is unreachable from the host)", async () => {
-    const before = (await proxyLogs()).length;
-    const out = await chrome(["https://example.com/"]);
-    expect(out["https://example.com/"]?.status).toBe(200);
-    const logs = (await proxyLogs()).slice(before);
-    expect(logs).toContainEqual(expect.objectContaining({ kind: "connect", host: "example.com", port: 443, decision: "allow" }));
-  });
-});
-
-// Last: positive controls prove the canaries would have noticed a connection (zero hits above is meaningful).
 describe("canary positive controls", () => {
   let liveHostRoutes: Record<string, string> = {};
 

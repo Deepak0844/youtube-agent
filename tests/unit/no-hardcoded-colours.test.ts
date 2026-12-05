@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 // Light and dark both come from tokens.css. A hard-coded colour in a screen shows up as a black (or white) box in the
 // other theme. The video style samples draw the videos themselves, so they keep their own colours.
-const SKIP = [/src\/ui\/sample\//, /src\/ui\/kit\//, /src\/remotion\//, /videos\/new\/style-mock\.tsx$/, /videos\/\[id\]\/reel-cover\.tsx$/]; // reel-cover: colours of the exported picture, not of the screen
+const SKIP = [/src\/ui\/sample\//, /src\/ui\/kit\//, /videos\/new\/style-mock\.tsx$/, /videos\/\[id\]\/reel-cover\.tsx$/]; // reel-cover: colours of the exported picture, not of the screen
 const walk = (d: string): string[] =>
   readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith(".tsx") ? [join(d, e.name)] : []));
 

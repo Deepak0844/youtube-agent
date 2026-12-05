@@ -19,7 +19,7 @@ function walk(dir: string, out: string[] = []): string[] {
 describe("sample data isolation", () => {
   it("only sample, dev routes and tests import the sample data", () => {
     const offenders: string[] = [];
-    for (const dir of ["src", "scripts", "infra", "remotion"]) {
+    for (const dir of ["src", "scripts", "infra"]) {
       const full = join(root, dir);
       for (const f of walk(full)) {
         const rel = relative(root, f).split("\\").join("/");

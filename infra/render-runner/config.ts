@@ -18,12 +18,12 @@ export function loadRunnerConfig(env: Record<string, string | undefined>): { ok:
   const token = need("RENDER_RUNNER_TOKEN");
   if (token === null) return { ok: false, error: "RENDER_RUNNER_TOKEN is not set." };
   if (!/^[A-Za-z0-9_-]{16,}$/.test(token)) return { ok: false, error: "RENDER_RUNNER_TOKEN may only use letters, digits, - and _ (at least 16 characters)." };
-  const image = need("RENDER_IMAGE");
-  if (image === null) return { ok: false, error: "RENDER_IMAGE is not set." };
+  // The film drawing image: also the one the data-folder probe runs in. Unset = its local build.
+  let image: string;
   try {
-    renderImageName({ RENDER_IMAGE: image });
+    image = renderImageName({ RENDER_IMAGE: need("MANGO_RENDER_IMAGE") ?? undefined });
   } catch {
-    return { ok: false, error: "RENDER_IMAGE is not a valid image reference." };
+    return { ok: false, error: "MANGO_RENDER_IMAGE is not a valid image reference." };
   }
   // RENDER_MOUNT_ROOT is the data folder as Docker spells it (Windows needs a special form); without it, HOST_STORAGE_ROOT is used as is.
   const hostRoot = need("RENDER_MOUNT_ROOT") ?? need("HOST_STORAGE_ROOT");
