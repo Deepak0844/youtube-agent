@@ -2,6 +2,7 @@ import { instagramFull } from "@/server/core/seo";
 import { getPool } from "@/server/db/pool";
 import { loadSeoTab } from "@/server/db/seo";
 import type { VideoPage } from "@/server/db/video-page";
+import { ReelCover } from "./reel-cover";
 import { CopyField, WriteTitlesForm } from "./titles-forms";
 
 const H = ({ children }: { children: React.ReactNode }) => <h3 className="m-0 text-section font-medium">{children}</h3>;
@@ -44,6 +45,13 @@ export async function InstagramTabPanel({ p }: { p: VideoPage }) {
                 <span className="text-small text-muted">Paste in Advanced settings, then Accessibility, then Alt text. Instagram search reads it.</span>
                 <div><CopyField value={ig.altText} label="Copy Instagram alt text" /></div>
               </div>
+            </>
+          ) : null}
+
+          {p.videoSrc ? (
+            <>
+              <H>Cover</H>
+              <ReelCover src={p.videoSrc} title={ig.title} videoId={p.head.id} />
             </>
           ) : null}
         </>
