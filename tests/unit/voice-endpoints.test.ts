@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkVoiceField, hostPortOf, isVoiceField } from "@/server/core/voice-endpoints";
+import { checkVoiceField, hostPortOf, isVoiceField, assertLocalVoiceUrl } from "@/server/core/voice-endpoints";
 
 const okv = (f: Parameters<typeof checkVoiceField>[0], v: string, key = false) => {
   const r = checkVoiceField(f, v, key);
@@ -83,5 +83,14 @@ describe("helpers", () => {
     expect(isVoiceField("azure_region")).toBe(true);
     expect(isVoiceField("network.local_services")).toBe(false);
     expect(isVoiceField("__proto__")).toBe(false);
+  });
+});
+
+describe("assertLocalVoiceUrl", () => {
+  it("allows this computer and listed local services, refuses a hosted paid address", () => {
+    expect(() => assertLocalVoiceUrl("http://127.0.0.1:8880/v1", [])).not.toThrow();
+    expect(() => assertLocalVoiceUrl("http://192.168.1.20:8880", ["192.168.1.20:8880"])).not.toThrow();
+    expect(() => assertLocalVoiceUrl("http://192.168.1.20:8880", [])).toThrow(/Local services/);
+    expect(() => assertLocalVoiceUrl("https://api.openai.com/v1", [])).toThrow(/Local services/);
   });
 });

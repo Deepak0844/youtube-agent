@@ -22,6 +22,7 @@ export const AUDIT_EVENTS = {
   "google_app.tested": "The Google app details were format-checked",
   "meta_app.saved": "The Meta app details were saved",
   "instagram.connected": "An Instagram account was connected",
+  "instagram.confirmed": "The owner confirmed an Instagram account for posting",
   "instagram.disconnected": "An Instagram account was disconnected",
   "instagram.post_queued": "An Instagram post was queued",
   "instagram.post_cancelled": "An Instagram post was cancelled",

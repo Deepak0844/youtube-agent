@@ -90,6 +90,17 @@ describe("filmDeps", () => {
     expect((await w.film()).state.rows.filter((x) => x.step === "stopped run")).toEqual([]);
   }, 30_000);
 
+  it("a film already over its limit starts no run at all, so Retry does not pay to send its context again", async () => {
+    const w = await world(50);
+    const a = await w.args();
+    a.film.state.spentUsd = 0.7; // about ₹67
+    await saveFilmState(db.pool, w.claim, w.videoId, a.film.state);
+    const deps = await filmDeps(a);
+    const r = await deps.ai(request({ mode: "replay", file: CAPTURED }));
+    expect(r).toMatchObject({ ok: false, limit: false, usd: 0, message: expect.stringContaining("over its ₹50 limit") });
+    expect((await db.pool.query("select count(*)::int as n from engine_runs where video_id = $1", [w.videoId])).rows[0].n).toBe(0);
+  });
+
   // The wiring: what the AI's stream shows moves the film step's bar while the run is still going.
   it("moves the film step's bar from the AI's own stream, before the AI reports anything", async () => {
     const w = await world();

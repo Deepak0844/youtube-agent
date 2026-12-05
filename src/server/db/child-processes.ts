@@ -61,6 +61,31 @@ export async function holdWorkerLock(db: pg.Pool, workerId: string): Promise<Wor
   };
 }
 
+/**
+ * Only one worker may run against a database: boot steps such as killStaleEngineRuns and recoverRunningIngest act on every
+ * running row, which would cut into a second worker's live film or upload. Null when another worker already holds it.
+ * The connection is kept for the life of the worker; the lock goes with it when the process ends.
+ */
+export async function holdSingleWorkerLock(db: pg.Pool): Promise<WorkerLock | null> {
+  const client = await db.connect();
+  const KEY = "hashtextextended('yt-worker-singleton', 0)";
+  try {
+    const { rows } = await client.query<{ ok: boolean }>(`select pg_try_advisory_lock(${KEY}) as ok`);
+    if (!rows[0]?.ok) {
+      client.release();
+      return null;
+    }
+  } catch (e) {
+    client.release();
+    throw e;
+  }
+  return {
+    async release() {
+      await client.query(`select pg_advisory_unlock(${KEY})`).then(() => client.release(), () => client.release(true));
+    },
+  };
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const probe = (pid: number): boolean => {
   try {

@@ -37,10 +37,13 @@ export function createPacer(now: () => number = Date.now, sleep: Sleep = realSle
       });
       st.tail = mine.catch(() => {});
       if (!signal) return mine;
-      return Promise.race([
-        mine,
-        new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })),
-      ]);
+      // The abort listener is removed once this call settles, so a long stage does not stack one per call.
+      let onAbort: (() => void) | undefined;
+      const aborted = new Promise<never>((_, reject) => {
+        onAbort = () => reject(signal.reason);
+        signal.addEventListener("abort", onAbort, { once: true });
+      });
+      return Promise.race([mine, aborted]).finally(() => signal.removeEventListener("abort", onAbort!));
     },
   };
 }

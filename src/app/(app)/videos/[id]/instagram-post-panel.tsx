@@ -106,7 +106,7 @@ export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText
     <div data-testid="instagram-post-panel" className="flex min-w-0 flex-col gap-3">
       {!hasVideo ? <p className="m-0 text-small text-muted">Posting opens once the video is made.</p> : null}
       {hasVideo && !hasText ? <p className="m-0 text-small text-muted">Write the Instagram text first.</p> : null}
-      {usable.length === 0 ? <p className="m-0 text-small text-negative">Every account needs reconnecting in Settings.</p> : null}
+      {usable.length === 0 ? <p className="m-0 text-small text-negative">No account is ready: confirm or reconnect one in Settings.</p> : null}
       <form action={action} className="flex flex-col gap-3">
         <input type="hidden" name="videoId" value={videoId} />
         <input type="hidden" name="when" value={asking === "schedule" ? at : ""} />
@@ -125,6 +125,7 @@ export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText
         {asking ? (
           <div role="alertdialog" aria-label="Confirm Instagram post" data-testid="instagram-confirm" className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-raised p-pad">
             <p className="m-0 text-body">{confirmText(username)}{before ? ` ${before}` : ""}</p>
+            {before ? <input type="hidden" name="again" value="1" /> : null}
             <Button type="submit" disabled={pending}>{asking === "now" ? "Yes, post now" : "Yes, schedule"}</Button>
             <Button type="button" variant="secondary" onClick={() => setAsking(null)}>Back</Button>
           </div>

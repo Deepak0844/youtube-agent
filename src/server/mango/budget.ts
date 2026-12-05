@@ -38,6 +38,12 @@ export function usdOf(model: string, u: Record<string, unknown>): number | null 
   return (input * p.in + out * p.out + read * p.read + write * p.write) / 1e6;
 }
 
+/** Before a run starts: a film already over its limit must not send (and pay for) its whole context again. */
+export const overLimit = (spentUsd: number, rate: number, stopInr = FILM_STOP_INR): string | null => {
+  const inr = spentUsd * rate;
+  return inr > stopInr ? `Stopped: this film reached about ₹${Math.round(inr)}, over its ₹${stopInr} limit.` : null;
+};
+
 export function createMeter(o: { stopInr?: number; rate: number; spentUsd: number }) {
   const stopInr = o.stopInr ?? FILM_STOP_INR;
   const replies = new Map<string, { usd: number }>();
@@ -52,8 +58,7 @@ export function createMeter(o: { stopInr?: number; rate: number; spentUsd: numbe
       const usd = m.searches ? m.searches * SEARCH_USD : usdOf(m.model, { ...m.usage, output_tokens: Math.max(n(m.usage.output_tokens), Math.ceil(written.get(m.id)! / CHARS_PER_TOKEN)) });
       if (usd === null) return `Stopped: the app has no price for the model ${/^[a-z0-9][a-z0-9.-]{0,59}$/i.test(m.model) ? m.model : "it reported"}, so it cannot hold the rupee limit.`;
       replies.set(m.id, { usd: Math.max(usd, replies.get(m.id)?.usd ?? 0) }); // a reply never gets cheaper
-      const inr = total() * o.rate;
-      return inr > stopInr ? `Stopped: this film reached about ₹${Math.round(inr)}, over its ₹${stopInr} limit.` : null;
+      return overLimit(total(), o.rate, stopInr);
     },
   };
 }

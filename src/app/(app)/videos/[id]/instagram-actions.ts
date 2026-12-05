@@ -27,7 +27,8 @@ export async function queueInstagramPostAction(_prev: IgState, form: FormData): 
   const account = parseIdForm(form, "accountId");
   const at = when(form);
   if (!video.ok || !account.ok || at === null) return { ok: false, message: BAD_FORM };
-  const r = await queueInstagramPost(getPool(), storageRoot(), at ? { videoId: video.value, accountId: account.value, kind: "scheduled", dueAtIst: at } : { videoId: video.value, accountId: account.value, kind: "now" }, new Date());
+  const again = form.get("again") === "1"; // the owner saw "Already posted" and confirmed anyway
+  const r = await queueInstagramPost(getPool(), storageRoot(), at ? { videoId: video.value, accountId: account.value, again, kind: "scheduled", dueAtIst: at } : { videoId: video.value, accountId: account.value, again, kind: "now" }, new Date());
   refresh();
   if (!r.ok) return { ok: false, message: r.error };
   return { ok: true, message: at ? "Scheduled. The app must be running at that time." : "Posting now. This takes a minute or two." };

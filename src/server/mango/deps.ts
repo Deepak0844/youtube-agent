@@ -24,10 +24,10 @@ import { mangoBlocking } from "@/worker/stages/qa";
 import { createTranscriberFor } from "@/worker/stages/stt-for";
 import { blenderRenderer } from "./blender-renderer";
 import { cartoonRenderer } from "./cartoon-renderer";
-import { createMeter } from "./budget";
+import { createMeter, overLimit } from "./budget";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
-import { helperFromEnv, mangoRenderer } from "./renderer";
+import { helperFromEnv, mangoRenderer, stillTime } from "./renderer";
 import { seedsFor } from "./seeds";
 import type { FilmDeps, FilmState } from "./steps";
 import { syncFilm } from "./sync";
@@ -174,7 +174,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       if (!three) throw new KnownFailure("The app has no sample-frame step.");
       await restoreWork();
       await syncFilm(workDir, filmDir);
-      const drawn = await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "stills", times } });
+      const drawn = await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "stills", times: times.map(stillTime) } });
       const review = path.join(outDir, "review");
       await rm(review, { recursive: true, force: true });
       await mkdir(review, { recursive: true });
@@ -186,6 +186,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       return files;
     },
     async ai(r) {
+      const over = overLimit(state.spentUsd, rate, film.limitInr);
+      if (over) return { ok: false, limit: false, notStarted: true, message: over, usd: 0 };
       ctx.log(`AI: ${r.step}`);
       progress.step(r.step);
       const scratch = await mkdtemp(path.join(tmpdir(), "mango-seed-"));

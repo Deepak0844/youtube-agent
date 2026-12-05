@@ -91,6 +91,8 @@ services:
   worker:
     <<: *app
     command: ["npm", "run", "worker:container"]
+    init: true # a small init as PID 1 reaps the leftovers of stopped Claude runs
+    stop_grace_period: 30s # a stop drains for 10 s and tears down for up to 10 s more: never cut off mid-teardown
     networks: [default, render]
     environment:
       <<: *env

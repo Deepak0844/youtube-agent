@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { NotProcessedError } from "@/server/core/error-class";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import { renderAndCheck, srtOf, type CheckDeps } from "@/server/mango/check";
@@ -23,7 +24,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const ctx = () => ({ attemptDir: dir("attempt"), signal: new AbortController().signal, claim: { stageRunId: "r1" }, log: () => undefined }) as unknown as StageContext;
-function deps(o: { volume?: string; video?: string; dur?: number; readcheck?: string[]; heard?: string; drawFails?: string } = {}): CheckDeps {
+function deps(o: { volume?: string; video?: string; dur?: number; readcheck?: string[]; heard?: string; drawFails?: string; helperDown?: boolean } = {}): CheckDeps {
   const dur = o.dur ?? 4;
   return {
     ctx: ctx(), videoId: ID, filmDir: dir("film"), workDir: dir("work"), outDir: dir("out"), size: "1080x1920", seconds: [3, 5], lang: "en", ffmpeg: ffmpegRunner(ctx()),
@@ -33,6 +34,7 @@ function deps(o: { volume?: string; video?: string; dur?: number; readcheck?: st
       async run(_c, req) {
         if (req.job.kind === "events") { writeFileSync(dir("film", "events.json"), JSON.stringify({ dur, ev: [] })); return { where: "gpu", files: ["events.json"], code: 0, lines: [] }; }
         if (req.job.kind === "video") {
+          if (o.helperDown) throw new NotProcessedError("The render helper stopped. Press retry.");
           if (o.drawFails) throw new KnownFailure(o.drawFails);
           writeFileSync(dir("film", "video.mp4"), "v");
           return { where: "gpu", files: ["video.mp4"], code: 0, lines: [] };
@@ -81,6 +83,9 @@ describe("renderAndCheck", () => {
   it("a film that cannot be drawn is a failure to fix, not a crash", async () => {
     const r = await renderAndCheck(deps({ drawFails: "The drawing step failed (exit 1). Last lines: [pageerror] boom" }));
     expect(r).toEqual({ finalPath: "", failures: ["The drawing step failed (exit 1). Last lines: [pageerror] boom"] });
+  });
+  it("a render helper that stopped is no fault of the film: it is raised, so no fix round is paid for", async () => {
+    await expect(renderAndCheck(deps({ helperDown: true }))).rejects.toBeInstanceOf(NotProcessedError);
   });
 });
 

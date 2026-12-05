@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { holdSingleWorkerLock } from "@/server/db/child-processes";
 import { createPool } from "@/server/db/pool";
 import { advanceAll } from "@/server/db/pipeline";
 import { autoSeoSweep } from "@/server/db/seo";
@@ -57,6 +58,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else {
     const pool = createPool(process.env.DATABASE_URL);
     void (async () => {
+      // One worker per database: a second one would mark the first one's live film as killed and run its uploads twice.
+      const single = await holdSingleWorkerLock(pool).catch((e: unknown) => {
+        process.stderr.write(`The database could not be reached (${e instanceof Error ? e.message : "error"}).\n`);
+        process.exit(1);
+      });
+      if (!single) {
+        process.stderr.write("Another worker is already running against this database. Stop it first.\n");
+        process.exitCode = 1;
+        await pool.end().catch(() => undefined);
+        return;
+      }
       // Fake providers only on an explicit opt-in that passes the guard; a refused opt-in stops the worker (no silent fallback).
       let handlers: StageHandlers | ((env: { childRegistry: ChildRegistry; workerId: string }) => StageHandlers) = (env) => productionHandlers(pool, env);
       if (process.env.ENGINE_DRY_RUN === "1") {
@@ -154,11 +166,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const shutdown = () => {
         if (exiting) return;
         exiting = true;
-        void Promise.all([worker.stop(), instagram.stop()]).then(() => process.exit(0), () => process.exit(1));
+        // The single-worker lock holds a pool connection: it goes back first, or the pool's close waits for it until the deadline.
+        void single.release().then(() => Promise.all([worker.stop(), instagram.stop()])).then(() => process.exit(0), () => process.exit(1));
       };
       process.on("SIGINT", shutdown);
       process.on("SIGTERM", shutdown);
-      void worker.ready.catch(async () => { await worker.stop(); process.exitCode = 1; });
+      // A failed start (the database not reachable) must end the process, so Docker starts it again: the Instagram loop's
+      // timer would otherwise keep it alive doing nothing.
+      void worker.ready.catch(async () => {
+        await Promise.allSettled([worker.stop(), instagram.stop()]);
+        process.exit(1);
+      });
     })();
   }
 }

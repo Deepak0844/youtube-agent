@@ -32,3 +32,19 @@ describe("ElevenLabs speech-to-text", () => {
     await expect(run(stt(Response.json({})))).rejects.toThrow("had no words");
   });
 });
+
+describe("ElevenLabs speech-to-text, before anything is sent", () => {
+  const signal = new AbortController().signal;
+  it("a network that never reached ElevenLabs, or an unreadable key, is not charged", async () => {
+    const down = createElevenLabsStt({ getKey: async () => "k", fetch: async () => { throw Object.assign(new Error("x"), { cause: { code: "ENOTFOUND" } }); } });
+    await expect(down.transcribe(new Uint8Array([1]), "en", signal)).rejects.toBeInstanceOf(NotProcessedError);
+    const noKey = createElevenLabsStt({ getKey: async () => { throw new Error("vault"); }, fetch: async () => new Response("{}") });
+    await expect(noKey.transcribe(new Uint8Array([1]), "en", signal)).rejects.toBeInstanceOf(NotProcessedError);
+  });
+  it("a failure after sending stays unknown", async () => {
+    const reset = createElevenLabsStt({ getKey: async () => "k", fetch: async () => { throw Object.assign(new Error("x"), { cause: { code: "ECONNRESET" } }); } });
+    const e = await reset.transcribe(new Uint8Array([1]), "en", signal).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(Error);
+    expect(e).not.toBeInstanceOf(NotProcessedError);
+  });
+});

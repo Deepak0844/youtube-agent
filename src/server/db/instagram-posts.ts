@@ -14,9 +14,18 @@ import { latestContent } from "@/server/db/videos";
 import { hashStoredFile, openStoredFile } from "@/server/storage/hash-file";
 
 export type PostState = "scheduled" | "posting" | "posted" | "failed" | "missed" | "blocked" | "cancelled" | "check_instagram";
-export interface NewPost { videoId: string; accountId: string; kind: "now" | "scheduled"; dueAt: Date; caption: string; fileSha256: string; coverPath?: string | null }
+export interface NewPost { videoId: string; accountId: string; kind: "now" | "scheduled"; dueAt: Date; caption: string; fileSha256: string; coverPath?: string | null; again?: boolean }
 
 export async function createPost(pool: pg.Pool, p: NewPost): Promise<{ id: string } | { error: string }> {
+  // A public post cannot be taken back: a second post of the same Short to the same account needs the owner to have seen the
+  // "Already posted" warning (again), so a stale tab or a second click cannot post it twice.
+  if (!p.again) {
+    const done = await pool.query<{ username: string }>(
+      "select a.username from instagram_posts p join instagram_accounts a on a.id = p.account_id where p.video_id = $1 and p.account_id = $2 and p.state in ('posted','check_instagram') limit 1",
+      [p.videoId, p.accountId],
+    );
+    if (done.rows[0]) return { error: `This Short is already on @${done.rows[0].username} (or may be). Reload the page to see it, and confirm again to post it a second time.` };
+  }
   try {
     const r = await pool.query<{ id: string }>(
       `insert into instagram_posts (video_id, account_id, due_at, kind, state, file_sha256, caption, cover_path)
@@ -94,7 +103,7 @@ export async function saveReelCover(root: string, videoId: string, jpeg: Buffer)
 export async function queueInstagramPost(
   pool: pg.Pool,
   root: string,
-  a: { videoId: string; accountId: string } & ({ kind: "now" } | { kind: "scheduled"; dueAtIst: string }),
+  a: { videoId: string; accountId: string; again?: boolean } & ({ kind: "now" } | { kind: "scheduled"; dueAtIst: string }),
   now: Date,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const v = await pool.query<{ format: string }>("select format from videos where id = $1", [a.videoId]);
@@ -117,7 +126,7 @@ export async function queueInstagramPost(
     return { ok: false, error: "This Short has no video file yet." };
   }
   const cover = existsSync(path.join(root, REEL_COVER_PATH(a.videoId))) ? REEL_COVER_PATH(a.videoId) : null;
-  const r = await createPost(pool, { videoId: a.videoId, accountId: a.accountId, kind: a.kind, dueAt, caption, fileSha256: file.sha256, coverPath: cover });
+  const r = await createPost(pool, { videoId: a.videoId, accountId: a.accountId, kind: a.kind, dueAt, caption, fileSha256: file.sha256, coverPath: cover, again: a.again === true });
   return "error" in r ? { ok: false, error: r.error } : { ok: true };
 }
 
