@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { saveReelCoverAction, type IgState } from "./instagram-actions";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 
@@ -47,7 +48,8 @@ function draw(c: HTMLCanvasElement, v: HTMLVideoElement, text: string) {
   lines.forEach((l, i) => g.fillText(l, W / 2, top + i * lh + 6));
 }
 
-export function ReelCover({ src, title, videoId }: { src: string; title: string; videoId: string }) {
+export function ReelCover({ src, title, videoId, canPost = false }: { src: string; title: string; videoId: string; canPost?: boolean }) {
+  const [saved, saveCover, saving] = useActionState<IgState, FormData>(saveReelCoverAction, {});
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [text, setText] = useState(title);
@@ -89,7 +91,19 @@ export function ReelCover({ src, title, videoId }: { src: string; title: string;
         <Input value={text} maxLength={80} onChange={(e) => setText(e.target.value)} />
       </label>
       <p className="m-0 text-small text-muted">The text stays inside the part your profile grid shows. When posting, tap Edit cover, then Add from camera roll.</p>
-      <div><Button type="button" variant="secondary" onClick={download} disabled={!ready}>Download cover</Button></div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="secondary" onClick={download} disabled={!ready}>Download cover</Button>
+        {canPost ? (
+          <Button type="button" variant="secondary" disabled={!ready || saving} onClick={() => canvas.current?.toBlob((b) => {
+            if (!b) return;
+            const f = new FormData();
+            f.set("videoId", videoId);
+            f.set("cover", b, "cover.jpg");
+            saveCover(f);
+          }, "image/jpeg", 0.9)}>Use for posting</Button>
+        ) : null}
+      </div>
+      {saved.message ? <p role={saved.ok ? "status" : "alert"} className={`m-0 text-small ${saved.ok ? "text-muted" : "text-negative"}`}>{saved.message}</p> : null}
     </div>
   );
 }

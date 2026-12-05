@@ -46,7 +46,7 @@ test("a Short keeps its YouTube and Instagram text in separate columns", async (
   await expect(panel.getByRole("button", { name: "Copy Instagram title" })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Copy Instagram caption" })).toHaveText("Copy all");
   await expect(panel.getByRole("link", { name: "Download video" })).toHaveAttribute("download", `reel-${v.id}.mp4`);
-  await expect(panel).toContainText("You upload this to Instagram yourself.");
+  await expect(panel).toContainText("Or post it yourself: download the video and copy the text.");
   await expect(panel).toContainText("This writes both the YouTube and Instagram text.");
   await expect(panel).not.toContainText("Only on YouTube");
   await noPageScroll(page);
