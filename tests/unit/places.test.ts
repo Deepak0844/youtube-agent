@@ -1,5 +1,9 @@
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { PROMPTS } from "@/server/mango/prompts";
+import { seedsFor } from "@/server/mango/seeds";
 import { checkPlace } from "../../engine-kit/mango-world/kit/maths.js";
 import * as rules from "../../engine-kit/mango-world/kit/place-rules.js";
 import { hasPython, twoKits } from "./two-kits";
@@ -65,5 +69,32 @@ describe("the browser's places", () => {
     const kit = readFileSync("engine-kit/mango-world/kit/kit.js", "utf8");
     expect(kit).toContain("placeLights[name]");
     expect(kit).toContain("is not a light of ${name}. Lights: ${names.join(\", \")}.");
+  });
+});
+
+describe("what the film's AI is told about the places", () => {
+  it("gives a 3D drawing run each place's own guide", async () => {
+    const scratch = mkdtempSync(path.join(tmpdir(), "places-"));
+    for (const style of ["blender-3d", "cartoon-world"] as const) {
+      const seeds = await seedsFor("film", path.join(scratch, style), style);
+      const guides = seeds.refDirs!.find((r) => r.to === "guides")!.from;
+      expect(existsSync(path.join(guides, "places", "datacentre.md")), style).toBe(true);
+    }
+    rmSync(scratch, { recursive: true, force: true });
+  });
+  it("names each place with its own lights in a 3D treatment", () => {
+    const t = PROMPTS.treatment("blender-3d");
+    expect(t).toContain("datacentre (bright, dim)");
+    expect(t).toContain("street (sunny, rain, evening, night)");
+    expect(PROMPTS.treatment("whiteboard")).not.toContain("datacentre");
+  });
+  it("points both technique guides at the place guide", () => {
+    for (const kit of ["blender", "mango-world"]) expect(readFileSync(`engine-kit/${kit}/guides/TECHNIQUE.md`, "utf8")).toContain("ref/guides/places/datacentre.md");
+  });
+  it("tells the browser only methods the browser kit has, and no Blender", () => {
+    const browserKit = readFileSync("engine-kit/mango-world/kit/kit.js", "utf8");
+    const guide = readFileSync("engine-kit/mango-world/guides/places/datacentre.md", "utf8");
+    expect(guide).not.toMatch(/bpy|kit\.[a-z]+_[a-z]/);
+    for (const [, m] of guide.matchAll(/kit\.([a-zA-Z]+)\(/g)) expect(browserKit, m).toMatch(new RegExp(`^ {2}(async )?${m}\\(`, "m"));
   });
 });

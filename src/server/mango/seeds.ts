@@ -30,7 +30,7 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
   // of the library. The two 3D renderers share the style, the poster and the world's lists.
   const own = web ? KIT_WEB : KIT_3D;
   await cp(path.join(own, "guides", "TECHNIQUE.md"), path.join(guides, "TECHNIQUE.md"));
-  await cp(path.join(own, "guides", "pieces"), path.join(guides, "pieces"), { recursive: true });
+  for (const d of ["pieces", "places"]) await cp(path.join(own, "guides", d), path.join(guides, d), { recursive: true });
   await cp(path.join(own, "style", "DEMO.md"), path.join(styleDir, "DEMO.md"));
   await cp(path.join(KIT_3D, "style", "poster.jpg"), path.join(styleDir, "poster.jpg"));
   await cp(path.join(own, "demo"), path.join(styleDir, "demo"), { recursive: true });

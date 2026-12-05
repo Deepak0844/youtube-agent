@@ -18,7 +18,7 @@ FIRST, RACKS, DOOR_RACK = 1.5, 12, 2  # where the rows start, racks in a row, th
 BAY = (1.75, 0.3, 0.0)  # where kit.computer("server") stands, in front of the right row
 LAMP = 0.035
 LAMP_COLOURS = ("39E07A", "3AA8FF")
-SWING = 100.0  # degrees the rack door turns when open
+SWING = -100.0  # degrees the rack door turns when open: hinged at its far edge, it opens away from the camera
 
 
 def boxes(w, name, bs, material):
@@ -93,9 +93,9 @@ def make(w):
     y0 = FIRST + DOOR_RACK * ROW
     boxes(w, "rack_server", [(AISLE + 0.02, AISLE + 0.25, y0 + 0.04, y0 + ROW - 0.04, z, z + 0.24) for z in (0.12, 0.42, 0.72, 1.02, 1.32, 1.62)], W.colour("server_metal", "3A404A", 0.45, 0.3))
     boxes(w, "rack_server_lamp", [(AISLE + 0.012, AISLE + 0.02, y0 + 0.08, y0 + 0.11, z + 0.1, z + 0.13) for z in (0.12, 0.42, 0.72, 1.02, 1.32, 1.62)], shine(W.colour("server_lamp", "39E07A", 0.3), "39E07A", 5.0))
-    door = W.slab(w, "rackdoor", -0.03, 0.0, 0.0, ROW - 0.02, 0.04, HIGH - 0.04, W.colour("rack_door", "343B47", 0.4, 0.4))
-    door.location = (AISLE, y0 + 0.01, 0.0)
-    handle = W.slab(w, "rackdoor_handle", -0.06, -0.03, ROW - 0.12, ROW - 0.08, 0.9, 1.25, W.colour("handle", "AEB6C0", 0.3, 0.8))
+    door = W.slab(w, "rackdoor", -0.03, 0.0, -(ROW - 0.02), 0.0, 0.04, HIGH - 0.04, W.colour("rack_door", "343B47", 0.4, 0.4))
+    door.location = (AISLE, y0 + ROW - 0.01, 0.0)
+    handle = W.slab(w, "rackdoor_handle", -0.06, -0.03, -(ROW - 0.08), -(ROW - 0.12), 0.9, 1.25, W.colour("handle", "AEB6C0", 0.3, 0.8))
     handle.parent = door
     w.moving.append(RackDoor(w, door))
     # cable trays over both rows, hung from the ceiling
