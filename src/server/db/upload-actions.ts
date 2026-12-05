@@ -6,7 +6,7 @@ import type { Keyring } from "@/server/core/vault-crypto";
 import type { UploadQueue } from "@/server/queue/job-queue";
 import { recordAudit } from "./audit";
 import { getSetting } from "./settings";
-import { CHECKED_NOT_FOUND_SQL, finishUpload, isUnclearReason, UNCLEAR_COOLDOWN_MIN, unclearCleared } from "./uploads";
+import { CHECKED_NOT_FOUND_SQL, CONTINUE_WAIT_MIN, finishUpload, isUnclearReason, UNCLEAR_COOLDOWN_MIN, unclearCleared } from "./uploads";
 import { addContent, latestContent } from "./videos";
 import { getAccessToken, reserveQuota, type GoogleHttp } from "./youtube-channels";
 
@@ -119,7 +119,10 @@ export async function checkOnYoutube(db: pg.Pool, ring: Keyring | (() => Keyring
   } catch {
     return no("Could not reach YouTube. Look in YouTube Studio yourself.");
   }
-  const since = r.started_ms ? Number(r.started_ms) - 10 * 60_000 : 0;
+  // From when this upload's YouTube session was first opened: a continue moves started_at but the video may be older.
+  const opened = (await db.query<{ ms: string | null }>("select (extract(epoch from min(at)) * 1000)::bigint::text as ms from upload_log where upload_id = $1 and event = 'session_opened'", [uploadId])).rows[0]?.ms ?? null;
+  const from = opened !== null ? Math.min(Number(opened), r.started_ms ? Number(r.started_ms) : Infinity) : r.started_ms ? Number(r.started_ms) : NaN;
+  const since = Number.isFinite(from) ? from - 10 * 60_000 : 0;
   const hit = items.find((i) => i.snippet?.title === title && typeof i.snippet?.resourceId?.videoId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(i.snippet.resourceId.videoId) && (!Number.isFinite(since) || Date.parse(String(i.snippet?.publishedAt)) >= since));
   if (hit) {
     const id = hit.snippet!.resourceId!.videoId as string;
@@ -163,6 +166,32 @@ export async function requestRetry(db: pg.Pool, queue: Pick<UploadQueue, "enqueu
   return { ok: true, message: "Queued. The uploader will check everything again before it sends." };
 }
 
+/** SQL (alias u = uploads): an unclear failure whose saved YouTube session still exists, ended at least CONTINUE_WAIT_MIN ago. */
+const CAN_CONTINUE_SQL = `u.status = 'upload_failed' and u.youtube_id is null and u.finished_at <= clock_timestamp() - interval '${CONTINUE_WAIT_MIN} minutes'
+  and exists (select 1 from secrets s where s.name = 'youtube.upload.' || u.id::text || '.session')`;
+
+/**
+ * Owner session only. Continues an UNCLEAR upload on its saved YouTube session: the worker asks YouTube how much it holds
+ * and goes on from there (or records the video if YouTube already made it). No "Check on YouTube" needed, because a
+ * continue can never open a new session. Writes the request and queues the job; the worker re-runs every job-time check.
+ */
+export async function requestContinue(db: pg.Pool, queue: Pick<UploadQueue, "enqueueUpload">, uploadId: string, actor: GateActor): Promise<Result> {
+  if (actorProblem(actor)) return no(ACTOR_REASON);
+  const r = await failedRow(db, uploadId);
+  if (!r || r.status !== "upload_failed" || r.youtube_id !== null || !isUnclearReason(r.failure_reason)) return no("This upload cannot be continued.");
+  if (r.ended_ms === null || Number(r.ended_ms) < CONTINUE_WAIT_MIN * 60_000) return no(`Wait ${CONTINUE_WAIT_MIN} minutes after the upload stopped, then continue it.`);
+  const ok = (await db.query(`select 1 from uploads u where u.id = $1 and ${CAN_CONTINUE_SQL}`, [uploadId])).rowCount === 1;
+  if (!ok) return no("YouTube no longer has this upload. Check on YouTube, then send it again.");
+  await db.query("insert into upload_log (upload_id, event) values ($1, $2)", [uploadId, `continue_requested: session=${actor.sessionId}`]);
+  await recordAudit(db, "upload.continue_requested", { uploadId, sessionId: actor.sessionId });
+  try {
+    await queue.enqueueUpload(uploadId);
+  } catch {
+    return no("The upload queue is not reachable right now. Try again in a minute.");
+  }
+  return { ok: true, message: "Queued. The uploader will ask YouTube how much it has and go on from there." };
+}
+
 export interface UploadListRow {
   id: string;
   videoId: string;
@@ -182,6 +211,24 @@ export interface UploadListRow {
   bytesSent: number;
   bytesTotal: number | null;
   createdAt: string;
+  /** an unclear failure that can be continued on its saved YouTube session */
+  canContinue: boolean;
+  /** bytes per second since sending last (re)started; null until 10 s of data or when not uploading */
+  speedBps: number | null;
+  /** seconds left at that speed; null with speedBps */
+  etaSec: number | null;
+  /** while uploading after a drop: until when it keeps trying (ISO); null otherwise */
+  retryUntil: string | null;
+}
+
+/** Speed since sending last (re)started, and time left; hidden until there are 10 seconds of data, and when not uploading. */
+function speedOf(r: { status: string; speed_secs: number | null; speed_from_bytes: string | null; bytes_sent: string; bytes_total: string | null; retry_until: string | null }) {
+  const off = { speedBps: null, etaSec: null, retryUntil: r.retry_until };
+  if (r.status !== "uploading" || r.speed_secs === null || r.speed_from_bytes === null || r.speed_secs < 10) return off;
+  const speed = (Number(r.bytes_sent) - Number(r.speed_from_bytes)) / r.speed_secs;
+  if (!(speed > 0)) return off;
+  const left = r.bytes_total === null ? null : Math.max(0, Number(r.bytes_total) - Number(r.bytes_sent)) / speed;
+  return { speedBps: Math.round(speed), etaSec: left === null ? null : Math.round(left), retryUntil: r.retry_until };
 }
 
 export async function listUploads(db: pg.Pool, limit = 50): Promise<UploadListRow[]> {
@@ -190,7 +237,10 @@ export async function listUploads(db: pg.Pool, limit = 50): Promise<UploadListRo
             c.title as channel_title,
             (select m.body from video_content m where m.video_id = u.video_id and m.kind = 'metadata' order by m.version desc limit 1) as meta,
             exists (select 1 from upload_log l where l.upload_id = u.id and l.event like 'privacy_mismatch:%') as kept_private,
-            exists (select 1 from upload_log l where l.upload_id = u.id and ${CHECKED_NOT_FOUND_SQL}) as checked
+            exists (select 1 from upload_log l where l.upload_id = u.id and ${CHECKED_NOT_FOUND_SQL}) as checked,
+            (${CAN_CONTINUE_SQL}) as can_continue,
+            (extract(epoch from clock_timestamp() - u.speed_from_at))::float8 as speed_secs, u.speed_from_bytes::text,
+            case when u.status = 'uploading' then u.retry_until::text end as retry_until
        from uploads u join videos v on v.id = u.video_id left join youtube_channels c on c.channel_id = u.channel_id
       order by u.created_at desc, u.id limit $1`,
     [limit],
@@ -202,6 +252,8 @@ export async function listUploads(db: pg.Pool, limit = 50): Promise<UploadListRo
       checkedNotFound: r.checked, reason: r.failure_reason, channelTitle: r.channel_title,
       visibility: typeof meta.visibility === "string" ? meta.visibility : null, publishAt: typeof meta.publish_at === "string" ? meta.publish_at : null,
       youtubeId: r.youtube_id, keptPrivate: r.kept_private, bytesSent: Number(r.bytes_sent), bytesTotal: r.bytes_total === null ? null : Number(r.bytes_total), createdAt: r.created_at,
+      canContinue: isUnclearReason(r.failure_reason) && r.can_continue === true,
+      ...speedOf(r),
     };
   });
 }

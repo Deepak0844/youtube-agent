@@ -79,6 +79,7 @@ async function guardedStart(
   from: "publish_approved" | "upload_failed",
   recheck?: StartRecheck,
   capsFor?: CapsFor,
+  continuing = false,
 ): Promise<StartResult> {
   assertId(uploadId);
   assertCtx(ctx);
@@ -109,6 +110,14 @@ async function guardedStart(
         if (row.file_sha === null) return { started: false, reason: "file_changed" } as const;
         if (row.channel_id === null) return { started: false, reason: "no_channel" } as const;
         if (from === "upload_failed" && row.youtube_id !== null) return { started: false, reason: "already_on_youtube" } as const;
+        if (continuing) {
+          // Only an unclear failure, and only once any request of the old attempt is dead (request limit 2 min < CONTINUE_WAIT_MIN).
+          const c = await q.query<{ failure_reason: string | null; aged: boolean }>(
+            `select failure_reason, coalesce(finished_at <= clock_timestamp() - interval '${CONTINUE_WAIT_MIN} minutes', false) as aged from uploads where id = $1`,
+            [uploadId],
+          );
+          if (!isUnclearReason(c.rows[0]?.failure_reason ?? null) || !c.rows[0]?.aged) return { started: false, reason: "not_continuable" } as const;
+        }
 
         if (recheck) {
           const refusal = await recheck(q as pg.PoolClient, { uploadId, videoId: row.video_id, approvalHash: row.approval_hash });
@@ -158,15 +167,16 @@ async function guardedStart(
               set status = 'uploading', attempt = attempt + 1, started_at = clock_timestamp(),
                   last_progress_at = clock_timestamp(), bytes_sent = 0, finished_at = null, failure_reason = null,
                   speed_from_bytes = 0, speed_from_at = clock_timestamp(), retry_until = null,
+                  continue_attempts = continue_attempts + $3::int,
                   updated_at = clock_timestamp()
             where id = $1 and status = $2
         returning attempt`,
-          [uploadId, from],
+          [uploadId, from, continuing ? 1 : 0],
         );
         if (res.rowCount !== 1) return { started: false, reason: wrongStatus } as const;
         await q.query("insert into upload_log (upload_id, event) values ($1, $2)", [
           uploadId,
-          from === "publish_approved" ? "started" : "manual_retry",
+          from === "publish_approved" ? "started" : continuing ? "continue_started" : "manual_retry",
         ]);
         return { started: true, attempt: res.rows[0]!.attempt } as const;
       },
@@ -200,6 +210,23 @@ export async function manualRetry(db: Db, uploadId: string, ctx: RetryCtx, opts:
 
 /** Extra state an uploader may report: sending restarted from a byte (speed counts from here), or waiting after a drop. */
 export type ProgressNote = { sendingFrom: number } | { waitingUntil: Date };
+
+/** A continue may start only this long after the unclear attempt ended (one request times out after 2 minutes). */
+export const CONTINUE_WAIT_MIN = 3;
+
+/**
+ * upload_failed -> uploading for an UNCLEAR failure, continuing its saved YouTube session (the uploader asks YouTube first and
+ * never opens a new session in this mode, so no second video is possible). Needs no "Check on YouTube": YouTube's own answer
+ * about the session is the check. Refused (`not_continuable`) for a clear failure or sooner than CONTINUE_WAIT_MIN after it ended.
+ * The attempt is counted in continue_attempts and so left out of the quota count.
+ */
+export async function continueUpload(db: Db, uploadId: string, ctx: StartCtx, opts: { recheck?: StartRecheck; capsFor?: CapsFor } = {}): Promise<StartResult> {
+  assertId(uploadId);
+  const clean: Record<string, unknown> = { ...ctx };
+  delete clean.ignoreLoggedYoutubeId;
+  delete clean.humanConfirmedNotOnYouTube;
+  return guardedStart(db, uploadId, clean as StartCtx, "upload_failed", opts.recheck, opts.capsFor, true);
+}
 
 // Monotonic and bounded: a lower value than recorded, a value above bytes_total, or a stale attempt is ignored (false).
 export async function reportProgress(db: Db, uploadId: string, attempt: number, bytesSent: number, note?: ProgressNote): Promise<boolean> {

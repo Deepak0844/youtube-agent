@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { Button, type ButtonProps } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
 import { Pop } from "@/ui/primitives/pop";
-import { approveGateAction, cancelVideoAction, checkOnYoutubeAction, editOutlineAction, retryUploadAction, savePublishChoiceAction, requeueUploadAction, resetBreakerAction, resolveDecisionAction, sendBackAction, startDryRunAction, type QueueState } from "./actions";
+import { approveGateAction, cancelVideoAction, checkOnYoutubeAction, continueUploadAction, editOutlineAction, retryUploadAction, savePublishChoiceAction, requeueUploadAction, resetBreakerAction, resolveDecisionAction, sendBackAction, startDryRunAction, type QueueState } from "./actions";
 
 type Act = (prev: QueueState, form: FormData) => Promise<QueueState>;
 
@@ -152,6 +152,10 @@ export function DecisionForm({ fields, choice, label, hint, variant, needsCheck 
 
 export function CheckOnYoutubeForm({ uploadId, topic }: { uploadId: string; topic: string }) {
   return <OneButton action={checkOnYoutubeAction} fields={{ uploadId }} label="Check on YouTube" variant="secondary" ariaLabel={`Check on YouTube: ${topic}`} />;
+}
+
+export function ContinueUploadForm({ uploadId, topic }: { uploadId: string; topic: string }) {
+  return <OneButton action={continueUploadAction} fields={{ uploadId }} label="Continue upload" variant="primary" ariaLabel={`Continue upload: ${topic}`} />;
 }
 
 export function RetryUploadForm({ uploadId, topic }: { uploadId: string; topic: string }) {
