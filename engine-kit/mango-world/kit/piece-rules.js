@@ -3,8 +3,14 @@
 
 /** A level or amount from 0 to 1, never silently changed. */
 export function amount(name, value) {
-  if (!(value >= 0 && value <= 1)) throw new Error(`${name} must be from 0 to 1.`);
+  if (typeof value !== "number" || !(value >= 0 && value <= 1)) throw new Error(`${name} must be a number from 0 to 1.`);
   return value;
+}
+
+/** Where a part is follows t, so after the first frame a film sets the piece before asking (frames come in any order). */
+export function ready(piece, wasSet, drawn) {
+  if (drawn && !wasSet) throw new Error(`Call .set(t, ...) on ${piece} in update before .point(...): its parts move with t.`);
+  return true;
 }
 
 export function known(piece, parts, name) {
@@ -52,11 +58,14 @@ export function atDistance(points, s) {
   return [...points.at(-1)];
 }
 
-/** n bright streaks on a path at t, each [point, unit direction]: they move at amount * FLOW metres a second, from its start to its end. */
-export function beads(points, t, amount, n) {
+/**
+ * n bright streaks on a path at t, each [point, unit direction]: they move at FLOW metres a second, from its start to
+ * its end. The speed never follows an amount: an amount that changes over time would make them race.
+ */
+export function beads(points, t, n) {
   const length = pathLength(points);
   return Array.from({ length: n }, (_, k) => {
-    const s = (((t * FLOW * amount + (k * length) / n) % length) + length) % length;
+    const s = (((t * FLOW + (k * length) / n) % length) + length) % length;
     let a = atDistance(points, s);
     let b = atDistance(points, Math.min(s + 0.01, length));
     if (dist(a, b) === 0) [a, b] = [atDistance(points, s - 0.01), atDistance(points, s)];
@@ -99,7 +108,7 @@ export function pistonOf(angle, cylinder, r, l) {
  * the piston at the top with intake starting; intake, compression, power and exhaust take 180 each.
  */
 export function engineState(angle, cylinder = 1) {
-  if (!(cylinder in ENGINE_OFFSETS)) throw new Error("an engine has cylinders 1 to 4.");
+  if (!Object.hasOwn(ENGINE_OFFSETS, cylinder)) throw new Error("an engine has cylinders 1 to 4.");
   const a = ((((angle - ENGINE_OFFSETS[cylinder]) % 720) + 720) % 720);
   const phase = ["intake", "compression", "power", "exhaust"][Math.floor(a / 180)];
   return { phase, intake: a < 180 ? Math.sin((Math.PI * a) / 180) : 0, exhaust: a >= 540 ? Math.sin((Math.PI * (a - 540)) / 180) : 0, spark: a >= 360 && a < 390 ? 1 - (a - 360) / 30 : 0 };

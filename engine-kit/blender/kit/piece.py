@@ -14,7 +14,7 @@ def rule(fn, *args, **kw):
     """Runs a pure rule; its ValueError becomes the kit's film error."""
     try:
         return fn(*args, **kw)
-    except ValueError as e:
+    except (ValueError, TypeError) as e:
         raise FilmError(str(e)) from None
 
 
@@ -36,6 +36,7 @@ class Piece:
         self.moved = {}
         self._own = {}  # material -> its glowing copy, for mark
         self._set = False
+        self._drawn = False  # a frame has been drawn: from now on point() needs set() first
 
     def part(self, name):
         rule(piece_rules.known, self.name, self.names, name)
@@ -53,6 +54,7 @@ class Piece:
 
     def point(self, name):
         rule(piece_rules.known, self.name, self.names, name)
+        rule(piece_rules.ready, self.name, self._set, self._drawn)
         p = self.moved.get(name, Matrix()) @ Vector(self.entry["parts"][name])
         return tuple(piece_rules.placed(list(p), self.at, self.scale))
 
@@ -93,6 +95,7 @@ class Piece:
         if not self._set:
             self.hide()
         self._set = False
+        self._drawn = True
 
     def hide(self):
         self.show(False)

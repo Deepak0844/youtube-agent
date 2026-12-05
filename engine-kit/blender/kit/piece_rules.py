@@ -7,9 +7,16 @@ import math
 
 def amount(name, value):
     """A level or amount from 0 to 1, never silently changed."""
-    if not 0.0 <= value <= 1.0:
-        raise ValueError(f"{name} must be from 0 to 1.")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 <= value <= 1.0:
+        raise ValueError(f"{name} must be a number from 0 to 1.")
     return float(value)
+
+
+def ready(piece, was_set, drawn):
+    """Where a part is follows t, so after the first frame a film sets the piece before asking (frames come in any order)."""
+    if drawn and not was_set:
+        raise ValueError(f"Call .set(t, ...) on {piece} in update before .point(...): its parts move with t.")
+    return True
 
 
 def known(piece, parts, name):
@@ -51,13 +58,13 @@ def at_distance(points, s):
     return list(points[-1])
 
 
-def beads(points, t, amount, n):
-    """n bright streaks on a path at t, each (point, unit direction): they move at amount * FLOW metres a second, from
-    its start to its end."""
+def beads(points, t, n):
+    """n bright streaks on a path at t, each (point, unit direction): they move at FLOW metres a second, from its start
+    to its end. The speed never follows an amount: an amount that changes over time would make them race."""
     length = path_length(points)
     out = []
     for k in range(n):
-        s = (t * FLOW * amount + k * length / n) % length
+        s = (t * FLOW + k * length / n) % length
         a, b = at_distance(points, s), at_distance(points, min(s + 0.01, length))
         if b == a:
             a = at_distance(points, s - 0.01)
@@ -105,7 +112,7 @@ def piston_of(angle, cylinder, r, l):
 def engine_state(angle, cylinder=1):
     """The stroke of one cylinder and how far its valves are open and its plug sparks, 0 to 1. Angles wrap every 720:
     0 is the piston at the top with intake starting; intake, compression, power and exhaust take 180 each."""
-    if cylinder not in ENGINE_OFFSETS:
+    if isinstance(cylinder, bool) or not isinstance(cylinder, (int, float)) or cylinder not in ENGINE_OFFSETS:
         raise ValueError("an engine has cylinders 1 to 4.")
     a = (angle - ENGINE_OFFSETS[cylinder]) % 720
     phase = ("intake", "compression", "power", "exhaust")[int(a // 180)]

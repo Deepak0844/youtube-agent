@@ -17,8 +17,9 @@ def lin(h):
 
 class Engine(Piece):
     def __init__(self, kit, cylinders, at, scale):
-        if cylinders not in (1, 4):
+        if isinstance(cylinders, bool) or not isinstance(cylinders, (int, float)) or cylinders not in (1, 4):
             raise FilmError("kit.engine has cylinders 1 or 4.")
+        cylinders = int(cylinders)  # 4.0 is 4: its model is engine-4
         super().__init__(kit, f"engine-{cylinders}", at, scale)
         self.n, v = cylinders, self.entry["values"]
         self.v = v

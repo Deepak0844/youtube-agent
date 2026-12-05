@@ -22,7 +22,7 @@ Four cylinders: `piston-1` to `piston-4`, and the same for `connecting-rod`, `in
 
 ## Labels and people
 
-`e.point("piston")` is where a part is now (it follows the crank); use it for a person's `look`. A label's point is set once, in `build`: label parts that stand still (`cylinder`, `spark-plug`, `intake-pipe`, `exhaust-pipe`, `crank`).
+`e.point("piston")` is where a part is now (it follows the crank); use it for a person's `look` (in `update`, after this piece's `.set(t, ...)`). A label's point is set once, in `build`: label parts that stand still (`cylinder`, `spark-plug`, `intake-pipe`, `exhaust-pipe`, `crank`).
 A person stands beside it, for example at `(2.0, 0.4, 0)`.
 
 Camera on one cylinder: `kit.look((0.2, -6.5, 1.6), (0.0, 0.4, 1.5))`. On four: `kit.look((0.0, -7.5, 1.5), (0.0, 0.4, 1.3))`.
