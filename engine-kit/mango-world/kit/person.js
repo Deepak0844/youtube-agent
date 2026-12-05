@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { holder } from "./models.js";
-import { FADE, LOOPS, MOVE_FPS, RUN_FROM, STRIDE, actingAt, along, eyeHigh, facing, going, isUpper, lookAngles, needHeld, pick, seedOf } from "./maths.js";
+import { FADE, IN_WATER, LOOPS, MOVE_FPS, RUN_FROM, STRIDE, actingAt, along, eyeHigh, facing, going, isUpper, lookAngles, needHeld, pick, seedOf } from "./maths.js";
 
 const RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -114,10 +114,10 @@ export class Person {
       const [spot, metres, speed] = along(path, t);
       place = spot;
       const way = going(path, t);
-      if (way > 0) {
+      const now = (list.filter(([a]) => a <= t).pop() ?? list[0])[1];
+      if (way > 0 && !IN_WATER.has(now)) {
         const gait = speed > RUN_FROM || (speed === 0 && along(path, t - FADE)[2] > RUN_FROM) ? "run" : "walk";
         let legs = this.pose(gait, { metres: metres / this.scale });
-        const now = (list.filter(([a]) => a <= t).pop() ?? list[0])[1];
         if (!["stand", "walk", "run"].includes(now)) {
           legs = Object.fromEntries(Object.entries(legs).map(([b, v]) => [b, isUpper(b) && pose[b] ? pose[b] : v]));
         }

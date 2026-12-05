@@ -17,6 +17,7 @@ import { drive, edge } from "./places/city.js";
 import { roomLights, turnFan } from "./places/home.js";
 import { lamps, rackDoor } from "./places/datacentre.js";
 import { PlaceHandle } from "./places/handle.js";
+import { underwater } from "./places/underwater.js";
 import { shownPlace } from "./place-rules.js";
 import { Mirror } from "./mirror.js";
 import { sky } from "./sky.js";
@@ -165,6 +166,7 @@ export class Kit {
       this.world = second;
     } else this.mark = this.base.children.length;
     this.mirror = null;
+    this.scene.fog = null;
     const info = await json(`places/${name}.json`);
     const L = info.lights[light];
     this.models.surfaces = info.surfaces;
@@ -192,7 +194,7 @@ export class Kit {
       root.add(thing);
       things.push(thing);
     }
-    const handle = new PlaceHandle(name, info, root);
+    const handle = new PlaceHandle(name, info, root, light);
     this.places.push(handle);
     // what the place moves, or makes for itself (world.World.moving)
     for (const m of info.moving ?? []) {
@@ -210,6 +212,11 @@ export class Kit {
         root.add(...sea.meshes);
         this.moving.push((t) => sea.at(t));
       }
+    }
+    if (name === "underwater") {
+      const sea = underwater(this.scene, L, light, root, handle);
+      this.soft.push(...sea.soft);
+      this.moving.push(sea.at);
     }
     this.last = { info, root, cut, around, size, face: [] };
     if (cut && name === "city") root.add(edge(info.surfaces));
@@ -238,7 +245,7 @@ export class Kit {
       });
       if (road.length) this.mirror = new Mirror(road, this.width, this.height, rain.objects);
     }
-    this.skies.push({ clouds, environment: this.scene.environment, intensity: this.scene.environmentIntensity, mirror: this.mirror });
+    this.skies.push({ clouds, environment: this.scene.environment, intensity: this.scene.environmentIntensity, mirror: this.mirror, fog: this.scene.fog });
     return handle;
   }
 
@@ -434,7 +441,8 @@ export class Kit {
     const list = await this.catalog();
     pick("person", name, Object.keys(list.people));
     this.moves ??= readMoves((await this.models.load(asset(`models/${list.people.hero.file}`))).animations);
-    const gltf = await this.models.load(asset(`models/${list.people[name].file}`));
+    const entry = list.people[name];
+    const gltf = await this.models.load(asset(`models/${entry.files?.[options?.outfit] ?? entry.file}`)); // some outfits are a file of their own
     const person = new Person(this.models, gltf, list.people[name], this.moves, list, name, options);
     person.place = this.places.length ? this.places.length - 1 : null; // the place they belong to
     this.world.add(person.root);
@@ -563,6 +571,7 @@ export class Kit {
       this.scene.environmentIntensity = s.intensity;
       this.clouds = s.clouds;
       this.mirror = s.mirror;
+      this.scene.fog = s.fog;
     }
     for (const move of this.moving) move(t);
     for (const p of this.places) p.reset();

@@ -1,3 +1,14 @@
 export function amount(name: string, value: number): number;
 export function shownPlace(chosen: number | null, places: string[]): number;
 export function lampOn(t: number, index: number, busy: number): boolean;
+export const SURFACE: number;
+export function seabedHeight(x: number, y: number): number;
+export function cablePoints(): number[][];
+export function rayQuads(): number[][][];
+export const FISH: number;
+export const BUBBLES: number;
+export function signalAt(distance: number, length: number): number;
+export function pulseAt(distance: number): number[];
+export function fishAt(t: number, index: number): number[];
+export function bubbleAt(t: number, index: number): number[];
+export function checkSet(place: string, light: string, key: string, value: number | null): number | null;

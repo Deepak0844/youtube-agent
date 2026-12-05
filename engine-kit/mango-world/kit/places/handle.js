@@ -1,10 +1,11 @@
 // What kit.place returns: the place's named points, and what a film may set on it for one frame (world.World.set/point).
 import { pick } from "../maths.js";
-import { amount } from "../place-rules.js";
+import { checkSet } from "../place-rules.js";
 
 export class PlaceHandle {
-  constructor(name, info, root) {
+  constructor(name, info, root, light) {
     this.name = name;
+    this.light = light;
     this.root = root;
     this.points = info.points ?? {};
     this.defaults = info.sets ?? {};
@@ -17,7 +18,7 @@ export class PlaceHandle {
     if (!keys.length) throw new Error(`"${this.name}" has nothing to set.`);
     for (const [k, v] of Object.entries(values)) {
       if (!keys.includes(k)) throw new Error(`${this.name} sets ${keys.join(", ")}; not "${k}".`);
-      this.state[k] = amount(k, v);
+      this.state[k] = checkSet(this.name, this.light, k, v);
     }
   }
 

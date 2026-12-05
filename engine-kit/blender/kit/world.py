@@ -111,10 +111,9 @@ class World:
             if k not in self.defaults:
                 raise FilmError(f'{self.name} sets {", ".join(self.defaults)}; not "{k}".')
             try:
-                place_rules.amount(k, v)
+                self.state[k] = place_rules.check_set(self.name, self.light_name, k, v)
             except ValueError as e:
                 raise FilmError(str(e)) from None
-            self.state[k] = v
 
     def point(self, name):
         """Where a named point of the place is, in the film's units: for labels and for what stands there."""
@@ -1094,6 +1093,7 @@ def city(w):
 
 
 import place_datacentre  # noqa: E402  (it uses the makers above)
+import place_underwater  # noqa: E402
 import place_rules  # noqa: E402
 
 PLACES = {
@@ -1103,6 +1103,7 @@ PLACES = {
     "beach": beach,
     "city": city,
     "datacentre": place_datacentre.make,
+    "underwater": place_underwater.make,
 }
 SURFACE = tuple(LIGHTS)
 GROUNDED = ("street", "village", "beach", "city")  # the places with open ground to cut
@@ -1114,8 +1115,9 @@ PLACE_LIGHTS = {
     "beach": SURFACE,
     "city": SURFACE,
     "datacentre": ("bright", "dim"),
+    "underwater": ("shallow", "deep"),
 }
-ALL_LIGHTS = {**LIGHTS, **place_datacentre.LIGHTS}
+ALL_LIGHTS = {**LIGHTS, **place_datacentre.LIGHTS, **place_underwater.LIGHTS}
 
 
 def make(kit, name, light, around, size, cut):

@@ -24,6 +24,7 @@ describe("places and their lights", () => {
       beach: SURFACE,
       city: SURFACE,
       datacentre: ["bright", "dim"],
+      underwater: ["shallow", "deep"],
     });
     expect(Object.keys(catalog.placeLights)).toEqual(catalog.places);
   });
@@ -41,7 +42,7 @@ describe("places and their lights", () => {
 
   it("sends the data centre's files into the drawing box", () => {
     const box = readFileSync("helper/blender/box.ts", "utf8");
-    for (const f of ["place_rules.py", "place_datacentre.py"]) expect(box).toContain(`"${f}"`);
+    for (const f of ["place_rules.py", "place_datacentre.py", "place_underwater.py"]) expect(box).toContain(`"${f}"`);
   });
 });
 
@@ -57,6 +58,33 @@ describe.skipIf(!hasPython)("the places' rules, the same in both looks", () => {
     }
     for (const t of [0.3, 1.7, 9.25]) for (const i of [3, 40, 101]) both("lamp_on", [t, i, 0.5], rules.lampOn(t, i, 0.5));
     bothThrow("lamp_on", [1, 0, 2], "busy must be from 0 to 1.");
+  });
+});
+
+describe.skipIf(!hasPython)("underwater, the same in both looks", () => {
+  it("lays the seabed, the cable and the light rays alike", () => {
+    for (const [x, y] of [[0, 0], [-3.3, 1.2], [5, 9], [12, 30]]) both("seabed_height", [x, y], rules.seabedHeight(x!, y!));
+    both("cable_points", [], rules.cablePoints());
+    both("ray_quads", [], rules.rayQuads());
+    expect(rules.cablePoints()).toHaveLength(49);
+    expect(rules.seabedHeight(0, 1)).toBeLessThan(0.1); // the open water near the camera stays low
+  });
+  it("moves the fish, the bubbles and the signal alike", () => {
+    expect([rules.signalAt(0, 20), rules.signalAt(25, 20), rules.signalAt(-5, 20)]).toEqual([0, 0.25, 0.75]);
+    both("signal_at", [25, 20], 0.25);
+    both("signal_at", [-5, 20], 0.75);
+    both("fish_at", [3.2, 4], rules.fishAt(3.2, 4));
+    for (const t of [0, 1.7, 9.25]) for (const i of [0, 5, 11]) both("fish_at", [t, i], rules.fishAt(t, i));
+    for (const t of [0, 2.3, 7.9]) for (const i of [0, 7, 17]) both("bubble_at", [t, i], rules.bubbleAt(t, i));
+    for (const d of [0, 13.5, -4, 100]) both("pulse_at", [d], rules.pulseAt(d));
+  });
+  it("lets only the deep sea carry a signal", () => {
+    both("check_set", ["underwater", "deep", "signal", 12], 12);
+    both("check_set", ["underwater", "deep", "signal", null], null);
+    both("check_set", ["underwater", "shallow", "fish", 0.5], 0.5);
+    bothThrow("check_set", ["underwater", "shallow", "signal", 3], 'only "deep" has a cable: leave out signal.');
+    bothThrow("check_set", ["underwater", "deep", "signal", "far"], "signal is metres along the cable: a number.");
+    bothThrow("check_set", ["underwater", "deep", "fish", 2], "fish must be from 0 to 1.");
   });
 });
 

@@ -17,7 +17,7 @@ interface Glb {
   images?: { uri?: string }[];
 }
 interface Catalog {
-  people: Record<string, { file: string; outfits: string[] }>;
+  people: Record<string, { file: string; outfits: string[]; files?: Record<string, string> }>;
   objects: Record<string, { file: string; size: [number, number, number]; colours: string[]; wheels: boolean; group: string; opens: boolean; reaches: boolean; swing?: { axis: string; closed: number; open: number }; held?: string }>;
   moves: string[];
   moods: string[];
@@ -38,7 +38,7 @@ const bones = (g: Glb) => (g.skins?.[0]?.joints ?? []).map((i) => g.nodes![i]!.n
 describe("the cartoon world library", () => {
   it("has a file for every catalogue entry, and no model that is not in the catalogue", () => {
     const c = catalog();
-    const listed = [...Object.values(c.people), ...Object.values(c.objects), ...Object.values(c.pieces ?? {})].map((e) => e.file).sort();
+    const listed = [...Object.values(c.people), ...Object.values(c.objects), ...Object.values(c.pieces ?? {})].flatMap((e) => [e.file, ...Object.values("files" in e ? (e.files ?? {}) : {})]).sort();
     expect(new Set(listed).size).toBe(listed.length);
     expect(models().sort()).toEqual(listed);
   });
@@ -54,22 +54,27 @@ describe("the cartoon world library", () => {
     const people = Object.values(catalog().people);
     const hero = bones(glb(catalog().people.hero!.file));
     for (const b of ["root", "hips", "spine", "chest", "neck", "head", ...["shoulder", "upperarm", "forearm", "hand", "thigh", "shin", "foot", "eye"].flatMap((n) => [`${n}.L`, `${n}.R`])]) expect(hero).toContain(b);
-    for (const p of people) expect(bones(glb(p.file)), p.file).toEqual(hero);
+    for (const p of people) for (const f of [p.file, ...Object.values(p.files ?? {})]) expect(bones(glb(f)), f).toEqual(hero);
   });
   it("has every movement in the hero's file", () => {
     const c = catalog();
-    expect(c.moves).toEqual(["stand", "walk", "run", "wave", "point", "think", "shock", "happy", "carry", "dig", "hammer", "pump", "sit", "climb", "slip"]);
+    expect(c.moves).toEqual(["stand", "walk", "run", "wave", "point", "think", "shock", "happy", "carry", "dig", "hammer", "pump", "sit", "climb", "slip", "swim", "float"]);
     expect((glb(c.people.hero!.file).animations ?? []).map((a) => a.name).sort()).toEqual([...c.moves].sort());
   });
   it("gives every person a face for every mood and parts for every outfit", () => {
     const c = catalog();
     expect(c.moods).toEqual(["happy", "worried", "shocked", "angry", "tired"]);
     for (const [who, p] of Object.entries(c.people)) {
-      const all = names(glb(p.file));
-      for (const m of c.moods) expect(all.some((n) => n.startsWith(`mood_${m}`)), `${who} ${m}`).toBe(true);
-      for (const o of p.outfits) expect(all.some((n) => n.startsWith(`outfit_${o}_`)), `${who} ${o}`).toBe(true);
+      for (const o of p.outfits) {
+        const file = p.files?.[o] ?? p.file;
+        const all = names(glb(file));
+        for (const m of c.moods) expect(all.some((n) => n.startsWith(`mood_${m}`)), `${who} ${o} ${m}`).toBe(true);
+        expect(all.some((n) => n.startsWith(`outfit_${o}_`)), `${who} ${o}`).toBe(true);
+      }
     }
-    expect(c.people.hero!.outfits).toEqual(["everyday", "work", "rain"]);
+    expect(c.people.hero!.outfits).toEqual(["everyday", "work", "rain", "diver"]);
+    expect(c.people.hero!.files).toEqual({ diver: "person-hero-diver.glb" });
+    expect(glb("person-hero-diver.glb").animations ?? []).toEqual([]);
   });
   it("holds every name of the Indian set", () => {
     const c = catalog();

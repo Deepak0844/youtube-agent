@@ -7,7 +7,7 @@ import { checkPlace, trafficX } from "../../engine-kit/mango-world/kit/maths.js"
 const dir = "engine-kit/mango-world/places";
 const catalog = JSON.parse(readFileSync("engine-kit/cartoon-world/catalog.json", "utf8")) as { objects: Record<string, unknown>; lights: string[]; placeLights: Record<string, string[]> };
 const OLD = ["street", "home", "village", "beach", "city"]; // the five first places: rain, and many library things
-const ROOMS = ["home", "datacentre"]; // no open ground
+const ROOMS = ["home", "datacentre", "underwater"]; // no open ground
 
 /** The JSON part of a .glb file. */
 function glb(file: string) {
