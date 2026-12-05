@@ -117,7 +117,7 @@ describe("tool checks through the render service", () => {
     expect(dockerAsked).toBe(false);
   });
   it("an image the service cannot resolve is not built; a service without docker is not running docker", async () => {
-    const unpinned = await runToolChecks({ exec: exec as never, runner: runner(async () => ({ host: { cpus: 2, memoryMb: 3000 }, image: { ref: "ytstudio-render:dev", pinned: false }, dockerVersion: "27.3.1" })) });
+    const unpinned = await runToolChecks({ exec: exec as never, runner: runner(async () => ({ host: { cpus: 2, memoryMb: 3000 }, image: { ref: "ytstudio-mango-render:dev", pinned: false }, dockerVersion: "27.3.1" })) });
     expect(row(unpinned, "render_image").ok).toBe(false);
     const noDocker = await runToolChecks({ exec: exec as never, runner: runner(async () => ({ host: { cpus: 2, memoryMb: 3000 }, image: { ref: "x", pinned: false }, dockerVersion: null })) });
     expect(row(noDocker, "docker")).toMatchObject({ ok: false, detail: "The render service cannot reach Docker." });

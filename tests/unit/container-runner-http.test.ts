@@ -84,10 +84,10 @@ describe("httpRunner.run", () => {
     expect(logs.some((l) => l.startsWith("render: word"))).toBe(true);
   });
   it("says so when the image is not pinned", async () => {
-    await start(undefined, { image: async () => ({ ref: "ytstudio-render:dev", pinned: false }) });
+    await start(undefined, { image: async () => ({ ref: "ytstudio-mango-render:dev", pinned: false }) });
     const { ctx, logs } = ctxOf();
-    expect((await runner().run(ctx, req())).image).toBe("ytstudio-render:dev");
-    expect(logs).toContain("render: image not pinned (could not resolve its id); running the tag ytstudio-render:dev");
+    expect((await runner().run(ctx, req())).image).toBe("ytstudio-mango-render:dev");
+    expect(logs).toContain("render: image not pinned (could not resolve its id); running the tag ytstudio-mango-render:dev");
   });
   it("passes a failed render, a timeout and a flood through", async () => {
     await start(async () => ({ code: null, signal: "SIGKILL", timedOut: true, truncated: true }));

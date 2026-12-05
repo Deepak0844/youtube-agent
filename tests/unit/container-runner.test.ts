@@ -62,10 +62,10 @@ describe("dockerRunner.run", () => {
     expect(out.tail).toEqual(["something went wrong"]);
   });
   it("says so when the image is not pinned, and runs the tag", async () => {
-    const { runner, ctx, logs, specs } = setup({ image: { ref: "ytstudio-render:dev", pinned: false } });
+    const { runner, ctx, logs, specs } = setup({ image: { ref: "ytstudio-mango-render:dev", pinned: false } });
     await runner.run(ctx, job);
-    expect(logs).toContain("render: image not pinned (could not resolve its id); running the tag ytstudio-render:dev");
-    expect(specs.find((s) => s.args[0] === "run")!.args).toContain("ytstudio-render:dev");
+    expect(logs).toContain("render: image not pinned (could not resolve its id); running the tag ytstudio-mango-render:dev");
+    expect(specs.find((s) => s.args[0] === "run")!.args).toContain("ytstudio-mango-render:dev");
   });
   it("passes the failure outcome through (timeout, flood, abort, exit code)", async () => {
     const { runner, ctx } = setup({ result: { code: null, signal: "SIGKILL", truncated: true, timedOut: true, aborted: false } });
