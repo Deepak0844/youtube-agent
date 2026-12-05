@@ -28,7 +28,36 @@ const THUMB_REASONS: Record<string, string> = {
   quotaExceeded: "YouTube says the daily quota is used up",
   videoNotFound: "YouTube cannot find the video",
 };
-export const CHUNK_BYTES = 8 * 1024 * 1024; // a multiple of 256 KiB, as the resumable protocol requires
+export const CHUNK_BYTES = 2 * 1024 * 1024; // a multiple of 256 KiB, as the resumable protocol requires; small so a slow line beats the timeout
+
+/** What YouTube says it holds for a resumable session. */
+export type SessionState = { kind: "has"; next: number } | { kind: "done"; youtubeId: string } | { kind: "gone" } | { kind: "unknown" };
+const YT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * Asks YouTube how much of a resumable upload it holds (an empty PUT whose content-range is "bytes star slash total"). Costs no quota. Never throws:
+ * anything that is not a clear answer is `unknown`. `has.next` is the first byte YouTube still needs (always < total).
+ */
+export async function askYouTube(http: GoogleHttp, session: string, total: number, signal: AbortSignal): Promise<SessionState> {
+  try {
+    const res = await http(session, { method: "PUT", signal, headers: { "content-length": "0", "content-range": `bytes */${total}` } });
+    if (res.status === 308) {
+      const range = res.headers.get("range");
+      if (range === null) return { kind: "has", next: 0 };
+      const m = /^bytes=0-(\d+)$/.exec(range);
+      const last = m ? Number(m[1]) : NaN;
+      return Number.isSafeInteger(last) && last + 1 < total ? { kind: "has", next: last + 1 } : { kind: "unknown" };
+    }
+    if (res.status === 200 || res.status === 201) {
+      const id = ((await res.json().catch(() => null)) as { id?: unknown } | null)?.id;
+      return typeof id === "string" && YT_ID.test(id) ? { kind: "done", youtubeId: id } : { kind: "unknown" };
+    }
+    if (res.status === 404 || res.status === 410) return { kind: "gone" };
+    return { kind: "unknown" };
+  } catch {
+    return { kind: "unknown" };
+  }
+}
 export const sessionSecretName = (uploadId: string) => `youtube.upload.${uploadId}.session`;
 
 /** Longer than the OAuth default: one chunk is several MiB. */

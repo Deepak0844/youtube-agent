@@ -9,7 +9,7 @@ import { FILE_CHANGED_MESSAGE, StoredFileError } from "@/server/storage/hash-fil
 import { completeConnect, confirmChannel, listAccounts, startConnect, type GoogleHttp } from "@/server/db/youtube-channels";
 import type { UploadTarget } from "@/server/providers/uploader";
 import { youtubeStore } from "@/server/db/youtube-store";
-import { createYouTubeUploader, sessionSecretName } from "@/server/providers/uploader/youtube";
+import { askYouTube, CHUNK_BYTES, createYouTubeUploader, sessionSecretName } from "@/server/providers/uploader/youtube";
 import { withTestDb, type TestDb } from "../support/db";
 import { waitFor } from "./helpers/stage-env";
 
@@ -280,5 +280,31 @@ describe("youtube thumbnail", () => {
     const big = server();
     expect(await set(big, Buffer.alloc(2 * 1024 * 1024 + 1))).toMatchObject({ ok: false, reason: expect.stringMatching(/2 MB/) });
     expect(big.calls).toEqual([]);
+  });
+});
+
+describe("ask YouTube how much it has", () => {
+  const ask = (res: Response | (() => never)) => askYouTube(async () => (typeof res === "function" ? res() : res), SESSION_URI, 10, new AbortController().signal);
+  it("ask_youtube_maps_answers", async () => {
+    expect(await ask(reply("", 308, { range: "bytes=0-3" }))).toEqual({ kind: "has", next: 4 });
+    expect(await ask(reply("", 308))).toEqual({ kind: "has", next: 0 });
+    expect(await ask(reply({ id: "abc123" }, 200))).toEqual({ kind: "done", youtubeId: "abc123" });
+    expect(await ask(reply({ id: "abc123" }, 201))).toEqual({ kind: "done", youtubeId: "abc123" });
+    expect(await ask(reply("", 404))).toEqual({ kind: "gone" });
+    expect(await ask(reply("", 410))).toEqual({ kind: "gone" });
+    expect(await ask(reply("boom", 503))).toEqual({ kind: "unknown" });
+    expect(await ask(() => { throw new TypeError("socket hang up"); })).toEqual({ kind: "unknown" });
+    expect(await ask(reply("", 308, { range: "bytes=5-9" }))).toEqual({ kind: "unknown" });
+    expect(await ask(reply("", 308, { range: "bytes=0-9" }))).toEqual({ kind: "unknown" });
+    expect(await ask(reply({ id: "bad id!" }, 200))).toEqual({ kind: "unknown" });
+  });
+  it("ask_youtube_sends_an_empty_status_put", async () => {
+    const calls: Array<{ url: string; method?: string; headers: Record<string, string> }> = [];
+    await askYouTube(async (url, init) => { calls.push({ url, method: init?.method, headers: Object.fromEntries(new Headers(init?.headers).entries()) }); return reply("", 308); }, SESSION_URI, 10, new AbortController().signal);
+    expect(calls).toEqual([{ url: SESSION_URI, method: "PUT", headers: { "content-length": "0", "content-range": "bytes */10" } }]);
+  });
+  it("chunk_is_2_mib_and_256k_multiple", () => {
+    expect(CHUNK_BYTES).toBe(2 * 1024 * 1024);
+    expect(CHUNK_BYTES % (256 * 1024)).toBe(0);
   });
 });
