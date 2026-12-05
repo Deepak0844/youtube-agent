@@ -16,6 +16,11 @@ export interface UploadTarget {
   visibility: "private" | "unlisted" | "public";
   publishAt: string | null;
   /**
+   * How this attempt started: the first send, a human re-send after "Check on YouTube" (may open a new YouTube session when the
+   * saved one is gone), or a continue of the saved session (never opens a new one). Absent = "first".
+   */
+  mode?: "first" | "retry" | "continue";
+  /**
    * The ONLY way to read the approved file. The stream hashes what it delivers and errors at the end if the digest or length
    * differs from `fileSha256` / `bytes` (the file was swapped after the job-time check). An uploader must treat that error as
    * a failed upload and, if bytes already left, as "check YouTube Studio first". It must never open `filePath` itself.

@@ -69,6 +69,8 @@ export interface YouTubeStore {
   accessToken(http: GoogleHttp, channelRowId: string): Promise<AccessResult>;
   reserveQuota(call: QuotaCall): Promise<boolean>;
   putSecret(name: string, plain: string, opts: { hint: false }): Promise<void>;
+  /** The saved secret, or null when there is none. */
+  getSecret(name: string): Promise<string | null>;
   deleteSecret(name: string): Promise<boolean>;
   /** Appends one upload_log row; rejects if the insert fails. */
   logUpload(uploadId: string, event: string): Promise<void>;
@@ -196,39 +198,10 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
         const auth = { authorization: `Bearer ${tok.accessToken}` };
         const tokenAt = now();
         const total = target.bytes;
-        if (!(await deps.store.reserveQuota("videos.insert"))) return { kind: "failed", reason: `not enough YouTube quota left today (this upload costs ${quotaCost("videos.insert")} units)` };
-
-        // 2. open the resumable session
-        const d = target.details;
-        const status: Record<string, unknown> = { privacyStatus: target.visibility, selfDeclaredMadeForKids: d.madeForKids, containsSyntheticMedia: d.synthetic };
-        if (target.visibility === "private" && target.publishAt !== null) status.publishAt = new Date(target.publishAt).toISOString();
-        const init = await send(INIT_URL, {
-          method: "POST",
-          headers: { ...auth, "content-type": "application/json; charset=UTF-8", "x-upload-content-length": String(target.bytes), "x-upload-content-type": "video/mp4" },
-          body: JSON.stringify({ snippet: { title: d.title, description: d.description, tags: d.tags, categoryId: String(d.categoryId), defaultLanguage: d.language }, status }),
-        }, signal);
-        if (init.status >= 400 && init.status < 500) throw await rejectionOf(init);
-        const session = init.headers.get("location");
-        if (!init.ok || !session || !session.startsWith(SESSION_PREFIX)) return { kind: "failed", reason: "YouTube did not open an upload session; nothing was sent" };
-        try {
-          await deps.store.putSecret(sessionSecretName(uploadId), session, { hint: false });
-        } catch {
-          return { kind: "failed", reason: "could not store the upload session safely; nothing was sent" };
-        }
-
-        // The title we sent, so "Check on YouTube" matches what YouTube was given even if the details change later.
-        try {
-          await deps.store.logUpload(uploadId, `sent_title: ${d.title}`);
-        } catch {
-          await dropSession();
-          return { kind: "failed", reason: "could not record the upload title; nothing was sent" };
-        }
-
-        await note(deps.store, uploadId, "session_opened");
-
-        // 3. From here a failure may leave a live video. 1 byte of progress now makes the job treat any throw as "check Studio first".
-        // `reported` is the highest value the job accepted; the heartbeat repeats exactly that (never a lower, stale number).
-        // Reports and heartbeats run one at a time, so a tick can never land after (and be refused as lower than) a newer report.
+        // 3. Progress. 1 byte of progress makes the job treat any throw as "check Studio first", so it is reported right before
+        // the first byte may leave (or the first question about a saved session). `reported` is the highest value the job
+        // accepted; the heartbeat repeats exactly that (never a lower, stale number). Reports and heartbeats run one at a time,
+        // so a tick can never land after (and be refused as lower than) a newer report.
         let reported = 0;
         let queue: Promise<unknown> = Promise.resolve();
         const report = (n: number, extra?: ProgressNote): Promise<void> => {
@@ -239,10 +212,15 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
           queue = r.catch(() => undefined);
           return r;
         };
-        await report(1);
-        const beat = setInterval(() => { queue = queue.then(() => onProgress(reported)).catch(() => undefined); }, deps.heartbeatMs ?? 60_000);
-        beat.unref?.(); // never keep a process alive; cleared in the finally below
-        let youtubeId: string;
+        let beat: ReturnType<typeof setInterval> | undefined;
+        const goLive = async () => {
+          if (beat) return;
+          await report(1);
+          beat = setInterval(() => { queue = queue.then(() => onProgress(reported)).catch(() => undefined); }, deps.heartbeatMs ?? 60_000);
+          beat.unref?.(); // never keep a process alive; cleared in the finally below
+        };
+        let youtubeId: string | null = null;
+        let sess = "";
         try {
           // `sent` = bytes YouTube confirmed. `budgetFrom` = the last good piece: trouble may last RESUME_BUDGET_MS from there.
           let sent = 0;
@@ -254,7 +232,7 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
             const end = start + data.length - 1;
             let res: Response;
             try {
-              res = await http(session, {
+              res = await http(sess, {
                 method: "PUT", signal, body: data as unknown as BodyInit,
                 headers: { "content-length": String(data.length), "content-range": `bytes ${start}-${end}/${total}`, "content-type": "video/mp4" },
               });
@@ -344,13 +322,75 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
               if (left <= 0) throw new Unclear("YouTube did not confirm the upload for 30 minutes (network or server trouble)");
               if (i === 0) await report(reported, { waitingUntil: new Date(Date.now() + left) });
               await sleep(Math.min(RESUME_BACKOFF_MS[i] ?? RESUME_BACKOFF_MS.at(-1)!, left), signal);
-              const st = await askYouTube(http, session, total, signal);
+              const st = await askYouTube(http, sess, total, signal);
               if (signal.aborted) throw new Unclear();
               if (st.kind !== "unknown") return st;
             }
           };
 
-          for (;;) {
+          // 2. open a new resumable session: reserve the quota first (videos.insert). Returns the session or a clear failure.
+          const openSession = async (): Promise<string | UploadOutcome> => {
+          if (!(await deps.store.reserveQuota("videos.insert"))) return { kind: "failed", reason: `not enough YouTube quota left today (this upload costs ${quotaCost("videos.insert")} units)` };
+
+          // 2. open the resumable session
+          const d = target.details;
+          const status: Record<string, unknown> = { privacyStatus: target.visibility, selfDeclaredMadeForKids: d.madeForKids, containsSyntheticMedia: d.synthetic };
+          if (target.visibility === "private" && target.publishAt !== null) status.publishAt = new Date(target.publishAt).toISOString();
+          const init = await send(INIT_URL, {
+            method: "POST",
+            headers: { ...auth, "content-type": "application/json; charset=UTF-8", "x-upload-content-length": String(target.bytes), "x-upload-content-type": "video/mp4" },
+            body: JSON.stringify({ snippet: { title: d.title, description: d.description, tags: d.tags, categoryId: String(d.categoryId), defaultLanguage: d.language }, status }),
+          }, signal);
+          if (init.status >= 400 && init.status < 500) throw await rejectionOf(init);
+          const opened = init.headers.get("location");
+          if (!init.ok || !opened || !opened.startsWith(SESSION_PREFIX)) return { kind: "failed", reason: "YouTube did not open an upload session; nothing was sent" };
+          try {
+            await deps.store.putSecret(sessionSecretName(uploadId), opened, { hint: false });
+          } catch {
+            return { kind: "failed", reason: "could not store the upload session safely; nothing was sent" };
+          }
+
+          // The title we sent, so "Check on YouTube" matches what YouTube was given even if the details change later.
+          try {
+            await deps.store.logUpload(uploadId, `sent_title: ${d.title}`);
+          } catch {
+            await dropSession();
+            return { kind: "failed", reason: "could not record the upload title; nothing was sent" };
+          }
+
+          await note(deps.store, uploadId, "session_opened");
+          return opened;
+          };
+
+          // A saved session (an earlier attempt that ended unclear): ask YouTube before anything else. Only a retry (after "Check on
+          // YouTube") may open a new session when the saved one is gone; a continue stays unclear.
+          const saved = await deps.store.getSecret(sessionSecretName(uploadId)).catch(() => null);
+          if (saved !== null && !saved.startsWith(SESSION_PREFIX)) await dropSession();
+          else if (saved !== null) {
+            await goLive();
+            sess = saved;
+            budgetFrom = now();
+            const first = await askYouTube(http, sess, total, signal);
+            const st = first.kind === "unknown" ? await waitAndAsk() : first;
+            if (st.kind === "done") youtubeId = st.youtubeId;
+            else if (st.kind === "has") {
+              sent = st.next;
+              await report(Math.max(reported, sent), { sendingFrom: sent });
+            } else {
+              if (target.mode === "continue") throw new Unclear("YouTube no longer has this upload");
+              await dropSession();
+              sess = "";
+            }
+          }
+          if (youtubeId === null && sess === "") {
+            const opened = await openSession();
+            if (typeof opened !== "string") return opened;
+            sess = opened;
+            await goLive();
+            budgetFrom = now();
+          }
+
+          while (youtubeId === null) {
             const step = await sendFrom(sent);
             if (step.kind === "uploaded") {
               youtubeId = step.id;
@@ -374,8 +414,9 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
             await report(Math.max(reported, sent), { sendingFrom: sent });
           }
         } finally {
-          clearInterval(beat); // a tick must not abort the read-back below
+          if (beat) clearInterval(beat); // a tick must not abort the read-back below
         }
+        if (youtubeId === null) throw new Unclear();
         await onProgress(total).catch(() => undefined);
 
         // 6. read back what YouTube actually kept (an unaudited project may be forced to private). A failed read-back never

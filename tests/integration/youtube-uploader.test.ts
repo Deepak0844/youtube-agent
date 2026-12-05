@@ -482,3 +482,69 @@ describe("settle a lost last-piece answer by asking YouTube", () => {
     expect(await hasSecret(db.pool, sessionSecretName(UPLOAD))).toBe(true);
   });
 });
+
+describe("continue a saved session", () => {
+  const has = (last?: number) => reply("", 308, last === undefined ? {} : { range: `bytes=0-${last}` });
+  const save = (v = SESSION_URI) => db.pool.query("select 1").then(() => youtubeStore(db.pool, ring).putSecret(sessionSecretName(UPLOAD), v, { hint: false }));
+  const quotaUnits = async () => Number((await db.ownerPool.query("select coalesce(sum(units), 0)::int n from quota_usage")).rows[0].n);
+
+  it("saved_session_done_marks_uploaded_without_quota", async () => {
+    await save();
+    const s = server({ status: () => reply({ id: "abc123" }, 200) });
+    const p = progress();
+    expect(await go(s, { ...target(), mode: "continue" }, p)).toEqual({ kind: "uploaded", youtubeId: "abc123" });
+    expect(insertCalls(s)).toHaveLength(0);
+    expect(putCalls(s)).toHaveLength(0);
+    expect(p.seen[0]).toBe(1);
+    expect(await quotaUnits()).toBe(1); // only the read-back
+    expect(await hasSecret(db.pool, sessionSecretName(UPLOAD))).toBe(false);
+  });
+
+  it("saved_session_partial_continues_from_next", async () => {
+    await save();
+    const s = server({ status: () => has(3) });
+    const p = progress();
+    expect(await go(s, { ...target(), mode: "continue" }, p)).toEqual({ kind: "uploaded", youtubeId: "vid123" });
+    expect(insertCalls(s)).toHaveLength(0);
+    expect(putCalls(s).map((c) => c.headers["content-range"])).toEqual(["bytes 4-7/10", "bytes 8-9/10"]);
+    expect(p.notes[0]).toEqual({ sendingFrom: 4 });
+    expect(await quotaUnits()).toBe(1);
+  });
+
+  it("saved_session_gone_starts_new_session_with_quota", async () => {
+    await save();
+    const s = server({ status: () => reply("", 404) });
+    expect(await go(s, { ...target(), mode: "retry" })).toEqual({ kind: "uploaded", youtubeId: "vid123" });
+    expect(insertCalls(s)).toHaveLength(1);
+    expect(await quotaUnits()).toBe(1601);
+  });
+
+  it("continue_mode_gone_is_unclear_never_new_session", async () => {
+    await save();
+    const s = server({ status: () => reply("", 404) });
+    const p = progress();
+    await expect(go(s, { ...target(), mode: "continue" }, p)).rejects.toThrow(/no longer has this upload/);
+    expect(insertCalls(s)).toHaveLength(0);
+    expect(await quotaUnits()).toBe(0);
+    expect(p.seen[0]).toBe(1);
+  });
+
+  it("saved_session_bad_prefix_ignored", async () => {
+    await save("https://evil.example/upload?id=1");
+    const s = server();
+    expect(await go(s, { ...target(), mode: "retry" })).toEqual({ kind: "uploaded", youtubeId: "vid123" });
+    expect(askCalls(s)).toHaveLength(0);
+    expect(s.calls.some((c) => c.url.includes("evil.example"))).toBe(false);
+    expect(insertCalls(s)).toHaveLength(1);
+  });
+
+  it("saved_session_unknown_until_budget_is_unclear_with_bytes_marker", async () => {
+    await save();
+    const s = server();
+    const p = progress();
+    await expect(go(s, { ...target(), mode: "continue" }, p)).rejects.toThrow(/did not confirm/);
+    expect(p.seen[0]).toBe(1); // reported before the first question, so the job records Unclear
+    expect(clock.now).toBe(1_800_000);
+    expect(insertCalls(s)).toHaveLength(0);
+  });
+});
