@@ -149,6 +149,7 @@ export const filmRequestSchema = z.object({
   .refine((f) => !isAnimiStyle(f.style) || f.pictureBudgetInr !== undefined, "A stop-motion film needs a picture budget: the most it may spend on pictures.")
   .refine((f) => isAnimiStyle(f.style) || f.pictureBudgetInr === undefined, "Only a stop-motion film has a picture budget.")
   .refine((f) => !isAnimiStyle(f.style) || f.lang === "en", "Stop-motion films are English only for now.")
+  .refine((f) => !isAnimiStyle(f.style) || f.size === "1080x1920" || f.size === "1920x1080", "Stop-motion films are 1080p only (tall or wide); the toolkit draws no 720p.")
   .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.")
   .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NotProcessedError } from "@/server/core/error-class";
 import { quote as priceQuote, type PriceRule } from "@/server/core/media-catalog";
 import { KnownFailure } from "@/server/core/paid-call";
@@ -30,6 +31,9 @@ export const PUPPET_MODEL = "gpt-image-2.6-flare";
 const QUALITY = "high";
 const SIZE: Record<Aspect, string> = { "9:16": "1024x1536", "16:9": "1536x1024", "1:1": "1024x1024" };
 export const MAX_REFS = 4;
+const REF_SURCHARGE = 0.15;
+/** The ledger's step numbers of these pictures: their own range, so they are told apart from voice and listening calls (and so a film's picture spend can be read back). */
+export const PUPPET_STEP_BASE = 2_000_000;
 const MAX_REF_BYTES = 10 * 1024 * 1024;
 export const MAX_PUPPET_PROMPT = 8000;
 
@@ -41,6 +45,8 @@ export interface PuppetImageArgs {
   /** A cut-out asset (character, prop, effect) needs a see-through background; a set does not. */
   transparent: boolean;
   budgetScopes: string[];
+  /** What makes this call this call (the picture's name, which try it is, its shape and references). With the prompt it names the call in the ledger. */
+  callId: string;
 }
 
 export interface PuppetImageProvider {
@@ -83,7 +89,8 @@ export function createPuppetImage(deps: PuppetImageDeps): PuppetImageProvider {
   };
   const quote: PuppetImageProvider["quote"] = (a) => {
     check({ aspect: a.aspect, refs: new Array<string>(a.refs).fill("") });
-    return priceQuote(deps.price as PriceRule, 1);
+    // A picture made from others is billed for the pictures it reads too: each one adds 15% to the ceiling, so the ceiling holds.
+    return Math.ceil(priceQuote(deps.price as PriceRule, 1) * (1 + REF_SURCHARGE * a.refs));
   };
   return {
     capability,
@@ -99,6 +106,7 @@ export function createPuppetImage(deps: PuppetImageDeps): PuppetImageProvider {
         if (b.length > MAX_REF_BYTES) throw new KnownFailure("A reference picture is too big.");
         bytes.push(b);
       }
+      const hash = createHash("sha256").update(`${a.callId}\0${prompt}`).digest("hex");
       const meta = { provider: "openai_puppet", model: PUPPET_MODEL, prompt, refs, aspect: a.aspect };
       return paidImage(ctx, { who: "OpenAI", root: deps.root, getKey: deps.getKey, budgetScopes: a.budgetScopes }, reserve, async (key, signal) => {
         const common = { model: PUPPET_MODEL, prompt, size: SIZE[a.aspect], quality: QUALITY, output_format: "png", background: a.transparent ? "transparent" : "opaque", n: 1 };
@@ -120,7 +128,7 @@ export function createPuppetImage(deps: PuppetImageDeps): PuppetImageProvider {
         }
         if (typeof b64 !== "string" || b64 === "") throw new Error("OpenAI returned no picture.");
         return Buffer.from(b64, "base64");
-      }, meta);
+      }, meta, { stepIndex: PUPPET_STEP_BASE + parseInt(hash.slice(0, 7), 16), toolCallIndex: parseInt(hash.slice(7, 14), 16) });
     },
   };
 }

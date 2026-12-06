@@ -142,7 +142,7 @@ export function renderPlan(job: Omit<RenderJob, "inDir" | "outDir">, at: { host:
   const command = tool
     ? { entrypoint: "sh", args: ["-c", `umask 000; ${run}`, "node", ...tool.args], extra: FILM_FLAGS }
     : job.kind === "mango-animi"
-      ? { entrypoint: "sh", args: ["/opt/animi/run.sh", ...animiArgs(job.animi!)], extra: FILM_FLAGS }
+      ? { entrypoint: "sh", args: ["-c", 'umask 000; exec sh /opt/animi/run.sh "$@"', "sh", ...animiArgs(job.animi!)], extra: FILM_FLAGS } // umask 000: what uid 10001 makes inside /out must be removable by the worker
       : { entrypoint: "sh", args: ["/opt/mango/sound.sh", String(job.sound!.fps), String(job.sound!.grain)], extra: FILM_FLAGS };
   const args = renderArgs({ name: job.name, host: at.host, imageRef: at.imageRef, workerId: job.worker, inDir: at.inDir, outDir: at.outDir, hostPath: at.hostPath, limits: { cpus: c.cpus, memoryMb: c.memoryMb, pids: c.pids }, command });
   const limits = renderLimits(job.kind, c);

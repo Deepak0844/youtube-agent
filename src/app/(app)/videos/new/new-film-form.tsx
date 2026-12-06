@@ -124,7 +124,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
 
   // What is on offer now: a story alone gets the shortest length, 3D is tall only, and the looks are ordered by script type, then searched.
   const lengths = FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" : true));
-  const sizes = FILM_SIZES.filter((s) => !three || !isWide(s.id));
+  const sizes = FILM_SIZES.filter((s) => (!three || !isWide(s.id)) && (!stopMotion || s.id === "1080x1920" || s.id === "1920x1080")); // the toolkit draws 1080p only
   const lengthNow = lengths.some((l) => l.id === length) ? length : FILM_LENGTHS[0].id;
   const sizeNow = sizes.some((s) => s.id === size) ? size : sizes[0]!.id;
   const ordered = stylesFor(shape);

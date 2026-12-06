@@ -11,6 +11,7 @@ import { syncFilm } from "@/server/mango/sync";
 import type { Ffmpeg } from "@/server/mango/tools";
 import type { ContainerRunner } from "@/server/providers/renderer/container-runner";
 import { animiJobSchema } from "./jobs";
+import { createTurns, type Turns } from "./queue";
 import { runAnimi } from "./runner";
 
 // The other two hands of a stop-motion film: run one of the toolkit's fixed tools, and look at a picture it made. The AI writes the
@@ -29,6 +30,8 @@ export interface AnimiToolDeps {
   /** Pictures this run may look at; every picture is re-read by all later replies. */
   maxPictures?: number;
   onTool?(tool: string): void;
+  /** Shared with the picture maker. */
+  turns?: Turns;
 }
 
 /** A film has many pictures: more than the browser films' folders hold. */
@@ -55,16 +58,13 @@ async function mirror(a: { workDir: string; filmDir: string; changed: string[] }
 
 export function animiTools(d: AnimiToolDeps): McpTool[] {
   let looked = 0;
-  let tail: Promise<unknown> = Promise.resolve(); // one tool at a time: they share the film folder
-  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
-    const turn = tail.then(fn).catch((e: unknown) => {
+  const turns = d.turns ?? createTurns(); // one tool at a time: they share the film folder (and the picture maker's turns)
+  const serial = <T>(fn: () => Promise<T>): Promise<T> =>
+    turns.next(fn).catch((e: unknown) => {
       if (e instanceof ToolMessage) throw e;
       if (e instanceof KnownFailure) throw new ToolMessage(e.message);
       throw e;
     });
-    tail = turn.catch(() => undefined);
-    return turn;
-  };
 
   const run = async (args: unknown): Promise<McpContent[]> => {
     const job = animiJobSchema.safeParse(args);
@@ -93,7 +93,7 @@ export function animiTools(d: AnimiToolDeps): McpTool[] {
     try {
       const small = path.join(dir, "look.jpg");
       // A see-through picture is shown on grey, so its edges can be judged.
-      await d.ffmpeg(["-y", "-v", "error", "-i", from, "-vf", "split[a][b];[a]drawbox=c=0x909090@1:t=fill[bg];[bg][b]overlay=format=auto,scale='min(1400,iw)':-2", "-frames:v", "1", "-q:v", "4", small]);
+      await d.ffmpeg(["-y", "-v", "error", "-protocol_whitelist", "file", "-f", "image2", "-i", from, "-vf", "split[a][b];[a]drawbox=c=0x909090@1:t=fill[bg];[bg][b]overlay=format=auto,scale='min(1400,iw)':-2", "-frames:v", "1", "-q:v", "4", small]);
       const bytes = await readFile(small);
       if (bytes.length > MAX_PICTURE_BYTES) throw new ToolMessage("That picture is too big to show.");
       looked += 1;

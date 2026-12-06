@@ -52,6 +52,8 @@ export const animiJobSchema = z.discriminatedUnion("tool", [
   z.object({ tool: z.literal("selfcheck"), film: z.string().regex(ANIMI_NAME), style }).strict(),
   /** Burns the licence's credit line into the last seconds of out/<film>.mp4 (the app runs it after the render; the one text allowed). */
   z.object({ tool: z.literal("credit"), text: z.literal(ANIMI_CREDIT) }).strict(),
+  /** Puts the app's voice takes where the toolkit looks for narration and works out the subtitles and where each voice starts. */
+  z.object({ tool: z.literal("voice") }).strict(),
   /** The whole film: draws every frame, joins the sound, runs the checks. */
   z.object({ tool: z.literal("render") }).strict(),
 ]);

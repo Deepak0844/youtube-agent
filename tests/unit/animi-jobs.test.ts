@@ -78,7 +78,8 @@ describe("the stop-motion render job", () => {
     delete rest.inDir;
     delete rest.outDir;
     const p = renderPlan(rest as Omit<RenderJob, "inDir" | "outDir">, at);
-    expect(p.args.slice(-3)).toEqual(["/opt/animi/run.sh", "still", "3"]);
+    expect(p.args.slice(-3)).toEqual(["sh", "still", "3"]);
+    expect(p.args.join(" ")).toContain("umask 000; exec sh /opt/animi/run.sh"); // what uid 10001 makes in /out must be removable by the worker
     expect(p.args[p.args.indexOf("--entrypoint") + 1]).toBe("sh");
     expect(p.args).toContain("--read-only");
     expect(p.args).toContain("none"); // --network none
@@ -97,5 +98,12 @@ describe("the credit tool", () => {
     expect(animiArgs(animiJobSchema.parse({ tool: "credit", text: ANIMI_CREDIT }))).toEqual(["credit", ANIMI_CREDIT]);
     expect(animiJobSchema.safeParse({ tool: "credit", text: "Made by me" }).success).toBe(false);
     expect(animiJobSchema.safeParse({ tool: "credit" }).success).toBe(false);
+  });
+});
+
+describe("the voice tool", () => {
+  it("takes no values and goes to the container as its own tool", () => {
+    expect(animiArgs(animiJobSchema.parse({ tool: "voice" }))).toEqual(["voice"]);
+    expect(animiJobSchema.safeParse({ tool: "voice", extra: 1 }).success).toBe(false);
   });
 });
