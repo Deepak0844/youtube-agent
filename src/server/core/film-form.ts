@@ -121,6 +121,9 @@ export const STORY_THEMES = [
 ] as const;
 export type StoryTheme = (typeof STORY_THEMES)[number]["id"];
 
+/** The other language a film also asks for, and the channel it should go to (null: made, but not uploaded). */
+export interface AlsoLang { lang: "en" | "ta"; channelId: string | null }
+
 export const TOPIC_MAX = 300;
 export const NOTES_MAX = 4000;
 
@@ -144,25 +147,37 @@ export const filmRequestSchema = z.object({
   theme: z.enum(STORY_THEMES.map((t) => t.id) as [StoryTheme, ...StoryTheme[]], "Pick a story theme from the list.").optional(),
   /** Stop-motion styles only: the most this film may spend on pictures. The owner's approval of that money is this number. */
   pictureBudgetInr: z.number().int("Give the picture budget in whole rupees.").min(PICTURE_BUDGET_INR.min, `The picture budget is at least ₹${PICTURE_BUDGET_INR.min}.`).max(PICTURE_BUDGET_INR.max, `The picture budget is at most ₹${PICTURE_BUDGET_INR.max}.`).optional(),
+  /** One other language the same film is also made in, started when the owner approves this film. */
+  also: z.array(z.object({ lang: z.enum(["en", "ta"], "Pick English or Tamil."), channelId: z.string().max(200).nullable() })).max(1, "Only one extra language for now.").optional(),
   hook: z.object({ text: z.string().trim().min(1, "The hook cannot be empty.").max(200, "Keep the hook to 200 characters or fewer."), textEn: z.string().trim().min(1).max(200, "Keep the English hook to 200 characters or fewer.").optional(), formula: z.string().trim().min(1, "Pick a hook from the list.").max(60) }).optional(),
 }).refine((f) => !is3d(f.style) || !isWide(f.size), "A 3D film is tall only.")
   .refine((f) => !isAnimiStyle(f.style) || f.pictureBudgetInr !== undefined, "A stop-motion film needs a picture budget: the most it may spend on pictures.")
   .refine((f) => isAnimiStyle(f.style) || f.pictureBudgetInr === undefined, "Only a stop-motion film has a picture budget.")
   .refine((f) => !isAnimiStyle(f.style) || f.lang === "en", "Stop-motion films are English only for now.")
   .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.")
+  .refine((f) => !f.also?.length || f.style === "cartoon-world", "An extra language is only available for 3D Cartoon World (Mango) films yet.")
+  .refine((f) => !f.also?.some((a) => a.lang === f.lang), "Pick the other language for the extra film.")
   .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")
   .refine((f) => f.seconds[0] !== 12 || f.shape !== "story", "A 12 to 18 second film cannot be a kids story.");
-export type FilmRequest = FilmBrief & { channelId: string | null; requestId: string };
+export type FilmRequest = FilmBrief & { channelId: string | null; requestId: string; also?: AlsoLang[] };
 
 export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest } | { ok: false; message: string } {
   const r = filmRequestSchema.safeParse(raw);
   if (!r.success) return { ok: false, message: r.error.issues[0]?.message ?? "Check the form and try again." };
-  const { notes, seconds, checkPictures, ...rest } = r.data;
-  return { ok: true, value: { ...rest, seconds: [seconds[0], seconds[1]], ...(notes ? { notes } : {}), ...(checkPictures && isCartoonWorld(rest.style) ? { checkPictures } : {}) } };
+  const { notes, seconds, checkPictures, also, ...rest } = r.data;
+  return { ok: true, value: { ...rest, seconds: [seconds[0], seconds[1]], ...(notes ? { notes } : {}), ...(checkPictures && isCartoonWorld(rest.style) ? { checkPictures } : {}), ...(also?.length ? { also } : {}) } };
 }
 
 export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {
   const g = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : "");
-  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, pictureBudgetInr: g("pictureBudgetInr") ? Number(g("pictureBudgetInr")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, voice: g("voice") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
+  let also: unknown;
+  if (g("also")) {
+    try {
+      also = JSON.parse(g("also"));
+    } catch {
+      return { ok: false, message: "The extra language did not arrive. Reload the page and try again." };
+    }
+  }
+  return parseFilmRequest({ also, topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, pictureBudgetInr: g("pictureBudgetInr") ? Number(g("pictureBudgetInr")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, voice: g("voice") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
 }

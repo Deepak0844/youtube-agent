@@ -5,14 +5,14 @@ import { LeaseLostError } from "@/server/core/paid-call";
 import { recordAudit } from "@/server/db/audit";
 import { atomic, type Claim, type Db } from "@/server/db/stages";
 import { loadInrRate } from "@/server/db/system-settings";
+import type { AlsoLang } from "@/server/core/film-form";
 import type { FilmBrief } from "@/server/mango/prompts";
 import { newFilmState, type FilmState } from "@/server/mango/steps";
 
 // A film's own row (migration 0118): what was asked for, how far it is, and what it has used. Only the New video form
 // creates one. The state is written only by the worker that holds the film's stage.
 
-/** The other language a film also asks for, and the channel it should go to (null: made, but not uploaded). */
-export interface AlsoLang { lang: "en" | "ta"; channelId: string | null }
+export type { AlsoLang };
 /** What a language version starts from: its main film's approved plan, taken when the owner approved that film. */
 export interface FilmSeed { lines: unknown; treatment: string; facts: string; turns: { name: string; text: string } | null; texts: Record<string, string> }
 
