@@ -37,9 +37,10 @@ export async function listIdeas(db: pg.Pool): Promise<IdeaRow[]> {
 }
 
 /** Connected channels, for the channel selects. */
-export async function connectedChannelOptions(db: pg.Pool): Promise<Array<{ channelId: string; title: string }>> {
-  const { rows } = await db.query<{ channel_id: string; title: string }>("select channel_id, title from youtube_channels where status = 'connected' order by created_at, id");
-  return rows.map((r) => ({ channelId: r.channel_id, title: r.title }));
+export async function connectedChannelOptions(db: pg.Pool): Promise<Array<{ channelId: string; title: string; language: string }>> {
+  const { rows } = await db.query<{ channel_id: string; title: string; default_language: string }>("select channel_id, title, default_language from youtube_channels where status = 'connected' order by created_at, id");
+  // The channel's language setting is free text (en, en-US, ta-IN ...): only the part before the dash says the language.
+  return rows.map((r) => ({ channelId: r.channel_id, title: r.title, language: r.default_language.split("-")[0]!.toLowerCase() }));
 }
 
 /** Rejects a topic that is too like any idea ever held (dismissed ones too, as the old app did) or any video topic. */
