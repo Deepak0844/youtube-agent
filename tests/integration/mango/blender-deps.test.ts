@@ -148,7 +148,7 @@ describe("a browser cartoon film's wiring", () => {
     r.run = async () => { throw new RendererUnavailable("The graphics chip stopped answering. Press retry."); };
     const deps = await filmDeps({ ...(await w.args(r)), engine: { root: path.join(root, "engine"), command: { cmd: process.execPath, prefix: [FAKE] }, killGraceMs: 200 } });
     const prompt = JSON.stringify({ mode: "call", tool: "still", arguments: { times: [1] } });
-    await expect(deps.ai({ step: "build", prompt, session: { id: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91", resume: false }, seed: "film", search: false, inputs: {}, keepWork: false })).rejects.toThrow("The graphics chip stopped answering. Press retry.");
+    await expect(deps.ai({ step: "build", prompt, session: { id: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91", resume: false }, seed: "film", search: false, inputs: {}, keepWork: false, effort: "high" })).rejects.toThrow("The graphics chip stopped answering. Press retry.");
   }, 30_000);
 
   it("draws sample frames, makes no model files and clears nothing", async () => {

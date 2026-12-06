@@ -220,7 +220,7 @@ Then, before the full review, look at 3 style frames with still (one of them the
 Then write film/mix.py, film/cues.json and film/CREDITS. Run the review loop of TECHNIQUE.md section 8 and the checks of DIRECTOR.md section 11 with your tools: contact sheets over the whole film, a few 0.2 s strips for the key actions that need them, events, readcheck, sound_check. Do the "not the demo again" comparison with ref/style/poster.jpg. Before you finish, one contact sheet over the whole film. ${BATCH}
 input/durations.json holds the voice's real line lengths.`,
   /** Said to a session that replaces a lost one: the task speaks of files "already read", and it has read none. */
-  reread: "This is a new session and you have read nothing yet: first read ref/guides/DIRECTOR.md, ref/style/STYLE.md, input/brief.md, film/TREATMENT.md and film/FACTS.md, even where the task below says you have read them.",
+  reread: "This is a new session and you have read nothing yet: first read ref/guides/DIRECTOR.md, ref/style/STYLE.md, input/brief.md, film/TREATMENT.md, film/FACTS.md and film/lines.json (and film/TURNS.json or film/STORY.json if the film has one), even where the task below says you have read them.",
   shapeFix: (problems: readonly string[], sidecar: string) => `The app checked the script shape and found problems:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix film/lines.json and ${sidecar} in this one round so they agree, then stop. No more searches.`,
   fix: () => `The app rendered the film and these checks failed (input/checks.md). Fix them all in this one round, check with your tools, then stop. ${BATCH}`,
   /** Said instead of the task when a run was stopped part way (usage limit, restart) and its session goes on. */

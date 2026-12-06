@@ -260,7 +260,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         };
         const engine: EngineDeps = { db, root: engineRoot, config: ctx.config.engine, seeds: animi ? await animiSeeds(r.seed, scratch, style as AnimiStyleId) : await seedsFor(r.seed, scratch, style as FilmStyle, filmDir), tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine };
         const res = await runEngine(engine, {
-          videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: MODELS[ctx.config.engine.model], inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
+          videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: MODELS[ctx.config.engine.model], inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search, effort: r.effort,
           watch: (m) => {
             if (!m.searches) progress.writing(m.id, m.chars); // moves the bar while the AI writes for minutes with no tool call
             const stop = meter.watch(m);
