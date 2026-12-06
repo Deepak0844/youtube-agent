@@ -20,7 +20,7 @@ export const TUNNEL_FAILED = "Could not open the public link for Instagram";
 
 export async function openPublicFile(
   files: { path: string; contentType: string }[],
-  opts: { spawn?: SpawnFn; maxMs?: number; urlTimeoutMs?: number; bin?: string } = {},
+  opts: { spawn?: SpawnFn; maxMs?: number; urlTimeoutMs?: number; bin?: string; probe?: (url: string) => Promise<boolean> } = {},
 ): Promise<PublicFiles> {
   const token = randomToken();
   const routes = new Map(files.map((f, i) => [`/${token}/${i}`, f]));
@@ -84,6 +84,17 @@ export async function openPublicFile(
       p.on("exit", fail);
       p.on("error", fail); // e.g. cloudflared is not installed
     });
+    // "Registered" does not mean the public name resolves yet: Instagram's one fetch would fail. Wait until we can read it ourselves.
+    const probe = opts.probe ?? (opts.spawn ? null : async (u: string) => (await fetch(u, { method: "HEAD", signal: AbortSignal.timeout(5_000) })).ok);
+    if (probe) {
+      const until = Date.now() + 60_000;
+      let ok = false;
+      while (!ok && Date.now() < until) {
+        ok = await probe(`${base}/${token}/0`).catch(() => false);
+        if (!ok) await new Promise((r) => setTimeout(r, 2_000));
+      }
+      if (!ok) throw new Error(TUNNEL_FAILED);
+    }
     timer = setTimeout(() => void close(), opts.maxMs ?? TUNNEL_MAX_MS);
     timer.unref?.();
     return { urls: files.map((_, i) => `${base}/${token}/${i}`), close };

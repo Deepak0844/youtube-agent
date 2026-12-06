@@ -24,9 +24,13 @@ export interface InstagramClient {
 
 /** A refusal from Meta. code 190 (and 102) means the login is no longer valid: the account must be reconnected. */
 export class InstagramApiError extends Error {
-  constructor(message: string, readonly code: number | null) {
+  constructor(message: string, readonly code: number | null, readonly subcode: number | null = null) {
     super(message);
     this.name = "InstagramApiError";
+  }
+  /** Instagram could not download the cover picture from our temporary public link. */
+  get isMediaFetch(): boolean {
+    return this.subcode === 2207052;
   }
   get isAuth(): boolean {
     return this.code === 190 || this.code === 102;
@@ -46,9 +50,10 @@ export function createInstagramClient(http: MetaHttp = defaultMetaHttp): Instagr
     } catch (e) {
       throw new InstagramApiError(`Could not reach Instagram: ${scrub(e instanceof Error ? e.message : String(e), a.token)}`, null);
     }
-    const json = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: number } } & Record<string, unknown>;
+    const json = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string } } & Record<string, unknown>;
     if (!res.ok || json.error) {
-      throw new InstagramApiError(`Instagram refused: ${scrub(json.error?.message ?? `HTTP ${res.status}`, a.token)}`, json.error?.code ?? null);
+      const why = json.error?.error_user_msg ?? json.error?.message ?? `HTTP ${res.status}`;
+      throw new InstagramApiError(`Instagram refused: ${scrub(why, a.token)}`, json.error?.code ?? null, json.error?.error_subcode ?? null);
     }
     return json as T;
   }

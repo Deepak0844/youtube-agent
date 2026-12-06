@@ -168,7 +168,16 @@ async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<vo
     const videoUrl = link ? link.urls[0]! : null;
     const coverUrl = coverAbs && link ? link.urls[1] : undefined;
     const reel = { caption: p.caption, ...(coverUrl ? { coverUrl } : { thumbOffsetMs: 0 }) };
-    const c = await deps.client.createContainer(acct, videoUrl ? { ...reel, videoUrl } : { ...reel, upload: "resumable" });
+    const make = (r: typeof reel) => deps.client.createContainer(acct, videoUrl ? { ...r, videoUrl } : { ...r, upload: "resumable" });
+    let c: Awaited<ReturnType<typeof make>>;
+    try {
+      c = await make(reel);
+    } catch (e) {
+      // Instagram could not download the cover from the temporary link: post with its own frame instead of failing.
+      if (!(coverUrl && e instanceof InstagramApiError && e.isMediaFetch)) throw e;
+      note = "Posted without the custom cover (Instagram could not download it)";
+      c = await make({ caption: p.caption, thumbOffsetMs: 0 });
+    }
     await touch(deps, p.id, attemptId, ", container_id = $3", [c.containerId]);
     if (!videoUrl) {
       if (!c.uploadUri) return await finish(deps, p, attemptId, "failed", "Instagram did not give an upload address. Nothing was posted.");
