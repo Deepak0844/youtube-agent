@@ -22,12 +22,12 @@ test("New video offers the film form, says the cost, and explains why a film can
   await expect(page.getByRole("radio", { name: "12 to 18 seconds (a quick hook)" })).toHaveCount(1);
   await expect(page.getByRole("radio", { name: "30 to 60 seconds" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "60 to 90 seconds" })).toHaveCount(1);
-  await expect(page.locator('input[name="style"]')).toHaveCount(19);
+  await expect(page.locator('input[name="style"]')).toHaveCount(24);
   expect(await page.locator('input[name="style"]').evaluateAll((all) => all.map((e) => (e as HTMLInputElement).value)).then((v) => v.slice(0, 4))).toEqual(["iso-infographic", "whiteboard", "blender-3d", "cartoon-world"]);
   // the search narrows the looks and says when nothing matches
   await page.getByLabel("Search looks").fill("cartoon");
   await expect(page.getByRole("radiogroup", { name: "Look" }).locator("label:visible")).toHaveCount(5);
-  await expect(page.locator('input[name="style"]')).toHaveCount(19); // the others stay in the form, so the chosen look is always sent
+  await expect(page.locator('input[name="style"]')).toHaveCount(24); // the others stay in the form, so the chosen look is always sent
   await page.getByLabel("Search looks").fill("zzzz");
   await expect(page.getByTestId("film-look-empty")).toBeVisible();
   await page.getByLabel("Search looks").fill("");

@@ -49,6 +49,11 @@ export const FILM_STYLES = [
   { id: "crayon-world", label: "Crayon World 3D", note: "3D flight over a crayon-drawn world" },
   { id: "impasto", label: "Impasto Oil Painting", note: "Thick oil paint in motion" },
   { id: "colored-pencil", label: "Colored Pencil", note: "Pencil science illustration" },
+  { id: "paper-lantern", label: "Paper-cut Light Box", note: "Layered paper cuts lit from behind" },
+  { id: "paper-popup", label: "Paper Pop-up Book", note: "A pop-up book opening into paper worlds" },
+  { id: "shadow-puppet", label: "Shadow Puppetry", note: "Leather puppets on a lit screen" },
+  { id: "ink-wash", label: "Chinese Ink Wash", note: "Brush and ink on rice paper" },
+  { id: "papercut-red", label: "Red Paper-cut", note: "Red folk paper-cut on a lit window" },
 ] as const;
 export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
 /** The two 3D looks share one world: Blender draws one, the browser draws the other. */

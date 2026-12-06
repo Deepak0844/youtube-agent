@@ -37,6 +37,12 @@ const STYLES: Record<string, string[]> = {
   "crayon-world": ["demo/engine/*.js"],
   impasto: ["demo/engine/*.js", "demo/scenes/*.js"],
   "colored-pencil": ["demo/glyphs.json"],
+  // Batch 2. Paper-lantern keeps its code in demo/src.
+  "paper-lantern": ["demo/src/*.js"],
+  "paper-popup": [],
+  "shadow-puppet": [],
+  "ink-wash": [],
+  "papercut-red": [],
 };
 const styleFiles = (slug: string) => ["STYLE.md", "DEMO.md", "style.json", "poster.jpg", "demo/index.html", "demo/mix.py", "demo/*.js", ...STYLES[slug]!].map((f) => `styles/${slug}/${f}`);
 const git = (...args: string[]) => execFileSync("git", ["-C", clone, ...args], { maxBuffer: 32 * 1024 * 1024 });
@@ -56,6 +62,8 @@ const RENAMES: Array<[RegExp, string]> = [
   [new RegExp(`sh plugin/skills/${NAME}-opuscar/scripts/setup\\.sh( deps( music| voice)?)?`, "g"), "npm run mango:setup"],
   [new RegExp(`${NAME.toUpperCase()}_`, "g"), "MANGO_"],
   [new RegExp(`${NAME}-opuscar`, "gi"), "mango"],
+  // A demo preloads the glyphs of the project name as a quoted word.
+  [new RegExp(`'${NAME}'`, "gi"), "'Mango'"],
 ];
 const keep = (f: string) => f === "LICENSE" || f.startsWith("LICENSES/") || /\.(woff2|ttf|jpg)$/.test(f);
 
