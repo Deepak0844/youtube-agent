@@ -553,8 +553,11 @@ export class Kit {
     return { x: local.x / -local.z / ((tall * W) / H), y: local.y / -local.z / tall, far: -local.z, tall };
   }
 
-  /** The texts of this moment, over the drawn picture, so that no blur or light touches them. */
-  cardsAt(t) {
+  /**
+   * The texts of this moment, over the drawn picture, so that no blur or light touches them. t is the film's time (its
+   * labels); tWords is the time of the voice (its spoken words). They differ only in a film made again in another language.
+   */
+  cardsAt(t, tWords = t) {
     if (this.clean) return this.overlay.show([]); // the Reel cover's pictures: the drawing only
     this.camera.updateMatrixWorld();
     const shown = [];
@@ -564,7 +567,7 @@ export class Kit {
       const end = at && Math.abs(at.x) <= 1 && Math.abs(at.y) <= 1 ? [at.x, at.y] : null; // out of view: no line to nowhere
       shown.push({ card: card.size, x: card.x, y: card.y, end });
     }
-    const now = this.words.filter((w) => w.t0 <= t && t < w.t1);
+    const now = this.words.filter((w) => w.t0 <= tWords && tWords < w.t1);
     const heads = now.length ? this.heads() : [];
     for (const w of now) {
       const y = faceBehind(heads, w.size.w / W, w.size.h / H, WORD_Y) ? WORD_Y_UP : WORD_Y;
@@ -604,7 +607,7 @@ export class Kit {
     this.blur.aim(from.distanceTo(to), blur);
   }
 
-  draw(t) {
+  draw(t, tWords = t) {
     if (this.groups) {
       const shown = (this.shown = shownPlace(this.goTo, this.places.map((p) => p.name)));
       this.goTo = null; // a choice holds for one frame
@@ -628,6 +631,6 @@ export class Kit {
     this.clouds?.position.copy(this.camera.position);
     this.mirror?.render(this.renderer, this.scene, this.camera);
     this.composer.render();
-    this.cardsAt(t);
+    this.cardsAt(t, tWords);
   }
 }
