@@ -169,21 +169,30 @@ async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<vo
     const coverUrl = coverAbs && link ? link.urls[1] : undefined;
     const reel = { caption: p.caption, ...(coverUrl ? { coverUrl } : { thumbOffsetMs: 0 }) };
     const make = (r: typeof reel) => deps.client.createContainer(acct, videoUrl ? { ...r, videoUrl } : { ...r, upload: "resumable" });
-    let c: Awaited<ReturnType<typeof make>>;
-    try {
-      c = await make(reel);
-    } catch (e) {
-      // Instagram could not download the cover from the temporary link: post with its own frame instead of failing.
-      if (!(coverUrl && e instanceof InstagramApiError && e.isMediaFetch)) throw e;
-      note = "Posted without the custom cover (Instagram could not download it)";
-      c = await make({ caption: p.caption, thumbOffsetMs: 0 });
+    // Instagram's download of a 70 MB video from this computer sometimes fails ("Media upload has failed"): a fresh container is the fix it advises.
+    let cover = coverUrl;
+    for (let attempt = 1; ; attempt++) {
+      let c: Awaited<ReturnType<typeof make>>;
+      try {
+        c = await make(cover ? reel : { caption: p.caption, thumbOffsetMs: 0 });
+      } catch (e) {
+        // Instagram could not download the cover from the temporary link: post with its own frame instead of failing.
+        if (!(cover && e instanceof InstagramApiError && e.isMediaFetch)) throw e;
+        cover = undefined;
+        note = "Posted without the custom cover (Instagram could not download it)";
+        continue;
+      }
+      await touch(deps, p.id, attemptId, ", container_id = $3", [c.containerId]);
+      if (!videoUrl) {
+        if (!c.uploadUri) return await finish(deps, p, attemptId, "failed", "Instagram did not give an upload address. Nothing was posted.");
+        await deps.client.uploadFile(acct, c.uploadUri, await file.open(), file.bytes, AbortSignal.timeout(READY_WAIT_MAX_MS * 3));
+      }
+      if (videoUrl && attempt < 3) {
+        const ready = await waitReady(deps, acct, p, attemptId, c.containerId);
+        if (ready?.includes("Media upload has failed")) continue;
+      }
+      return await publishAndFinish(deps, acct, p, attemptId, c.containerId, note);
     }
-    await touch(deps, p.id, attemptId, ", container_id = $3", [c.containerId]);
-    if (!videoUrl) {
-      if (!c.uploadUri) return await finish(deps, p, attemptId, "failed", "Instagram did not give an upload address. Nothing was posted.");
-      await deps.client.uploadFile(acct, c.uploadUri, await file.open(), file.bytes, AbortSignal.timeout(READY_WAIT_MAX_MS * 3));
-    }
-    await publishAndFinish(deps, acct, p, attemptId, c.containerId, note);
   } catch (e) {
     await failFromError(deps, p, attemptId, e);
   } finally {
