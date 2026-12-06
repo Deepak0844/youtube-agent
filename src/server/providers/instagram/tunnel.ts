@@ -20,7 +20,7 @@ export const TUNNEL_FAILED = "Could not open the public link for Instagram";
 
 export async function openPublicFile(
   files: { path: string; contentType: string }[],
-  opts: { spawn?: SpawnFn; maxMs?: number; urlTimeoutMs?: number; bin?: string } = {},
+  opts: { spawn?: SpawnFn; maxMs?: number; urlTimeoutMs?: number; bin?: string; probe?: (url: string) => Promise<boolean> } = {},
 ): Promise<PublicFiles> {
   const token = randomToken();
   const routes = new Map(files.map((f, i) => [`/${token}/${i}`, f]));
@@ -34,9 +34,24 @@ export async function openPublicFile(
     } catch {
       return void res.writeHead(404).end();
     }
-    res.writeHead(200, { "content-type": f.contentType, "content-length": String(size) });
+    // Instagram's downloader may fetch in byte ranges; a server that only sends the whole file can end in error 2207077.
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? "").trim());
+    let start = 0;
+    let end = size - 1;
+    if (m && (m[1] || m[2])) {
+      start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+      end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+      if (start > end || start >= size) return void res.writeHead(416, { "content-range": `bytes */${size}` }).end();
+    }
+    const partial = start !== 0 || end !== size - 1;
+    res.writeHead(partial ? 206 : 200, {
+      "content-type": f.contentType,
+      "content-length": String(end - start + 1),
+      "accept-ranges": "bytes",
+      ...(partial ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
+    });
     if (req.method === "HEAD") return void res.end();
-    createReadStream(f.path).on("error", () => res.destroy()).pipe(res);
+    createReadStream(f.path, { start, end }).on("error", () => res.destroy()).pipe(res);
   });
   await new Promise<void>((ok, bad) => server.once("error", bad).listen(0, "127.0.0.1", ok));
   const local = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -84,6 +99,14 @@ export async function openPublicFile(
       p.on("exit", fail);
       p.on("error", fail); // e.g. cloudflared is not installed
     });
+    // "Registered" does not mean the public name resolves yet. Give it a moment, and check if we can, but never fail on our
+    // own check: this computer's DNS can cache "no such name" from an early look while Instagram's servers resolve it fine.
+    const probe = opts.probe ?? (opts.spawn ? null : async (u: string) => (await fetch(u, { method: "HEAD", signal: AbortSignal.timeout(5_000) })).ok);
+    if (probe) {
+      await new Promise((r) => setTimeout(r, 5_000));
+      const until = Date.now() + 20_000;
+      while (Date.now() < until && !(await probe(`${base}/${token}/0`).catch(() => false))) await new Promise((r) => setTimeout(r, 3_000));
+    }
     timer = setTimeout(() => void close(), opts.maxMs ?? TUNNEL_MAX_MS);
     timer.unref?.();
     return { urls: files.map((_, i) => `${base}/${token}/${i}`), close };

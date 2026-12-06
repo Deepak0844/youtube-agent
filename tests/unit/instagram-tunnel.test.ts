@@ -37,6 +37,20 @@ describe("openPublicFile", () => {
     expect((await fetch(f.local() + p, { method: "POST" })).status).toBe(405);
     await t.close();
   });
+  it("serves byte ranges, as Instagram's downloader may ask for them", async () => {
+    const f = fakeSpawn();
+    const t = await openPublicFile([{ path: video, contentType: "video/mp4" }], { spawn: f.spawn });
+    const u = f.local() + new URL(t.urls[0]!).pathname;
+    const part = await fetch(u, { headers: { range: "bytes=2-5" } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-range")).toBe("bytes 2-5/10");
+    expect(await part.text()).toBe("DEOB");
+    const tail = await fetch(u, { headers: { range: "bytes=-3" } });
+    expect(await tail.text()).toBe("TES");
+    expect((await fetch(u, { headers: { range: "bytes=50-" } })).status).toBe(416);
+    expect((await fetch(u)).headers.get("accept-ranges")).toBe("bytes");
+    await t.close();
+  });
   it("close() stops the server and kills the tunnel", async () => {
     const f = fakeSpawn();
     const t = await openPublicFile([{ path: video, contentType: "video/mp4" }], { spawn: f.spawn });
