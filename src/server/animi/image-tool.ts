@@ -5,6 +5,7 @@ import type { StageContext } from "@/server/core/stage-handler";
 import { ToolMessage, type McpContent, type McpTool } from "@/server/engine/mcp/protocol";
 import { noLinks } from "@/server/engine/mcp/work-paths";
 import type { Aspect } from "@/server/providers/media";
+import { createTurns, type Turns } from "./queue";
 import { MAX_PUPPET_PROMPT, MAX_REFS, type PuppetImageProvider } from "./puppet-image";
 
 // The one paid hand of a stop-motion film: draw one picture. The AI cannot spend more than the owner approved, and never
@@ -22,6 +23,8 @@ export interface ImageToolDeps {
   capMicroUsd: number;
   /** What earlier runs of this film already made and (at most) spent, so the limits hold for the whole film. */
   before?: { made: number; spentMicroUsd: number };
+  /** Shared with the toolkit tools. */
+  turns?: Turns;
   /**
    * Asks the owner before money is spent. Called when this picture would take the total past what is approved so far; given
    * the total it needs. Answers the new approved total (at least what was asked) or 0 for no.
@@ -40,7 +43,7 @@ export function imageTools(d: ImageToolDeps): McpTool[] {
   let made = d.before?.made ?? 0;
   let spent = d.before?.spentMicroUsd ?? 0;
   let approved = 0;
-  let tail: Promise<unknown> = Promise.resolve(); // one picture at a time: money is counted in order
+  const turns = d.turns ?? createTurns(); // one picture at a time, and not while a toolkit tool runs: money is counted in order
 
   const run = async (a: Record<string, unknown>): Promise<McpContent[]> => {
     const { name, promptFile, aspect, transparent, refs, redo } = a;
@@ -88,7 +91,7 @@ export function imageTools(d: ImageToolDeps): McpTool[] {
     // before any money moved (a KnownFailure) gives it back.
     spent += price;
     made += 1;
-    const art = await d.maker.generate(d.ctx, { prompt, aspect: shape, refs: want as string[], transparent, budgetScopes: d.budgetScopes }).catch((e: unknown) => {
+    const art = await d.maker.generate(d.ctx, { prompt, aspect: shape, refs: want as string[], transparent, budgetScopes: d.budgetScopes, callId: `${name}|${had ? bad + 1 : 0}|${shape}|${transparent}|${want.join(",")}` }).catch((e: unknown) => {
       if (e instanceof KnownFailure) {
         spent -= price;
         made -= 1;
@@ -118,14 +121,11 @@ export function imageTools(d: ImageToolDeps): McpTool[] {
       required: ["name", "aspect", "transparent"],
       additionalProperties: false,
     },
-    run: (args) => {
-      const turn = tail.then(() => run(typeof args === "object" && args !== null ? (args as Record<string, unknown>) : {})).catch((e: unknown) => {
+    run: (args) =>
+      turns.next(() => run(typeof args === "object" && args !== null ? (args as Record<string, unknown>) : {})).catch((e: unknown) => {
         if (e instanceof ToolMessage) throw e;
         if (e instanceof KnownFailure) throw new ToolMessage(e.message);
         throw e;
-      });
-      tail = turn.catch(() => undefined);
-      return turn;
-    },
+      }),
   }];
 }

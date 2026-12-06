@@ -1,4 +1,4 @@
-import { copyFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type pg from "pg";
@@ -26,8 +26,9 @@ import { animiRenderer } from "@/server/animi/renderer";
 import { animiSeeds } from "@/server/animi/seeds";
 import { imageTools, type ImageToolDeps } from "@/server/animi/image-tool";
 import { ANIMI_CREDIT, isAnimiStyle, type AnimiStyleId } from "@/server/animi/jobs";
-import { MAX_REFS, type PuppetImageProvider } from "@/server/animi/puppet-image";
-import { puppetFor } from "@/server/animi/puppet-for";
+import { type PuppetImageProvider } from "@/server/animi/puppet-image";
+import { puppetFor, puppetSpent } from "@/server/animi/puppet-for";
+import { createTurns } from "@/server/animi/queue";
 import { animiTools, SYNC as ANIMI_SYNC } from "@/server/animi/tools";
 import { blenderRenderer } from "./blender-renderer";
 import { cartoonRenderer } from "./cartoon-renderer";
@@ -236,9 +237,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         if (animi && r.step !== "treatment") {
           try {
             const maker = a.animi?.maker ?? (await puppetFor(db, () => loadKeyring(), { root, workDir }));
-            const made = (await readdir(path.join(workDir, "film", "src")).catch(() => [] as string[])).filter((f) => f.endsWith(".png")).length;
-            // Earlier runs' spend is counted at the dearest picture each: the limits hold for the whole film.
-            pictures = { ctx, maker, workDir, budgetScopes: await videoMoneyScopes(db, await loadVideo(db, ctx)), maxImages: PICTURES.max, capMicroUsd: PICTURES.capMicroUsd, before: { made, spentMicroUsd: made * maker.quote({ aspect: "16:9", refs: MAX_REFS }) }, approve: a.animi?.approve ?? approveBudget(brief.pictureBudgetInr, rate) };
+            // Earlier runs' spend comes from the ledger, so a lost session or a deleted work folder never gives a film a fresh budget.
+            const before = await puppetSpent(db, videoId);
+            pictures = { ctx, maker, workDir, budgetScopes: await videoMoneyScopes(db, await loadVideo(db, ctx)), maxImages: PICTURES.max, capMicroUsd: PICTURES.capMicroUsd, before, turns: createTurns(), approve: a.animi?.approve ?? approveBudget(brief.pictureBudgetInr, rate) };
           } catch (e) {
             if (!(e instanceof KnownFailure)) throw e;
             return { ok: false, limit: false, notStarted: true, message: e.message, usd: 0 };
@@ -252,7 +253,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           // A 3D film has no web fonts: its captions are drawn by the app.
           const mine = new Set(["milestone", "voice_lines", "sound_check", "events"]);
           const offered = r.step === "treatment" ? all.filter((t) => t.name === "milestone")
-            : animi ? [...all.filter((t) => mine.has(t.name)), ...animiTools({ ctx, runner: pieces().runner, workDir: ws.workDir, filmDir, ffmpeg, onTool: (n) => progress.tool(n) }), ...(pictures ? imageTools(pictures) : [])]
+            : animi ? [...all.filter((t) => mine.has(t.name)), ...animiTools({ ctx, runner: pieces().runner, workDir: ws.workDir, filmDir, ffmpeg, onTool: (n) => progress.tool(n), ...(pictures && { turns: pictures.turns }) }), ...(pictures ? imageTools(pictures) : [])]
             : three ? all : [...all, fontTool({ filmDir })];
           // The bar follows the tools the AI really uses, not only what it chooses to report.
           return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));

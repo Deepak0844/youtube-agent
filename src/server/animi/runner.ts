@@ -16,6 +16,8 @@ import type { AnimiJob } from "./jobs";
 const EXT = new Set([".py", ".json", ".txt", ".md", ".png", ".jpg", ".jpeg", ".wav", ".mp3", ".flac", ".mp4", ".srt", ".ttf", ".otf", ".woff2"]);
 /** Never staged, never collected: frames (and the storyboard's) are huge and rebuilt; the review page is not used here. */
 const SKIP = new Set(["frames", "board_frames", "review", "node_modules", "__pycache__"]);
+/** The only top-level names that come back from the container. */
+const BACK: ReadonlySet<string> = new Set(["out", "work", "audio", "prompts", "tools", "sound.json"]);
 const MAX_FILE_BYTES = 300 * 1024 * 1024;
 const MAX_FILES = 3000;
 const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
@@ -23,13 +25,14 @@ const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 interface Left { files: number; bytes: number }
 
 /** Copies the allowed plain files of `from` into `to`. A link anywhere is refused; a file of another kind is left out. */
-async function copyTree(from: string, to: string, left: Left, dirMode: number): Promise<string[]> {
+async function copyTree(from: string, to: string, left: Left, dirMode: number, only?: ReadonlySet<string>): Promise<string[]> {
   const done: string[] = [];
   await mkdir(to, { recursive: true, mode: dirMode });
   await chmod(to, dirMode);
   for (const e of await readdir(from, { withFileTypes: true })) {
     const src = path.join(from, e.name);
     if (e.isSymbolicLink()) throw new KnownFailure("The film folder holds a link, which is not allowed.");
+    if (only && !only.has(e.name)) continue;
     if (e.isDirectory()) {
       if (SKIP.has(e.name)) continue;
       for (const f of await copyTree(src, path.join(to, e.name), left, dirMode)) done.push(`${e.name}/${f}`);
@@ -84,7 +87,8 @@ export async function runAnimi(ctx: StageContext, a: { runner: ContainerRunner; 
     if (r.code !== 0) throw new KnownFailure(`The ${a.job.tool} step failed (exit ${r.code ?? r.signal}). Last lines: ${tail.slice(-8).join(" | ")}`.slice(0, 1500));
     const made = path.join(outDir, "film");
     if (!(await lstat(made).catch(() => null))?.isDirectory()) throw new KnownFailure(`The ${a.job.tool} step left no film folder.`);
-    const changed = await copyTree(made, a.filmDir, { files: MAX_FILES, bytes: MAX_TOTAL_BYTES }, 0o755);
+    // Only what the tools make comes back: never the app's own voice takes, credits or sync list, whatever a model-written script did.
+    const changed = await copyTree(made, a.filmDir, { files: MAX_FILES, bytes: MAX_TOTAL_BYTES }, 0o755, BACK);
     return { tail, changed };
   } finally {
     await cleanup();

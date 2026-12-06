@@ -96,8 +96,10 @@ export async function saveImage(
 export async function paidImage(
   ctx: StageContext, d: { who: string; root: string; getKey: () => Promise<string>; budgetScopes: string[] }, reserve: number,
   request: (key: string, signal: AbortSignal) => Promise<Buffer>, meta: Omit<Parameters<typeof saveImage>[1], "priceMicroUsd" | "root">,
+  /** Names this call in the ledger, so a restarted run finds its own stored answer and never another call's. Absent: the next number of the attempt. */
+  ids?: { stepIndex: number; toolCallIndex: number },
 ): Promise<MediaArtifact> {
-  return ctx.paid({ reserveMicroUsd: reserve, budgetScopes: d.budgetScopes, kind: "paid" }, async (_callKey, signal) => {
+  return ctx.paid({ reserveMicroUsd: reserve, budgetScopes: d.budgetScopes, kind: "paid", ...ids }, async (_callKey, signal) => {
     const bytes = await request(await readKey(d.getKey, d.who), signal);
     return { result: await saveImage(bytes, { ...meta, root: d.root, priceMicroUsd: reserve }), actualMicroUsd: reserve };
   });

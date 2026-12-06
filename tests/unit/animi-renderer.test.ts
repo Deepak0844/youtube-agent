@@ -39,8 +39,8 @@ const runner = (act: (req: RenderRequest) => void, tail: string[] = []): Contain
   info: async () => ({}) as never, list: async () => [], remove: async () => undefined,
 });
 const empty = (r: RenderRequest) => mkdirSync(path.join(r.outDir, "film"), { recursive: true });
-const drawer = (act: (req: RenderRequest) => void = () => undefined, tail?: string[]) =>
-  animiRenderer({ root, runner: runner(act, tail), ffmpeg: async (a) => (ffmpegs.push(a), ""), finish: async () => ({ finalPath: "final.mp4", mixPath: "mix.wav" }) });
+const drawer = (act: (req: RenderRequest) => void = empty, tail?: string[], shown = "") =>
+  animiRenderer({ root, runner: runner(act, tail), ffmpeg: async (a) => (ffmpegs.push(a), shown), finish: async () => ({ finalPath: "final.mp4", mixPath: "mix.wav" }) });
 const req = (job: unknown) => ({ videoId: VIDEO, size: "1080x1920", job }) as never;
 
 describe("animiRenderer", () => {
@@ -48,6 +48,7 @@ describe("animiRenderer", () => {
     writeFileSync(path.join(film, "audio", "lines.json"), JSON.stringify({ n01: 0.4, n02: 6.5 }));
     writeFileSync(path.join(film, "audio", "subs.json"), JSON.stringify([{ t0: 0.35, t1: 2, text: "Hi" }]));
     const r = await drawer().run(ctxNow(), req({ kind: "events" }));
+    expect(runs.map((x) => (x as { animi?: { tool?: string } }).animi?.tool)).toEqual(["voice"]); // the voice is put in place again from the sheet as it is now
     expect(r.files).toEqual(["events.json"]);
     expect(JSON.parse(readFileSync(path.join(film, "events.json"), "utf8"))).toEqual({ dur: 40, ev: [], lines: { n01: 0.4, n02: 6.5 } });
     expect(JSON.parse(readFileSync(path.join(film, "cues.json"), "utf8"))).toEqual([{ t0: 0.35, t1: 2, text: "Hi" }]);
@@ -89,5 +90,16 @@ describe("animiRenderer", () => {
   });
   it("the sound and join are the ones every film uses", async () => {
     expect(await drawer().finish(ctxNow(), VIDEO, { fps: 24, grain: 0 })).toEqual({ finalPath: "final.mp4", mixPath: "mix.wav" });
+  });
+  it("video: a picture of another shape than the brief is the AI's to fix, with the size to ask for", async () => {
+    const act = (r: RenderRequest) => {
+      mkdirSync(path.join(r.outDir, "film", "out"), { recursive: true });
+      writeFileSync(path.join(r.outDir, "film", "out", "cooker.mp4"), "mp4");
+      writeFileSync(path.join(r.outDir, "film", "out", "credited.mp4"), "c");
+    };
+    const square = "Stream #0:0: Video: h264 (High), yuv420p, 1080x1080, 24 fps";
+    await expect(drawer(act, [], square).run(ctxNow(), req({ kind: "video", fps: 24, workers: 3 }))).rejects.toThrow(/1080x1080 but the brief is 1080x1920.*size portrait \(never square\)/);
+    const right = "Stream #0:0: Video: h264 (High), yuv420p, 1080x1920, 24 fps";
+    await expect(drawer(act, [], right).run(ctxNow(), req({ kind: "video", fps: 24, workers: 3 }))).resolves.toMatchObject({ files: ["video.mp4"] });
   });
 });

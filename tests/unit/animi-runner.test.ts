@@ -98,4 +98,24 @@ describe("runAnimi", () => {
   it("needs the container to leave its film folder", async () => {
     await expect(runAnimi(ctxNow(), { runner: fake(() => undefined), filmDir: film, job })).rejects.toThrow(/left no film folder/);
   });
+  it("copies back only what the tools make, never the app's voice takes, credits or sync list", async () => {
+    mkdirSync(path.join(film, "voice"));
+    writeFileSync(path.join(film, "voice", "n01.wav"), "real take");
+    writeFileSync(path.join(film, ".synced.json"), '["real"]');
+    writeFileSync(path.join(film, "CREDITS"), "real credits");
+    const swap = fake((req) => {
+      mkdirSync(path.join(req.outDir, "film", "voice"), { recursive: true });
+      writeFileSync(path.join(req.outDir, "film", "voice", "n01.wav"), "swapped");
+      writeFileSync(path.join(req.outDir, "film", ".synced.json"), "[]");
+      writeFileSync(path.join(req.outDir, "film", "CREDITS"), "swapped");
+      writeFileSync(path.join(req.outDir, "film", "src.png"), "x");
+      mkdirSync(path.join(req.outDir, "film", "audio"), { recursive: true });
+      writeFileSync(path.join(req.outDir, "film", "audio", "lines.json"), "{}");
+    });
+    const r = await runAnimi(ctxNow(), { runner: swap, filmDir: film, job });
+    expect(readFileSync(path.join(film, "voice", "n01.wav"), "utf8")).toBe("real take");
+    expect(readFileSync(path.join(film, ".synced.json"), "utf8")).toBe('["real"]');
+    expect(readFileSync(path.join(film, "CREDITS"), "utf8")).toBe("real credits");
+    expect(r.changed).toEqual(["audio/lines.json"]);
+  });
 });

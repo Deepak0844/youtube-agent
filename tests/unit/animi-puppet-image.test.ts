@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NotProcessedError } from "@/server/core/error-class";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
-import { createPuppetImage, PUPPET_MODEL } from "@/server/animi/puppet-image";
+import { createPuppetImage, PUPPET_MODEL, PUPPET_STEP_BASE } from "@/server/animi/puppet-image";
 import type { SafeFetch } from "@/server/providers/voice/eleven-types";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
@@ -25,7 +25,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 const fetchFake: SafeFetch = async (url, init) => { seen.push({ url, init }); return answer(); };
 const ctx = (): StageContext => ({ paid: async (_s: unknown, call: (k: string, s: AbortSignal) => Promise<{ result: unknown }>) => (await call("run:0:0", new AbortController().signal)).result }) as unknown as StageContext;
 const make = (over: Partial<Parameters<typeof createPuppetImage>[0]> = {}) => createPuppetImage({ fetch: fetchFake, getKey: async () => KEY, price: PRICE, root, readRef: async () => PNG, ...over });
-const base = { prompt: "A clay fox at a kitchen table", aspect: "16:9" as const, transparent: true, budgetScopes: ["video:t"] };
+const base = { prompt: "A clay fox at a kitchen table", aspect: "16:9" as const, transparent: true, budgetScopes: ["video:t"], callId: "hero|0|16:9|true|" };
 
 describe("puppet picture", () => {
   it("asks for a transparent landscape picture with no references, and keeps the file", async () => {
@@ -64,7 +64,8 @@ describe("puppet picture", () => {
     expect(seen).toHaveLength(0);
   });
   it("quotes the ceiling and refuses an unusable shape", () => {
-    expect(make().quote({ aspect: "16:9", refs: 2 })).toBe(250_000);
+    expect(make().quote({ aspect: "16:9", refs: 0 })).toBe(250_000);
+    expect(make().quote({ aspect: "16:9", refs: 2 })).toBe(325_000); // each picture it reads adds 15%
     expect(() => make().quote({ aspect: "4:3" as never, refs: 0 })).toThrow(KnownFailure);
     expect(() => make({ price: null }).quote({ aspect: "16:9", refs: 0 })).toThrow(KnownFailure);
   });
@@ -86,5 +87,23 @@ describe("puppet picture", () => {
     expect(seen).toHaveLength(0);
     mkdirSync(path.join(root, "x"));
     writeFileSync(path.join(root, "x", "y"), "");
+  });
+});
+
+describe("the ledger names of pictures", () => {
+  const steps: Array<{ stepIndex?: number; toolCallIndex?: number }> = [];
+  const spy = (): StageContext => ({ paid: async (st: { stepIndex?: number; toolCallIndex?: number }, call: (k: string, s: AbortSignal) => Promise<{ result: unknown }>) => (steps.push(st), (await call("k", new AbortController().signal)).result) }) as unknown as StageContext;
+  it("are their own range, the same for the same call after a restart, and different for any other call", async () => {
+    steps.length = 0;
+    const m = make();
+    await m.generate(spy(), base);
+    await m.generate(spy(), base);
+    await m.generate(spy(), { ...base, callId: "bg_kitchen|0|16:9|false|" });
+    await m.generate(spy(), { ...base, prompt: "Another prompt" });
+    await m.generate(spy(), { ...base, callId: "hero|1|16:9|true|" }); // a redo of the same picture is a new call
+    for (const st of steps) expect(st.stepIndex).toBeGreaterThanOrEqual(PUPPET_STEP_BASE);
+    expect(steps[0]).toEqual(steps[1]);
+    const key = (i: number) => `${steps[i]!.stepIndex}:${steps[i]!.toolCallIndex}`;
+    expect(new Set([0, 2, 3, 4].map(key)).size).toBe(4);
   });
 });

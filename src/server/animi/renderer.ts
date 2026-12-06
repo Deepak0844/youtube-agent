@@ -57,6 +57,9 @@ export function animiRenderer(deps: AnimiRendererDeps) {
       switch (job.kind) {
         case "events": {
           const { dur } = await sheet(filmDir);
+          // The voice is put in place again from the sound sheet as it is NOW: an edit made after the AI's last tool run must not leave
+          // the picture, the subtitles and the sound on different starts.
+          await runAnimi(ctx, { runner: deps.runner, filmDir, job: { tool: "voice" }, ...(deps.workerId !== undefined && { workerId: deps.workerId }) });
           // audio/lines.json and audio/subs.json are made by the voice step of the toolkit run (every line needs its start second)
           const starts = await readJson(path.join(filmDir, "audio", "lines.json"));
           const lines = z.record(z.string(), z.number().finite().min(0).max(600)).safeParse(starts);
@@ -99,6 +102,13 @@ export function animiRenderer(deps: AnimiRendererDeps) {
           await copyFile(credited, to).catch(() => {
             throw new KnownFailure("The credit line could not be added to the film.");
           });
+          // The toolkit draws 1080x1920, 1920x1080 or 1080x1080 whatever the brief asks: a film of another shape is the AI's to fix (init --size).
+          const shown = await deps.ffmpeg(["-i", to, "-frames:v", "1", "-f", "null", "-"]);
+          const got = /Video:.*?, (\d{3,4})x(\d{3,4})/.exec(shown);
+          if (got && `${got[1]}x${got[2]}` !== req.size) {
+            const wide = Number(req.size.split("x")[0]) > Number(req.size.split("x")[1]);
+            throw new KnownFailure(`The film is ${got[1]}x${got[2]} but the brief is ${req.size}: run the animi tool init again with size ${wide ? "landscape" : "portrait"} (never square), then render again.`);
+          }
           return drawn(["video.mp4"], 0, r.tail);
         }
       }
