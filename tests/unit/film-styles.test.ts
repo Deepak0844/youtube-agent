@@ -7,7 +7,7 @@ const asked = { topic: "How a lock works", size: "1080x1920", seconds: [60, 90],
 
 describe("film styles in the form", () => {
   it("lists the ten picture styles after the first three, in a stable order", () => {
-    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard", "blender-3d", "cartoon-world", "scifi-toon", "isometric-picture-book", "rubber-hose", "crayon-book", "risograph", "urban-sketch", "watercolor", "sketchnote", "stick-explainer", "flat-space-explainer", "cel-anime-80s", "midcentury-toon", "crayon-world", "impasto", "colored-pencil", "paper-lantern", "paper-popup", "shadow-puppet", "ink-wash", "papercut-red"]);
+    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard", "blender-3d", "cartoon-world", "scifi-toon", "isometric-picture-book", "rubber-hose", "crayon-book", "risograph", "urban-sketch", "watercolor", "sketchnote", "stick-explainer", "flat-space-explainer", "cel-anime-80s", "midcentury-toon", "crayon-world", "impasto", "colored-pencil", "paper-lantern", "paper-popup", "shadow-puppet", "ink-wash", "papercut-red", "brick-toy", "tilt-shift", "pixel-rpg", "hd-2d", "chalkboard"]);
   });
   it("accepts every listed style and refuses an unknown one", () => {
     for (const s of FILM_STYLES) expect(parseFilmRequest({ ...asked, style: s.id }), s.id).toMatchObject({ ok: true });

@@ -54,6 +54,11 @@ export const FILM_STYLES = [
   { id: "shadow-puppet", label: "Shadow Puppetry", note: "Leather puppets on a lit screen" },
   { id: "ink-wash", label: "Chinese Ink Wash", note: "Brush and ink on rice paper" },
   { id: "papercut-red", label: "Red Paper-cut", note: "Red folk paper-cut on a lit window" },
+  { id: "brick-toy", label: "Brick Toy", note: "Everything built from toy bricks" },
+  { id: "tilt-shift", label: "Tilt-Shift Miniature", note: "A real scene that looks like a tiny model" },
+  { id: "pixel-rpg", label: "16-bit Pixel RPG", note: "Retro game screens and menus" },
+  { id: "hd-2d", label: "2.5D Pixel Art", note: "Pixel sprites in a lit scene with depth" },
+  { id: "chalkboard", label: "Chalkboard", note: "Chalk written and wiped on a board" },
 ] as const;
 export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
 /** The two 3D looks share one world: Blender draws one, the browser draws the other. */
