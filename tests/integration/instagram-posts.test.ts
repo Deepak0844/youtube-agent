@@ -79,12 +79,15 @@ async function postNow(videoId: string, accountId: string) {
 const row = async (id: string) => (await db.pool.query("select * from instagram_posts where id = $1", [id])).rows[0];
 
 describe("posting due Instagram Reels", () => {
-  it("Facebook way: uploads from this computer and ends posted with a link", async () => {
+  it("Facebook way: Instagram fetches the video by link (no direct upload) and it ends posted with a link", async () => {
     const v = await short();
     const id = await postNow(v, await account("facebook"));
     const ig = createFakeInstagram();
-    await runDuePosts(deps(ig));
-    expect(ig.calls).toEqual(["publishLimitLeft", "createContainer", "uploadFile", "containerStatus", "publish", "permalink"]);
+    const t = fakeTunnel();
+    await runDuePosts(deps(ig, t));
+    expect(ig.calls).toEqual(["publishLimitLeft", "createContainer", "containerStatus", "publish", "permalink"]);
+    expect(t.st.files).toEqual([path.join(root, "v", v, "final.mp4")]);
+    expect(t.st.closed).toBe(1);
     expect(await row(id)).toMatchObject({ state: "posted", permalink: "https://www.instagram.com/reel/M-C1/", media_id: "M-C1" });
     expect(notes).toContain("instagram_posted:instagram.posted");
   });
@@ -231,7 +234,7 @@ describe("posting due Instagram Reels", () => {
     await db.pool.query("update instagram_posts set cover_path = 'cover.jpg' where id = $1", [id]);
     const t = fakeTunnel();
     await runDuePosts(deps(createFakeInstagram(), t));
-    expect(t.st.files).toEqual([path.join(root, "cover.jpg")]);
+    expect(t.st.files).toEqual([path.join(root, "v", v, "final.mp4"), path.join(root, "cover.jpg")]);
     expect(t.st.closed).toBe(1);
     expect((await row(id)).state).toBe("posted");
   });
@@ -251,7 +254,7 @@ describe("posting due Instagram Reels", () => {
     let uploading!: () => void;
     const started = new Promise<void>((r) => (uploading = r));
     const gate = new Promise<void>((r) => (release = r));
-    const slow = { ...ig, uploadFile: async (...a: Parameters<typeof ig.uploadFile>) => { uploading(); await gate; return ig.uploadFile(...a); } };
+    const slow = { ...ig, createContainer: async (...a: Parameters<typeof ig.createContainer>) => { uploading(); await gate; return ig.createContainer(...a); } };
     const first = runDuePosts(deps(slow));
     await started;
     const before = (await row(id)).attempt_id;
@@ -267,7 +270,7 @@ describe("posting due Instagram Reels", () => {
     const ig = createFakeInstagram();
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const slow = { ...ig, uploadFile: async (...a: Parameters<typeof ig.uploadFile>) => { await gate; return ig.uploadFile(...a); } };
+    const slow = { ...ig, createContainer: async (...a: Parameters<typeof ig.createContainer>) => { await gate; return ig.createContainer(...a); } };
     const running: Promise<void>[] = [];
     await runDuePosts(deps(slow), { detach: (p) => running.push(p) });
     expect(running).toHaveLength(1);
@@ -286,6 +289,25 @@ describe("posting due Instagram Reels", () => {
     await runDuePosts({ ...deps(sleepy), now: () => new Date(Date.now() + shift) });
     expect(ig.calls).not.toContain("publish");
     expect(await row(id)).toMatchObject({ state: "failed", reason: "The computer slept while posting. Nothing was posted. Post again." });
+  });
+  it("Instagram failing to download the video gets a fresh container, then posts", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("facebook"));
+    const ig = createFakeInstagram({ statusSequence: ["ERROR", "FINISHED"], errorMessage: "Error: Media upload has failed with error code 2207077" });
+    await runDuePosts(deps(ig));
+    expect(ig.calls.filter((c) => c === "createContainer")).toHaveLength(2);
+    expect(ig.calls.filter((c) => c === "publish")).toHaveLength(1);
+    expect((await row(id)).state).toBe("posted");
+  });
+  it("an unclear publish error is retried only while Instagram still shows the container unpublished", async () => {
+    const v = await short();
+    const id = await postNow(v, await account("facebook"));
+    const ig = createFakeInstagram();
+    let failed = 0;
+    const flaky = { ...ig, publish: async (...a: Parameters<typeof ig.publish>) => { if (failed++ === 0) throw new Error("socket hang up"); return ig.publish(...a); } };
+    await runDuePosts(deps(flaky));
+    expect(failed).toBe(2);
+    expect((await row(id)).state).toBe("posted");
   });
   it("an unclear publish error (code 2, temporary) asks to check Instagram; a definite one (code 100) fails", async () => {
     const v = await short();

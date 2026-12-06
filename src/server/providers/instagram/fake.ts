@@ -7,7 +7,7 @@ export interface FakeInstagram extends InstagramClient {
 }
 
 export function createFakeInstagram(
-  opts: { statusSequence?: ContainerStatus["status"][]; failOn?: keyof InstagramClient; failCode?: number; limitLeft?: number } = {},
+  opts: { statusSequence?: ContainerStatus["status"][]; failOn?: keyof InstagramClient; failCode?: number; limitLeft?: number; errorMessage?: string } = {},
 ): FakeInstagram {
   const calls: string[] = [];
   const seq = [...(opts.statusSequence ?? ["FINISHED"])];
@@ -34,7 +34,7 @@ export function createFakeInstagram(
     async containerStatus() {
       step("containerStatus");
       const s = seq.length > 1 ? seq.shift()! : seq[0]!;
-      return s === "ERROR" ? { status: s, message: "fake processing error" } : { status: s };
+      return s === "ERROR" ? { status: s, message: opts.errorMessage ?? "fake processing error" } : { status: s };
     },
     async publish(_a, id) {
       step("publish");

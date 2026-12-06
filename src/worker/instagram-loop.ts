@@ -115,8 +115,9 @@ async function waitReady(deps: PostDeps, acct: AcctRef, p: PostRow, attemptId: s
   }
 }
 
-async function publishAndFinish(deps: PostDeps, acct: AcctRef, p: PostRow, attemptId: string, containerId: string, note: string | null) {
-  const ready = await waitReady(deps, acct, p, attemptId, containerId);
+async function publishAndFinish(deps: PostDeps, acct: AcctRef, p: PostRow, attemptId: string, containerId: string, note: string | null, waited?: string | null) {
+  // `waited`: the caller already waited for this container. Waiting again would restart the sleep check.
+  const ready = waited !== undefined ? waited : await waitReady(deps, acct, p, attemptId, containerId);
   if (ready === "already_published") return finish(deps, p, attemptId, "check_instagram", `Could not confirm the post. Check @${p.username} on Instagram before posting again.`);
   if (ready) return finish(deps, p, attemptId, "failed", ready);
   const marked = await touch(deps, p.id, attemptId, ", publish_sent_at = now()");
@@ -204,11 +205,9 @@ async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<vo
         if (!c.uploadUri) return await finish(deps, p, attemptId, "failed", "Instagram did not give an upload address. Nothing was posted.");
         await deps.client.uploadFile(acct, c.uploadUri, await file.open(), file.bytes, AbortSignal.timeout(READY_WAIT_MAX_MS * 3));
       }
-      if (videoUrl && attempt < 3) {
-        const ready = await waitReady(deps, acct, p, attemptId, c.containerId);
-        if (ready?.includes("Media upload has failed")) continue;
-      }
-      return await publishAndFinish(deps, acct, p, attemptId, c.containerId, note);
+      const ready = await waitReady(deps, acct, p, attemptId, c.containerId);
+      if (videoUrl && attempt < 3 && ready?.includes("Media upload has failed")) continue;
+      return await publishAndFinish(deps, acct, p, attemptId, c.containerId, note, ready);
     }
   } catch (e) {
     await failFromError(deps, p, attemptId, e);
