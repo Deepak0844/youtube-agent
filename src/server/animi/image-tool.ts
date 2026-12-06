@@ -1,4 +1,4 @@
-import { copyFile, mkdir, rename, stat } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, stat } from "node:fs/promises";
 import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
@@ -41,9 +41,19 @@ export function imageTools(d: ImageToolDeps): McpTool[] {
   let tail: Promise<unknown> = Promise.resolve(); // one picture at a time: money is counted in order
 
   const run = async (a: Record<string, unknown>): Promise<McpContent[]> => {
-    const { name, prompt, aspect, transparent, refs, redo } = a;
+    const { name, promptFile, aspect, transparent, refs, redo } = a;
+    let { prompt } = a;
     if (typeof name !== "string" || !NAME.test(name)) throw new ToolMessage("name is small letters, numbers, hyphens and underscores, such as hero_sheet8.");
-    if (typeof prompt !== "string" || prompt.trim() === "" || Array.from(prompt).length > MAX_PUPPET_PROMPT) throw new ToolMessage(`prompt is the full built prompt text, 1 to ${MAX_PUPPET_PROMPT} characters.`);
+    if (promptFile !== undefined) {
+      if (prompt !== undefined) throw new ToolMessage("Give prompt or promptFile, not both.");
+      if (typeof promptFile !== "string" || !NAME.test(promptFile)) throw new ToolMessage("promptFile is the name of a built prompt in film/prompts, such as char_hero.");
+      const file = path.join(d.workDir, "film", "prompts", `${promptFile}.txt`);
+      await noLinks(d.workDir, file);
+      prompt = await readFile(file, "utf8").catch(() => {
+        throw new ToolMessage(`There is no film/prompts/${promptFile}.txt: build it first with the animi tool (prompt).`);
+      });
+    }
+    if (typeof prompt !== "string" || prompt.trim() === "" || Array.from(prompt).length > MAX_PUPPET_PROMPT) throw new ToolMessage(`prompt (or promptFile) is the full built prompt text, 1 to ${MAX_PUPPET_PROMPT} characters.`);
     const shape = typeof aspect === "string" && Object.hasOwn(ASPECTS, aspect) ? ASPECTS[aspect] : undefined;
     if (!shape) throw new ToolMessage("aspect is landscape, portrait or square.");
     if (typeof transparent !== "boolean") throw new ToolMessage("transparent is true for a character, prop or effect and false for a set.");
@@ -91,18 +101,19 @@ export function imageTools(d: ImageToolDeps): McpTool[] {
 
   return [{
     name: "make_picture",
-    description: `Make ONE picture with the image model, from a finished prompt (build it first with animi.py prompt). Saved as film/src/<name>.png. It costs money: the owner approves the total, and there is a hard cap and a picture limit. refs lists up to ${MAX_REFS} pictures already in film/src that the new one must match (a character sheet for an action sheet, the main set for another set). A picture that is wrong is made again with redo true, at most ${MAX_REDOS} times; the old one is kept as <name>_bad1.png.`,
+    description: `Make ONE picture with the image model, from a finished prompt: pass promptFile, the name of a prompt built with the animi tool (prompt) in film/prompts, or the text itself as prompt. Saved as film/src/<name>.png. It costs money: the owner approves the total, and there is a hard cap and a picture limit. refs lists up to ${MAX_REFS} pictures already in film/src that the new one must match (a character sheet for an action sheet, the main set for another set). A picture that is wrong is made again with redo true, at most ${MAX_REDOS} times; the old one is kept as <name>_bad1.png.`,
     inputSchema: {
       type: "object",
       properties: {
         name: { type: "string" },
         prompt: { type: "string" },
+        promptFile: { type: "string" },
         aspect: { type: "string", enum: Object.keys(ASPECTS) },
         transparent: { type: "boolean" },
         refs: { type: "array", items: { type: "string" }, maxItems: MAX_REFS },
         redo: { type: "boolean" },
       },
-      required: ["name", "prompt", "aspect", "transparent"],
+      required: ["name", "aspect", "transparent"],
       additionalProperties: false,
     },
     run: (args) => {

@@ -13,6 +13,9 @@ describe("stop-motion jobs", () => {
     { tool: "init", style: "clay", dur: 20, size: "landscape", name: "pancake", lang: "en" },
     { tool: "prompt", style: "felt", kind: "sheet8", slots: "sheet_toss", size: "portrait" },
     { tool: "lint" }, { tool: "board" }, { tool: "still", pictures: [0, 60, 120] }, { tool: "render" },
+    { tool: "check", png: "sheet_toss", n: 8, rows: 2, cols: 4, group: "subject", clean: false, allowEdge: "none", floating: false },
+    { tool: "slice", png: "sheet_toss", prefix: "toss", fragments: "keep", n: 8, rows: 2, cols: 4, group: "subject", clean: true },
+    { tool: "anchors", prefix: "toss" }, { tool: "live", film: "demo" }, { tool: "selfcheck", film: "demo", style: "clay" },
   ];
   it("accepts each fixed tool", () => {
     for (const j of good) expect(animiJobSchema.safeParse(j).success, j.tool).toBe(true);
@@ -32,6 +35,12 @@ describe("stop-motion jobs", () => {
       { tool: "prompt", style: "clay", kind: "bg", slots: "-o", size: "square" },
       { tool: "still", pictures: [] }, { tool: "still", pictures: [-1] }, { tool: "still", pictures: [1.5] }, { tool: "still", pictures: new Array(13).fill(1) },
       { tool: "still", pictures: ["1; rm -rf /"] },
+      { tool: "check", png: "../x", n: 8, rows: 2, cols: 4, group: "subject", clean: false, allowEdge: "none", floating: false },
+      { tool: "check", png: "a", n: 8, rows: 2, cols: 4, group: "subject", clean: false, allowEdge: "--out=/etc/x", floating: false },
+      { tool: "check", png: "a", n: 99, rows: 2, cols: 4, group: "subject", clean: false, allowEdge: "none", floating: false },
+      { tool: "slice", png: "a", prefix: "-x", fragments: "keep", n: 8, rows: 2, cols: 4, group: "subject", clean: true },
+      { tool: "slice", png: "a", prefix: "x", fragments: "keep", n: 8, rows: 2, cols: 4, group: "subject", clean: true, floating: true },
+      { tool: "live", film: "a/b" }, { tool: "selfcheck", film: "demo", style: "--help" },
     ];
     for (const j of bad) expect(animiJobSchema.safeParse(j).success, JSON.stringify(j)).toBe(false);
   });
@@ -40,6 +49,10 @@ describe("stop-motion jobs", () => {
     expect(animiArgs(good[2]!)).toEqual(["prompt", "felt", "sheet8", "sheet_toss", "portrait"]);
     expect(animiArgs(good[5]!)).toEqual(["still", "0", "60", "120"]);
     expect(animiArgs({ tool: "render" })).toEqual(["render"]);
+    expect(animiArgs(good[7]!)).toEqual(["check", "sheet_toss", "8", "2", "4", "subject", "0", "none", "0"]);
+    expect(animiArgs(good[8]!)).toEqual(["slice", "sheet_toss", "toss", "keep", "8", "2", "4", "subject", "1"]);
+    expect(animiArgs(good[9]!)).toEqual(["anchors", "toss"]);
+    expect(animiArgs(good[11]!)).toEqual(["selfcheck", "demo", "clay"]);
   });
   it("lets the whole film take longest", () => {
     expect(animiTimeoutMs({ tool: "render" })).toBeGreaterThan(animiTimeoutMs({ tool: "board" }));
