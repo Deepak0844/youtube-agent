@@ -90,8 +90,18 @@ const DEFINITE_REFUSALS = new Set([4, 17, 32, 100, 613, 9007, 2207027]);
 async function waitReady(deps: PostDeps, acct: AcctRef, p: PostRow, attemptId: string, containerId: string): Promise<string | null> {
   const until = deps.now().getTime() + READY_WAIT_MAX_MS;
   let last = deps.now().getTime();
+  let misses = 0;
   for (;;) {
-    const s = await deps.client.containerStatus(acct, containerId);
+    // A status check only reads: one dropped connection must not end a post whose video Instagram already has.
+    const s = await deps.client.containerStatus(acct, containerId).catch((e: unknown) => {
+      if (e instanceof InstagramApiError && (e.isAuth || e.code !== null) || ++misses > 6) throw e;
+      return null;
+    });
+    if (!s) {
+      await wait(deps.pollMs ?? 10_000);
+      continue;
+    }
+    misses = 0;
     // A long gap between checks means the computer slept: never publish hours late.
     const t = deps.now().getTime();
     if (t - last > MISSED_AFTER_MS) return SLEPT;
