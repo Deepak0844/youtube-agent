@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-const ctx = { attemptDir: path.join(root ?? "", "x"), signal: new AbortController().signal, claim: { stageRunId: "run-1" }, config: { render: { timeoutS: 600, cpus: 2, memoryMb: 3000, pids: 512 } } } as unknown as StageContext;
+const ctx = { attemptDir: "", signal: new AbortController().signal, claim: { stageRunId: "run-1" }, config: { render: { timeoutS: 600, cpus: 2, memoryMb: 3000, pids: 512 } } } as unknown as StageContext;
 const ctxNow = (): StageContext => ({ ...ctx, attemptDir: path.join(root, "attempt") }) as StageContext;
 const fake = (act: (req: RenderRequest) => void, r: Partial<{ code: number | null; timedOut: boolean; truncated: boolean; aborted: boolean }> = {}, tail: string[] = []): ContainerRunner => ({
   async run(_c, req) {
