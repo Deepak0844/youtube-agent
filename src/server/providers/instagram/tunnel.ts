@@ -84,16 +84,13 @@ export async function openPublicFile(
       p.on("exit", fail);
       p.on("error", fail); // e.g. cloudflared is not installed
     });
-    // "Registered" does not mean the public name resolves yet: Instagram's one fetch would fail. Wait until we can read it ourselves.
+    // "Registered" does not mean the public name resolves yet. Give it a moment, and check if we can, but never fail on our
+    // own check: this computer's DNS can cache "no such name" from an early look while Instagram's servers resolve it fine.
     const probe = opts.probe ?? (opts.spawn ? null : async (u: string) => (await fetch(u, { method: "HEAD", signal: AbortSignal.timeout(5_000) })).ok);
     if (probe) {
-      const until = Date.now() + 60_000;
-      let ok = false;
-      while (!ok && Date.now() < until) {
-        ok = await probe(`${base}/${token}/0`).catch(() => false);
-        if (!ok) await new Promise((r) => setTimeout(r, 2_000));
-      }
-      if (!ok) throw new Error(TUNNEL_FAILED);
+      await new Promise((r) => setTimeout(r, 5_000));
+      const until = Date.now() + 20_000;
+      while (Date.now() < until && !(await probe(`${base}/${token}/0`).catch(() => false))) await new Promise((r) => setTimeout(r, 3_000));
     }
     timer = setTimeout(() => void close(), opts.maxMs ?? TUNNEL_MAX_MS);
     timer.unref?.();
