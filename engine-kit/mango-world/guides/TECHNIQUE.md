@@ -190,6 +190,15 @@ Ready made: never shape an animal yourself; use these. `a = await kit.animal(nam
 - Moods: `calm` (ears relaxed, tail hangs), `happy` (ears up, tail wags), `alarmed` (head up, ears forward, eyes wide).
 - No milking, patting, riding or rope.
 
+### A film about a thing
+
+When the topic is a thing or machine (fridge, clock, pump), the thing and its parts are the picture. No hero or other people unless one shot needs scale; a plain `place` and nothing else round it.
+- The thing fills at least two thirds of the frame height in every shot. Open it out or cut it open so the real inner parts show; a library `fridge` or other object is only the outside.
+- Build each part as itself, from several shapes (a compressor is a dome with a motor, pipes and mounts; coils are a run of bent tube; a seal is a thin lip): never a plain box with a name.
+- Give each part its own colour from `kit.mat`, so neighbours never merge. Label each part with a short `TEXTS` label as the narration names it, and show what moves or flows (a heat colour on the pipe, moving dots or arrows along it).
+- Show the parts one at a time in the order of the chain, then pull back to the whole thing working. Use `kit.look` close-ups on a part while it is explained.
+- The "at most 2" below does not apply to the thing itself: build all its parts.
+
 ### A thing we do not have
 
 Only when the story needs it and `ref/world/catalog.json` has nothing close, and only for a machine or a tool. Never an animal, a person or a whole place this way. At most 2 in a film. Objects of group `mine` in the catalogue are the owner's own: `kit.add` them like any other.
