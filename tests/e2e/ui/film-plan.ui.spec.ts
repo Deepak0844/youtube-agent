@@ -175,11 +175,13 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto("/videos/new");
       await page.getByRole("radiogroup", { name: "Look" }).getByText("3D Cartoon World (Blender)", { exact: true }).click();
       await expect(page.getByTestId("film-3d-note")).toContainText("Rendering takes about 45 to 80 minutes");
-      // tall only: 1080p (chosen) and 720p
-      await expect(page.locator('input[name="size"]')).toHaveCount(2);
-      await expect(page.locator('input[name="size"]').first()).toHaveValue("1080x1920");
-      await expect(page.locator('input[name="size"]').first()).toBeChecked();
-      await expect(page.locator('input[name="size"]').last()).toHaveValue("720x1280");
+      // tall only: Long video is off; 1080p is chosen and 720p can be picked
+      await expect(page.locator("#film-orient")).toHaveValue("tall");
+      await expect(page.locator('#film-orient option[value="wide"]')).toBeDisabled();
+      await expect(page.locator('input[name="size"]')).toHaveValue("1080x1920");
+      await page.locator("#film-quality").selectOption("720");
+      await expect(page.locator('input[name="size"]')).toHaveValue("720x1280");
+      await page.locator("#film-quality").selectOption("1080");
       await look(page, `new-3d-${scheme}`);
     });
 
@@ -188,7 +190,8 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto("/videos/new");
       await expect(page.getByLabel("Show me test pictures first")).toHaveCount(0);
       await page.getByRole("radiogroup", { name: "Look" }).getByText("3D Cartoon World (Mango)", { exact: true }).click();
-      await expect(page.locator('input[name="size"]')).toHaveCount(2);
+      await expect(page.locator('#film-orient option[value="wide"]')).toBeDisabled();
+      await expect(page.locator('input[name="size"]')).toHaveValue("1080x1920");
       const box = page.getByLabel("Show me test pictures first");
       await expect(box).not.toBeChecked();
       await expect(page.getByTestId("film-3d-note")).toContainText("Stops for you at the plan.");
