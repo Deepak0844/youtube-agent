@@ -110,6 +110,8 @@ export const SOUND_REFERENCE = `The sound library, so you can write mix.py witho
 - core.audio.pluck: pluck(preset, pitch, dur, vel) and strum(preset, pitches, dur, vel, spread, up); pitch is a name like 'D3' or a midi number; presets: guqin, pipa, shamisen, koto, banjo, acoustic_guitar, nylon_guitar, upright_bass_pizz, harp, kalimba, music_box.`;
 /** A style whose drawing code is the .js files of its own demo: no fonts or engine folder of its own to point at. */
 const OWN_CODE = "The style's drawing code is in ref/style/demo/index.html and the .js (and any .json) files beside it: read the ones this film needs and copy them with copy_from_ref into film/ (keep their names) rather than retyping them; the demo's index.html and main.js show how the page loads them. The demo's fonts are not here: fetch_font the families ref/style/STYLE.md names, and put their credits in film/CREDITS.";
+/** Same, for a style that also keeps code in folders beside its page (engine/, scenes/): copy those with their folder names. */
+const OWN_CODE_DIRS = `${OWN_CODE} Its engine and scene code is in the folders beside them (ref/style/demo/engine/, and scenes/ if it has one): copy those files too, keeping the folder names.`;
 const ENGINE: Record<Exclude<FilmStyle, "blender-3d" | "cartoon-world">, string> = {
   "scifi-toon": OWN_CODE,
   "isometric-picture-book": OWN_CODE,
@@ -121,6 +123,11 @@ const ENGINE: Record<Exclude<FilmStyle, "blender-3d" | "cartoon-world">, string>
   sketchnote: OWN_CODE,
   "stick-explainer": OWN_CODE,
   "flat-space-explainer": OWN_CODE,
+  "cel-anime-80s": OWN_CODE,
+  "colored-pencil": OWN_CODE,
+  "midcentury-toon": OWN_CODE_DIRS,
+  "crayon-world": OWN_CODE_DIRS,
+  impasto: OWN_CODE_DIRS,
   "iso-infographic": "ref/style/demo/engine.js is the style's drawing engine: copy it with copy_from_ref if you use it.",
   // film/fonts/ is the app's folder, so the style's handwriting font is copied beside the page instead.
   whiteboard: "ref/style/demo/engine/wb.js is the style's drawing engine: copy it with copy_from_ref to film/engine/wb.js. Its handwriting is the font ref/style/demo/fonts/EMSTech.json: copy it to film/EMSTech.json and load it with loadFont('tech', 'EMSTech.json'). Put that font's credit from ref/style/demo/CREDITS in film/CREDITS. For the captions, fetch_font Architects Daughter, weight 400.",

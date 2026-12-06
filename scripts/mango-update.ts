@@ -31,6 +31,12 @@ const STYLES: Record<string, string[]> = {
   sketchnote: ["demo/glyphs.json"],
   "stick-explainer": [],
   "flat-space-explainer": [],
+  // Batch 1 of the longer list. Some keep their engine or scenes in folders; a demo's own story files (events, lines, content) are left out.
+  "cel-anime-80s": [],
+  "midcentury-toon": ["demo/engine/*.js"],
+  "crayon-world": ["demo/engine/*.js"],
+  impasto: ["demo/engine/*.js", "demo/scenes/*.js"],
+  "colored-pencil": ["demo/glyphs.json"],
 };
 const styleFiles = (slug: string) => ["STYLE.md", "DEMO.md", "style.json", "poster.jpg", "demo/index.html", "demo/mix.py", "demo/*.js", ...STYLES[slug]!].map((f) => `styles/${slug}/${f}`);
 const git = (...args: string[]) => execFileSync("git", ["-C", clone, ...args], { maxBuffer: 32 * 1024 * 1024 });
