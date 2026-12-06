@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { MIN_SHORTS_FOR_SIGNAL } from "@/server/core/analytics";
-import { loadAnalytics, type AnalyticsRow } from "@/server/db/analytics";
+import { loadAnalytics, type AnalyticsRow, type ChannelSubs } from "@/server/db/analytics";
 import { getPool } from "@/server/db/pool";
 import { Pill } from "@/ui/primitives/pill";
 import { Insights } from "./insights";
@@ -57,6 +57,32 @@ function Row({ r }: { r: AnalyticsRow }) {
   );
 }
 
+const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+const signed = (v: number) => `${v > 0 ? "+" : ""}${int.format(v)}`;
+
+function Subscribers({ channels }: { channels: ChannelSubs[] }) {
+  return (
+    <section aria-labelledby="subs-title" data-testid="analytics-subscribers" className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-pad xl:col-span-2">
+      <h2 id="subs-title" className="m-0 text-body font-semibold">Subscribers</h2>
+      <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-3 p-0">
+        {channels.map((c) => (
+          <li key={c.channelId} className="flex min-w-0 flex-col gap-2">
+            <span className="text-small text-muted [overflow-wrap:anywhere]">{c.title}</span>
+            <dl className="m-0 grid grid-cols-3 gap-x-6 text-body">
+              <Stat label="Gained" value={count(c.gained)} />
+              <Stat label="Lost" value={count(c.lost)} />
+              <Stat label="Net" value={c.gained === null || c.lost === null ? "—" : signed(c.gained - c.lost)} />
+            </dl>
+            <span className="text-small text-faint">
+              {shortDay(c.startDay)} – {shortDay(c.endDay)} (YouTube&apos;s numbers lag about two days)
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-w-0 flex-col">
@@ -79,6 +105,7 @@ async function Owned() {
         </p>
         <PullForm />
       </header>
+      {view.channels.length > 0 ? <Subscribers channels={view.channels} /> : null}
       {view.noise && view.rows.length > 0 ? (
         <p role="note" data-testid="noise-note" className="m-0 max-w-[68ch] xl:col-span-2 rounded-card bg-pill-warning-bg p-4 text-body text-pill-warning-ink">
           Only {view.shortsWithCurve} of your shorts {view.shortsWithCurve === 1 ? "has" : "have"} a retention curve. With fewer than {MIN_SHORTS_FOR_SIGNAL} shorts, treat
