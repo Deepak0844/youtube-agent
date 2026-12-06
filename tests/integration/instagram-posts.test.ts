@@ -31,7 +31,7 @@ beforeEach(async () => {
 });
 
 async function short(): Promise<string> {
-  const v = (await db.pool.query("insert into videos (format, kind, language, topic) values ('short','ai','en','t') returning id")).rows[0].id as string;
+  const v = (await db.pool.query("insert into videos (format, kind, language, topic) values ('short','mango','en','t') returning id")).rows[0].id as string;
   mkdirSync(path.join(root, "v", v), { recursive: true });
   writeFileSync(path.join(root, "v", v, "final.mp4"), BYTES);
   await addContent(db.pool, v, "video", { filePath: `v/${v}/final.mp4`, sha256: SHA });

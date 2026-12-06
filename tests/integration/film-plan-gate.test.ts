@@ -64,11 +64,5 @@ describe("a film's plan at the approval", () => {
     expect(r).toMatchObject({ ok: false, message: expect.stringMatching(/note/i) });
   });
 
-  it("another kind of video's script card is unchanged", async () => {
-    const f = await filmAtPlanGate(db.pool);
-    await db.pool.query("delete from films where video_id = $1", [f.videoId]);
-    await db.pool.query("update videos set kind = 'collage' where id = $1", [f.videoId]);
-    const q = await loadQueue(db.pool, new Set(), { videoId: f.videoId });
-    expect(q.items.map((i) => (i.kind === "gate" ? i.content.kind : i.kind))).not.toContain("film_plan");
-  });
+
 });

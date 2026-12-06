@@ -205,20 +205,11 @@ describe("form text is bounded, never silently emptied", () => {
 describe("stage routing and capabilities", () => {
   const m = (c: Partial<typeof caps>, o: Partial<ModelRow> = {}): ModelRow => ({ id: "00000000-0000-4000-8000-000000000002", ...hosted, endpointKind: "hosted", ...o, capabilities: { ...caps, ...c } });
   it("stages follow Doc 8 section 3 and are unique", () => {
-    expect(STAGES.map((s) => s.id)).toEqual(["outline", "draft", "build_scene_kit", "build_tsx", "qa_vision", "review_frames", "research", "titles", "comment_replies"]);
+    expect(STAGES.map((s) => s.id)).toEqual(["qa_vision", "research", "titles", "comment_replies"]);
   });
   it("structured-output stages exclude models without it", () => {
-    for (const id of ["outline", "titles", "comment_replies"]) expect(eligibleForStage(id, m({ structuredOutput: false })).ok, id).toBe(false);
-    expect(eligibleForStage("outline", m({})).ok).toBe(true);
-  });
-  it("tool use is soft for draft (search-then-write mode), not needed for the scene kit or TSX (no tools sent)", () => {
-    const noTools = m({ toolUse: false });
-    const d = eligibleForStage("draft", noTools);
-    expect(d.ok).toBe(true);
-    expect(d.ok && d.warnings.join(" ")).toMatch(/tool/i);
-    expect(eligibleForStage("build_scene_kit", noTools).ok).toBe(true); // build sends no tools (tools: [])
-    expect(eligibleForStage("build_tsx", noTools).ok).toBe(true); // free-form text, no structuredOutput or tool use needed
-    expect(eligibleForStage("build_tsx", m({ structuredOutput: false, toolUse: false })).ok).toBe(true);
+    for (const id of ["titles", "comment_replies"]) expect(eligibleForStage(id, m({ structuredOutput: false })).ok, id).toBe(false);
+    expect(eligibleForStage("titles", m({})).ok).toBe(true);
   });
   it("qa_vision needs vision; research needs web search or tools", () => {
     expect(eligibleForStage("qa_vision", m({})).ok).toBe(false);
@@ -229,8 +220,8 @@ describe("stage routing and capabilities", () => {
   it("a claude_code row counts as tool-free whatever it claims (tools are off in the adapter), but it sees pictures", () => {
     const cc = { ...m({ toolUse: true, vision: false, nativeWebSearch: true }), provider: "claude_code" };
     for (const id of ["research"]) expect(eligibleForStage(id, cc).ok, id).toBe(false);
-    for (const id of ["qa_vision", "review_frames"]) expect(eligibleForStage(id, cc).ok, id).toBe(true); // pictures go inside the message
-    for (const id of ["outline", "draft", "build_scene_kit", "build_tsx", "titles", "comment_replies"]) expect(eligibleForStage(id, cc).ok, id).toBe(true);
+    for (const id of ["qa_vision"]) expect(eligibleForStage(id, cc).ok, id).toBe(true); // pictures go inside the message
+    for (const id of ["titles", "comment_replies"]) expect(eligibleForStage(id, cc).ok, id).toBe(true);
   });
   it("unknown stage is refused", () => expect(eligibleForStage("nope", m({})).ok).toBe(false));
   it("a route target must be enabled and priced (or free local)", () => {

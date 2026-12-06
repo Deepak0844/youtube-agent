@@ -51,7 +51,7 @@ const answer = (text: string, inTok = 100, outTok = 20): StepResult => ({ text, 
 
 function setup(opts: { models?: ModelRow[]; routes?: Record<string, string>; script?: Array<StepResult | Error>; local?: string[] } = {}) {
   const models = opts.models ?? [mk()];
-  const routes = opts.routes ?? { draft: models[0]!.id, outline: models[0]!.id };
+  const routes = opts.routes ?? { titles: models[0]!.id, comment_replies: models[0]!.id };
   const script = opts.script ?? [];
   const seen: { messages: Message[]; key: string }[] = [];
   const built: string[] = [];
@@ -74,7 +74,7 @@ function setup(opts: { models?: ModelRow[]; routes?: Record<string, string>; scr
       built.push(row.id);
       return {} as LanguageModel;
     },
-    budgetScopes: () => ["video:collage", "day", "month", "draft_run"],
+    budgetScopes: () => ["video:mango", "day", "month", "draft_run"],
     makeStep,
   });
   return { client, seen, built, models };
@@ -84,7 +84,7 @@ const schema = z.strictObject({ title: z.string().min(1), n: z.number().int() })
 const good = JSON.stringify({ title: "hello", n: 3 });
 const msgs: Message[] = [{ role: "system", content: "JSON only." }, { role: "user", content: "make one" }];
 const gen = (c: ReturnType<typeof setup>["client"], ctx: LlmStageContext, over: { stage?: string; invalidRetries?: 0 | 1 | 2 } = {}) =>
-  c.generate(ctx, { stage: over.stage ?? "draft", schema, messages: msgs, maxOutputTokens: 500, ...(over.invalidRetries !== undefined && { invalidRetries: over.invalidRetries }) });
+  c.generate(ctx, { stage: over.stage ?? "titles", schema, messages: msgs, maxOutputTokens: 500, ...(over.invalidRetries !== undefined && { invalidRetries: over.invalidRetries }) });
 const cost = (m: ModelRow, i: number, o: number) => worstCaseMicroUsd(priceCardFor(m, [])!, { inputTokens: i, maxOutputTokens: o });
 
 describe("LlmClient.generate refuses before reserving", () => {
@@ -110,7 +110,7 @@ describe("LlmClient.generate refuses before reserving", () => {
     const other = mk({ id: "00000000-0000-4000-8000-000000000002", label: "Other" });
     const s = setup({ models: [mk(), other], routes: { outline: other.id }, script: [answer(good)] });
     const l = newLedger();
-    await expect(gen(s.client, ctxOn(l), { stage: "draft" })).rejects.toThrow(/No model is chosen for Draft/);
+    await expect(gen(s.client, ctxOn(l), { stage: "titles" })).rejects.toThrow(/No model is chosen for Titles and insights/);
     expect(l.reserves).toEqual([]);
     expect(s.built).toEqual([]);
     expect(s.seen).toEqual([]);
@@ -118,7 +118,7 @@ describe("LlmClient.generate refuses before reserving", () => {
 
   it("a_failing_model_never_triggers_another_model", async () => {
     const other = mk({ id: "00000000-0000-4000-8000-000000000002", label: "Other" });
-    const s = setup({ models: [mk(), other], routes: { draft: mk().id }, script: [new Error("provider down")] });
+    const s = setup({ models: [mk(), other], routes: { titles: mk().id }, script: [new Error("provider down")] });
     const l = newLedger();
     await expect(gen(s.client, ctxOn(l))).rejects.toThrow("provider down");
     expect(s.built).toEqual([mk().id]);
@@ -172,7 +172,7 @@ describe("LlmClient.generate paid steps", () => {
     expect(r.spentMicroUsd).toBe(cost(mk(), 120, 30));
     expect(l.spent).toBe(cost(mk(), 120, 30));
     expect(l.reserves).toEqual([
-      { step: 0, reserveMicroUsd: cost(mk(), estimateInputTokens(msgs), 500), budgetScopes: ["video:collage", "day", "month", "draft_run"] },
+      { step: 0, reserveMicroUsd: cost(mk(), estimateInputTokens(msgs), 500), budgetScopes: ["video:mango", "day", "month", "draft_run"] },
     ]);
     expect(l.reserves[0]!.reserveMicroUsd).toBeGreaterThan(r.spentMicroUsd);
   });
@@ -298,7 +298,7 @@ describe("LlmClient.generate paid steps", () => {
 
 describe("LlmClient.agent", () => {
   const tools = [{ name: "echo", description: "echo", inputSchema: { type: "object" }, run: async () => "ok" }];
-  const run = (c: ReturnType<typeof setup>["client"], ctx: LlmStageContext) => c.agent(ctx, { stage: "draft", tools, messages: msgs, maxSteps: 3, maxOutputTokens: 200 });
+  const run = (c: ReturnType<typeof setup>["client"], ctx: LlmStageContext) => c.agent(ctx, { stage: "titles", tools, messages: msgs, maxSteps: 3, maxOutputTokens: 200 });
 
   it("model_without_tool_use_is_refused_before_reserving", async () => {
     const s = setup({ models: [mk({ capabilities: { ...caps, toolUse: false } })], script: [answer("hi")] });
@@ -307,9 +307,9 @@ describe("LlmClient.agent", () => {
     expect(l.reserves).toEqual([]);
   });
 
-  it("a_tool_free_agent_call_needs_no_tool_use_so_scene_build_runs_on_a_text_only_model", async () => {
-    const s = setup({ models: [mk({ capabilities: { ...caps, toolUse: false } })], routes: { build_scene_kit: mk().id }, script: [answer("scene")] });
-    const out = await s.client.agent(ctxOn(newLedger()), { stage: "build_scene_kit", tools: [], messages: msgs, maxSteps: 1, maxOutputTokens: 200 });
+  it("a_tool_free_agent_call_needs_no_tool_use_so_it_runs_on_a_text_only_model", async () => {
+    const s = setup({ models: [mk({ capabilities: { ...caps, toolUse: false } })], routes: { titles: mk().id }, script: [answer("scene")] });
+    const out = await s.client.agent(ctxOn(newLedger()), { stage: "titles", tools: [], messages: msgs, maxSteps: 1, maxOutputTokens: 200 });
     expect(out.text).toBe("scene");
   });
 

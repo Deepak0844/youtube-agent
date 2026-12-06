@@ -41,7 +41,6 @@ export function History({ p }: { p: VideoPage }) {
             )}
           </div>
         )}
-        {p.kindNote ? <p data-testid="kind-note" className="m-0 text-small text-muted">{p.kindNote}</p> : null}
         {p.engineUsage.length > 0 ? (
           <ul data-testid="engine-usage-lines" className="m-0 flex list-none flex-col gap-1 p-0 text-small text-muted">
             {p.engineUsage.map((u) => <li key={u.stage}><span className="font-medium text-text">{STAGE_LABELS[u.stage as StageName] ?? u.stage}:</span> {u.line}</li>)}

@@ -98,7 +98,7 @@ describe("connecting Instagram accounts", () => {
   it("disconnecting removes the key and cancels waiting posts; audit rows hold no token", async () => {
     await connect("facebook", fakeMeta().http);
     const [a] = await listAccounts(db.pool);
-    const v = (await db.pool.query("insert into videos (format, kind, language, topic) values ('short','ai','en','t') returning id")).rows[0].id;
+    const v = (await db.pool.query("insert into videos (format, kind, language, topic) values ('short','mango','en','t') returning id")).rows[0].id;
     await db.pool.query("insert into instagram_posts (video_id, account_id, due_at, kind, state, file_sha256, caption) values ($1,$2,now() + interval '1 day','scheduled','scheduled','s','c')", [v, a!.id]);
     await disconnectAccount(db.pool, a!.id);
     expect(await listAccounts(db.pool)).toHaveLength(0);

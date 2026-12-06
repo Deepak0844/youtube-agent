@@ -30,8 +30,6 @@ export const SCOPE_LABELS: Record<string, string> = {
   default: "Everything",
   "format:short": "Shorts",
   "format:long": "Long videos",
-  "kind:tsx": "Code-scene videos",
-  "kind:collage": "Collage videos",
   "kind:ai": "AI videos",
 };
 export const routeScope = (s: unknown): string | null => (typeof s === "string" && Object.hasOwn(SCOPE_LABELS, s) ? s : null);

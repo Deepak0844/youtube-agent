@@ -7,23 +7,22 @@ const api: ModelRow = { id: "00000000-0000-4000-8000-0000000000a1", provider: "a
 const other: ModelRow = { ...api, id: "00000000-0000-4000-8000-0000000000a2", label: "Other" };
 const cc: ModelRow = { id: "00000000-0000-4000-8000-0000000000c1", provider: "claude_code", modelId: "default", label: "Claude Code", baseUrl: null, prices: null, isFree: true, capabilities: { structuredOutput: true, toolUse: false, vision: false, nativeWebSearch: false, contextWindow: 200000 }, enabled: true, endpointKind: "local" };
 
-const everyStageOnApi = { outline: api.id, draft: api.id, build_scene_kit: api.id, build_tsx: api.id, qa_vision: api.id, review_frames: api.id, research: api.id, titles: api.id };
+const everyStageOnApi = { qa_vision: api.id, research: api.id, titles: api.id };
 const base: SwitchInput = { on: true, routes: everyStageOnApi, models: [api, other, cc], local: [], previous: null, claudeCodeId: cc.id };
 
 describe("AI source switch (pure)", () => {
   it("ON routes the text stages and the picture checks Claude Code can do (not tool stages) and remembers what they had", () => {
     const p = planAiSource(base);
     if (!p.ok) throw new Error(p.reason);
-    expect(p.routes).toEqual({ ...everyStageOnApi, outline: cc.id, draft: cc.id, build_scene_kit: cc.id, build_tsx: cc.id, titles: cc.id, comment_replies: cc.id, qa_vision: cc.id, review_frames: cc.id });
-    expect(p.previous).toMatchObject({ outline: api.id, draft: api.id, build_scene_kit: api.id, build_tsx: api.id, titles: api.id, comment_replies: null });
+    expect(p.routes).toEqual({ ...everyStageOnApi, titles: cc.id, comment_replies: cc.id, qa_vision: cc.id });
+    expect(p.previous).toMatchObject({ titles: api.id, qa_vision: api.id, comment_replies: null });
     const text = p.notes.join("\n");
     expect(text).toMatch(/Research and ideas stays on its current model/);
-    expect(text).toMatch(/Draft: .*search-then-write/);
   });
 
   it("ON judges Claude Code as tool-free even if an older catalog row claims tools", () => {
     const p = planAiSource({ ...base, models: [api, other, { ...cc, capabilities: all }] });
-    expect(p.ok && [p.routes.build_tsx, p.routes.research, p.routes.qa_vision]).toEqual([cc.id, api.id, cc.id]);
+    expect(p.ok && [p.routes.titles, p.routes.research, p.routes.qa_vision]).toEqual([cc.id, api.id, cc.id]);
   });
 
   it("ON refuses when already on, without a Claude Code model, or when it is disabled", () => {
@@ -45,14 +44,14 @@ describe("AI source switch (pure)", () => {
   });
 
   it("OFF leaves a stage the owner changed after switching, and unsets one whose model was deleted or disabled (and says so)", () => {
-    const routes = { outline: cc.id, draft: other.id, build_scene_kit: cc.id, titles: cc.id };
-    const previous = { outline: "00000000-0000-4000-8000-0000000000dd", draft: api.id, build_scene_kit: other.id, titles: api.id };
+    const routes = { titles: cc.id, research: other.id, comment_replies: cc.id, qa_vision: cc.id };
+    const previous = { titles: "00000000-0000-4000-8000-0000000000dd", research: api.id, comment_replies: other.id, qa_vision: api.id };
     const off = planAiSource({ ...base, on: false, routes, previous, models: [api, { ...other, enabled: false }, cc] });
     if (!off.ok) throw new Error(off.reason);
-    expect(off.routes).toMatchObject({ outline: null, draft: other.id, build_scene_kit: null, titles: api.id });
-    expect(off.notes.join("\n")).toMatch(/Outline: the model it used before was deleted, so it is now unset/);
-    expect(off.notes.join("\n")).toMatch(/Draft keeps the model you chose/);
-    expect(off.notes.join("\n")).toMatch(/Build, scene kit: the model it used before \(Other\) is disabled/);
+    expect(off.routes).toMatchObject({ titles: null, research: other.id, comment_replies: null, qa_vision: api.id });
+    expect(off.notes.join("\n")).toMatch(/Titles and insights: the model it used before was deleted, so it is now unset/);
+    expect(off.notes.join("\n")).toMatch(/Research and ideas keeps the model you chose/);
+    expect(off.notes.join("\n")).toMatch(/Comment replies: the model it used before \(Other\) is disabled/);
   });
 
   it("OFF refuses when the switch is not on and ignores unknown stages in the remembered set", () => {
@@ -62,22 +61,22 @@ describe("AI source switch (pure)", () => {
   });
 
   it("OFF unsets every stage still on Claude Code, including one routed there by hand before ON, and says so", () => {
-    const routes = { outline: cc.id, titles: cc.id, draft: cc.id };
-    const previous = { outline: cc.id, draft: api.id }; // outline was on Claude Code by hand; titles was never remembered
+    const routes = { qa_vision: cc.id, titles: cc.id, comment_replies: cc.id };
+    const previous = { qa_vision: cc.id, comment_replies: api.id }; // qa_vision was on Claude Code by hand; titles was never remembered
     const off = planAiSource({ ...base, on: false, routes, previous });
     if (!off.ok) throw new Error(off.reason);
-    expect(off.routes).toMatchObject({ outline: null, titles: null, draft: api.id });
+    expect(off.routes).toMatchObject({ qa_vision: null, titles: null, comment_replies: api.id });
     const text = off.notes.join("\n");
-    expect(text).toMatch(/Outline was on Claude Code, which is now off, so it is unset/);
+    expect(text).toMatch(/QA, vision review was on Claude Code, which is now off, so it is unset/);
     expect(text).toMatch(/Titles and insights was on Claude Code/);
   });
 
   it("OFF ignores prototype-looking stage names in a hostile remembered set", () => {
-    const hostile = JSON.parse(`{"constructor":"${api.id}","__proto__":"${api.id}","outline":null}`) as Record<string, string | null>;
-    const off = planAiSource({ ...base, on: false, routes: { outline: cc.id }, previous: hostile });
+    const hostile = JSON.parse(`{"constructor":"${api.id}","__proto__":"${api.id}","titles":null}`) as Record<string, string | null>;
+    const off = planAiSource({ ...base, on: false, routes: { titles: cc.id }, previous: hostile });
     if (!off.ok) throw new Error(off.reason);
-    expect(Object.keys(off.routes).sort()).toEqual(["build_scene_kit", "build_tsx", "comment_replies", "draft", "outline", "qa_vision", "research", "review_frames", "titles"]);
-    expect(off.routes.outline).toBeNull();
+    expect(Object.keys(off.routes).sort()).toEqual(["comment_replies", "qa_vision", "research", "titles"]);
+    expect(off.routes.titles).toBeNull();
   });
 });
 

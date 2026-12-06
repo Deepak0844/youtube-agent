@@ -69,7 +69,6 @@ export interface VideoPage {
   /** A Mango film made from the app, else null. */
   film: FilmPanelData | null;
   /** Plain note when a code-scene video was switched to the scene kit; null otherwise. */
-  kindNote: string | null;
   /** Claude engine usage per step (ADR 0015), only steps that ran on the engine. */
   engineUsage: Array<{ stage: string; line: string }>;
   /** One row per engine run of this video (the Cost tab's Claude engine section), and the sum; empty when the engine never ran. */
@@ -122,7 +121,6 @@ export function frameReviewNote(body: unknown): { text: string; warn: boolean } 
   return null;
 }
 
-export const KIND_NOTE_TSX_FALLBACK = "Custom animation did not pass the safety checks after 3 tries, so the scene kit was used.";
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const asObj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const clip = (s: string, n = 240) => (s.length > n ? s.slice(0, n) + "..." : s);
@@ -214,7 +212,7 @@ async function coverStillUrls(videoId: string, sign: (rel: string) => string | n
 }
 
 export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<VideoPage | null> {
-  const vr = await db.query("select id, topic, language, kind, kind_origin, format, status, created_at, style, caption_style from videos where id = $1", [videoId]);
+  const vr = await db.query("select id, topic, language, kind, format, status, created_at, style, caption_style from videos where id = $1", [videoId]);
   const v = vr.rows[0];
   if (!v) return null;
   const head: VideoHead = { id: v.id, topic: v.topic, language: v.language, kind: v.kind, format: v.format, status: v.status, createdAt: (v.created_at as Date).toISOString(), style: v.style ?? null, captionStyle: v.caption_style ?? null };
@@ -322,7 +320,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
 
   return {
     film: panel,
-    head, kindNote: v.kind_origin === "tsx" ? KIND_NOTE_TSX_FALLBACK : null, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: null, stages, runStatus, hasUpload, uploadStatus, uploadPct, estimates, openGate, script, scriptSuggestion: suggestion,
+    head, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: null, stages, runStatus, hasUpload, uploadStatus, uploadPct, estimates, openGate, script, scriptSuggestion: suggestion,
     beats: beats?.body ?? null,
     evidence: evidence ? { body: evidence.body, fileSrc: sign?.(evidence.filePath) ?? null } : null,
     titles: titles?.body ?? null,

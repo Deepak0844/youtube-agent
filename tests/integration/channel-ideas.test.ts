@@ -94,7 +94,7 @@ describe("research per channel", () => {
   it("uses_the_channels_title_language_description_videos_and_own_competitors_only", async () => {
     await channel("UCa", { title: "Hindi Science", language: "hi", description: "Physics for school kids", fetchedDaysAgo: 1 });
     await channel("UCb", { title: "Other Channel", description: "Cooking", fetchedDaysAgo: 1 });
-    await db.ownerPool.query("insert into videos (format, kind, language, topic, channel_id) values ('short', 'tsx', 'hi', 'Own recent video about gravity', 'UCa')");
+    await db.ownerPool.query("insert into videos (format, kind, language, topic, channel_id) values ('short', 'mango', 'hi', 'Own recent video about gravity', 'UCa')");
     await db.ownerPool.query("insert into research_videos (owner_channel_id, competitor_id, video_id, title, views, published_at) values ('UCa', 'cmpA', 'vA', 'Competitor of A outlier', 9000, now() - interval '3 days'), ('UCb', 'cmpB', 'vB', 'Competitor of B outlier', 9000, now() - interval '3 days')");
     const calls: Call[] = [];
     await run(fake(calls), { channelId: "UCa" });
