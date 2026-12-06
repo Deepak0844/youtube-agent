@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { FILM_STYLES, matchesLook, parseFilmRequest, STYLE_SUITS, stylePoster, stylesFor, suitsShape, filmStyle, hasLookGate, is3d, isBlender, isCartoonWorld } from "@/server/core/film-form";
 import { existsSync } from "node:fs";
+import { isAnimiStyle } from "@/server/animi/jobs";
 import { briefText, PROMPTS } from "@/server/mango/prompts";
 
 const asked = { topic: "How a lock works", size: "1080x1920", seconds: [60, 90], lang: "en", channelId: null, requestId: "0198f2a0-0000-7000-8000-000000000001" };
 
 describe("film styles in the form", () => {
   it("lists the ten picture styles after the first three, in a stable order", () => {
-    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard", "blender-3d", "cartoon-world", "scifi-toon", "isometric-picture-book", "rubber-hose", "crayon-book", "risograph", "urban-sketch", "watercolor", "sketchnote", "stick-explainer", "flat-space-explainer", "cel-anime-80s", "midcentury-toon", "crayon-world", "impasto", "colored-pencil", "paper-lantern", "paper-popup", "shadow-puppet", "ink-wash", "papercut-red", "brick-toy", "tilt-shift", "pixel-rpg", "hd-2d", "chalkboard"]);
+    expect(FILM_STYLES.map((s) => s.id)).toEqual(["iso-infographic", "whiteboard", "blender-3d", "cartoon-world", "scifi-toon", "isometric-picture-book", "rubber-hose", "crayon-book", "risograph", "urban-sketch", "watercolor", "sketchnote", "stick-explainer", "flat-space-explainer", "cel-anime-80s", "midcentury-toon", "crayon-world", "impasto", "colored-pencil", "paper-lantern", "paper-popup", "shadow-puppet", "ink-wash", "papercut-red", "brick-toy", "tilt-shift", "pixel-rpg", "hd-2d", "chalkboard", "clay", "papercraft", "tin", "felt", "cardboard", "wood", "crochet", "fabric"]);
   });
   it("accepts every listed style and refuses an unknown one", () => {
-    for (const s of FILM_STYLES) expect(parseFilmRequest({ ...asked, style: s.id }), s.id).toMatchObject({ ok: true });
+    for (const s of FILM_STYLES) expect(parseFilmRequest({ ...asked, style: s.id, ...(isAnimiStyle(s.id) && { pictureBudgetInr: 600 }) }), s.id).toMatchObject({ ok: true });
     expect(parseFilmRequest({ ...asked, style: "bogus" })).toMatchObject({ ok: false });
   });
   it("every 2D style tells the drawing run where its code is, and the brief names its label", () => {
@@ -39,8 +40,8 @@ describe("which styles suit a script type (a hint)", () => {
   });
   it("a story lists crayon, rubber hose and toon first; a ladder lists the flat and iso styles first; nothing is removed", () => {
     const story = stylesFor("story");
-    expect(story.slice(0, 3).map((s) => s.id).sort()).toEqual(["crayon-book", "rubber-hose", "scifi-toon"]);
-    expect(story.filter((s) => s.suits)).toHaveLength(3);
+    expect(story.slice(0, 7).map((s) => s.id).sort()).toEqual(["clay", "crayon-book", "crochet", "fabric", "felt", "rubber-hose", "scifi-toon"]);
+    expect(story.filter((s) => s.suits)).toHaveLength(7);
     const ladder = stylesFor("ladder");
     expect(ladder.filter((s) => s.suits).map((s) => s.id)).toEqual(expect.arrayContaining(["whiteboard", "sketchnote", "stick-explainer", "flat-space-explainer", "iso-infographic"]));
     expect(ladder[0]!.suits).toBe(true);
@@ -92,5 +93,20 @@ describe("the two 3D looks", () => {
     expect(hasLookGate({ style: "cartoon-world", checkPictures: true })).toBe(true);
     expect(hasLookGate({ style: "whiteboard", checkPictures: true })).toBe(false);
     expect(hasLookGate(undefined)).toBe(false);
+  });
+});
+
+describe("stop-motion looks in the form", () => {
+  const clay = { ...asked, style: "clay" };
+  it("need a picture budget in rupees, English narration, and only they have one", () => {
+    expect(parseFilmRequest(clay)).toMatchObject({ ok: false, message: expect.stringMatching(/picture budget/) });
+    expect(parseFilmRequest({ ...clay, pictureBudgetInr: 600 })).toMatchObject({ ok: true, value: { pictureBudgetInr: 600 } });
+    expect(parseFilmRequest({ ...clay, pictureBudgetInr: 50 })).toMatchObject({ ok: false });
+    expect(parseFilmRequest({ ...clay, pictureBudgetInr: 99999 })).toMatchObject({ ok: false });
+    expect(parseFilmRequest({ ...clay, pictureBudgetInr: 600, lang: "ta" })).toMatchObject({ ok: false, message: expect.stringMatching(/English only/) });
+    expect(parseFilmRequest({ ...asked, style: "watercolor", pictureBudgetInr: 600 })).toMatchObject({ ok: false, message: expect.stringMatching(/Only a stop-motion/) });
+  });
+  it("every one has a sample picture in public/film-styles", () => {
+    for (const id of ["clay", "papercraft", "tin", "felt", "cardboard", "wood", "crochet", "fabric"]) expect(existsSync(`public${stylePoster(id)}`), id).toBe(true);
   });
 });

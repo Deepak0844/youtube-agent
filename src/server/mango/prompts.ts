@@ -1,5 +1,6 @@
 import { SPOKEN_ENGLISH, SPOKEN_TAMIL } from "@/server/core/lang";
 import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type StoryTheme, is3d, isBlender, isCartoonWorld } from "@/server/core/film-form";
+import type { AnimiStyleId } from "@/server/animi/jobs";
 import { SHORT_MAX_S } from "./ladder";
 import { ladderBlock, WORD_CAPTIONS } from "./ladder-packs";
 import { storyRules } from "./story";
@@ -8,6 +9,8 @@ import world from "../../../engine-kit/cartoon-world/catalog.json";
 // What each AI run of a film is asked. The directing rules come only from the guides, given whole: these prompts say the
 // step's task, what to read, and how this app's tools stand in for the guides' commands.
 
+/** The styles drawn as a page of the kit: not a 3D world, not a stop-motion film. */
+type WebStyle = Exclude<FilmStyle, "blender-3d" | "cartoon-world" | AnimiStyleId>;
 export type LadderNiche = "objects" | "tech" | "science-history" | "money";
 export interface FilmHook {
   text: string;
@@ -33,6 +36,8 @@ export interface FilmBrief {
   niche?: LadderNiche;
   /** Kids stories only: the moral the story is built around. */
   theme?: StoryTheme;
+  /** Stop-motion films only: the most, in rupees, the owner allows for the film's pictures. Not shown to the drawing AI. */
+  pictureBudgetInr?: number;
   /** A VoiceStudio profile for this film's narration. Absent: the default voice route. Not shown to the drawing AI. */
   voice?: string;
   hook?: FilmHook;
@@ -112,7 +117,7 @@ export const SOUND_REFERENCE = `The sound library, so you can write mix.py witho
 const OWN_CODE = "The style's drawing code is in ref/style/demo/index.html and the .js (and any .json) files beside it: read the ones this film needs and copy them with copy_from_ref into film/ (keep their names) rather than retyping them; the demo's index.html and main.js show how the page loads them. The demo's fonts are not here: fetch_font the families ref/style/STYLE.md names, and put their credits in film/CREDITS.";
 /** Same, for a style that also keeps code in folders beside its page (engine/, scenes/): copy those with their folder names. */
 const OWN_CODE_DIRS = `${OWN_CODE} Its engine and scene code is in the folders beside them (ref/style/demo/engine/, scenes/, src/ or js/, whichever it has): copy those files too, keeping the folder names.`;
-const ENGINE: Record<Exclude<FilmStyle, "blender-3d" | "cartoon-world">, string> = {
+const ENGINE: Record<WebStyle, string> = {
   "scifi-toon": OWN_CODE,
   "isometric-picture-book": OWN_CODE,
   "rubber-hose": OWN_CODE,
@@ -143,7 +148,7 @@ const ENGINE: Record<Exclude<FilmStyle, "blender-3d" | "cartoon-world">, string>
   whiteboard: "ref/style/demo/engine/wb.js is the style's drawing engine: copy it with copy_from_ref to film/engine/wb.js. Its handwriting is the font ref/style/demo/fonts/EMSTech.json: copy it to film/EMSTech.json and load it with loadFont('tech', 'EMSTech.json'). Put that font's credit from ref/style/demo/CREDITS in film/CREDITS. For the captions, fetch_font Architects Daughter, weight 400.",
 };
 /** What the first drawing run reads, whether that is the sample-frame step or the build. */
-const firstDrawing = (style: Exclude<FilmStyle, "blender-3d" | "cartoon-world"> = "iso-infographic") => `Read in full: ref/guides/TECHNIQUE.md, input/durations.json and input/words.json (the real voice: time the film to it). Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation. You have read DIRECTOR.md and STYLE.md; do not read them again. Now you may read ref/style/DEMO.md and ref/style/demo/ to learn technique, never its story, shots or timings. ${ENGINE[style]}
+const firstDrawing = (style: WebStyle = "iso-infographic") => `Read in full: ref/guides/TECHNIQUE.md, input/durations.json and input/words.json (the real voice: time the film to it). Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation. You have read DIRECTOR.md and STYLE.md; do not read them again. Now you may read ref/style/DEMO.md and ref/style/demo/ to learn technique, never its story, shots or timings. ${ENGINE[style]}
 Do not read the code under ref/core/: what you need of it is in TECHNIQUE.md and here.
 ${SOUND_REFERENCE}
 Before any drawing code, write film/TIMING.md: each shot of the treatment with its start and end in seconds, taken from input/durations.json and input/words.json, so every picture lands on the words that name it. Write one plain line per shot: its start and end, its subject, the subject's share of the frame height, the camera (wide, close or cut open) and the one new part it adds. Plan in this file, not in your head: do not work out coordinates or code until you write that part. Leave film/TREATMENT.md and the lines as approved.`;
@@ -201,14 +206,14 @@ Then write film/TREATMENT.md (DIRECTOR.md section 4, all eight parts), short and
 If input/notes.md exists, the owner sent the last version back: follow the notes.`, shape?.theme);
   },
   look: (style?: FilmStyle, shape?: FilmBrief["shape"]) => is3d(style) ? look3d(style) : `Your task now: prove the look (DIRECTOR.md section 5). Web search is over.
-${firstDrawing(style as Exclude<FilmStyle, "blender-3d" | "cartoon-world"> | undefined)}
+${firstDrawing(style as WebStyle | undefined)}
 ${DRAW_IN_PARTS}
 ${pictureRules(shape)}
 Choose 3 style frames, one of them the signature shot, fix what does not match STYLE.md or the picture rules, and write their times to film/FRAMES.json as [t1, t2, t3]. ${BATCH} Then stop.
 If input/notes.md exists, the owner sent the frames back: follow the notes.`,
   build: (reviewed: boolean, style?: FilmStyle, shape?: FilmBrief["shape"]) => is3d(style) ? build3d(reviewed, style) : `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot.
 ${pictureRules(shape)}` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over.
-${firstDrawing(style as Exclude<FilmStyle, "blender-3d" | "cartoon-world"> | undefined)}
+${firstDrawing(style as WebStyle | undefined)}
 ${DRAW_IN_PARTS}
 ${pictureRules(shape)}${shape === "ladder" ? `\n${WORD_CAPTIONS}` : ""}
 Then, before the full review, look at 3 style frames with still (one of them the signature shot), compare them with ref/style/STYLE.md and ref/style/poster.jpg, fix any cropped, oversized or empty frame, and continue without stopping.`}
