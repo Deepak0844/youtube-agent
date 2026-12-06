@@ -44,6 +44,11 @@ export const FILM_STYLES = [
   { id: "sketchnote", label: "Sketchnote", note: "Visual notes drawn stroke by stroke" },
   { id: "stick-explainer", label: "Stick-figure Explainer", note: "Stick people on a system line" },
   { id: "flat-space-explainer", label: "Scale Zoom Explainer", note: "Flat shapes, changing scale" },
+  { id: "cel-anime-80s", label: "80s Cel Anime", note: "Neon-city anime, hand-painted cels" },
+  { id: "midcentury-toon", label: "50s Flat Cartoon", note: "Flat 1950s classroom-film cartoon" },
+  { id: "crayon-world", label: "Crayon World 3D", note: "3D flight over a crayon-drawn world" },
+  { id: "impasto", label: "Impasto Oil Painting", note: "Thick oil paint in motion" },
+  { id: "colored-pencil", label: "Colored Pencil", note: "Pencil science illustration" },
 ] as const;
 export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
 /** The two 3D looks share one world: Blender draws one, the browser draws the other. */
