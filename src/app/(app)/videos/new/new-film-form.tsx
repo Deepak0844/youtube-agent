@@ -2,7 +2,7 @@
 
 import { useActionState, startTransition, useRef, useState } from "react";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, is3d, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, isWide, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
+import { type FilmSize, FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, is3d, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -61,7 +61,8 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const [shape, setShape] = useState<Shape>("explain");
   const [niche, setNiche] = useState<string>("objects");
   const [length, setLength] = useState<string>(FILM_LENGTHS[0].id);
-  const [size, setSize] = useState<string>(FILM_SIZES[0].id);
+  const [orient, setOrient] = useState<"tall" | "wide">("tall");
+  const [quality, setQuality] = useState<"1080" | "720">("1080");
   const [hooks, setHooks] = useState<HookChoice[]>([]);
   const [hookText, setHookText] = useState("");
   const [hookEn, setHookEn] = useState("");
@@ -124,9 +125,9 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
 
   // What is on offer now: a story alone gets the shortest length, 3D is tall only, and the looks are ordered by script type, then searched.
   const lengths = FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" : true));
-  const sizes = FILM_SIZES.filter((s) => (!three || !isWide(s.id)) && (!stopMotion || s.id === "1080x1920" || s.id === "1920x1080")); // the toolkit draws 1080p only
+  const orientNow = three ? "tall" : orient; // 3D is tall only
+  const sizeNow = (orientNow === "tall" ? (quality === "720" ? "720x1280" : "1080x1920") : quality === "720" ? "1280x720" : "1920x1080") as FilmSize;
   const lengthNow = lengths.some((l) => l.id === length) ? length : FILM_LENGTHS[0].id;
-  const sizeNow = sizes.some((s) => s.id === size) ? size : sizes[0]!.id;
   const ordered = stylesFor(shape);
   const shown = ordered.filter((s) => matchesLook(s, search)).length;
   const current = FILM_STYLES.find((s) => s.id === style)!;
@@ -296,7 +297,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             <dt className="text-muted">Length</dt><dd className="m-0 text-right">{lengths.find((l) => l.id === lengthNow)!.label}</dd>
             <dt className="text-muted">Narration</dt><dd className="m-0 text-right">{FILM_LANGUAGES.find((l) => l.id === lang)?.label}</dd>
             {showVoice ? <><dt className="text-muted">Voice</dt><dd className="m-0 text-right">{voiceName ?? "Default"}</dd></> : null}
-            <dt className="text-muted">Shape</dt><dd className="m-0 text-right">{sizes.find((s) => s.id === sizeNow)!.label}</dd>
+            <dt className="text-muted">Shape</dt><dd className="m-0 text-right">{FILM_SIZES.find((s) => s.id === sizeNow)!.label}</dd>
           </dl>
 
           <div className="flex flex-col gap-2">
@@ -322,11 +323,22 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
               {voiceMisfit ? <p data-testid="film-voice-fit" className="m-0 text-small text-pill-warning-ink">{voiceMisfit.name} is a {voiceMisfit.language} voice. {lang === "ta" ? "Tamil" : "English"} narration may come out wrong; a profile marked Auto is safer.</p> : null}
             </div>
           ) : null}
-          <div className="flex flex-col gap-2">
-            <span id="film-size-label" className="text-small font-medium">Picture shape</span>
-            <div role="radiogroup" aria-labelledby="film-size-label" className="flex flex-wrap gap-2">
-              {sizes.map((s) => <Choice key={s.id} name="size" value={s.id} checked={sizeNow === s.id} onChange={() => setSize(s.id)} className="items-center px-3">{s.label}</Choice>)}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="film-orient">Video type</Label>
+              <select id="film-orient" value={orientNow} onChange={(e) => setOrient(e.target.value as "tall" | "wide")} className={selectClass}>
+                <option value="tall">Short (tall)</option>
+                <option value="wide" disabled={three}>Long video (wide)</option>
+              </select>
             </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="film-quality">Quality</Label>
+              <select id="film-quality" value={quality} onChange={(e) => setQuality(e.target.value as "1080" | "720")} className={selectClass}>
+                <option value="1080">1080p</option>
+                <option value="720">720p</option>
+              </select>
+            </div>
+            <input type="hidden" name="size" value={sizeNow} />
           </div>
 
           <details className="border-t border-rule pt-3">
