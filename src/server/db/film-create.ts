@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import type pg from "pg";
 import { actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
 import { puppetProblem } from "@/server/animi/puppet-for";
@@ -8,13 +11,15 @@ import { approvalReaders } from "@/server/db/approval-readers";
 import type { FilmBrief } from "@/server/mango/prompts";
 import { recordAudit } from "@/server/db/audit";
 import { getClaudeCodeStatus } from "@/server/db/claude-code";
-import { createFilm, type AlsoLang } from "@/server/db/films";
+import { createFilm, loadFilm, type AlsoLang, type FilmSeed } from "@/server/db/films";
 import { loadKeyring } from "@/server/db/master-key";
 import { advanceVideo, type EnqueueOnly } from "@/server/db/pipeline";
 import { film3dProblem } from "@/server/db/worker-film3d";
+import { approvedScript } from "@/server/db/stage-content";
 import { loadEngineSwitch, loadFilmStopInr } from "@/server/db/system-settings";
 import { createVideoRow, type VideoFormat, type VideoLanguage } from "@/server/db/videos";
 import { loadVoiceChoices } from "@/server/db/voice-profiles";
+import { SIDECAR } from "@/server/mango/shape-check";
 import { createVoiceFor } from "@/worker/stages/voice-for";
 
 // SAFETY: the one place a Mango film is started, called only by the New video form. A film row lets the worker spend on
@@ -121,4 +126,57 @@ export async function startFilm(db: pg.Pool, queue: EnqueueOnly, actor: GateActo
     /* best effort: the worker's sweep starts it */
   }
   return { ok: true, videoId };
+}
+
+/**
+ * What a language version starts from: its main film's approved plan, with the sidecar and label texts the finished main film
+ * has in its folder. Null when the main film asks for no other language, or is not a film a language version can be made of.
+ * Read before the owner's approval is written, so the approval's own transaction does only database work.
+ */
+export async function versionSeed(db: pg.Pool, root: string, mainVideoId: string): Promise<FilmSeed | null> {
+  const film = await loadFilm(db, mainVideoId);
+  if (!film || film.also.length === 0 || film.brief.style !== "cartoon-world") return null;
+  const approved = await approvedScript(db, mainVideoId);
+  if (!approved.ok) return null;
+  const { lines, treatment, facts } = approved.script;
+  if (typeof treatment !== "string" || typeof facts !== "string") return null;
+  const dir = path.join(root, "videos", mainVideoId, "mango");
+  const sidecarName = film.brief.shape === "ladder" || film.brief.shape === "story" ? path.basename(SIDECAR[film.brief.shape]) : null;
+  const turns = sidecarName ? await readFile(path.join(dir, sidecarName), "utf8").then((text) => ({ name: sidecarName, text }), () => null) : null;
+  // events.json holds the labels as the finished film shows them (film made before labels were saved there: none, and its labels stay as they are)
+  const events = await readFile(path.join(dir, "events.json"), "utf8").then((t) => JSON.parse(t) as { texts?: Array<{ id?: unknown; text?: unknown }> }, () => ({}) as { texts?: Array<{ id?: unknown; text?: unknown }> });
+  const texts: Record<string, string> = {};
+  for (const t of events.texts ?? []) if (typeof t.id === "string" && typeof t.text === "string") texts[t.id] = t.text;
+  return { lines, treatment, facts, turns, texts };
+}
+
+/**
+ * Makes the language versions a film asked for, in the transaction that approves it (so they are never lost). One per
+ * language, once. Nothing is started here: the caller starts each one after the commit.
+ */
+export async function makeVersions(client: pg.PoolClient, mainVideoId: string, seed: FilmSeed | null): Promise<string[]> {
+  const film = await loadFilm(client, mainVideoId);
+  if (!film || !seed || film.also.length === 0 || film.brief.style !== "cartoon-world") return [];
+  const made: string[] = [];
+  for (const a of film.also) {
+    const connected = a.channelId !== null && (await client.query("select 1 from youtube_channels where channel_id = $1 and status = 'connected'", [a.channelId])).rowCount === 1;
+    // Another language has another voice and another hook, and a language version never stops for test pictures or draws again.
+    const brief: FilmBrief = { ...film.brief, lang: a.lang, source: { videoId: mainVideoId } };
+    delete brief.hook;
+    delete brief.voice;
+    delete brief.checkPictures;
+    // One at a time inside the transaction: a second approval of the same film finds the language already made.
+    await client.query("savepoint version");
+    try {
+      const video = await createVideoRow(client, { format: isWide(brief.size) ? "long" : "short", kind: "mango", language: a.lang, topic: brief.topic, notes: brief.notes ?? null, channelId: connected ? a.channelId : null });
+      await createFilm(client, video.id, brief, film.limitInr, randomUUID(), { sourceVideoId: mainVideoId, seed });
+      await recordAudit(client, "video.created", { videoId: video.id, language: a.lang, kind: "mango", sourceVideoId: mainVideoId });
+      await client.query("release savepoint version");
+      made.push(video.id);
+    } catch (e) {
+      if ((e as { code?: string }).code !== "23505") throw e;
+      await client.query("rollback to savepoint version");
+    }
+  }
+  return made;
 }
