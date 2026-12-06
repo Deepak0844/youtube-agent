@@ -139,7 +139,12 @@ async function publishAndFinish(deps: PostDeps, acct: AcctRef, p: PostRow, attem
   // Published. From here nothing may end as "failed": that would invite a second public post.
   try {
     await touch(deps, p.id, attemptId, ", media_id = $3", [mediaId]);
-    const link = await deps.client.permalink(acct, mediaId).catch(() => "");
+    // Right after publishing Instagram often has no link yet (or the call drops): ask a few times before giving up.
+    let link = "";
+    for (let i = 0; i < 5 && !link; i++) {
+      if (i > 0) await wait(deps.pollMs ?? 10_000);
+      link = await deps.client.permalink(acct, mediaId).catch(() => "");
+    }
     await touch(deps, p.id, attemptId, ", permalink = $3", [link || null]);
     await deps.pool.query(
       "update instagram_posts set state = 'cancelled', reason = 'Already posted to Instagram', updated_at = now() where video_id = $1 and account_id = $2 and id <> $3 and state in ('missed','blocked')",
