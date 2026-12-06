@@ -39,6 +39,13 @@ case "$tool" in
   anchors) python "$T/animi.py" anchors work/cells --prefix "$1" --json "work/anchors_$1.json" --preview "work/cells_$1.jpg" ;;
   live) python "$T/animi.py" live "out/$1.mp4" --out work/liveness.png ;;
   selfcheck) python "$T/selfcheck.py" "out/$1.mp4" --style "$2" ;;
+  credit)
+    # credit <text>: the film's last 3 seconds carry the licence's credit line (a second encode of the picture; no sound yet)
+    name=$(python -c "import json;print(json.load(open('sound.json'))['name'])")
+    dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "out/$name.mp4")
+    mkdir -p work
+    printf '%s' "$1" > work/credit.txt
+    ffmpeg -v error -y -i "out/$name.mp4" -an -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:textfile=work/credit.txt:fontcolor=white:fontsize=min(w/30\\,h/24):box=1:boxcolor=black@0.55:boxborderw=h/90:x=(w-text_w)/2:y=h*0.92-text_h:enable='gte(t,$dur-3)'" -c:v libx264 -crf 16 -preset medium -pix_fmt yuv420p out/credited.mp4 ;;
   # the picture only: the app makes the sound and joins it (its mix.py, the same as every film)
   render) VOICE_STRICT=1 python /opt/animi/voice_stage.py; python tools/film.py ;;
   *) echo "unknown tool" >&2; exit 2 ;;

@@ -1,4 +1,4 @@
-import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { KnownFailure } from "@/server/core/paid-call";
@@ -9,7 +9,7 @@ import type { Drawn } from "@/server/mango/renderer";
 import type { Ffmpeg } from "@/server/mango/tools";
 import type { ContainerRunner } from "@/server/providers/renderer/container-runner";
 import { openRegular } from "@/server/storage/regular-file";
-import { ANIMI_NAME } from "./jobs";
+import { ANIMI_CREDIT, ANIMI_NAME } from "./jobs";
 import { runAnimi } from "./runner";
 
 // The stop-motion film's drawer: the toolkit draws every frame in the sound image (tools/film.py), and the app then makes the sound and
@@ -91,8 +91,13 @@ export function animiRenderer(deps: AnimiRendererDeps) {
           const r = await runAnimi(ctx, { runner: deps.runner, filmDir, job: { tool: "render" }, ...(deps.workerId !== undefined && { workerId: deps.workerId }) });
           const to = path.join(filmDir, "video.mp4");
           // A film with pictures missing is only a draft: no official file is made. The AI is told what the toolkit said.
-          await copyFile(out, to).catch(() => {
-            throw new KnownFailure(`The toolkit made no film (out/${name}.mp4): it may still be a draft with pictures missing. It said: ${r.tail.slice(-6).join(" | ")}`.slice(0, 900));
+          if (!(await lstat(out).catch(() => null))?.isFile()) throw new KnownFailure(`The toolkit made no film (out/${name}.mp4): it may still be a draft with pictures missing. It said: ${r.tail.slice(-6).join(" | ")}`.slice(0, 900));
+          // The licence's credit line goes on every film, whatever the AI wrote: the app adds it, never the AI.
+          const credited = path.join(filmDir, "out", "credited.mp4");
+          await rm(credited, { force: true });
+          await runAnimi(ctx, { runner: deps.runner, filmDir, job: { tool: "credit", text: ANIMI_CREDIT }, ...(deps.workerId !== undefined && { workerId: deps.workerId }) });
+          await copyFile(credited, to).catch(() => {
+            throw new KnownFailure("The credit line could not be added to the film.");
           });
           return drawn(["video.mp4"], 0, r.tail);
         }

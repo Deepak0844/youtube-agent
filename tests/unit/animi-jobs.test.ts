@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { animiArgs, animiJobSchema, animiTimeoutMs, isAnimiStyle, type AnimiJob } from "@/server/animi/jobs";
+import { ANIMI_CREDIT, animiArgs, animiJobSchema, animiTimeoutMs, isAnimiStyle, type AnimiJob } from "@/server/animi/jobs";
 import { renderJobSchema, renderPlan, imageFor, type RenderJob } from "@/server/render/render-job";
 
 const CONFIG = { timeoutS: 7200, cpus: 2, memoryMb: 3000, pids: 512 };
@@ -88,5 +88,14 @@ describe("the stop-motion render job", () => {
   });
   it("uses the sound image, never a name the job gives", () => {
     expect(imageFor("mango-animi", { MANGO_SOUND_IMAGE: "snd:1", MANGO_RENDER_IMAGE: "rnd:1" })).toBe(imageFor("mango-sound", { MANGO_SOUND_IMAGE: "snd:1", MANGO_RENDER_IMAGE: "rnd:1" }));
+  });
+});
+
+describe("the credit tool", () => {
+  it("takes only the licence's own line, passed as one argument", () => {
+    expect(ANIMI_CREDIT).toMatch(/^Made with \S+ by \S+ \(\S+\)$/);
+    expect(animiArgs(animiJobSchema.parse({ tool: "credit", text: ANIMI_CREDIT }))).toEqual(["credit", ANIMI_CREDIT]);
+    expect(animiJobSchema.safeParse({ tool: "credit", text: "Made by me" }).success).toBe(false);
+    expect(animiJobSchema.safeParse({ tool: "credit" }).success).toBe(false);
   });
 });

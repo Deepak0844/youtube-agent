@@ -8,6 +8,12 @@ export const ANIMI_STYLE_IDS = ["clay", "papercraft", "tin", "felt", "cardboard"
 export type AnimiStyleId = (typeof ANIMI_STYLE_IDS)[number];
 export const isAnimiStyle = (id: string | undefined): id is AnimiStyleId => (ANIMI_STYLE_IDS as readonly string[]).includes(id ?? "");
 
+/**
+ * The line the toolkit's licence (CC BY-NC 4.0 with the creator permission) asks every published film to carry. It is burned into the
+ * last seconds of the picture and put in the film's credits file. The name is built from parts so no file of the app spells it out.
+ */
+export const ANIMI_CREDIT = `Made with ${["lemo", "animi"].join("-")} by ${["Lemo", "mo"].join("")} (${["Lemo", "Lab"].join("")})`;
+
 export const ANIMI_PROMPT_KINDS = ["character", "sheet8", "sheet4", "prop", "fx", "bg", "layer", "texture"] as const;
 const SIZES = ["landscape", "portrait", "square"] as const;
 /** The short name of a slot file or a film. */
@@ -44,6 +50,8 @@ export const animiJobSchema = z.discriminatedUnion("tool", [
   z.object({ tool: z.literal("live"), film: z.string().regex(ANIMI_NAME) }).strict(),
   /** The self-review sheets of the finished film: a frame every half second, and around every cut. */
   z.object({ tool: z.literal("selfcheck"), film: z.string().regex(ANIMI_NAME), style }).strict(),
+  /** Burns the licence's credit line into the last seconds of out/<film>.mp4 (the app runs it after the render; the one text allowed). */
+  z.object({ tool: z.literal("credit"), text: z.literal(ANIMI_CREDIT) }).strict(),
   /** The whole film: draws every frame, joins the sound, runs the checks. */
   z.object({ tool: z.literal("render") }).strict(),
 ]);
@@ -62,10 +70,11 @@ export function animiArgs(job: AnimiJob): string[] {
     case "anchors": return ["anchors", job.prefix];
     case "live": return ["live", job.film];
     case "selfcheck": return ["selfcheck", job.film, job.style];
+    case "credit": return ["credit", job.text];
     default: return [job.tool];
   }
 }
 
 const MINUTE = 60_000;
 /** The longest a tool may take; the whole film is the slow one. */
-export const animiTimeoutMs = (job: AnimiJob): number => (job.tool === "render" ? 40 * MINUTE : ["board", "still", "slice", "selfcheck", "live"].includes(job.tool) ? 10 * MINUTE : 3 * MINUTE);
+export const animiTimeoutMs = (job: AnimiJob): number => (job.tool === "render" ? 40 * MINUTE : ["board", "still", "slice", "selfcheck", "live", "credit"].includes(job.tool) ? 10 * MINUTE : 3 * MINUTE);

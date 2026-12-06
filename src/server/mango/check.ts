@@ -30,6 +30,8 @@ export interface CheckDeps {
   approvedLines?: readonly FilmLine[];
   /** Limits for copying the AI's folder to the film folder, where the default is too small (a stop-motion film holds many pictures). */
   sync?: Parameters<typeof syncFilm>[2];
+  /** Lines added to the film's credits file (a toolkit's licence asks for its name). */
+  credits?: readonly string[];
   /** Lays the channel's watermark on the finished file. Absent = the channel has none. */
   stamp?(file: string): Promise<void>;
   /** What the studio's final Check would block in the finished file: the AI's fix round has to hear of it. */
@@ -149,7 +151,7 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
   const treatment = await readPlain(path.join(d.filmDir, "TREATMENT.md"));
   if (treatment !== null) await writeFile(path.join(d.outDir, "TREATMENT.md"), treatment);
   const fontCredits = await Promise.all((await readdir(path.join(d.filmDir, "fonts")).catch(() => [])).filter((f) => /^CREDITS-[A-Za-z0-9]+\.txt$/.test(f)).sort().map((f) => readPlain(path.join(d.filmDir, "fonts", f))));
-  await writeFile(path.join(d.outDir, "CREDITS"), [(await readPlain(path.join(d.filmDir, "CREDITS"))) ?? "", ...fontCredits.filter((c): c is string => !!c)].join("\n").trim() + "\n");
+  await writeFile(path.join(d.outDir, "CREDITS"), [(await readPlain(path.join(d.filmDir, "CREDITS"))) ?? "", ...fontCredits.filter((c): c is string => !!c), ...(d.credits ?? [])].join("\n").trim() + "\n");
   try {
     const t = Math.round(dur * 0.35 * 10) / 10;
     const poster = (await job({ kind: "stills", times: [t] })).files[0];

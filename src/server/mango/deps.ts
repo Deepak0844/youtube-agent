@@ -25,7 +25,7 @@ import { createTranscriberFor } from "@/worker/stages/stt-for";
 import { animiRenderer } from "@/server/animi/renderer";
 import { animiSeeds } from "@/server/animi/seeds";
 import { imageTools, type ImageToolDeps } from "@/server/animi/image-tool";
-import { isAnimiStyle, type AnimiStyleId } from "@/server/animi/jobs";
+import { ANIMI_CREDIT, isAnimiStyle, type AnimiStyleId } from "@/server/animi/jobs";
 import { MAX_REFS, type PuppetImageProvider } from "@/server/animi/puppet-image";
 import { puppetFor } from "@/server/animi/puppet-for";
 import { animiTools, SYNC as ANIMI_SYNC } from "@/server/animi/tools";
@@ -292,7 +292,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       const format = isWide(brief.size) ? "long" : "short";
       const mark = await loadWatermarkForVideo(db, videoId);
       return renderAndCheck({
-        ...(animi && { sync: ANIMI_SYNC }),
+        ...(animi && { sync: ANIMI_SYNC, credits: [ANIMI_CREDIT, "Stop-motion toolkit licence: CC BY-NC 4.0, personal channel use only."] }),
         ...(mark && { stamp: (file: string) => stampWatermark({ file, mark, frame: frameOf(brief.size), tmpDir: ctx.attemptDir, ffmpeg: ffmpegRunner(ctx, undefined, 600_000) }) }),
         ...(a.approvedLines && { approvedLines: a.approvedLines }),
         blocking: (file) => mangoBlocking(file, { signal: ctx.signal, storageRoot: root, attemptDir: ctx.attemptDir, size: brief.size }, ctx.config.qa, format), ctx, renderer, videoId, filmDir, workDir, outDir, size: brief.size, seconds: brief.seconds, lang: brief.lang, narration: lines.map((l) => l.say ?? l.text).join(" "), transcriber: await transcriber(), ffmpeg });
