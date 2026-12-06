@@ -6,6 +6,8 @@ import { shapeProblems, SIDECAR } from "./shape-check";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
 import { briefText, PROMPTS as MANGO_PROMPTS, type FilmBrief } from "./prompts";
+import type { FilmSeed } from "@/server/db/films";
+import { parseLabels, translationProblems } from "./translation-check";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
 
 // The order of a film: research and treatment (owner), voice, sample frames (owner, only if asked for), build, render and
@@ -35,6 +37,12 @@ export interface FilmDeps {
   /** A file the AI wrote (path relative to its work folder), or null. */
   readWork(rel: string): Promise<string | null>;
   voice(lines: FilmLine[]): Promise<Voiced>;
+  /** A language version only: what its main film was approved with. */
+  seed?: FilmSeed | null;
+  /** A language version only: puts the main film's facts, plan and sidecar into film/ once its lines are translated. */
+  useSeed?(): Promise<void>;
+  /** A language version only: brings the main film's drawing over, and moves its time and labels to the new voice (no AI). */
+  retime?(durations: Record<string, number>): Promise<void>;
   /** Draws the sample frames for the owner to look at; returns their files. */
   frames(times: number[]): Promise<string[]>;
   render(): Promise<{ finalPath: string; failures: string[] }>;
@@ -49,7 +57,7 @@ export interface FilmState {
   brief: FilmBrief;
   /** The shape problems (ladder or story) a repair run is working on. Set only while that run is open, so a stopped repair resumes as a repair. */
   shapeFix?: string[];
-  done: Array<"treatment" | "voice" | "look" | "build" | "render">;
+  done: Array<"treatment" | "voice" | "look" | "build" | "retime" | "render">;
   gate: { id: Gate; files: string[] } | null;
   /** The owner's words for the next run. */
   notes: string | null;
@@ -103,12 +111,13 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   const inputs = (): Record<string, string> => ({
     "brief.md": briefText(s.brief),
     ...(s.voice ? { "durations.json": JSON.stringify(s.voice.durations), "words.json": JSON.stringify(s.voice.words) } : {}),
+    ...(s.brief.source && deps.seed ? { "source-lines.json": JSON.stringify(deps.seed.lines), "source-texts.json": JSON.stringify(deps.seed.texts), "source-treatment.md": deps.seed.treatment } : {}),
     ...(s.notes ? { "notes.md": s.notes } : {}),
     ...(s.checks?.length ? { "checks.md": s.checks.map((c) => `- ${c}`).join("\n") } : {}),
   });
 
   /** One AI run in the film's session: the first one starts it, every later one continues it. */
-  const ai = async (step: AiStep, task: string) => {
+  const ai = async (step: AiStep, task: string, o: { search?: boolean } = {}) => {
     const resume = s.session !== undefined;
     const session = { id: s.session ?? deps.newId(), resume };
     const interrupted = s.open === step;
@@ -119,7 +128,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
     const asked = !resume && step !== "treatment" ? `${PROMPTS.here(s.brief.style)}\n\n${PROMPTS.reread}\n\n${task}` : task;
     // Only the film's first run starts from an empty folder: every later one needs the files the earlier runs wrote.
-    const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: step === "treatment", inputs: inputs(), keepWork: resume || step !== "treatment" });
+    const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: o.search ?? step === "treatment", inputs: inputs(), keepWork: resume || step !== "treatment" });
     // Refused before anything started (the film is over its limit): nothing changed, so the open step and its session stay
     // as they were and the next try still carries on where the cut-off run stopped.
     if (!r.ok && !r.limit && r.notStarted) {
@@ -178,8 +187,30 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     await deps.save(s);
   };
 
+  // A language version has the main film's pictures: it translates the narration and labels, voices them, and moves the
+  // main film's time to the new voice. It never researches, never draws, and has no fix round (the voice set the length).
+  const version = s.brief.source ? s.brief.source : null;
+  if (version && !deps.seed) return { status: "failed", message: "This language film has no plan to start from. Start it again from its main film." };
+
   try {
-    if (!s.done.includes("treatment")) {
+    if (version && !s.done.includes("treatment")) {
+      const seed = deps.seed!;
+      const check = async (): Promise<string[]> => {
+        const labels = parseLabels(await need("film/labels.json"));
+        if (!labels) return ["film/labels.json must be an object of label id to words, each at most 200 characters."];
+        return translationProblems(parseLines(JSON.stringify(seed.lines)), parseLines(await need("film/lines.json")), seed.texts, labels);
+      };
+      await ai("treatment", MANGO_PROMPTS.translate(s.brief), { search: false });
+      let problems = await check();
+      if (problems.length) {
+        await ai("treatment", MANGO_PROMPTS.translateFix(problems), { search: false });
+        problems = await check();
+      }
+      if (problems.length) throw new Stop({ status: "failed", message: problems.join(" ").slice(0, 900) });
+      await deps.useSeed!();
+      await wait("treatment", ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json", "film/labels.json"]);
+    }
+    if (!version && !s.done.includes("treatment")) {
       // s.shapeFix is set once the plan has failed its shape check (a repair is open or failed): Retry repairs again, at most one
       // repair per try, and never researches again.
       if (!s.shapeFix) {
@@ -214,7 +245,11 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       s.voice = { durations: v.durations, words: v.words };
       await finish("voice");
     }
-    if (s.reviewFrames && !animi && !s.done.includes("look")) {
+    if (version && !s.done.includes("retime")) {
+      await deps.retime!(s.voice!.durations);
+      await finish("retime");
+    }
+    if (s.reviewFrames && !animi && !version && !s.done.includes("look")) {
       await drawingSession("look");
       await ai("look", PROMPTS.look(s.brief.style, s.brief.shape));
       let times: unknown;
@@ -222,14 +257,14 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       if (!Array.isArray(times) || times.length < 1 || times.length > 6 || !times.every((t) => typeof t === "number" && t >= 0 && t <= 600)) throw new Stop({ status: "failed", message: "film/FRAMES.json must list 1 to 6 times in seconds." });
       await wait("look", await deps.frames(times as number[]));
     }
-    if (!s.done.includes("build")) {
+    if (!version && !s.done.includes("build")) {
       await drawingSession("build");
       await ai("build", PROMPTS.build(s.reviewFrames, s.brief.style, s.brief.shape));
       await finish("build");
     }
     if (!s.done.includes("render")) {
       if (s.checks === null) await render();
-      if (s.checks!.length > 0 && !s.fixed) {
+      if (s.checks!.length > 0 && !s.fixed && !version) {
         await ai("fix", PROMPTS.fix());
         s.fixed = true;
         await deps.save(s);

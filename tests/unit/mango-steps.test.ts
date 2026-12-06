@@ -356,3 +356,90 @@ describe("runFilm: story shape", () => {
   });
 });
 
+describe("runFilm: a language version", () => {
+  const sibling: FilmBrief = { ...brief, lang: "ta", source: { videoId: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e00" } };
+  const seed = { lines: [{ id: "n01", text: "Hi." }], treatment: "# T", facts: "- f", turns: null, texts: { tap: "Tap" } };
+  const version = (files: Record<string, string> = {}) => {
+    const w = world({ files: { "film/lines.json": '[{"id":"n01","text":"வணக்கம்."}]', "film/labels.json": '{"tap":"குழாய்"}', ...files } });
+    const log: string[] = [];
+    const voice = w.deps.voice;
+    const render = w.deps.render;
+    w.deps.voice = async (lines) => (log.push("voice"), voice(lines));
+    w.deps.render = async () => (log.push("render"), render());
+    w.deps.seed = seed;
+    w.deps.useSeed = async () => void log.push("seed");
+    w.deps.retime = async (durations) => void log.push(`retime ${JSON.stringify(durations)}`);
+    return { ...w, log };
+  };
+
+  it("translates the main film's lines and labels without searching, then stops for the owner", async () => {
+    const w = version();
+    const s = newFilmState(sibling);
+    expect(await runFilm(w.deps, s)).toEqual({ status: "waiting", gate: "treatment", files: ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json", "film/labels.json"] });
+    expect(steps(w.runs)).toEqual(["treatment"]);
+    expect(w.runs[0]).toMatchObject({ search: false });
+    expect(w.runs[0]!.prompt).toContain("input/source-lines.json");
+    expect(w.runs[0]!.prompt).not.toContain("WebSearch");
+    expect(JSON.parse(w.runs[0]!.inputs["source-lines.json"]!)).toEqual(seed.lines);
+    expect(JSON.parse(w.runs[0]!.inputs["source-texts.json"]!)).toEqual(seed.texts);
+    expect(w.runs[0]!.inputs["source-treatment.md"]).toBe("# T");
+    expect(Object.keys(w.runs[0]!.inputs).every((n) => /^[a-z0-9][a-z0-9_.-]{0,60}\.(json|md|txt)$/.test(n))).toBe(true);
+    expect(w.log).toEqual(["seed"]);
+  });
+
+  it("after approval it voices, retimes to the new voice and renders, with no more AI and no fix round", async () => {
+    const w = version();
+    const s = newFilmState(sibling);
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "done", finalPath: "final.mp4" });
+    expect(steps(w.runs)).toEqual(["treatment"]);
+    expect(w.log).toEqual(["seed", "voice", 'retime {"n01":2}', "render"]);
+    expect(s.done).toEqual(["treatment", "voice", "retime", "render"]);
+  });
+
+  it("does not give a failed check a fix round: the voice decided the length, not the drawing", async () => {
+    const w = version();
+    w.deps.render = async () => ({ finalPath: "final.mp4", failures: ["too quiet: -20 LUFS"] });
+    const s = newFilmState(sibling);
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "done", failures: ["too quiet: -20 LUFS"] });
+    expect(steps(w.runs)).toEqual(["treatment"]);
+  });
+
+  it("asks once for a repair when a line or label id is not kept, then fails if it is still wrong", async () => {
+    const w = version({ "film/lines.json": '[{"id":"n09","text":"x"}]' });
+    const s = newFilmState(sibling);
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "failed", message: expect.stringContaining("The lines must be exactly n01 in this order; you wrote n09.") });
+    expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
+    expect(w.runs[1]).toMatchObject({ search: false, session: { resume: true } });
+    expect(w.runs[1]!.prompt).toContain("The lines must be exactly n01");
+    expect(w.log).toEqual([]);
+  });
+
+  it("goes on when the repair puts it right", async () => {
+    const w = version({ "film/labels.json": '{"other":"x"}' });
+    w.deps.ai = async (r) => {
+      w.runs.push(structuredClone({ ...r }));
+      if (w.runs.length === 2) w.files["film/labels.json"] = '{"tap":"குழாய்"}';
+      return { ok: true, usd: 0.5, usage: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheCreationTokens: 4, costUsdEquiv: 0.5 }, turns: 5 };
+    };
+    expect(await runFilm(w.deps, newFilmState(sibling))).toMatchObject({ status: "waiting", gate: "treatment" });
+    expect(steps(w.runs)).toEqual(["treatment", "treatment"]);
+  });
+
+  it("says plainly when it has no main film's plan to start from", async () => {
+    const w = version();
+    w.deps.seed = null;
+    expect(await runFilm(w.deps, newFilmState(sibling))).toMatchObject({ status: "failed", message: expect.stringContaining("no plan to start from") });
+    expect(w.runs).toEqual([]);
+  });
+
+  it("an ordinary film never searches less, retimes or reads a seed", async () => {
+    const w = world();
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    expect(w.runs.map((r) => r.search)).toEqual([true, false]);
+    expect(s.done).toEqual(["treatment", "voice", "build", "render"]);
+  });
+});
