@@ -60,7 +60,6 @@ jobs:
           node engine-kit/mango/node_modules/playwright-core/cli.js install --with-deps chromium-headless-shell
       - name: Build sandbox images
         run: |
-          npm run image:render
           npm run image:egress-proxy
           npm run image:mango-sound
           npm run image:mango-render

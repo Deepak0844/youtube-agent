@@ -1,6 +1,6 @@
-# Vendored fonts for the render image
+# Vendored fonts for the film drawing image
 
-All files are licensed under the SIL Open Font License 1.1 (see the matching OFL-*.txt). They are copied into the image at build time; nothing is fetched at runtime. Replaces `@remotion/google-fonts`. Source repo: https://github.com/google/fonts (path `ofl/<family>/`).
+All files are licensed under the SIL Open Font License 1.1 (see the matching OFL-*.txt). They are copied into the image at build time; nothing is fetched at runtime. Source repo: https://github.com/google/fonts (path `ofl/<family>/`).
 
 | File | Family | Source URL | Licence |
 |---|---|---|---|
@@ -30,6 +30,6 @@ All files are licensed under the SIL Open Font License 1.1 (see the matching OFL
 
 Brand families come from the old project's fonts.ts (Space Grotesk display, Inter body, JetBrains Mono mono, Spectral serif, Source Serif 4 editorial). Indic fallbacks are the Noto Sans families named in its INDIC_FALLBACK. Variable fonts are used where upstream ships only a variable file; Spectral is static upstream.
 
-Style fonts (Archivo Black, Fraunces, IBM Plex Sans/Mono, Noto Serif, Poppins) serve the ten video styles in remotion/kit/presets.ts. Static files carry only the weights used (Poppins 600/800, Plex Mono 400/500); Noto Serif has no static file upstream, so the variable one (about 1.9 MB) is used.
+Style fonts (Archivo Black, Fraunces, IBM Plex Sans/Mono, Noto Serif, Poppins) served the ten old video styles (removed with Remotion, 2026-12-06); they stay installed for film pages. Static files carry only the weights used (Poppins 600/800, Plex Mono 400/500); Noto Serif has no static file upstream, so the variable one (about 1.9 MB) is used.
 
 Cartoon styles (Anton, Bangers, Nunito, Fraunces italic) serve the `yt-toon` kit (cartoon-shorts, 2026-11-24); the render image has no network, so they are installed here.

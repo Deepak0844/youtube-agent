@@ -22,17 +22,17 @@ describe("the sound job", () => {
     expect(p.timeoutMs).toBe(30 * 60_000);
   });
   it("never mounts a kit folder over its tools", () => {
-    expect(renderPlan(job(), { ...at, kitDir: "/repo/remotion/kit" }).args.join(" ")).not.toContain("/repo/remotion/kit");
+    expect(renderPlan(job(), at).args.join(" ")).not.toContain("/opt/render/kit");
   });
   it("needs its settings and takes no others", () => {
     expect(renderJobSchema.safeParse(job()).success).toBe(true);
     for (const sound of [undefined, { fps: 60, grain: 2 }, { fps: 24, grain: 9 }, { fps: 24, grain: 0, cmd: "x" }]) {
       expect(renderJobSchema.safeParse({ ...job(), sound }).success, JSON.stringify(sound)).toBe(false);
     }
-    expect(renderJobSchema.safeParse(job({ kind: "thumbnail" })).success).toBe(false); // sound settings belong to the sound job only
+    expect(renderJobSchema.safeParse(job({ kind: "mango-render" })).success).toBe(false); // sound settings belong to the sound job only
   });
   it("has its own image, chosen by the one who runs it", () => {
-    expect(imageFor("thumbnail", {})).toBe("ytstudio-render:dev");
+    expect(imageFor("mango-render", {})).toBe("ytstudio-mango-render:dev");
     expect(imageFor("mango-sound", {})).toBe("ytstudio-mango-sound:dev");
     expect(imageFor("mango-sound", { MANGO_SOUND_IMAGE: "reg.example/s:1" })).toBe("reg.example/s:1");
     expect(() => imageFor("mango-sound", { MANGO_SOUND_IMAGE: "--privileged" })).toThrow();

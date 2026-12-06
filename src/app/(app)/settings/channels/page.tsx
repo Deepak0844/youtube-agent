@@ -7,7 +7,6 @@ import { listWatermarks } from "@/server/db/watermark";
 import { listAccounts } from "@/server/db/youtube-channels";
 import { Button } from "@/ui/primitives/button";
 import { Pill } from "@/ui/primitives/pill";
-import { PRESETS, STYLE_IDS } from "../../../../../remotion/kit/presets";
 import { LANGUAGE_ORDER, LANGUAGE_WORDS } from "@/server/core/videos-view";
 import { Input } from "@/ui/primitives/input";
 import { Label } from "@/ui/primitives/label";
@@ -138,13 +137,6 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/chan
                           <Label htmlFor={`cat-${c.id}`}>YouTube category number</Label>
                           <Input id={`cat-${c.id}`} name="categoryId" type="number" inputMode="numeric" min={1} max={99} step={1} required defaultValue={c.settings.categoryId} />
                           <span className="text-small text-faint">27 is Education.</span>
-                        </div>
-                        <div className="flex flex-col gap-2 sm:col-span-2">
-                          <Label htmlFor={`style-${c.id}`}>Default style for new videos</Label>
-                          <select id={`style-${c.id}`} name="defaultStyle" defaultValue={c.settings.defaultStyle ?? ""} className="min-h-11 rounded-card border border-control bg-surface px-3 text-body">
-                            <option value="">No default</option>
-                            {STYLE_IDS.map((id) => <option key={id} value={id}>{PRESETS[id].label}</option>)}
-                          </select>
                         </div>
                       </div>
                       <fieldset className="flex flex-col gap-1">

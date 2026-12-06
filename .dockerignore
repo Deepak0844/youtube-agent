@@ -1,4 +1,4 @@
-# Build context for every infra/Dockerfile.* (the context is the repo root). Keep what they COPY: remotion/kit, infra/, package*.json, src/.
+# Build context for every infra/Dockerfile.* (the context is the repo root). Keep what they COPY: infra/, engine-kit/, package*.json, src/.
 node_modules
 helper/node_modules
 .next

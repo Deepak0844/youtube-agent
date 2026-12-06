@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState } from "react";
-import { CAPTION_STYLE_IDS, STYLE_IDS } from "../../../../../remotion/kit/presets";
 import { LANGUAGE_ORDER, LANGUAGE_WORDS } from "@/server/core/videos-view";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
@@ -11,7 +10,6 @@ import { createSeriesAction, type SeriesFormState } from "../actions";
 
 const selectClass = cn("w-full rounded-control border border-control bg-surface px-4 text-body text-text", control, fade, focusRing);
 const areaClass = cn("w-full rounded-control border border-control bg-surface px-4 py-2 text-body text-text", control, fade, focusRing);
-const words = (id: string) => id.replace(/_/g, " ");
 
 export function NewSeriesForm({ channels }: { channels: ReadonlyArray<{ channelId: string; title: string }> }) {
   const [state, run, pending] = useActionState<SeriesFormState, FormData>(createSeriesAction, {});
@@ -48,24 +46,6 @@ export function NewSeriesForm({ channels }: { channels: ReadonlyArray<{ channelI
           <option value="short">Shorts only</option>
           <option value="long">Long videos only (starting them comes later)</option>
           <option value="mixed">Mixed</option>
-        </select>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="series-style">Look (optional)</Label>
-        <select id="series-style" name="style" defaultValue="" className={selectClass}>
-          <option value="">Default look</option>
-          {STYLE_IDS.map((s) => (
-            <option key={s} value={s}>{words(s)}</option>
-          ))}
-        </select>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="series-caption">Caption style (optional)</Label>
-        <select id="series-caption" name="captionStyle" defaultValue="" className={selectClass}>
-          <option value="">Default captions</option>
-          {CAPTION_STYLE_IDS.map((s) => (
-            <option key={s} value={s}>{words(s)}</option>
-          ))}
         </select>
       </div>
       <div className="flex flex-col gap-2">

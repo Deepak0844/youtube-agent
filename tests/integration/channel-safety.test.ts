@@ -266,14 +266,14 @@ describe("per-channel upload limits", () => {
 });
 
 describe("only the owner session changes channel switches", () => {
-  const input = { production: false, allowPublic: true, madeForKids: false, synthetic: true, maxUploadsPerDay: 3, minHoursBetweenUploads: 4, language: "hi", categoryId: 27, defaultStyle: "kinetic_type" as const };
+  const input = { production: false, allowPublic: true, madeForKids: false, synthetic: true, maxUploadsPerDay: 3, minHoursBetweenUploads: 4, language: "hi", categoryId: 27 };
   it("a session saves and the change is audited; a token, system or malformed actor changes nothing", async () => {
     const id = await channel();
     const sessionId = await newSession();
     const r = await saveChannelSettings(db.pool, id, input, { kind: "session", sessionId });
     expect(r).toMatchObject({ ok: true });
     const row = (await db.pool.query("select * from youtube_channels where id = $1", [id])).rows[0];
-    expect(row).toMatchObject({ allow_public: true, synthetic_disclosure_default: true, max_uploads_per_day: 3, min_hours_between_uploads: 4, default_language: "hi", default_style: "kinetic_type" });
+    expect(row).toMatchObject({ allow_public: true, synthetic_disclosure_default: true, max_uploads_per_day: 3, min_hours_between_uploads: 4, default_language: "hi" });
     const a = (await audits("youtube.channel_settings_changed")).at(-1)!;
     expect(a.detail.changes.allowPublic).toEqual({ from: false, to: true });
 
@@ -284,10 +284,10 @@ describe("only the owner session changes channel switches", () => {
     expect((await db.pool.query("select allow_public, production from youtube_channels where id = $1", [id])).rows[0]).toEqual({ allow_public: true, production: false });
     expect(await audits("youtube.channel_settings_changed")).toHaveLength(1);
   });
-  it("refuses a bad style or number and leaves the row alone", async () => {
+  it("refuses the removed style field, a bad number or language, and leaves the row alone", async () => {
     const id = await channel();
     const actor = { kind: "session", sessionId: await newSession() } as const;
-    for (const bad of [{ ...input, defaultStyle: "not_a_style" }, { ...input, maxUploadsPerDay: -1 }, { ...input, language: "English" }, { ...input, madeForKids: undefined }]) {
+    for (const bad of [{ ...input, defaultStyle: "kinetic_type" } as typeof input, { ...input, maxUploadsPerDay: -1 }, { ...input, language: "English" }, { ...input, madeForKids: undefined }]) {
       expect(await saveChannelSettings(db.pool, id, bad, actor)).toMatchObject({ ok: false });
     }
     expect((await db.pool.query("select max_uploads_per_day from youtube_channels where id = $1", [id])).rows[0].max_uploads_per_day).toBe(2);
