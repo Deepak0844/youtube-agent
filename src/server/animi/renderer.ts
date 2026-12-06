@@ -1,6 +1,7 @@
 import { copyFile, lstat, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { is720, isWide, type FilmSize } from "@/server/core/film-form";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import { filmDirOf } from "@/server/mango/film-folder";
@@ -102,12 +103,21 @@ export function animiRenderer(deps: AnimiRendererDeps) {
           await copyFile(credited, to).catch(() => {
             throw new KnownFailure("The credit line could not be added to the film.");
           });
-          // The toolkit draws 1080x1920, 1920x1080 or 1080x1080 whatever the brief asks: a film of another shape is the AI's to fix (init --size).
+          // The toolkit draws 1080x1920 or 1920x1080 whatever the brief asks: a film of another shape is the AI's to fix (init --size).
+          // A 720p brief is drawn at 1080p and scaled down here, before the sound is joined.
+          const small = is720(req.size as FilmSize);
+          const want = small ? (isWide(req.size as FilmSize) ? "1920x1080" : "1080x1920") : req.size;
           const shown = await deps.ffmpeg(["-i", to, "-frames:v", "1", "-f", "null", "-"]);
           const got = /Video:.*?, (\d{3,4})x(\d{3,4})/.exec(shown);
-          if (got && `${got[1]}x${got[2]}` !== req.size) {
-            const wide = Number(req.size.split("x")[0]) > Number(req.size.split("x")[1]);
-            throw new KnownFailure(`The film is ${got[1]}x${got[2]} but the brief is ${req.size}: run the animi tool init again with size ${wide ? "landscape" : "portrait"} (never square), then render again.`);
+          if (got && `${got[1]}x${got[2]}` !== want) {
+            const wide = Number(want.split("x")[0]) > Number(want.split("x")[1]);
+            throw new KnownFailure(`The film is ${got[1]}x${got[2]} but the brief is ${want}: run the animi tool init again with size ${wide ? "landscape" : "portrait"} (never square), then render again.`);
+          }
+          if (small) {
+            const scaled = path.join(filmDir, "out", "scaled.mp4");
+            await rm(scaled, { force: true });
+            await deps.ffmpeg(["-y", "-v", "error", "-i", to, "-vf", `scale=${req.size.replace("x", ":")}:flags=lanczos`, "-c:v", "libx264", "-crf", "16", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy", scaled]);
+            await copyFile(scaled, to).catch(() => { throw new KnownFailure("The film could not be scaled down to 720p."); });
           }
           return drawn(["video.mp4"], 0, r.tail);
         }
