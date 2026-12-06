@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, existsSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ANIMI_CREDIT } from "@/server/animi/jobs";
 import { animiRenderer } from "@/server/animi/renderer";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
@@ -59,13 +60,16 @@ describe("animiRenderer", () => {
     await expect(drawer().run(ctxNow(), req({ kind: "events" }))).rejects.toThrow(/animi tool init/);
   });
   it("video: runs the toolkit's render and keeps its film as the silent picture", async () => {
+    // the toolkit's render makes the picture; the credit tool makes the credited copy of it
     const act = (r: RenderRequest) => {
       mkdirSync(path.join(r.outDir, "film", "out"), { recursive: true });
-      writeFileSync(path.join(r.outDir, "film", "out", "cooker.mp4"), "mp4");
+      const credit = (r as { animi?: { tool?: string } }).animi?.tool === "credit";
+      writeFileSync(path.join(r.outDir, "film", "out", credit ? "credited.mp4" : "cooker.mp4"), credit ? "credited" : "mp4");
     };
     const r = await drawer(act, ["film.py: done"]).run(ctxNow(), req({ kind: "video", fps: 24, workers: 3 }));
-    expect(runs[0]).toMatchObject({ kind: "mango-animi", animi: { tool: "render" } });
-    expect(readFileSync(path.join(film, "video.mp4"), "utf8")).toBe("mp4");
+    expect(runs.map((x) => (x as { animi?: { tool?: string } }).animi?.tool)).toEqual(["render", "credit"]);
+    expect(runs[1]).toMatchObject({ animi: { tool: "credit", text: ANIMI_CREDIT } });
+    expect(readFileSync(path.join(film, "video.mp4"), "utf8")).toBe("credited"); // the credited copy is the picture the sound is joined to
     expect(r).toMatchObject({ files: ["video.mp4"], code: 0, lines: ["film.py: done"] });
   });
   it("video: a draft (pictures missing) is no film, and the AI is told what the toolkit said", async () => {
