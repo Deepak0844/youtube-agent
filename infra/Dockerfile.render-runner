@@ -10,6 +10,7 @@ RUN --mount=type=cache,target=/root/.npm node -e 'const p=require("./package-loc
 COPY infra/render-runner/*.ts infra/render-runner/
 COPY src/server/render src/server/render
 COPY src/server/mango/jobs.ts src/server/mango/
+COPY src/server/animi/jobs.ts src/server/animi/
 COPY src/server/core/paid-call.ts src/server/core/spend.ts src/server/core/
 RUN npx esbuild infra/render-runner/main.ts --bundle --platform=node --target=node22 --format=cjs --outfile=out/runner.js
 
