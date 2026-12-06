@@ -54,6 +54,19 @@ describe("make_picture", () => {
     expect(t).toContain("Spent $0.20 of the $1.00 cap");
     expect(calls[0]).toMatchObject({ aspect: "16:9", transparent: true, refs: [], budgetScopes: ["video:t"] });
   });
+  it("reads a built prompt from film/prompts when given its name, and refuses both or a missing one", async () => {
+    mkdirSync(path.join(work, "film", "prompts"), { recursive: true });
+    writeFileSync(path.join(work, "film", "prompts", "char_hero.txt"), "a built clay fox prompt");
+    const t = tool();
+    const rest: Record<string, unknown> = { ...ok };
+    delete rest.prompt;
+    await t.run({ ...rest, promptFile: "char_hero" });
+    expect(calls[0]).toMatchObject({ prompt: "a built clay fox prompt" });
+    await expect(t.run({ ...ok, promptFile: "char_hero", name: "b" })).rejects.toThrow(/not both/);
+    await expect(t.run({ ...rest, promptFile: "nope", name: "c" })).rejects.toThrow(/build it first/);
+    await expect(t.run({ ...rest, promptFile: "../x", name: "d" })).rejects.toBeInstanceOf(ToolMessage);
+    expect(calls).toHaveLength(1);
+  });
   it("refuses a bad name, prompt, aspect or missing transparent flag, and spends nothing", async () => {
     const t = tool();
     for (const bad of [{ name: "../x" }, { name: "A b" }, { prompt: "" }, { aspect: "wide" }, { aspect: "constructor" }, { transparent: "yes" }, { refs: ["a/b"] }, { refs: ["a", "b", "c", "d", "e"] }]) {

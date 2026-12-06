@@ -1,8 +1,8 @@
-import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type pg from "pg";
-import { filmStyle, frameOf, is3d, isBlender, isCartoonWorld, isWide } from "@/server/core/film-form";
+import { filmStyle, frameOf, type FilmStyle, is3d, isBlender, isCartoonWorld, isWide } from "@/server/core/film-form";
 import { createFilmProgress, filmRenderer } from "@/server/core/film-view";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
@@ -22,6 +22,13 @@ import { openRegular } from "@/server/storage/regular-file";
 import { loadVideo, videoMoneyScopes, type StageDeps } from "@/worker/stages/deps";
 import { mangoBlocking } from "@/worker/stages/qa";
 import { createTranscriberFor } from "@/worker/stages/stt-for";
+import { animiRenderer } from "@/server/animi/renderer";
+import { animiSeeds } from "@/server/animi/seeds";
+import { imageTools, type ImageToolDeps } from "@/server/animi/image-tool";
+import { isAnimiStyle, type AnimiStyleId } from "@/server/animi/jobs";
+import { MAX_REFS, type PuppetImageProvider } from "@/server/animi/puppet-image";
+import { puppetFor } from "@/server/animi/puppet-for";
+import { animiTools, SYNC as ANIMI_SYNC } from "@/server/animi/tools";
 import { blenderRenderer } from "./blender-renderer";
 import { cartoonRenderer } from "./cartoon-renderer";
 import { createMeter, overLimit } from "./budget";
@@ -42,6 +49,9 @@ const MODELS = { sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" } as const
 /** How often a running film's spend is written down. A crash can lose at most this much of it. */
 const SPEND_EVERY_MS = 2000;
 
+/** A stop-motion film: the most pictures it may make, and the most it may spend on them whatever the owner approves. */
+const PICTURES = { max: 40, capMicroUsd: 10_000_000 };
+
 /** What only the Blender renderer has beyond drawing: clearing the drawn frames and drawing one object. Both 3D renderers can say whether they can draw now. */
 type ThreeDExtras = Pick<ReturnType<typeof blenderRenderer>, "ready" | "clean" | "object">;
 
@@ -60,6 +70,8 @@ export interface FilmWiringArgs {
   engine?: Partial<EngineDeps>;
   renderer?: FilmToolDeps["renderer"] & Parameters<typeof renderAndCheck>[0]["renderer"] & Partial<ThreeDExtras>;
   transcriber?: Transcriber;
+  /** A stop-motion film only. The picture maker (default: the owner's OpenAI key and the registry price) and the owner's answer to "may it spend more?" (default: no). */
+  animi?: { maker?: PuppetImageProvider; approve?: ImageToolDeps["approve"] };
 }
 
 export interface FilmWiring extends FilmDeps {
@@ -78,8 +90,10 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const { videoId, state, brief } = film;
   if (!ctx.config.engine.enabled) throw new KnownFailure("The new engine is switched off in Settings.");
   // The id names a folder of the kit: only a listed one is ever used, checked before anything is spent.
-  const style = filmStyle(brief.style)?.id;
+  const animi = isAnimiStyle(brief.style);
+  const style = animi ? brief.style : filmStyle(brief.style)?.id;
   if (!style) throw new KnownFailure("This film's style is not one the app has.");
+  if (animi && brief.lang !== "en") throw new KnownFailure("Stop-motion films are English only for now.");
   const blender = isBlender(style);
   const cartoon = isCartoonWorld(style);
   const three = is3d(style);
@@ -117,7 +131,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const progress = createFilmProgress((percent, note) => (ctx.stage.name === "render" || ctx.stage.name === "look" ? ctx.progress?.(percent, note) : undefined));
   const pieces = () => ({ root, helper: helperFromEnv(process.env), runner: selectRunner(process.env, { storageRoot: root, docker: { runChild: run } }) });
   const ffmpeg = ffmpegRunner(ctx);
-  const drawer = a.renderer ?? (blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : mangoRenderer(pieces()));
+  const drawer = a.renderer ?? (animi ? animiRenderer({ root, runner: pieces().runner, ffmpeg, finish: (c, v, o) => mangoRenderer(pieces()).finish(c, v, o) }) : blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : mangoRenderer(pieces()));
   if (three) {
     const both = drawer as unknown as ThreeDExtras;
     // Asked before anything: a film that cannot be drawn must not use the AI or the voice first.
@@ -208,17 +222,33 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       const drawerLost = new AbortController();
       try {
         if (r.keepWork) await restoreWork();
+        // A stop-motion film's drawing runs may make pictures: refused before anything starts when they cannot be paid for.
+        let pictures: ImageToolDeps | null = null;
+        if (animi && r.step !== "treatment") {
+          try {
+            const maker = a.animi?.maker ?? (await puppetFor(db, () => loadKeyring(), { root, workDir }));
+            const made = (await readdir(path.join(workDir, "film", "src")).catch(() => [] as string[])).filter((f) => f.endsWith(".png")).length;
+            // Earlier runs' spend is counted at the dearest picture each: the limits hold for the whole film.
+            pictures = { ctx, maker, workDir, budgetScopes: await videoMoneyScopes(db, await loadVideo(db, ctx)), maxImages: PICTURES.max, capMicroUsd: PICTURES.capMicroUsd, before: { made, spentMicroUsd: made * maker.quote({ aspect: "16:9", refs: MAX_REFS }) }, approve: a.animi?.approve ?? (async () => 0) };
+          } catch (e) {
+            if (!(e instanceof KnownFailure)) throw e;
+            return { ok: false, limit: false, notStarted: true, message: e.message, usd: 0 };
+          }
+        }
         const tools = (ws: Workspace): McpTool[] => {
           const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
             ctx.log(m);
             progress.milestone(m);
           }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }) });
           // A 3D film has no web fonts: its captions are drawn by the app.
-          const offered = r.step === "treatment" ? all.filter((t) => t.name === "milestone") : three ? all : [...all, fontTool({ filmDir })];
+          const mine = new Set(["milestone", "voice_lines", "sound_check", "events"]);
+          const offered = r.step === "treatment" ? all.filter((t) => t.name === "milestone")
+            : animi ? [...all.filter((t) => mine.has(t.name)), ...animiTools({ ctx, runner: pieces().runner, workDir: ws.workDir, filmDir, ffmpeg, onTool: (n) => progress.tool(n) }), ...(pictures ? imageTools(pictures) : [])]
+            : three ? all : [...all, fontTool({ filmDir })];
           // The bar follows the tools the AI really uses, not only what it chooses to report.
           return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };
-        const engine: EngineDeps = { db, root: engineRoot, config: ctx.config.engine, seeds: await seedsFor(r.seed, scratch, style, filmDir), tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine };
+        const engine: EngineDeps = { db, root: engineRoot, config: ctx.config.engine, seeds: animi ? await animiSeeds(r.seed, scratch, style as AnimiStyleId) : await seedsFor(r.seed, scratch, style as FilmStyle, filmDir), tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine };
         const res = await runEngine(engine, {
           videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: MODELS[ctx.config.engine.model], inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
           watch: (m) => {
@@ -233,7 +263,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         note();
         await writing;
         // What the run wrote is kept outside the scratch space. A refused file must not lose the run's cost.
-        await syncFilm(workDir, filmDir).catch((e: unknown) => ctx.log(`not saved: ${e instanceof Error ? e.message : "the film folder could not be copied"}`));
+        await syncFilm(workDir, filmDir, animi ? ANIMI_SYNC : undefined).catch((e: unknown) => ctx.log(`not saved: ${e instanceof Error ? e.message : "the film folder could not be copied"}`));
         // The worker is stopping (restart, cancel, time limit): this is no failure of the film. Nothing more is recorded, so
         // the run stays marked as unfinished and the next try carries on in its session. The spend is already written down.
         ctx.signal.throwIfAborted();
@@ -253,6 +283,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       const format = isWide(brief.size) ? "long" : "short";
       const mark = await loadWatermarkForVideo(db, videoId);
       return renderAndCheck({
+        ...(animi && { sync: ANIMI_SYNC }),
         ...(mark && { stamp: (file: string) => stampWatermark({ file, mark, frame: frameOf(brief.size), tmpDir: ctx.attemptDir, ffmpeg: ffmpegRunner(ctx, undefined, 600_000) }) }),
         ...(a.approvedLines && { approvedLines: a.approvedLines }),
         blocking: (file) => mangoBlocking(file, { signal: ctx.signal, storageRoot: root, attemptDir: ctx.attemptDir, size: brief.size }, ctx.config.qa, format), ctx, renderer, videoId, filmDir, workDir, outDir, size: brief.size, seconds: brief.seconds, lang: brief.lang, narration: lines.map((l) => l.say ?? l.text).join(" "), transcriber: await transcriber(), ffmpeg });

@@ -3,7 +3,9 @@ import { minTurnsFor } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
 import { KnownFailure } from "@/server/core/paid-call";
 import { shapeProblems, SIDECAR } from "./shape-check";
-import { briefText, PROMPTS, type FilmBrief } from "./prompts";
+import { ANIMI_PROMPTS } from "@/server/animi/prompts";
+import { isAnimiStyle } from "@/server/animi/jobs";
+import { briefText, PROMPTS as MANGO_PROMPTS, type FilmBrief } from "./prompts";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
 
 // The order of a film: research and treatment (owner), voice, sample frames (owner, only if asked for), build, render and
@@ -92,6 +94,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     await deps.save(s);
   }
   if (s.gate) return { status: "waiting", gate: s.gate.id, files: s.gate.files };
+  // A stop-motion film is asked in its own words, and has no sample-frame step.
+  const animi = isAnimiStyle(s.brief.style);
+  const PROMPTS = animi ? ANIMI_PROMPTS : MANGO_PROMPTS;
 
   const inputs = (): Record<string, string> => ({
     "brief.md": briefText(s.brief),
@@ -198,7 +203,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       s.voice = { durations: v.durations, words: v.words };
       await finish("voice");
     }
-    if (s.reviewFrames && !s.done.includes("look")) {
+    if (s.reviewFrames && !animi && !s.done.includes("look")) {
       await ai("look", PROMPTS.look(s.brief.style, s.brief.shape));
       let times: unknown;
       try { times = JSON.parse(await need("film/FRAMES.json")); } catch (e) { if (e instanceof Stop) throw e; }

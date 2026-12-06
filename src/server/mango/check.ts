@@ -28,6 +28,8 @@ export interface CheckDeps {
   narration: string;
   /** The narration the owner approved. When given, it is what the speech is compared with, and film/lines.json must match it. */
   approvedLines?: readonly FilmLine[];
+  /** Limits for copying the AI's folder to the film folder, where the default is too small (a stop-motion film holds many pictures). */
+  sync?: Parameters<typeof syncFilm>[2];
   /** Lays the channel's watermark on the finished file. Absent = the channel has none. */
   stamp?(file: string): Promise<void>;
   /** What the studio's final Check would block in the finished file: the AI's fix round has to hear of it. */
@@ -88,7 +90,7 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
   await rm(out, { force: true });
   let dur: number;
   try {
-    await syncFilm(d.workDir, d.filmDir);
+    await syncFilm(d.workDir, d.filmDir, d.sync);
     await job({ kind: "events" });
     dur = Number((JSON.parse((await readPlain(path.join(d.filmDir, "events.json"))) ?? "{}") as { dur?: unknown }).dur);
     if (!(dur > 0 && dur <= 600)) throw new KnownFailure("window.DUR must be the film's length in seconds (at most 600).");
