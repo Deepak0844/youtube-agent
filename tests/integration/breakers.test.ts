@@ -15,10 +15,11 @@ beforeEach(async () => {
   await db.reset();
 });
 
-// reset() truncates settings too, so re-seed the engine numbers the way the migration does.
+// reset() truncates settings too, so re-seed the engine numbers the way the migrations do.
 beforeEach(async () => {
   const { readFile } = await import("node:fs/promises");
   await db.ownerPool.query(await readFile("src/server/db/migrations/0014_breakers.sql", "utf8"));
+  await db.ownerPool.query(await readFile("src/server/db/migrations/0130_mango_breaker_stages.sql", "utf8"));
 });
 
 const fail3 = async (stage = "draft") => {
@@ -29,7 +30,7 @@ describe("breakers (database)", () => {
   it("migration seeds the engine numbers and getEngineConfig reads them", async () => {
     const c = await getEngineConfig(db.pool);
     expect(c.retryBackoffSeconds).toEqual([30, 120, 480]);
-    expect(c.breaker).toEqual({ threshold: 3, cooldownS: 900, stages: ["draft", "build", "voice"] });
+    expect(c.breaker).toEqual({ threshold: 3, cooldownS: 900, stages: ["draft", "look", "render"] });
   });
 
   it("a stored invalid value throws instead of falling back to the default", async () => {
@@ -69,15 +70,15 @@ describe("breakers (database)", () => {
   });
 
   it("a_success_in_between_keeps_it_closed_and_other_stages_are_unaffected", async () => {
-    await recordBreakerEvent(db.pool, "build", "failure");
-    await recordBreakerEvent(db.pool, "build", "failure");
-    await recordBreakerEvent(db.pool, "build", "success");
-    await recordBreakerEvent(db.pool, "build", "failure");
-    expect(await breakerAllowsNow(db.pool, "build")).toBe(true);
+    await recordBreakerEvent(db.pool, "look", "failure");
+    await recordBreakerEvent(db.pool, "look", "failure");
+    await recordBreakerEvent(db.pool, "look", "success");
+    await recordBreakerEvent(db.pool, "look", "failure");
+    expect(await breakerAllowsNow(db.pool, "look")).toBe(true);
     await fail3("draft");
     expect(await breakerAllowsNow(db.pool, "draft")).toBe(false);
-    expect(await breakerAllowsNow(db.pool, "voice")).toBe(true);
-    expect(await breakerAllowsNow(db.pool, "build")).toBe(true);
+    expect(await breakerAllowsNow(db.pool, "render")).toBe(true);
+    expect(await breakerAllowsNow(db.pool, "look")).toBe(true);
   });
 
   it("unknown_stage_reset_rejected, and unguarded stages are never held", async () => {
@@ -88,9 +89,9 @@ describe("breakers (database)", () => {
   });
 
   it("concurrent failures are counted exactly (row lock)", async () => {
-    await Promise.all([1, 2, 3].map(() => recordBreakerEvent(db.pool, "voice", "failure")));
-    expect((await db.pool.query("select failures from breakers where stage='voice'")).rows[0].failures).toBe(3);
-    expect(await breakerAllowsNow(db.pool, "voice")).toBe(false);
+    await Promise.all([1, 2, 3].map(() => recordBreakerEvent(db.pool, "render", "failure")));
+    expect((await db.pool.query("select failures from breakers where stage='render'")).rows[0].failures).toBe(3);
+    expect(await breakerAllowsNow(db.pool, "render")).toBe(false);
   });
 
   it("threshold 0 turns the breaker off", async () => {

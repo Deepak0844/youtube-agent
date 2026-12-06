@@ -84,7 +84,7 @@ export const SETTINGS = {
   "film.stop_inr": { schema: posInt.min(50).max(5000), default: 400, safety: true, label: "Rupee limit for each new film (list price)" },
   "breaker.threshold": { schema: nonNegInt.max(100), default: 3, safety: true, label: "Breaker threshold, 0 = off (config.py:46)" },
   "breaker.cooldown_s": { schema: nonNegInt.max(86_400), default: 900, safety: true, label: "Breaker cooldown, seconds (config.py:47)" },
-  "breaker.stages": { schema: z.array(z.string().min(1)), default: ["draft", "build", "voice"], safety: true, label: "Breaker stages (config.py:48)" },
+  "breaker.stages": { schema: z.array(z.string().min(1)), default: ["draft", "look", "render"], safety: true, label: "Breaker stages (config.py:48)" },
   "uploads.concurrent": { schema: posInt, default: 1, safety: true, label: "Concurrent uploads (Doc 02 4.7: one at a time)" },
   // QA (agent/config.py:33-35 and :57, agent/qa.py).
   "qa.width": { schema: posInt, default: 1080, safety: true, label: "QA short width" },

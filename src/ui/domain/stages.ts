@@ -21,19 +21,19 @@ export interface StageState {
 
 export type CutStage = StageDef & StageState;
 
-const COMMON: StageDef[] = [
+// A Mango film's steps, the same for shorts and long videos (Look is drawn only for 3D films; a 2D film skips it).
+const STAGES: StageDef[] = [
   { key: "draft", label: "Draft" },
-  { key: "build", label: "Build" },
-  { key: "voice", label: "Voice" },
+  { key: "look", label: "Look" },
   { key: "render", label: "Render" },
-  { key: "sound", label: "Sound" },
   { key: "check", label: "Check" },
   { key: "review", label: "Review" },
   { key: "publish", label: "Publish" },
 ];
 
 export function stagesFor(format: Format): StageDef[] {
-  return format === "long" ? [{ key: "outline", label: "Outline" }, ...COMMON] : COMMON;
+  void format; // the same steps for both: kept as an argument so callers need not change when a format differs again
+  return STAGES;
 }
 
 export const aspectFor = (format: Format): Aspect => (format === "long" ? "16:9" : "9:16");

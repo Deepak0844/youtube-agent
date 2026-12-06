@@ -51,7 +51,7 @@ function VideoSample() {
       <div className="grid gap-layout lg:grid-cols-[minmax(0,360px)_1fr]">
         <VideoBox aspect="9:16" label="Short preview" />
         <div className="flex min-w-0 flex-col gap-gap">
-          <Gate title="Script gate" consequence="Approving starts the voice and render. That step costs about $0.35." />
+          <Gate title="Script gate" consequence="Approving starts the drawing. That step costs about $0.35." />
           <FrameStrip aspect="9:16" frames={["0:00", "0:07", "0:14"].map((time) => ({ time }))} />
         </div>
       </div>

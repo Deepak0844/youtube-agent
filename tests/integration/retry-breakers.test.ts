@@ -396,8 +396,8 @@ describe("breaker wiring", () => {
   it("other_stages_are_unaffected", async () => {
     const q = fakeQueue();
     await openDraftBreaker(q);
-    expect(await breakerHold(db.pool, "build")).toBeNull();
-    expect(await breakerHold(db.pool, "voice")).toBeNull();
+    expect(await breakerHold(db.pool, "look")).toBeNull();
+    expect(await breakerHold(db.pool, "render")).toBeNull();
     expect(await breakerHold(db.pool, "tts")).toBeNull(); // not a guarded stage at all
     // a video whose draft already succeeded still goes on to render while draft is held
     const v = await newVideo();

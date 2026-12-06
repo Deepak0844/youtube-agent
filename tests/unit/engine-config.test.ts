@@ -27,7 +27,7 @@ describe("engine numbers", () => {
       heartbeatS: 5,
       logCapBytes: 5_000_000,
       cheapTextRunBudgetMicroUsd: 50_000,
-      breaker: { threshold: 3, cooldownS: 900, stages: ["draft", "build", "voice"] },
+      breaker: { threshold: 3, cooldownS: 900, stages: ["draft", "look", "render"] },
       uploadsConcurrent: 1,
       qa: {
         short: { width: 1080, height: 1920, minS: 15, maxS: 60 },

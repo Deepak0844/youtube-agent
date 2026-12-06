@@ -62,11 +62,11 @@ const done = (...keys: string[]) => Object.fromEntries(keys.map((k) => [k, { sta
 
 const CUTS: [string, Format, Record<string, StageState>][] = [
   ["Not started", "short", {}],
-  ["Running", "short", { ...done("draft", "build"), voice: { state: "running", progress: 60 } }],
-  ["Held at a gate", "short", { ...done("draft"), build: { state: "held", gate: "script" } }],
-  ["Failed", "short", { ...done("draft", "build"), voice: { state: "failed" } }],
-  ["All done", "short", done("draft", "build", "voice", "render", "sound", "check", "review", "publish")],
-  ["Long, with chapters", "long", { ...done("outline", "draft"), build: { state: "running", progress: 40, chapters: ["done", "done", "running", "todo", "todo"] } }],
+  ["Running", "short", { ...done("draft", "look"), render: { state: "running", progress: 60 } }],
+  ["Held at a gate", "short", { draft: { state: "held", gate: "script" } }],
+  ["Failed", "short", { ...done("draft", "look"), render: { state: "failed" } }],
+  ["All done", "short", done("draft", "look", "render", "check", "review", "publish")],
+  ["Long, with chapters", "long", { ...done("draft", "look"), render: { state: "running", progress: 40, chapters: ["done", "done", "running", "todo", "todo"] } }],
 ];
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -183,13 +183,13 @@ function Gallery() {
               <CutStrip format={format} aspect={format === "long" ? "16:9" : "9:16"} stages={mk(format, states)} className="w-full max-w-xl" />
             </Row>
           ))}
-          <Row label="Inline layout, no thumbnail"><CutStrip format="short" aspect="9:16" thumbnail={false} stages={mk("short", { ...done("draft"), build: { state: "running", progress: 20 } })} className="w-full max-w-xl" /></Row>
+          <Row label="Inline layout, no thumbnail"><CutStrip format="short" aspect="9:16" thumbnail={false} stages={mk("short", { ...done("draft"), look: { state: "running", progress: 20 } })} className="w-full max-w-xl" /></Row>
         </Section>
 
         <Section id="decision-h" title="Decision row">
-          <DecisionRow title={v[0]!.title} lang="hi" format="short" aspect="9:16" stages={mk("short", { ...done("draft"), build: { state: "held", gate: "script" } })} gateLabel="Script gate" costLabel="$0.42" ageLabel="2 h ago" href="#" channelName="Tamarind Lane" channelIndex={0} />
-          <DecisionRow title={LONG_HI} lang="hi" format="short" aspect="9:16" stages={mk("short", { ...done("draft"), build: { state: "held", gate: "script" } })} gateLabel={LONG_TA} costLabel="$12.40" ageLabel="3 days ago" href="#" channelName={NOSPACE} channelIndex={1} />
-          <DecisionRow title={LONG_ML} lang="ml" format="long" aspect="16:9" stages={mk("long", { ...done("outline"), draft: { state: "held", gate: "outline" } })} gateLabel="Outline gate" costLabel="$0.61" ageLabel="just now" href="#" channelName="Kite Workshop" channelIndex={2} />
+          <DecisionRow title={v[0]!.title} lang="hi" format="short" aspect="9:16" stages={mk("short", { draft: { state: "held", gate: "script" } })} gateLabel="Script gate" costLabel="$0.42" ageLabel="2 h ago" href="#" channelName="Tamarind Lane" channelIndex={0} />
+          <DecisionRow title={LONG_HI} lang="hi" format="short" aspect="9:16" stages={mk("short", { draft: { state: "held", gate: "script" } })} gateLabel={LONG_TA} costLabel="$12.40" ageLabel="3 days ago" href="#" channelName={NOSPACE} channelIndex={1} />
+          <DecisionRow title={LONG_ML} lang="ml" format="long" aspect="16:9" stages={mk("long", { ...done("draft"), look: { state: "held", gate: "look" } })} gateLabel="Test pictures" costLabel="$0.61" ageLabel="just now" href="#" channelName="Kite Workshop" channelIndex={2} />
         </Section>
 
         <Section id="kpi-h" title="Figures and spend">
@@ -215,7 +215,7 @@ function Gallery() {
             <FrameStrip aspect="9:16" frames={["0:00", "0:03", "0:07", "0:12", "0:18"].map((time) => ({ time }))} className="max-w-full" />
             <FrameStrip aspect="16:9" frames={[]} />
           </Row>
-          <Gate title="Script gate" consequence="Approving starts the voice, which costs about $0.35." />
+          <Gate title="Script gate" consequence="Approving starts the drawing, which costs about $0.35." />
           <Gate title={LONG_HI} consequence={LONG_TE} />
         </Section>
 

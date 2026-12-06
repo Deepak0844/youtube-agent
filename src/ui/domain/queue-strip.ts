@@ -1,27 +1,25 @@
 import { stagesFor, type CutStage, type StageStatus } from "./stages";
 
 // Plain string unions on purpose: the UI layer does not import from the server layers (eslint import boundaries).
-export type EngineStage = "outline" | "draft" | "pictures" | "build" | "generate" | "tts" | "render" | "voice" | "sfx" | "qa";
+export type EngineStage = "draft" | "look" | "render" | "qa";
 export type RunState = "queued" | "running" | "succeeded" | "failed" | "needs_decision" | "cancelled";
 export type OpenGate = "outline" | "script" | "look" | "cost" | "video" | "evidence" | "publish";
 
-// Turns what the engine knows about one short video (newest run per stage, the open gate, the upload row) into the
-// eight segments of the Cut strip. Pure: no IO. The engine has more stages than the strip has segments, so some
-// segments cover two (build+generate, tts+voice). Doc 3 names the segments, Doc 2 the stages.
+// Turns what the engine knows about one Mango film (newest run per stage, the open gate, the upload row) into the six
+// segments of the Cut strip. Pure: no IO. Shorts and long videos have the same segments.
 
 const GROUPS: ReadonlyArray<{ key: string; stages: readonly EngineStage[] }> = [
   { key: "draft", stages: ["draft"] },
-  { key: "build", stages: ["pictures", "build", "generate"] },
-  { key: "voice", stages: ["tts", "voice"] },
+  { key: "look", stages: ["look"] },
   { key: "render", stages: ["render"] },
-  { key: "sound", stages: ["sfx"] },
   { key: "check", stages: ["qa"] },
   { key: "review", stages: [] },
   { key: "publish", stages: [] },
 ];
-const GATE_SEGMENT: Partial<Record<OpenGate, number>> = { script: 0, cost: 1, video: 6, evidence: 6, publish: 7 };
-// A long video has one more segment in front (Outline), so every index shifts by one and its own gate is segment 0.
-const OUTLINE_GROUP: { key: string; stages: readonly EngineStage[] } = { key: "outline", stages: ["outline"] };
+const REVIEW = 4;
+const PUBLISH = 5;
+// outline and cost gates belong to the removed routes: a Mango film never waits at them.
+const GATE_SEGMENT: Partial<Record<OpenGate, number>> = { script: 0, look: 1, video: REVIEW, evidence: REVIEW, publish: PUBLISH };
 
 export interface StripInput {
   runs: Partial<Record<EngineStage, RunState>>;
@@ -42,27 +40,22 @@ function fromRuns(stages: readonly EngineStage[], runs: StripInput["runs"]): Sta
 }
 
 export function cutStages(i: StripInput, format: "short" | "long" = "short"): CutStage[] {
-  const long = format === "long";
   const defs = stagesFor(format);
-  const groups = long ? [OUTLINE_GROUP, ...GROUPS] : GROUPS;
-  const o = long ? 1 : 0; // segment offset
-  const reached = groups.reduce((hi, g, idx) => (g.stages.some((n) => i.runs[n] !== undefined) ? idx : hi), -1);
-  const seg = i.openGate === null ? undefined : i.openGate === "outline" ? 0 : GATE_SEGMENT[i.openGate] === undefined ? undefined : GATE_SEGMENT[i.openGate]! + o;
-  const gateAt = seg ?? -1;
+  const reached = GROUPS.reduce((hi, g, idx) => (g.stages.some((n) => i.runs[n] !== undefined) ? idx : hi), -1);
+  const gateAt = i.openGate === null ? -1 : (GATE_SEGMENT[i.openGate] ?? -1);
   return defs.map((d, idx): CutStage => {
-    const g = groups[idx]!;
+    const g = GROUPS[idx]!;
     if (idx === gateAt) return { ...d, state: "held", gate: i.openGate! };
     if (gateAt >= 0) return { ...d, state: idx < gateAt ? "done" : "todo" };
-    if (idx === 7 + o) {
+    if (idx === PUBLISH) {
       if (i.upload === "uploaded") return { ...d, state: "done" };
       if (i.upload === "upload_failed") return { ...d, state: "failed" };
       if (i.upload === "uploading" || i.upload === "publish_approved") return { ...d, state: "running" };
       return { ...d, state: "todo" };
     }
-    if (idx === 6 + o) return { ...d, state: i.upload ? "done" : "todo" };
+    if (idx === REVIEW) return { ...d, state: i.upload ? "done" : "todo" };
     const own = fromRuns(g.stages, i.runs);
-    if (idx < reached && own === "todo") return { ...d, state: "done" };
-    if (idx < reached && own === "running") return { ...d, state: "done" };
+    if (idx < reached && (own === "todo" || own === "running")) return { ...d, state: "done" };
     return { ...d, state: own };
   });
 }
