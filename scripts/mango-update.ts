@@ -43,6 +43,12 @@ const STYLES: Record<string, string[]> = {
   "shadow-puppet": [],
   "ink-wash": [],
   "papercut-red": [],
+  // Batch 3. Chalkboard keeps its code in demo/js.
+  "brick-toy": [],
+  "tilt-shift": [],
+  "pixel-rpg": [],
+  "hd-2d": [],
+  chalkboard: ["demo/js/*.js"],
 };
 const styleFiles = (slug: string) => ["STYLE.md", "DEMO.md", "style.json", "poster.jpg", "demo/index.html", "demo/mix.py", "demo/*.js", ...STYLES[slug]!].map((f) => `styles/${slug}/${f}`);
 const git = (...args: string[]) => execFileSync("git", ["-C", clone, ...args], { maxBuffer: 32 * 1024 * 1024 });
