@@ -184,6 +184,11 @@ async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<vo
         c = await make(cover ? reel : { caption: p.caption, thumbOffsetMs: 0 });
       } catch (e) {
         // Instagram could not download the cover from the temporary link: post with its own frame instead of failing.
+        // A dropped connection while creating: a stray unpublished container is harmless, so make a fresh one.
+        if (e instanceof InstagramApiError && e.isNetwork && attempt < 3) {
+          await wait(deps.pollMs ?? 10_000);
+          continue;
+        }
         if (!(cover && e instanceof InstagramApiError && e.isMediaFetch)) throw e;
         cover = undefined;
         note = "Posted without the custom cover (Instagram could not download it)";

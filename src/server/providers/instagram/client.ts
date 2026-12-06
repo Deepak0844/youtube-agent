@@ -7,6 +7,7 @@ export { GRAPH_VERSION, defaultMetaHttp, type MetaHttp };
 const HOST = { facebook: "https://graph.facebook.com", instagram: "https://graph.instagram.com" } as const;
 const UPLOAD_PREFIX = "https://rupload.facebook.com/ig-api-upload/";
 const UPLOAD_TIMEOUT_MS = 60 * 60_000;
+const CREATE_TIMEOUT_MS = 90_000;
 
 
 export interface AcctRef { igUserId: string; way: "facebook" | "instagram"; token: string }
@@ -32,6 +33,10 @@ export class InstagramApiError extends Error {
   get isMediaFetch(): boolean {
     return this.subcode === 2207052;
   }
+  /** No answer at all (network): nothing can have been created or published by this call's failure alone. */
+  get isNetwork(): boolean {
+    return this.code === null && this.message.startsWith("Could not reach Instagram");
+  }
   get isAuth(): boolean {
     return this.code === 190 || this.code === 102;
   }
@@ -48,7 +53,9 @@ export function createInstagramClient(http: MetaHttp = defaultMetaHttp): Instagr
     try {
       res = await http(url, init, opts);
     } catch (e) {
-      throw new InstagramApiError(`Could not reach Instagram: ${scrub(e instanceof Error ? e.message : String(e), a.token)}`, null);
+      const cause = (e as { cause?: { code?: string; message?: string } })?.cause;
+      const why = `${e instanceof Error ? e.message : String(e)}${cause ? ` (${cause.code ?? cause.message ?? "no detail"})` : ""}`;
+      throw new InstagramApiError(`Could not reach Instagram: ${scrub(why, a.token)}`, null);
     }
     const json = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string } } & Record<string, unknown>;
     if (!res.ok || json.error) {
@@ -58,12 +65,13 @@ export function createInstagramClient(http: MetaHttp = defaultMetaHttp): Instagr
     return json as T;
   }
   const get = <T>(a: AcctRef, path: string) => call<T>(a, `${base(a)}/${path}`, { method: "GET", headers: bearer(a) });
-  const post = <T>(a: AcctRef, path: string, form: Record<string, string>) =>
-    call<T>(a, `${base(a)}/${path}`, {
-      method: "POST",
-      headers: { ...bearer(a), "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams(form).toString(),
-    });
+  const post = <T>(a: AcctRef, path: string, form: Record<string, string>, opts?: { timeoutMs?: number }) =>
+    call<T>(
+      a,
+      `${base(a)}/${path}`,
+      { method: "POST", headers: { ...bearer(a), "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(form).toString() },
+      opts,
+    );
 
   return {
     async publishLimitLeft(a) {
@@ -79,7 +87,8 @@ export function createInstagramClient(http: MetaHttp = defaultMetaHttp): Instagr
       else form.upload_type = "resumable";
       if (reel.coverUrl) form.cover_url = reel.coverUrl;
       if (reel.thumbOffsetMs !== undefined) form.thumb_offset = String(reel.thumbOffsetMs);
-      const r = await post<{ id: string; uri?: string }>(a, `${a.igUserId}/media`, form);
+      // With a cover or video link, Instagram downloads it from this computer before it answers: allow far more than 10 s.
+      const r = await post<{ id: string; uri?: string }>(a, `${a.igUserId}/media`, form, { timeoutMs: CREATE_TIMEOUT_MS });
       return r.uri ? { containerId: r.id, uploadUri: r.uri } : { containerId: r.id };
     },
     async uploadFile(a, uploadUri, file, bytes, signal) {
@@ -97,7 +106,7 @@ export function createInstagramClient(http: MetaHttp = defaultMetaHttp): Instagr
       return status === "ERROR" || status === "EXPIRED" ? { status, message: scrub(r.status ?? "", a.token) } : { status };
     },
     async publish(a, id) {
-      const r = await post<{ id: string }>(a, `${a.igUserId}/media_publish`, { creation_id: id });
+      const r = await post<{ id: string }>(a, `${a.igUserId}/media_publish`, { creation_id: id }, { timeoutMs: 60_000 });
       return { mediaId: r.id };
     },
     async permalink(a, mediaId) {
