@@ -1,5 +1,7 @@
 import type pg from "pg";
 import { actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
+import { puppetProblem } from "@/server/animi/puppet-for";
+import { isAnimiStyle } from "@/server/animi/jobs";
 import { filmStyle, hasLookGate, isBlender, isWide, parseFilmRequest, type FilmRequest } from "@/server/core/film-form";
 import { KnownFailure } from "@/server/core/paid-call";
 import { approvalReaders } from "@/server/db/approval-readers";
@@ -76,7 +78,7 @@ export async function startFilm(db: pg.Pool, queue: EnqueueOnly, actor: GateActo
   const format: VideoFormat = isWide(brief.size) ? "long" : "short";
   // A Blender film is refused before anything is made or spent when this computer cannot draw it. A browser cartoon film
   // is asked of its drawer as it starts, before anything is spent.
-  const blocked = (await filmBlocker(db)) ?? (isBlender(brief.style) ? await film3dProblem(db) : null) ?? (await checks.voiceProblem(brief.lang, format)) ?? (brief.voice ? await checks.voiceChoiceProblem?.(brief.voice) ?? null : null);
+  const blocked = (await filmBlocker(db)) ?? (isBlender(brief.style) ? await film3dProblem(db) : null) ?? (isAnimiStyle(brief.style) ? await puppetProblem(db) : null) ?? (await checks.voiceProblem(brief.lang, format)) ?? (brief.voice ? await checks.voiceChoiceProblem?.(brief.voice) ?? null : null);
   if (blocked) return { ok: false, message: blocked };
   if (channelId !== null && !(await db.query("select 1 from youtube_channels where channel_id = $1 and status = 'connected'", [channelId])).rowCount) return { ok: false, message: "That channel is not connected." };
   const limit = await loadFilmStopInr(db);

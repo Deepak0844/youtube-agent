@@ -52,6 +52,15 @@ const SPEND_EVERY_MS = 2000;
 /** A stop-motion film: the most pictures it may make, and the most it may spend on them whatever the owner approves. */
 const PICTURES = { max: 40, capMicroUsd: 10_000_000 };
 
+/**
+ * The owner's approval of picture money is the budget they typed on the form: a picture that fits inside it is approved, one that
+ * would pass it is refused (the AI then finishes with what it has). No budget on the film = no approval.
+ */
+export const approveBudget = (budgetInr: number | undefined, rate: number): ImageToolDeps["approve"] => async (need) => {
+  const limit = budgetInr === undefined ? 0 : Math.floor((budgetInr / rate) * 1_000_000);
+  return need.totalAfterMicroUsd <= limit ? limit : 0;
+};
+
 /** What only the Blender renderer has beyond drawing: clearing the drawn frames and drawing one object. Both 3D renderers can say whether they can draw now. */
 type ThreeDExtras = Pick<ReturnType<typeof blenderRenderer>, "ready" | "clean" | "object">;
 
@@ -229,7 +238,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
             const maker = a.animi?.maker ?? (await puppetFor(db, () => loadKeyring(), { root, workDir }));
             const made = (await readdir(path.join(workDir, "film", "src")).catch(() => [] as string[])).filter((f) => f.endsWith(".png")).length;
             // Earlier runs' spend is counted at the dearest picture each: the limits hold for the whole film.
-            pictures = { ctx, maker, workDir, budgetScopes: await videoMoneyScopes(db, await loadVideo(db, ctx)), maxImages: PICTURES.max, capMicroUsd: PICTURES.capMicroUsd, before: { made, spentMicroUsd: made * maker.quote({ aspect: "16:9", refs: MAX_REFS }) }, approve: a.animi?.approve ?? (async () => 0) };
+            pictures = { ctx, maker, workDir, budgetScopes: await videoMoneyScopes(db, await loadVideo(db, ctx)), maxImages: PICTURES.max, capMicroUsd: PICTURES.capMicroUsd, before: { made, spentMicroUsd: made * maker.quote({ aspect: "16:9", refs: MAX_REFS }) }, approve: a.animi?.approve ?? approveBudget(brief.pictureBudgetInr, rate) };
           } catch (e) {
             if (!(e instanceof KnownFailure)) throw e;
             return { ok: false, limit: false, notStarted: true, message: e.message, usd: 0 };

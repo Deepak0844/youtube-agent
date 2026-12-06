@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, startTransition, useRef, useState } from "react";
-import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, is3d, isBlender, isCartoonWorld, isWide, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
+import { isAnimiStyle } from "@/server/animi/jobs";
+import { FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, is3d, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, isWide, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -53,6 +54,8 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const [search, setSearch] = useState("");
   const three = is3d(style);
   const [checkPictures, setCheckPictures] = useState(false);
+  const [pictureBudget, setPictureBudget] = useState<number>(PICTURE_BUDGET_INR.usual);
+  const stopMotion = isAnimiStyle(style);
   const styleNote = threeDProblem !== null || three;
   const formRef = useRef<HTMLFormElement>(null);
   const [shape, setShape] = useState<Shape>("explain");
@@ -248,7 +251,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           {shown === 0 ? <p data-testid="film-look-empty" className="m-0 rounded-control border border-dashed border-control p-4 text-body text-muted">No look matches that search. Try a shorter word, such as &quot;sketch&quot; or &quot;cartoon&quot;.</p> : null}
           <div role="radiogroup" aria-label="Look" aria-describedby={styleNote ? "film-style-note" : undefined} tabIndex={0} className={cn("grid max-h-[28rem] grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] content-start gap-3 overflow-y-auto rounded-control border border-border bg-raised p-1", focusRing)}>
             {ordered.map((s) => (
-              <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => setStyle(s.id)} disabled={isBlender(s.id) && threeDProblem !== null} hidden={!matchesLook(s, search)} className="flex-col overflow-hidden">
+              <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => { setStyle(s.id); if (isAnimiStyle(s.id)) setLang("en"); }} disabled={isBlender(s.id) && threeDProblem !== null} hidden={!matchesLook(s, search)} className="flex-col overflow-hidden">
                 <img src={stylePoster(s.id)} alt="" loading="lazy" className="block aspect-video w-full bg-raised object-cover" />
                 <span className="flex flex-col gap-1 p-3">
                   <span className="text-small font-semibold">{s.label}{isBlender(s.id) && threeDProblem !== null ? " (not available now)" : ""}</span>
@@ -268,6 +271,13 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
                 Show me test pictures first
               </label>
               <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Drawn in the browser on this computer, which needs a graphics chip. {checkPictures ? "Stops for you at the plan and at test pictures." : "Stops for you at the plan."}</p>
+            </div>
+          ) : null}
+          {stopMotion ? (
+            <div className="flex flex-col gap-2" data-testid="film-picture-budget">
+              <label htmlFor="film-picture-budget" className="text-small font-medium">Most to spend on pictures (₹)</label>
+              <input id="film-picture-budget" name="pictureBudgetInr" type="number" inputMode="numeric" required min={PICTURE_BUDGET_INR.min} max={PICTURE_BUDGET_INR.max} step={50} value={pictureBudget} onChange={(e) => setPictureBudget(Number(e.target.value))} className={cn("min-h-11 w-40 rounded-control border border-control bg-surface px-3 text-body sm:min-h-8", focusRing)} aria-describedby="film-picture-note" />
+              <p id="film-picture-note" className="m-0 max-w-prose text-small text-muted">This look draws every puppet and set as a picture with OpenAI&apos;s image model, paid from your OpenAI key (not your Claude subscription). A film needs about 20 to 26 pictures; each is counted at up to $0.25. The film stops making pictures when the next one would pass this amount, so it never spends more. English narration only.</p>
             </div>
           ) : null}
         </Section>
@@ -298,7 +308,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           <div className="flex flex-col gap-2">
             <span id="film-lang-label" className="text-small font-medium">Narration language</span>
             <div role="radiogroup" aria-labelledby="film-lang-label" className="flex flex-wrap gap-2">
-              {FILM_LANGUAGES.map((l) => <Choice key={l.id} name="lang" value={l.id} checked={lang === l.id} onChange={() => { setLang(l.id); clearHooks(); clearIdeas(); }} className="items-center px-3">{l.label}</Choice>)}
+              {FILM_LANGUAGES.map((l) => <Choice key={l.id} name="lang" value={l.id} checked={lang === l.id} disabled={stopMotion && l.id !== "en"} onChange={() => { setLang(l.id); clearHooks(); clearIdeas(); }} className="items-center px-3">{l.label}</Choice>)}
             </div>
           </div>
           {showVoice ? (

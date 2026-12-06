@@ -103,6 +103,7 @@ export async function setMediaRoute(db: pg.Pool, r: { scope: string; provider: s
   await atomic(db, async (q) => {
     const { rows } = await q.query<{ kind: string; enabled: boolean; price: unknown }>("select kind, enabled, price from media_providers where id = $1 for share", [r.provider]);
     if (!rows[0]) throw new RegistryError("Unknown provider.");
+    if (r.provider === "openai_puppet") throw new RegistryError("The stop-motion picture maker is used only by stop-motion films; it is not a route.");
     const kind = rows[0].kind;
     if (kind !== "voice" && voice) throw new RegistryError("Only voice providers have a narration voice.");
     // Edge reads only its one voice per language: refuse any other name now, not at the first narration.

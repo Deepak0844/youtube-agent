@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isAnimiStyle } from "@/server/animi/jobs";
 import { VOICE_NAME_MAX } from "@/server/core/voice-profiles";
 import type { FilmBrief } from "@/server/mango/prompts";
 
@@ -59,8 +60,19 @@ export const FILM_STYLES = [
   { id: "pixel-rpg", label: "16-bit Pixel RPG", note: "Retro game screens and menus" },
   { id: "hd-2d", label: "2.5D Pixel Art", note: "Pixel sprites in a lit scene with depth" },
   { id: "chalkboard", label: "Chalkboard", note: "Chalk written and wiped on a board" },
+  // Stop-motion looks: every puppet and set is a picture the image model draws, so each film costs real money (see pictureBudgetInr).
+  { id: "clay", label: "Clay Stop-motion", note: "Oil-clay puppets, squash and stretch; the funniest of the lot. Paid pictures" },
+  { id: "papercraft", label: "Papercraft Stop-motion", note: "Cut-paper puppets and sets. Paid pictures" },
+  { id: "tin", label: "Tin Toy Stop-motion", note: "Wind-up tin toys (the sample is a drawing, not a frame). Paid pictures" },
+  { id: "felt", label: "Felt Stop-motion", note: "Soft felt puppets and sets. Paid pictures" },
+  { id: "cardboard", label: "Cardboard Stop-motion", note: "Cardboard-box puppets and sets. Paid pictures" },
+  { id: "wood", label: "Wooden Puppet Stop-motion", note: "Jointed wooden puppets under an oil lamp. Paid pictures" },
+  { id: "crochet", label: "Crochet Stop-motion", note: "Yarn dolls in a small hooked world. Paid pictures" },
+  { id: "fabric", label: "Patchwork Fabric Stop-motion", note: "Rag dolls and countryside sewn from cloth. Paid pictures" },
 ] as const;
 export type FilmStyle = (typeof FILM_STYLES)[number]["id"];
+/** What the owner may set aside for the pictures of one stop-motion film, in rupees. The hard cap in dollars is in the film's wiring. */
+export const PICTURE_BUDGET_INR = { min: 100, max: 1500, usual: 600 } as const;
 /** The two 3D looks share one world: Blender draws one, the browser draws the other. */
 export const isBlender = (style: string | undefined): boolean => style === "blender-3d";
 export const isCartoonWorld = (style: string | undefined): boolean => style === "cartoon-world";
@@ -75,6 +87,7 @@ export const STYLE_SUITS: Partial<Record<FilmStyle, readonly ("ladder" | "story"
   "iso-infographic": ["ladder"], whiteboard: ["ladder"], "blender-3d": ["ladder"], "cartoon-world": ["ladder"], "isometric-picture-book": ["ladder"],
   sketchnote: ["ladder"], "stick-explainer": ["ladder"], "flat-space-explainer": ["ladder"],
   "crayon-book": ["story"], "rubber-hose": ["story"], "scifi-toon": ["story"],
+  clay: ["story"], felt: ["story"], crochet: ["story"], fabric: ["story"],
 };
 export type ScriptShape = "explain" | "ladder" | "story";
 /** An explainer suits every style. */
@@ -129,8 +142,13 @@ export const filmRequestSchema = z.object({
   /** A VoiceStudio profile name chosen for this film; absent = the default voice route. */
   voice: z.string().trim().min(1).max(VOICE_NAME_MAX, "That voice name is too long.").optional(),
   theme: z.enum(STORY_THEMES.map((t) => t.id) as [StoryTheme, ...StoryTheme[]], "Pick a story theme from the list.").optional(),
+  /** Stop-motion styles only: the most this film may spend on pictures. The owner's approval of that money is this number. */
+  pictureBudgetInr: z.number().int("Give the picture budget in whole rupees.").min(PICTURE_BUDGET_INR.min, `The picture budget is at least ₹${PICTURE_BUDGET_INR.min}.`).max(PICTURE_BUDGET_INR.max, `The picture budget is at most ₹${PICTURE_BUDGET_INR.max}.`).optional(),
   hook: z.object({ text: z.string().trim().min(1, "The hook cannot be empty.").max(200, "Keep the hook to 200 characters or fewer."), textEn: z.string().trim().min(1).max(200, "Keep the English hook to 200 characters or fewer.").optional(), formula: z.string().trim().min(1, "Pick a hook from the list.").max(60) }).optional(),
 }).refine((f) => !is3d(f.style) || !isWide(f.size), "A 3D film is tall only.")
+  .refine((f) => !isAnimiStyle(f.style) || f.pictureBudgetInr !== undefined, "A stop-motion film needs a picture budget: the most it may spend on pictures.")
+  .refine((f) => isAnimiStyle(f.style) || f.pictureBudgetInr === undefined, "Only a stop-motion film has a picture budget.")
+  .refine((f) => !isAnimiStyle(f.style) || f.lang === "en", "Stop-motion films are English only for now.")
   .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.")
   .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")
@@ -146,5 +164,5 @@ export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest }
 
 export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {
   const g = (k: string) => (typeof form.get(k) === "string" ? (form.get(k) as string) : "");
-  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, voice: g("voice") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
+  return parseFilmRequest({ topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, pictureBudgetInr: g("pictureBudgetInr") ? Number(g("pictureBudgetInr")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, voice: g("voice") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
 }

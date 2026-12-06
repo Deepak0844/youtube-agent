@@ -19,10 +19,17 @@ const KEY = "openai";
  * The picture maker of a stop-motion film. Refused before any money is spent when the provider is off, unpriced or has no key.
  * A picture to match is named by its short name and read from film/src in the AI's work folder.
  */
+/** Why stop-motion pictures cannot be made now, or null. Asked before a film starts, so nothing is spent on a film that cannot finish. */
+export async function puppetProblem(db: pg.Pool): Promise<string | null> {
+  if (!(await getPriceRule(db, PUPPET_PROVIDER))) return "Stop-motion pictures are off or have no price (Settings → Providers: switch on the stop-motion picture maker).";
+  if (!(await hasSecret(db, secretName(KEY)))) return "Stop-motion pictures need your OpenAI key saved first (Settings → Keys).";
+  return null;
+}
+
 export async function puppetFor(db: pg.Pool, loader: () => Keyring, a: { root: string; workDir: string }): Promise<PuppetImageProvider> {
-  const price = await getPriceRule(db, PUPPET_PROVIDER);
-  if (!price) throw new KnownFailure("Stop-motion pictures are off or have no price (Settings → Providers).");
-  if (!(await hasSecret(db, secretName(KEY)))) throw new KnownFailure("Stop-motion pictures need your OpenAI key saved first (Settings → Keys).");
+  const why = await puppetProblem(db);
+  if (why) throw new KnownFailure(why);
+  const price = (await getPriceRule(db, PUPPET_PROVIDER))!;
   return createPuppetImage({
     fetch: hostedFetch,
     getKey: () => getSecret(db, loader(), secretName(KEY)),
