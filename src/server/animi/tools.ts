@@ -32,7 +32,7 @@ export interface AnimiToolDeps {
 }
 
 /** A film has many pictures: more than the browser films' folders hold. */
-const SYNC = { maxFiles: 400, maxBytes: 400 * 1024 * 1024 };
+export const SYNC = { maxFiles: 400, maxBytes: 400 * 1024 * 1024 };
 const MAX_PICTURE_BYTES = 8 * 1024 * 1024;
 const NAME = "[a-z0-9][a-z0-9_-]{0,40}";
 /** What the AI may look at: the tools' sheets and stills in the film's folder, and the pictures it made itself. */

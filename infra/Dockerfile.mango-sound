@@ -14,6 +14,7 @@ COPY engine-kit/mango/LICENSE /opt/mango/LICENSE
 COPY engine-kit/animi /opt/animi
 COPY infra/mango/sound.sh /opt/mango/sound.sh
 COPY infra/mango/animi.sh /opt/animi/run.sh
+COPY infra/mango/animi_voice.py /opt/animi/voice_stage.py
 RUN chmod -R a+rX /opt/mango /opt/animi \
  && useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin render
 ENV LIB=/opt/mango MANGO_FETCH=0 HOME=/tmp TMPDIR=/tmp NUMBA_CACHE_DIR=/tmp/numba PYTHONDONTWRITEBYTECODE=1

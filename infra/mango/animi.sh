@@ -11,6 +11,8 @@ cd /out/film
 trap 'rm -rf /out/film/frames' EXIT
 export ANIMI_SKILL=/opt/animi/tools
 T=/opt/animi/tools
+# The app's own voice takes stand in for the online speech service: put in place before any tool that reads the sound sheet.
+if [ -f sound.json ] && [ -f voice/dur.json ]; then python /opt/animi/voice_stage.py; fi
 case "$tool" in
   styles) python "$T/animi.py" styles --lang en ;;
   init) python "$T/init_film.py" . --style "$1" --dur "$2" --size "$3" --name "$4" --lang "$5" ;;
@@ -37,6 +39,7 @@ case "$tool" in
   anchors) python "$T/animi.py" anchors work/cells --prefix "$1" --json "work/anchors_$1.json" --preview "work/cells_$1.jpg" ;;
   live) python "$T/animi.py" live "out/$1.mp4" --out work/liveness.png ;;
   selfcheck) python "$T/selfcheck.py" "out/$1.mp4" --style "$2" ;;
-  render) python tools/film.py ;;
+  # the picture only: the app makes the sound and joins it (its mix.py, the same as every film)
+  render) VOICE_STRICT=1 python /opt/animi/voice_stage.py; python tools/film.py ;;
   *) echo "unknown tool" >&2; exit 2 ;;
 esac

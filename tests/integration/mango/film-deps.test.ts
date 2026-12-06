@@ -72,6 +72,19 @@ describe("filmDeps", () => {
     await expect(filmDeps(a)).rejects.toThrow("This film's style is not one the app has.");
   });
 
+  it("a stop-motion film is English only, and its drawing run starts nothing without a priced picture maker", async () => {
+    const w = await world();
+    const tamil = await w.args();
+    Object.assign(tamil.film.brief, { style: "clay", lang: "ta" });
+    await expect(filmDeps(tamil)).rejects.toThrow("Stop-motion films are English only for now.");
+    const a = await w.args();
+    (a.film.brief as { style?: string }).style = "clay";
+    const deps = await filmDeps(a);
+    const r = await deps.ai({ ...request({ mode: "replay", file: CAPTURED }), step: "build", seed: "film" });
+    expect(r).toMatchObject({ ok: false, limit: false, notStarted: true, usd: 0 });
+    expect((r as { message: string }).message).toMatch(/Stop-motion pictures are off or have no price/);
+  });
+
   it("stops a run at this film's own limit, and what it used is counted once", async () => {
     const w = await world(50); // ₹50 at ₹95.05 a dollar is about $0.526
     const a = await w.args();

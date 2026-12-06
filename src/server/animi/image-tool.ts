@@ -20,6 +20,8 @@ export interface ImageToolDeps {
   maxImages: number;
   /** The most one run may spend, in micro-USD, whatever the owner approves. */
   capMicroUsd: number;
+  /** What earlier runs of this film already made and (at most) spent, so the limits hold for the whole film. */
+  before?: { made: number; spentMicroUsd: number };
   /**
    * Asks the owner before money is spent. Called when this picture would take the total past what is approved so far; given
    * the total it needs. Answers the new approved total (at least what was asked) or 0 for no.
@@ -35,8 +37,8 @@ const usd = (micro: number) => `$${(micro / 1_000_000).toFixed(2)}`;
 const exists = (f: string) => stat(f).then(() => true, () => false);
 
 export function imageTools(d: ImageToolDeps): McpTool[] {
-  let made = 0;
-  let spent = 0;
+  let made = d.before?.made ?? 0;
+  let spent = d.before?.spentMicroUsd ?? 0;
   let approved = 0;
   let tail: Promise<unknown> = Promise.resolve(); // one picture at a time: money is counted in order
 
