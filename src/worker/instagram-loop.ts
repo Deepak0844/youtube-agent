@@ -121,13 +121,20 @@ async function publishAndFinish(deps: PostDeps, acct: AcctRef, p: PostRow, attem
   if (ready) return finish(deps, p, attemptId, "failed", ready);
   const marked = await touch(deps, p.id, attemptId, ", publish_sent_at = now()");
   if (!marked.rowCount) return; // no longer ours
-  let mediaId: string;
-  try {
-    mediaId = (await deps.client.publish(acct, containerId)).mediaId;
-  } catch (e) {
-    // The request may have reached Instagram. Never retry. Only a definite refusal counts as failed; the rest the owner checks.
-    if (e instanceof InstagramApiError && e.code !== null && DEFINITE_REFUSALS.has(e.code)) return finish(deps, p, attemptId, "failed", e.message);
-    return finish(deps, p, attemptId, "check_instagram", `Could not confirm the post. Check @${p.username} on Instagram before posting again.`);
+  let mediaId: string | undefined;
+  for (let tries = 1; mediaId === undefined; tries++) {
+    try {
+      mediaId = (await deps.client.publish(acct, containerId)).mediaId;
+    } catch (e) {
+      // Only a definite refusal counts as failed. Otherwise ask Instagram: a container is published at most once, so while it
+      // still says FINISHED nothing went out and publishing it again cannot make a second post.
+      const why = e instanceof Error ? e.message.slice(0, 200) : "unknown error";
+      if (e instanceof InstagramApiError && e.code !== null && DEFINITE_REFUSALS.has(e.code)) return finish(deps, p, attemptId, "failed", e.message);
+      await wait(deps.pollMs ?? 10_000);
+      const s = await deps.client.containerStatus(acct, containerId).catch(() => null);
+      if (tries >= 3 || s?.status !== "FINISHED")
+        return finish(deps, p, attemptId, "check_instagram", `Could not confirm the post (${why}). Check @${p.username} on Instagram before posting again.`);
+    }
   }
   // Published. From here nothing may end as "failed": that would invite a second public post.
   try {
