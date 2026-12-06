@@ -34,9 +34,24 @@ export async function openPublicFile(
     } catch {
       return void res.writeHead(404).end();
     }
-    res.writeHead(200, { "content-type": f.contentType, "content-length": String(size) });
+    // Instagram's downloader may fetch in byte ranges; a server that only sends the whole file can end in error 2207077.
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? "").trim());
+    let start = 0;
+    let end = size - 1;
+    if (m && (m[1] || m[2])) {
+      start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+      end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+      if (start > end || start >= size) return void res.writeHead(416, { "content-range": `bytes */${size}` }).end();
+    }
+    const partial = start !== 0 || end !== size - 1;
+    res.writeHead(partial ? 206 : 200, {
+      "content-type": f.contentType,
+      "content-length": String(end - start + 1),
+      "accept-ranges": "bytes",
+      ...(partial ? { "content-range": `bytes ${start}-${end}/${size}` } : {}),
+    });
     if (req.method === "HEAD") return void res.end();
-    createReadStream(f.path).on("error", () => res.destroy()).pipe(res);
+    createReadStream(f.path, { start, end }).on("error", () => res.destroy()).pipe(res);
   });
   await new Promise<void>((ok, bad) => server.once("error", bad).listen(0, "127.0.0.1", ok));
   const local = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
