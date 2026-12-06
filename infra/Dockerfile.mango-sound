@@ -13,6 +13,7 @@ COPY engine-kit/mango/LICENSE /opt/mango/LICENSE
 # The stop-motion toolkit (CC BY-NC 4.0, personal use): its Python tools and eight material styles. No network, no downloads.
 COPY engine-kit/animi /opt/animi
 COPY infra/mango/sound.sh /opt/mango/sound.sh
+COPY infra/mango/animi.sh /opt/animi/run.sh
 RUN chmod -R a+rX /opt/mango /opt/animi \
  && useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin render
 ENV LIB=/opt/mango MANGO_FETCH=0 HOME=/tmp TMPDIR=/tmp NUMBA_CACHE_DIR=/tmp/numba PYTHONDONTWRITEBYTECODE=1
