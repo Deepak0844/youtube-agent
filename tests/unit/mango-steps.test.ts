@@ -35,7 +35,7 @@ describe("runFilm", () => {
     const s = newFilmState(brief);
     expect(await runFilm(w.deps, s)).toEqual({ status: "waiting", gate: "treatment", files: ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json"] });
     expect(steps(w.runs)).toEqual(["treatment"]);
-    expect(w.runs[0]).toMatchObject({ seed: "treatment", search: true, keepWork: false, session: { resume: false } });
+    expect(w.runs[0]).toMatchObject({ seed: "treatment", search: true, keepWork: false, effort: "high", session: { resume: false } });
     expect(w.runs[0]!.inputs["brief.md"]).toContain("How a microwave heats food");
     expect(w.runs[0]!.inputs["facts.md"]).toBeUndefined();
     expect(w.runs[0]!.prompt).not.toMatch(/DEMO\.md|style\/demo/);
@@ -52,26 +52,31 @@ describe("runFilm", () => {
     expect(redo.inputs["notes.md"]).toBe("Make the hook faster");
   });
 
-  it("by default approval goes straight to the finished film, in the same session, without web search", async () => {
+  it("by default approval goes straight to the finished film, in a new session that keeps the film's files, without web search", async () => {
     const w = world();
     const s = newFilmState(brief);
     await runFilm(w.deps, s);
     expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "done", finalPath: "final.mp4", failures: [] });
     expect(steps(w.runs)).toEqual(["treatment", "build"]);
     expect(w.voiced).toEqual([["n01"]]);
-    expect(w.runs[1]).toMatchObject({ seed: "film", search: false, keepWork: true, session: { id: w.runs[0]!.session.id, resume: true } });
+    // The drawing does not carry the research conversation: it starts fresh from the approved files.
+    expect(w.runs[1]).toMatchObject({ seed: "film", search: false, keepWork: true, effort: "high", session: { resume: false } });
+    expect(w.runs[1]!.session.id).not.toBe(w.runs[0]!.session.id);
+    for (const need of ["This app runs the guides' commands for you", "film/TREATMENT.md, film/FACTS.md and film/lines.json"]) expect(w.runs[1]!.prompt).toContain(need);
     expect(w.runs[1]!.inputs["durations.json"]).toBe('{"n01":2}');
     expect(w.runs[1]!.prompt).toContain("ref/style/DEMO.md"); // with no frame step, the build is where the demo is first read
   });
 
-  it("with frame review asked for, it stops at three sample frames, then builds in the same session", async () => {
+  it("with frame review asked for, the sample frames start the drawing session and the build continues it", async () => {
     const w = world();
     const s = newFilmState(brief, { reviewFrames: true });
     await runFilm(w.deps, s);
     expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "waiting", gate: "look", files: ["frame_1.jpg", "frame_5.jpg", "frame_9.jpg"] });
     expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "done" });
     expect(steps(w.runs)).toEqual(["treatment", "look", "build"]);
-    expect(new Set(w.runs.map((r) => r.session.id)).size).toBe(1);
+    expect(w.runs[1]!.session).toMatchObject({ resume: false });
+    expect(w.runs[1]!.session.id).not.toBe(w.runs[0]!.session.id);
+    expect(w.runs[2]!.session).toEqual({ id: w.runs[1]!.session.id, resume: true });
     expect(w.runs.map((r) => r.search)).toEqual([true, false, false]);
     expect(w.runs[2]!.prompt).toContain("approved the frames");
   });
@@ -104,7 +109,7 @@ describe("runFilm", () => {
       expect(out).toMatchObject({ status: "done" });
       expect((out as { failures: string[] }).failures).toHaveLength(left);
       expect(steps(w.runs).filter((x) => x === "fix")).toHaveLength(1);
-      expect(w.runs.at(-1)).toMatchObject({ search: false, session: { id: w.runs[0]!.session.id, resume: true } });
+      expect(w.runs.at(-1)).toMatchObject({ search: false, effort: "medium", session: { id: w.runs[1]!.session.id, resume: true } });
       expect(w.runs.at(-1)!.inputs["checks.md"]).toContain("too quiet");
     }
   });
@@ -198,6 +203,28 @@ describe("runFilm", () => {
   });
 });
 
+describe("runFilm: films started before the fresh drawing session", () => {
+  it("a film whose sample frames were already approved builds in that same session", async () => {
+    const w = world();
+    const s = newFilmState(brief, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    delete (s as { drawing?: boolean }).drawing; // as saved by the app before this change
+    await runFilm(w.deps, s, { approve: true });
+    expect(w.runs[2]!.session).toEqual({ id: w.runs[1]!.session.id, resume: true });
+  });
+
+  it("a build cut off part way carries on in its session", async () => {
+    const resumeAt = new Date("2026-11-30T10:00:00Z");
+    const w = world({ ai: (r, n) => (r.step === "build" && n === 2 ? { ok: false, limit: true, resumeAt, usd: 0.2 } : undefined) });
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toEqual({ status: "paused", until: resumeAt });
+    await runFilm(w.deps, s);
+    expect(w.runs[2]!.session).toEqual({ id: w.runs[1]!.session.id, resume: true });
+  });
+});
+
 describe("runFilm when Claude has no saved session", () => {
   const gone = (n: number) => (_r: AiRequest, i: number) => (i === n ? { ok: false as const, limit: false as const, message: "Claude had not saved this film's session. Press Run again to start a new one.", noSession: true, usd: 0 } : undefined);
 
@@ -219,13 +246,13 @@ describe("runFilm when Claude has no saved session", () => {
     expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "failed" });
     expect(s.session).toBeUndefined();
     expect(await runFilm(w.deps, s)).toMatchObject({ status: "done" });
-    expect(w.runs[1]!.prompt).not.toContain("You are making one film");
-    expect(w.runs[2]!).toMatchObject({ step: "build", session: { resume: false } });
+    // Both drawing sessions are new ones, so each is told how this app works and what to read first.
+    expect(w.runs[2]!).toMatchObject({ step: "build", keepWork: true, session: { resume: false } });
     expect(w.runs[2]!.prompt).toContain("You are making one film");
     expect(w.runs[2]!.prompt).toContain("This app runs the guides' commands for you");
     // The task says the guides were read already: in a new session they were not.
-    for (const need of ["first read ref/guides/DIRECTOR.md, ref/style/STYLE.md, input/brief.md, film/TREATMENT.md and film/FACTS.md", "even where the task below says"]) expect(w.runs[2]!.prompt).toContain(need);
-    expect(w.runs[1]!.prompt).not.toContain("first read ref/guides/DIRECTOR.md, ref/style/STYLE.md");
+    for (const need of ["first read ref/guides/DIRECTOR.md, ref/style/STYLE.md, input/brief.md, film/TREATMENT.md, film/FACTS.md and film/lines.json", "even where the task below says"]) expect(w.runs[2]!.prompt).toContain(need);
+    expect(w.runs[1]!.prompt).toContain("first read ref/guides/DIRECTOR.md, ref/style/STYLE.md");
   });
 });
 
