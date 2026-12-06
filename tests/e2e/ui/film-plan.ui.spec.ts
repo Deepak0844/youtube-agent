@@ -76,7 +76,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByTestId("film-plan")).toBeVisible();
       await expect(page.getByTestId("gate-card")).not.toContainText("Held at the");
       await expect(page.getByTestId("video-style")).toHaveText("Style: Isometric Infographic");
-      await expect(page.getByTestId("step-bar")).toContainText("waiting for you");
+      await expect(page.getByTestId("step-bar")).toContainText("Waiting for you");
       await look(page, `plan-${scheme}`);
 
       const claim = await filmBeingMade(db(), f.videoId, 52);
@@ -111,7 +111,7 @@ test("a film's page fits one laptop screen, with its approval and its lists", as
   const f = await filmAtPlanGate(db(), { topic: `Film fits ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, facts: lines });
   for (const [width, height] of [[1440, 860], [1280, 720]] as const) {
     await page.setViewportSize({ width, height });
-    for (const tab of ["main", "history"]) {
+    for (const tab of ["script", "history"]) {
       await page.goto(`/videos/${f.videoId}?tab=${tab}`);
       await expect(page.getByTestId("tab-panel")).toBeVisible();
       await page.waitForLoadState("networkidle");
@@ -142,7 +142,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(pics.getByRole("link", { name: /Open test picture/ })).toHaveCount(3);
       await expect.poll(() => pics.getByRole("img", { name: "Test picture 1" }).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
       await expect(card.getByRole("button", { name: `Approve pictures: ${f.topic}` })).toBeEnabled();
-      await expect(page.getByTestId("step-bar")).toContainText("waiting for you");
+      await expect(page.getByTestId("step-bar")).toContainText("Waiting for you");
       await look(page, `look-${scheme}`);
 
       // a live refresh must not close the pop-up or lose a half-typed note

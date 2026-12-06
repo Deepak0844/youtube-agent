@@ -9,13 +9,13 @@ test.afterAll(async () => {
 const noPageScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
-test("a new video: old ?tab= addresses open their group and each empty part says so", async ({ page }) => {
+test("a new video: old ?tab= addresses open their step and each empty part says so", async ({ page }) => {
   const v = await createVideoRow(db(), { format: "short", kind: "mango", language: "en", topic: `Empty tabs ${Date.now()}` });
   await page.goto(`/videos/${v.id}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Empty tabs");
-  await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "main");
+  await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "script");
   await expect(page.getByTestId("empty")).toContainText("No script yet");
-  for (const [old, group, text] of [["beats", "main", "No script yet"], ["evidence", "checks", "No evidence yet"], ["titles", "publish", "No titles yet"], ["instagram", "publish", "No Instagram text yet"], ["cost", "history", "No cost plan yet"], ["qa", "checks", "No quality check yet"], ["audit", "history", "Nothing in the audit log"], ["log", "history", "Nothing logged yet"]] as const) {
+  for (const [old, group, text] of [["beats", "script", "No script yet"], ["evidence", "video", "No evidence yet"], ["titles", "publish", "No titles yet"], ["instagram", "publish", "No Instagram text yet"], ["cost", "history", "No cost plan yet"], ["qa", "video", "No quality check yet"], ["audit", "history", "Nothing in the audit log"], ["log", "history", "Nothing logged yet"]] as const) {
     await page.goto(`/videos/${v.id}?tab=${old}`);
     await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", group);
     await expect(page.getByTestId("tab-panel")).toContainText(text);
@@ -23,7 +23,28 @@ test("a new video: old ?tab= addresses open their group and each empty part says
   }
   await expect(page.getByTestId("stage-strip").locator("li")).toHaveCount(3); // draft, render, check
   await page.goto(`/videos/${v.id}?tab=bogus`);
-  await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "main");
+  await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "script");
+  await noPageScroll(page);
+});
+
+test("the steps are Script, Pictures, Video, Publish; each opens by click and History is a button", async ({ page }) => {
+  const v = await createVideoRow(db(), { format: "short", kind: "mango", language: "en", topic: `Steps ${Date.now()}` });
+  await addContent(db(), v.id, "video", { filePath: `videos/${v.id}/final.mp4`, sha256: sha256Hex(`v${v.id}`) });
+  await page.goto(`/videos/${v.id}`);
+  const bar = page.getByTestId("step-bar");
+  await expect(bar.locator("li")).toHaveText([/Script/, /Pictures/, /Video/, /Publish/]);
+  await expect(bar.getByRole("link", { name: /Publish/ })).toHaveAttribute("href", `/videos/${v.id}?tab=publish`);
+  await bar.getByRole("link", { name: /Publish/ }).click();
+  await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "publish");
+  await expect(bar.getByRole("link", { name: /Publish/ })).toHaveAttribute("aria-current", "step");
+  await expect(page.getByTestId("publish-youtube")).toBeVisible();
+  await expect(page.getByTestId("instagram")).toBeVisible();
+  await bar.getByRole("link", { name: /Video/ }).click();
+  await expect(page.getByTestId("qa-box")).toBeVisible();
+  await expect(page.getByTestId("evidence-box")).toBeVisible();
+  await page.getByTestId("history-link").click();
+  await expect(page.getByTestId("tab-panel")).toHaveAttribute("data-tab", "history");
+  await expect(bar.locator("[aria-current=step]")).toHaveCount(0);
   await noPageScroll(page);
 });
 

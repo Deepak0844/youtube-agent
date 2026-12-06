@@ -33,8 +33,8 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(panel.getByTestId("film-treatment")).toContainText("<b>bold?</b>");
       await expect(panel.getByTestId("beat-table")).toHaveCount(0);
       await expect(panel).not.toContainText("Style: default");
-      // a narrow screen shows the script or the video, picked by a switch
-      if (page.viewportSize()!.width < 1024) await page.getByRole("group", { name: "Show" }).getByRole("button", { name: /^(Video|Pictures)$/ }).click();
+      // the video, its papers and its checks are their own step
+      await page.goto(`/videos/${f.videoId}?tab=video`);
       for (const name of ["Captions (subtitles.srt)", "Credits (CREDITS.txt)"]) await expect(page.getByRole("link", { name })).toHaveAttribute("href", /^\/api\/media\/videos\//);
       await sound();
 
