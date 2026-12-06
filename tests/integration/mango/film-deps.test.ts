@@ -50,7 +50,7 @@ async function world(limitInr = 400, enabled = true) {
   });
   return { videoId, claim, ctx, abort, args, film: async () => (await loadFilm(db.pool, videoId))! };
 }
-const request = (job: Record<string, unknown>): AiRequest => ({ step: "treatment", prompt: JSON.stringify(job), session: { id: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91", resume: false }, seed: "treatment", search: true, inputs: {}, keepWork: false, effort: "high" });
+const request = (job: Record<string, unknown>): AiRequest => ({ step: "treatment", prompt: JSON.stringify(job), session: { id: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91", resume: false }, seed: "treatment", search: true, inputs: {}, keepWork: false });
 const until = async (check: () => Promise<boolean>) => {
   for (let i = 0; i < 200; i++) {
     if (await check()) return;

@@ -184,6 +184,11 @@ describe("web drawing runs", () => {
     }
     expect(PROMPTS.here()).not.toContain("use few replies");
   });
+  // A fresh drawing session (2026-12-07 film 32b8a81d) took 37 replies: reads one by one, and looking for app files it cannot see.
+  it("batch reads and checks, and say which app files are not in the folder", () => {
+    for (const need of ["read every file you need in one reply", "call the checks together", "make all the edits one look asks for in the same reply"]) expect(PROMPTS.here()).toContain(need);
+    expect(PROMPTS.here()).toContain("film/events.json and film/voice/ are kept outside your folder: do not look for them");
+  });
   it("plan each shot's size and camera in TIMING.md, not in thinking", () => {
     for (const p of drawing()) for (const need of ["one plain line per shot", "its subject", "share of the frame height", "the camera", "the one new part", "Plan in this file, not in your head"]) expect(p).toContain(need);
     expect(PROMPTS.build(false, "blender-3d")).not.toContain("Plan in this file");
