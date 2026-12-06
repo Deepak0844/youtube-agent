@@ -35,7 +35,8 @@ describe("runFilm", () => {
     const s = newFilmState(brief);
     expect(await runFilm(w.deps, s)).toEqual({ status: "waiting", gate: "treatment", files: ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json"] });
     expect(steps(w.runs)).toEqual(["treatment"]);
-    expect(w.runs[0]).toMatchObject({ seed: "treatment", search: true, keepWork: false, effort: "high", session: { resume: false } });
+    expect(w.runs[0]).toMatchObject({ seed: "treatment", search: true, keepWork: false, session: { resume: false } });
+    expect(w.runs[0]).not.toHaveProperty("effort"); // Claude Code's default: "high" doubled a build (film 32b8a81d)
     expect(w.runs[0]!.inputs["brief.md"]).toContain("How a microwave heats food");
     expect(w.runs[0]!.inputs["facts.md"]).toBeUndefined();
     expect(w.runs[0]!.prompt).not.toMatch(/DEMO\.md|style\/demo/);
@@ -60,7 +61,7 @@ describe("runFilm", () => {
     expect(steps(w.runs)).toEqual(["treatment", "build"]);
     expect(w.voiced).toEqual([["n01"]]);
     // The drawing does not carry the research conversation: it starts fresh from the approved files.
-    expect(w.runs[1]).toMatchObject({ seed: "film", search: false, keepWork: true, effort: "high", session: { resume: false } });
+    expect(w.runs[1]).toMatchObject({ seed: "film", search: false, keepWork: true, session: { resume: false } });
     expect(w.runs[1]!.session.id).not.toBe(w.runs[0]!.session.id);
     for (const need of ["This app runs the guides' commands for you", "film/TREATMENT.md, film/FACTS.md and film/lines.json"]) expect(w.runs[1]!.prompt).toContain(need);
     expect(w.runs[1]!.inputs["durations.json"]).toBe('{"n01":2}');
@@ -109,7 +110,7 @@ describe("runFilm", () => {
       expect(out).toMatchObject({ status: "done" });
       expect((out as { failures: string[] }).failures).toHaveLength(left);
       expect(steps(w.runs).filter((x) => x === "fix")).toHaveLength(1);
-      expect(w.runs.at(-1)).toMatchObject({ search: false, effort: "medium", session: { id: w.runs[1]!.session.id, resume: true } });
+      expect(w.runs.at(-1)).toMatchObject({ search: false, session: { id: w.runs[1]!.session.id, resume: true } });
       expect(w.runs.at(-1)!.inputs["checks.md"]).toContain("too quiet");
     }
   });

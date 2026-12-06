@@ -24,8 +24,6 @@ export interface AiRequest {
   search: boolean;
   inputs: Record<string, string>;
   keepWork: boolean;
-  /** How hard Claude thinks: the fix round is a short list of named problems. */
-  effort: "medium" | "high";
 }
 export type AiOutcome =
   | { ok: true; usd: number; usage: EngineUsage; turns: number }
@@ -121,7 +119,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
     const asked = !resume && step !== "treatment" ? `${PROMPTS.here(s.brief.style)}\n\n${PROMPTS.reread}\n\n${task}` : task;
     // Only the film's first run starts from an empty folder: every later one needs the files the earlier runs wrote.
-    const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: step === "treatment", inputs: inputs(), keepWork: resume || step !== "treatment", effort: step === "fix" ? "medium" : "high" });
+    const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: step === "treatment", inputs: inputs(), keepWork: resume || step !== "treatment" });
     // Refused before anything started (the film is over its limit): nothing changed, so the open step and its session stay
     // as they were and the next try still carries on where the cut-off run stopped.
     if (!r.ok && !r.limit && r.notStarted) {

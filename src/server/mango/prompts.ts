@@ -97,7 +97,8 @@ const HERE_CARTOON = HERE_3D.split("\n").map((line) => BROWSER_LINES.find(([star
 const hereOf = (style: FilmStyle | undefined): string => (isBlender(style) ? HERE_3D : isCartoonWorld(style) ? HERE_CARTOON : HERE);
 
 /** A web drawing run works in small steps: "few replies" made it plan the whole film in one huge reply. Research keeps HERE as it was. */
-const HERE_DRAWING = HERE.replace("- Write each file whole, in one go. Every reply re-reads everything so far, so use few replies.", "- Every reply re-reads everything so far: make all the edits one look asks for in the same reply.");
+const HERE_DRAWING = HERE.replace("- Write each file whole, in one go. Every reply re-reads everything so far, so use few replies.", "- Every reply re-reads everything so far: read every file you need in one reply, call the checks together, and make all the edits one look asks for in the same reply.")
+  .replace("never write those yourself.", "never write those yourself. film/events.json and film/voice/ are kept outside your folder: do not look for them; events() and voice_lines() answer with what they hold.");
 
 const DRAW_IN_PARTS = "Write the drawing code in two or three parts, not the whole film in one reply (this replaces the earlier rule about few replies): first film/index.html, the main scene and the opening shots, then look with still at one or two frames and fix what is wrong (these are quick looks: the full review later starts with contact sheets); then add the rest, in its own .js files or with Edit, and look again after each part. Work out each part when you write it: do not work out the whole film in your head first.";
 
