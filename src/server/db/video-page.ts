@@ -68,6 +68,8 @@ export interface VideoPage {
   head: VideoHead;
   /** A Mango film made from the app, else null. */
   film: FilmPanelData | null;
+  /** Language versions around this film (see loadVersions). */
+  versions: VersionsView;
   /** Plain note when a code-scene video was switched to the scene kit; null otherwise. */
   /** Claude engine usage per step (ADR 0015), only steps that ran on the engine. */
   engineUsage: Array<{ stage: string; line: string }>;
@@ -320,6 +322,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
 
   return {
     film: panel,
+    versions: await loadVersions(db, videoId),
     head, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: null, stages, runStatus, hasUpload, uploadStatus, uploadPct, estimates, openGate, script, scriptSuggestion: suggestion,
     beats: beats?.body ?? null,
     evidence: evidence ? { body: evidence.body, fileSrc: sign?.(evidence.filePath) ?? null } : null,
@@ -335,4 +338,35 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
     audit: auditR.rows.map((r): AuditItem => ({ id: r.id, at: (r.at as Date).toISOString(), event: r.event, detail: asObj(r.detail) })),
     log,
   };
+}
+
+export interface VersionsView {
+  /** The film this one is a language version of, else null. */
+  of: { id: string; topic: string } | null;
+  /** Language films already made from this one. `channelTitle` null: no channel yet, so no upload. */
+  made: Array<{ id: string; lang: string; status: string; channelTitle: string | null }>;
+  /** Languages asked for on this film that start when it is approved at its video gate. */
+  waiting: Array<{ lang: string; channelTitle: string | null }>;
+}
+
+/** The language versions around one film: the main film it came from, the ones made from it, and the ones still waiting for approval. */
+export async function loadVersions(db: pg.Pool, videoId: string): Promise<VersionsView> {
+  const f = await loadFilm(db, videoId);
+  if (!f) return { of: null, made: [], waiting: [] };
+  const title = async (channelId: string | null): Promise<string | null> => {
+    if (!channelId) return null;
+    const r = await db.query<{ title: string }>("select title from youtube_channels where channel_id = $1 and status = 'connected'", [channelId]);
+    return r.rows[0]?.title ?? null;
+  };
+  const src = f.sourceVideoId ? (await db.query<{ id: string; topic: string }>("select id, topic from videos where id = $1", [f.sourceVideoId])).rows[0] : undefined;
+  const mr = await db.query<{ id: string; language: string; status: string; channel_id: string | null }>(
+    "select v.id, v.language, v.status, v.channel_id from films f join videos v on v.id = f.video_id where f.source_video_id = $1 order by v.created_at, v.id",
+    [videoId],
+  );
+  const made = [];
+  for (const r of mr.rows) made.push({ id: r.id, lang: r.language, status: r.status, channelTitle: await title(r.channel_id) });
+  const have = new Set(made.map((m) => m.lang));
+  const waiting = [];
+  if (!f.sourceVideoId) for (const a of f.also) if (!have.has(a.lang)) waiting.push({ lang: a.lang, channelTitle: await title(a.channelId) });
+  return { of: src ? { id: src.id, topic: src.topic } : null, made, waiting };
 }

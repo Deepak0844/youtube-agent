@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Check, X } from "lucide-react";
 import { microToUsd } from "@/server/core/llm-catalog";
 import type { StageName } from "@/server/core/pipeline-plan";
@@ -78,9 +79,27 @@ export function PageHead({ p, cancel }: { p: VideoPage; cancel: boolean }) {
         <span>{LANGUAGE_WORDS[p.head.language]}</span>
         <span data-testid="video-kind">Type: {KIND_WORDS[p.head.kind]}, {FORMAT_WORDS[p.head.format].toLowerCase()}</span>
         <span>Started {dt.format(new Date(p.head.createdAt))} IST</span>
+        <VersionNotes p={p} />
         <LiveFeed everyMs={p.uploadStatus === "uploading" ? LIVE_REFRESH_MS : p.film?.running ? 5000 : undefined} />
       </p>
     </header>
+  );
+}
+
+/** The other-language films of this film, or the film this one is a version of. */
+function VersionNotes({ p }: { p: VideoPage }) {
+  const v = p.versions;
+  const word = (l: string) => LANGUAGE_WORDS[l as keyof typeof LANGUAGE_WORDS] ?? l;
+  const lines: ReactNode[] = [];
+  if (v.of) lines.push(<span key="of" data-testid="version-of">Version of <Link href={`/videos/${v.of.id}`} className="underline">{v.of.topic}</Link></span>);
+  for (const m of v.made) lines.push(<span key={m.id} data-testid="version-made"><Link href={`/videos/${m.id}`} className="underline">{word(m.lang)} version</Link>: {m.status}{m.channelTitle ? `, uploads to ${m.channelTitle}` : `. Connect a ${word(m.lang)} channel to upload`}</span>);
+  for (const w of v.waiting) lines.push(<span key={w.lang} data-testid="version-waiting">{word(w.lang)} version starts when you approve this film{w.channelTitle ? `, uploads to ${w.channelTitle}` : `. No ${word(w.lang)} channel yet, so it will not upload`}</span>);
+  if (lines.length === 0) return null;
+  return (
+    <>
+      {lines}
+      <span className="text-faint">Background music is timed to the main film, so it may drift in a language version.</span>
+    </>
   );
 }
 
