@@ -61,7 +61,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const stopMotion = isAnimiStyle(style);
   const styleNote = threeDProblem !== null || three;
   const formRef = useRef<HTMLFormElement>(null);
-  const [shape, setShape] = useState<Shape>(lock?.shape ?? (series?.genre ? "tale" : "explain"));
+  const [shape, setShape] = useState<Shape>(lock?.shape ?? (series?.genre ? "tale" : (prefill?.shape ?? "explain")));
   const [niche, setNiche] = useState<string>("objects");
   const [length, setLength] = useState<string>(FILM_LENGTHS[0].id);
   const [orient, setOrient] = useState<"tall" | "wide">("tall");
@@ -89,7 +89,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const alsoVoice = alsoVoicePick ?? autoVoice(voices, otherLang);
   const [topic, setTopic] = useState(prefill?.topic ?? "");
   const [notes, setNotes] = useState(prefill?.notes ?? "");
-  const [theme, setTheme] = useState<string>(STORY_THEMES[0].id);
+  const [theme, setTheme] = useState<string>(prefill?.theme ?? STORY_THEMES[0].id);
   const [genre, setGenre] = useState<string>(series?.genre ?? GENRES[0].id);
   const [ideas, setIdeas] = useState<StoryIdea[]>([]);
   const [ideaTitle, setIdeaTitle] = useState("");

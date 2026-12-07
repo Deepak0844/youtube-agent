@@ -1,7 +1,7 @@
 import type pg from "pg";
 import type { GateActor } from "@/server/core/approvals";
 import { cleanText, findSimilar, type IdeaInput } from "@/server/core/ideas";
-import { channelLang, type IdeaExtra, type IdeaFormat, type IdeaTag } from "@/server/core/idea-research";
+import { channelLang, typeRules, type IdeaExtra, type IdeaFormat, type IdeaTag } from "@/server/core/idea-research";
 import type { Evidence, ScoreParts } from "@/server/core/idea-score";
 import type { Lang } from "@/server/core/lang";
 import { SERIES_LIMITS } from "@/server/core/series";
@@ -157,7 +157,14 @@ export async function seriesFromIdea(db: pg.Pool, actor: GateActor, id: string):
   }
 }
 
-const ideaNotes = (i: { hook: string; why: string }): string => [i.hook && `Hook: ${i.hook}`, i.why && `Why: ${i.why}`].filter(Boolean).join("\n");
+const TRUE_STORY = "Tell this as a true story, in order, using only facts that can be sourced.";
+const ideaNotes = (i: { hook: string; why: string; format: IdeaFormat; extra: IdeaExtra; kids: boolean }): string =>
+  [
+    i.format === "riddle" && i.extra.answer && `This is a riddle. Pose the question, give the viewer a moment to guess, then show the answer: ${i.extra.answer}. ${i.kids ? "Ask the children to say the answer out loud; never ask for a comment." : "End by asking viewers to comment their guess."}`,
+    i.format === "story" && !i.extra.theme && TRUE_STORY,
+    i.hook && `Hook: ${i.hook}`,
+    i.why && `Why: ${i.why}`,
+  ].filter(Boolean).join("\n");
 
 /** What the New video form can be opened with. */
 export interface FilmPrefill {
@@ -166,18 +173,23 @@ export interface FilmPrefill {
   channelId: string | null;
   /** A film is narrated in English or Tamil; any other channel language starts as English. */
   lang: "en" | "ta";
+  /** A kids story idea opens the form on the story shape with its theme. */
+  shape?: "story";
+  theme?: string;
 }
 export type IdeaPrefill = FilmPrefill & { id: string };
 
-/** What "Make a film" fills the New video form with, or null (not a waiting idea). It starts nothing: only the form does. */
+/** What "Make a film" fills the New video form with, or null (not a waiting idea, or a series). It starts nothing: only the form does. */
 export async function ideaForFilm(db: pg.Pool, id: unknown): Promise<IdeaPrefill | null> {
   if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
-  const r = await db.query<{ topic: string; hook: string; why: string; channel_id: string | null; lang: string | null }>(
-    "select i.topic, i.hook, i.why, i.channel_id, c.default_language as lang from ideas i left join youtube_channels c on c.channel_id = i.channel_id where i.id = $1 and i.status = 'proposed'",
+  const r = await db.query<{ topic: string; hook: string; why: string; format: IdeaFormat; extra: IdeaExtra; channel_id: string | null; lang: string | null; type: string | null }>(
+    "select i.topic, i.hook, i.why, i.format, i.extra, i.channel_id, c.default_language as lang, c.channel_type as type from ideas i left join youtube_channels c on c.channel_id = i.channel_id where i.id = $1 and i.status = 'proposed' and i.format <> 'series'",
     [id],
   );
   const i = r.rows[0];
-  return i ? { id, topic: i.topic, notes: ideaNotes(i), channelId: i.channel_id, lang: channelLang(i.lang) === "ta" ? "ta" : "en" } : null;
+  if (!i) return null;
+  const kids = typeRules(i.type ?? "") === "kids";
+  return { id, topic: i.topic, notes: ideaNotes({ ...i, kids }), channelId: i.channel_id, lang: channelLang(i.lang) === "ta" ? "ta" : "en", ...(i.extra.theme ? { shape: "story" as const, theme: i.extra.theme } : {}) };
 }
 
 /** The form made a film from this idea: the idea now points at it. Does nothing for an idea that is no longer waiting. */
