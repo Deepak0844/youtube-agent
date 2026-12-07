@@ -7,6 +7,7 @@ import { approvalReaders } from "@/server/db/approval-readers";
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
 import { approveGateWith, liveGateHash, readSnapshot, sendBack } from "@/server/db/approvals";
 import { makeVersions, versionSeed } from "@/server/db/film-create";
+import { prepareCast, saveCast } from "@/server/db/series-cast";
 import { storageRoot } from "@/server/storage/paths";
 import { recordAudit } from "@/server/db/audit";
 import { resetBreaker } from "@/server/db/breakers";
@@ -142,7 +143,14 @@ export async function decideGate(db: pg.Pool, q: Queues, actor: GateActor, i: Ga
   }
   // Approving a finished film also makes the other-language films it asked for, in the same transaction (a lost one is never made again).
   const seed = i.gate === "video" ? await versionSeed(db, opts.root ?? storageRoot(), i.videoId) : null;
-  const r = await approveGateWith(db, { videoId: i.videoId, gate: i.gate, seenHash, actor }, { after: (client) => makeVersions(client, i.videoId, seed) });
+  // Approving Part 1 of a series also saves its cast.
+  const cast = i.gate === "video" ? await prepareCast(db, opts.root ?? storageRoot(), i.videoId) : null;
+  const r = await approveGateWith(db, { videoId: i.videoId, gate: i.gate, seenHash, actor }, {
+    after: async (client) => {
+      await saveCast(client, cast);
+      return makeVersions(client, i.videoId, seed);
+    },
+  });
   if (!r.ok) return refuse(say(r.reason));
   await advance(db, q.stage, i.videoId);
   for (const id of r.extra) await advance(db, q.stage, id);

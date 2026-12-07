@@ -44,6 +44,9 @@ async function Owned({ params }: { params: PageProps<"/series/[id]">["params"] }
         <h1 className="break-words text-page-title font-semibold tracking-tight">{s.title}</h1>
         <p className="m-0 text-small text-muted">{`${LANGUAGE_WORDS[s.language]} · ${s.channelTitle ? `Channel: ${s.channelTitle}` : "No channel"} · ${s.formats === "mixed" ? "Mixed formats" : s.formats === "long" ? "Long videos" : "Shorts"}`}</p>
         {s.premise ? <p className="m-0 max-w-prose break-words text-body text-muted">{s.premise}</p> : null}
+        <p className="m-0 text-small text-muted" data-testid="series-cast">
+          {s.castSaved ? "Cast saved from Part 1. Later parts reuse it." : s.castProblem ? `The cast was not saved: ${s.castProblem}` : "Waiting for Part 1: approving it saves the cast."}
+        </p>
         <CostLine spentMicroUsd={s.spentMicroUsd} capMicroUsd={s.capMicroUsd} state={s.cap.state} pct={s.cap.pct} rate={rate} />
       </header>
       <section aria-labelledby="parts-h" className="flex flex-col gap-3">

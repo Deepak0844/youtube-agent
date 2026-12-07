@@ -42,6 +42,9 @@ export interface SeriesDetail extends SeriesListRow {
   premise: string;
   channelId: string | null;
   settings: SeriesSettings;
+  /** Part 1's cast: saved, why it could not be, or neither yet. */
+  castSaved: boolean;
+  castProblem: string | null;
   parts: PartRow[];
 }
 
@@ -64,8 +67,8 @@ export async function listSeries(db: pg.Pool): Promise<SeriesListRow[]> {
 }
 
 export async function getSeries(db: pg.Pool, id: string): Promise<SeriesDetail | null> {
-  const head = await db.query<ListDb & { premise: string; channel_id: string | null; settings: unknown }>(
-    `select s.premise, s.channel_id, s.settings, s.id, s.title, c.title as channel_title, s.language, s.formats, s.parts_planned, s.cap_micro_usd::text as cap, ${SPENT} as spent,
+  const head = await db.query<ListDb & { premise: string; channel_id: string | null; settings: unknown; cast_saved: boolean; cast_problem: string | null }>(
+    `select s.premise, s.channel_id, s.settings, s.cast_saved_at is not null as cast_saved, s.cast_problem, s.id, s.title, c.title as channel_title, s.language, s.formats, s.parts_planned, s.cap_micro_usd::text as cap, ${SPENT} as spent,
             (select count(*) from series_parts p where p.series_id = s.id and p.status = 'started')::text as started
        from series s left join youtube_channels c on c.channel_id = s.channel_id where s.id = $1`,
     [id],
@@ -81,6 +84,8 @@ export async function getSeries(db: pg.Pool, id: string): Promise<SeriesDetail |
   return {
     ...toList(h),
     premise: h.premise,
+    castSaved: h.cast_saved,
+    castProblem: h.cast_problem,
     channelId: h.channel_id,
     settings: settings.success ? settings.data : {},
     parts: await Promise.all(

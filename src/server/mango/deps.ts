@@ -41,6 +41,7 @@ import type { FilmDeps, FilmState } from "./steps";
 import { syncFilm } from "./sync";
 import { buildsObjects, ffmpegRunner, filmTools, type FilmToolDeps } from "./tools";
 import { stampWatermark } from "./watermark";
+import { castDir, castProblems, restoreCast } from "./cast";
 import { copyKept, retimeFilm, writeSeedFiles } from "./version";
 import { parseLines, voiceFilm, type FilmLine } from "./voice";
 
@@ -255,6 +256,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       const drawerLost = new AbortController();
       try {
         if (r.keepWork) await restoreWork();
+        // A later part of a series draws with the saved cast: put there before the run, and again before the film is drawn.
+        if (brief.series?.role === "next" && r.step !== "treatment") await restoreCast(castDir(root, brief.series.id), path.join(workDir, "film"));
         // A stop-motion film's drawing runs may make pictures: refused before anything starts when they cannot be paid for.
         let pictures: ImageToolDeps | null = null;
         if (animi && r.step !== "treatment") {
@@ -312,14 +315,23 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       }
     },
     async render() {
+      let changed = false;
+      if (brief.series?.role === "next") {
+        await restoreWork();
+        changed = await restoreCast(castDir(root, brief.series.id), path.join(workDir, "film"));
+      }
       const lines = a.approvedLines ?? parseLines((await readWork("film/lines.json")) ?? "[]");
       const format = isWide(brief.size) ? "long" : "short";
       const mark = await loadWatermarkForVideo(db, videoId);
-      return renderAndCheck({
+      const drawn = await renderAndCheck({
         ...(animi && { sync: ANIMI_SYNC, credits: [ANIMI_CREDIT, "Stop-motion toolkit licence: CC BY-NC 4.0, personal channel use only."] }),
         ...(mark && { stamp: (file: string) => stampWatermark({ file, mark, frame: frameOf(brief.size), tmpDir: ctx.attemptDir, ffmpeg: ffmpegRunner(ctx, undefined, 600_000) }) }),
         ...(a.approvedLines && { approvedLines: a.approvedLines }),
         blocking: (file) => mangoBlocking(file, { signal: ctx.signal, storageRoot: root, attemptDir: ctx.attemptDir, size: brief.size }, ctx.config.qa, format), ctx, renderer, videoId, filmDir, workDir, outDir, size: brief.size, seconds: lengthAsked(brief), lang: brief.lang, narration: lines.map((l) => l.say ?? l.text).join(" "), transcriber: await transcriber(), ffmpeg });
+      // Both go to the film's one fix round.
+      const cast = changed ? ["film/cast was changed; the app put the saved cast back. Make the film work with it."]
+        : brief.series?.role === "first" ? await castProblems(filmDir) : [];
+      return cast.length ? { ...drawn, failures: [...drawn.failures, ...cast] } : drawn;
     },
     now: () => Date.now(),
     newId: () => crypto.randomUUID(),

@@ -2,6 +2,7 @@ import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
 import { KnownFailure } from "@/server/core/paid-call";
+import { castTask } from "./cast";
 import { shapeProblems, SIDECAR } from "./shape-check";
 import { ANIMI_PROMPTS } from "@/server/animi/prompts";
 import { isAnimiStyle } from "@/server/animi/jobs";
@@ -193,6 +194,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   const version = s.brief.source ? s.brief.source : null;
   if (version && !deps.seed) return { status: "failed", message: "This language film has no plan to start from. Start it again from its main film." };
 
+  /** What a series part's drawing runs are also told. */
+  const cast = s.brief.series ? castTask(s.brief.series.role) : "";
+
   try {
     if (version && !s.done.includes("treatment")) {
       const seed = deps.seed!;
@@ -252,7 +256,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     }
     if (s.reviewFrames && !animi && !version && !s.done.includes("look")) {
       await drawingSession("look");
-      await ai("look", PROMPTS.look(s.brief.style, s.brief.shape));
+      await ai("look", PROMPTS.look(s.brief.style, s.brief.shape) + cast);
       let times: unknown;
       try { times = JSON.parse(await need("film/FRAMES.json")); } catch (e) { if (e instanceof Stop) throw e; }
       if (!Array.isArray(times) || times.length < 1 || times.length > 6 || !times.every((t) => typeof t === "number" && t >= 0 && t <= 600)) throw new Stop({ status: "failed", message: "film/FRAMES.json must list 1 to 6 times in seconds." });
@@ -260,13 +264,13 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     }
     if (!version && !s.done.includes("build")) {
       await drawingSession("build");
-      await ai("build", PROMPTS.build(s.reviewFrames, s.brief.style, s.brief.shape));
+      await ai("build", PROMPTS.build(s.reviewFrames, s.brief.style, s.brief.shape) + cast);
       await finish("build");
     }
     if (!s.done.includes("render")) {
       if (s.checks === null) await render();
       if (s.checks!.length > 0 && !s.fixed && !version) {
-        await ai("fix", PROMPTS.fix());
+        await ai("fix", PROMPTS.fix() + cast);
         s.fixed = true;
         await deps.save(s);
         await render();
