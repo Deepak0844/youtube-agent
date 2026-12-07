@@ -16,14 +16,19 @@ const videos = (list: readonly Evidence[]): VideoEvidence[] => list.filter((e): 
 
 export function scoreParts(cited: readonly Evidence[], all: readonly Evidence[], fit: number): ScoreParts {
   const mine = videos(cited);
-  const views = mine.map((v) => v.views).sort((a, b) => a - b);
-  const median = views.length ? (views[(views.length - 1) >> 1]! + views[views.length >> 1]!) / 2 : 0;
-  const ratio = Math.max(0, ...mine.map((v) => Math.max(v.subs ? v.views / v.subs : 0, v.xMedian ?? 0)));
+  // Views a day, so an old hit does not outweigh what people watch now.
+  const rates = mine.map((v) => v.views / Math.max(1, v.ageDays)).sort((a, b) => a - b);
+  const median = rates.length ? (rates[(rates.length - 1) >> 1]! + rates[rates.length >> 1]!) / 2 : 0;
+  const bySize = Math.max(0, ...mine.map((v) => (v.subs ? v.views / v.subs : 0)));
+  const byUsual = Math.max(0, ...mine.map((v) => v.xMedian ?? 0));
+  const breakout = Math.max(bySize > 0 ? Math.log10(bySize) / 2 : 0, byUsual > 0 ? Math.log10(byUsual) / Math.log10(20) : 0);
+  // One hit can be luck: it takes three cited videos to earn the full audience and breakout marks.
+  const trust = [0, 0.7, 0.85][mine.length] ?? 1;
   const phrases = new Set(cited.map((e) => e.phrase));
   const crowded = videos(all).filter((v) => phrases.has(v.phrase) && v.views >= BIG_VIEWS && v.ageDays <= RECENT_DAYS).length;
   return {
-    demand: median > 0 ? clamp(((Math.log10(median) - 3) / 3) * 100) : 0, // 1K views = 0, 1M = 100
-    breakout: ratio > 0 ? clamp((Math.log10(ratio) / Math.log10(20)) * 100) : 0, // 20x = 100
+    demand: median > 0 ? clamp(clamp(((Math.log10(median) - 2) / 3) * 100) * trust) : 0, // 100 views a day = 0, 100K = 100
+    breakout: clamp(clamp(breakout * 100) * trust), // 100x the channel's size, or 20x its usual
     room: clamp(100 - 20 * crowded),
     fit: clamp(fit),
   };

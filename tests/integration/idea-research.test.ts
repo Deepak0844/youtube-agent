@@ -51,13 +51,17 @@ describe("runIdeaResearch", () => {
     expect(await count("select count(*) n from ideas where proof_score is not null")).toBe(2);
     expect(await count("select count(*) n from idea_evidence")).toBe(4);
     expect(m.prompts[1]).toContain("A found short"); // as data, inside a fenced block
-    expect(await count("select count(*) n from audit_log where event = 'ideas.researched'")).toBe(1);
+    expect(await one("select detail->>'videos' v, detail->>'pages' p from audit_log where event = 'ideas.researched'")).toEqual({ v: "1", p: "1" });
   });
 
   it("goes_on_without_web_search_and_says_so", async () => {
     const r = await research(fake(ideaJson(["How a bloom filter says maybe"])), { ...SOURCES, web: async () => { throw new Error("down"); } });
     expect(r.added).toBe(1);
     expect(r.message).toContain("web search is not available");
+  });
+
+  it("says_when_web_search_gave_no_pages", async () => {
+    expect((await research(fake(ideaJson(["How a bloom filter says maybe"])), { ...SOURCES, web: async () => [] })).message).toContain("web search gave no pages");
   });
 
   it("writes_no_ideas_without_evidence_and_says_why", async () => {

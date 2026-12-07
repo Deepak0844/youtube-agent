@@ -5,15 +5,23 @@ const video = (n: number, over: Partial<Extract<Evidence, { kind: "video" }>> = 
 const web: Evidence = { n: 9, kind: "web", phrase: "p", url: "https://example.com/a", title: "t", snippet: "", ageDays: 2 };
 
 describe("scoreParts", () => {
-  it("demand_is_the_median_cited_views_on_a_log_scale_1K_to_1M", () => {
-    expect(scoreParts([video(1, { views: 1_000_000 })], [], 0).demand).toBe(100);
-    expect(scoreParts([video(1, { views: 1000 })], [], 0).demand).toBe(0);
-    expect(scoreParts([video(1, { views: 10 }), video(2, { views: 1_000_000 }), video(3, { views: 5_000_000 })], [], 0).demand).toBe(100);
+  const three = (over: Parameters<typeof video>[1]) => [1, 2, 3].map((n) => video(n, over));
+  it("demand_is_views_per_day_on_a_log_scale_100_to_100K", () => {
+    expect(scoreParts(three({ views: 1_000_000, ageDays: 10 }), [], 0).demand).toBe(100);
+    expect(scoreParts(three({ views: 1000, ageDays: 10 }), [], 0).demand).toBe(0);
+    expect(scoreParts(three({ views: 270_000, ageDays: 90 }), [], 0).demand).toBe(49); // 3K a day
+    expect(scoreParts(three({ views: 500, ageDays: 0 }), [], 0).demand).toBe(23); // a video from today counts as one day old
   });
-  it("breakout_is_the_best_ratio_with_20x_as_full", () => {
-    expect(scoreParts([video(1, { views: 20_000, subs: 1000 })], [], 0).breakout).toBe(100);
-    expect(scoreParts([video(1, { xMedian: 25 })], [], 0).breakout).toBe(100);
-    expect(scoreParts([video(1)], [], 0).breakout).toBe(0);
+  it("breakout_is_full_at_100x_the_channel_size_or_20x_its_usual", () => {
+    expect(scoreParts(three({ views: 100_000, subs: 1000 }), [], 0).breakout).toBe(100);
+    expect(scoreParts(three({ views: 20_000, subs: 1000 }), [], 0).breakout).toBe(65);
+    expect(scoreParts(three({ xMedian: 25 }), [], 0).breakout).toBe(100);
+    expect(scoreParts(three({}), [], 0).breakout).toBe(0);
+  });
+  it("trusts_one_or_two_videos_less_than_three", () => {
+    const hit = { views: 9_000_000, subs: 1000, ageDays: 10 };
+    expect(scoreParts([video(1, hit)], [], 0)).toMatchObject({ demand: 70, breakout: 70 });
+    expect(scoreParts([video(1, hit), video(2, hit)], [], 0)).toMatchObject({ demand: 85, breakout: 85 });
   });
   it("room_drops_20_for_each_big_recent_video_on_the_same_phrase", () => {
     const big = [1, 2, 3].map((n) => video(n, { views: 100_000, ageDays: 30 }));
