@@ -4,7 +4,7 @@ import type { LadderNiche } from "./prompts";
 // rule per topic area. Prompt text only: it goes into PROMPTS.treatment when the brief asks for a ladder.
 
 export const LADDER_RULES = `This film is a LADDER, not a plain explainer. Build the whole narration as one chain:
-- Line 1 sets up the simplest version: "If you [do one trivial everyday thing], you have a [rough version of the thing]." It confirms the topic at once. If input/brief.md gives an Opening hook, line 1 of film/lines.json is exactly that text; if that text is not itself the "If you..." setup, the setup comes right after it.
+- Line 1 is the hook: it teases the surprising end result in plain words (\"The water in your tap came out of solid rock. How?\"), never a setup or a negation. Line 2 then sets up the simplest version: "If you [do one trivial everyday thing], you have a [rough version of the thing]." It confirms the topic at once. If input/brief.md gives an Opening hook, line 1 of film/lines.json is exactly that text; if that text is not itself the "If you..." setup, the setup comes right after it.
 - Then 5 to 8 turns. Each turn is "But [one concrete problem with the version so far]." then "So [one fix]." The fix must cause or reveal the next problem. One or two short lines per turn.
 - Make it matter to the viewer within 5 seconds: the first "But" is a loss they would feel (their photos, money, time, safety), said in everyday words, not a part failing.
 - Every problem is something that can be drawn happening (it burns, floods, goes dark, snaps, vanishes), and the picture shows it happening.
@@ -15,7 +15,7 @@ export const LADDER_RULES = `This film is a LADDER, not a plain explainer. Build
 - Just before the payoff, one surprising fact about the thing that most people do not know, with its source in film/FACTS.md. A well-known story with no reliable source is left out, however good it sounds.
 - Name each new part the moment it appears ("This is a jib."), and show it on screen at that moment, not later. Each line's picture shows the problem or the fix.
 - The last turn arrives at the real thing and says so. End on that payoff. No intro, no "in this video", no call to action (no subscribe, no comment below).
-- Keep the narration brisk: spoken fast and plain, within the length in the brief.
+- Keep the narration brisk: spoken fast and plain, within the length in the brief. Use only words a 12-year-old knows; name a real part once and say what it does in the same line.
 The owner should approve the narration the first time. Before you finish, check the narration once as a viewer who knows nothing about the topic and hears each line only once, and fix it yourself:
 - Simple words that already mean something else are not used for the thing (a "water hole" is where animals drink; say "tiny well").
 - A line holds one idea. A line with two commas or more than about 18 words is split or cut down (the 12 to 18 second film keeps its own limit).

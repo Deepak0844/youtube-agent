@@ -27,10 +27,11 @@ export function hookPrompt(i: { topic: string; lang: Lang; niche?: LadderNiche; 
   const user = [
     `Write ${HOOKS_WANTED} different opening lines (the first spoken sentence) for ONE short video, ${i.niche ? "each built on a formula from the list." : "each built on a DIFFERENT formula from the list."} The video is narrated in ${langName(i.lang)}.`,
     "The opening line names the topic within its first few words (the first 3 seconds), using the common name a viewer would type to search for it: Instagram and YouTube read the spoken words for search.",
-    "The opening line confirms the topic at once, holds one idea, is specific rather than big, never starts with who the speaker is, and never says \"in this video\".",
+    "The opening line is built to stop a thumb in 2 to 3 seconds: it gives the surprising end result or a question about something the viewer uses every day (\"The water in your tap came out of a crack in solid rock. How?\"), so the viewer wants the answer. Never open with a negation (\"No X?\"), a setup, or a definition.",
+    "It holds one idea, is specific rather than big, never starts with who the speaker is, and never says \"in this video\".",
     "Nothing has been researched yet: state no number, date, statistic, named person or result unless the topic or the owner's notes give it.",
     i.niche ? `Topic area rule, which the line must obey. ${LADDER_PACKS[i.niche]}` : "",
-    i.niche ? "This is an invention-ladder video: at least two of the lines use the formula invention-ladder (\"If you [trivial thing], you have a [rough version]...\")." : "",
+    i.niche ? "This is an invention-ladder video: at least one of the lines uses the formula invention-ladder (\"If you [trivial thing], you have a [rough version]...\") and at least two use the-question or the-direct-address, which tease the real thing at the end. Every line must make the viewer curious about that end result." : "",
     `Each line is at most ${max} spoken words.`,
     i.lang === "en" ? `"text" and "textEn" are the same English line. ${SPOKEN_ENGLISH}` : `"text" is in ${langName(i.lang)}; "textEn" is the same line in English.${i.lang === "ta" ? ` ${SPOKEN_TAMIL}` : ""}`,
     `Formulas (use the id):\n${formulas}`,
