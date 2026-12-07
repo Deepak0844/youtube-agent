@@ -161,7 +161,7 @@ export async function seriesFromIdea(db: pg.Pool, actor: GateActor, id: string):
 const TRUE_STORY = "Tell this as a true story, in order, using only facts that can be sourced.";
 const ideaNotes = (i: { hook: string; why: string; format: IdeaFormat; extra: IdeaExtra; kids: boolean }): string =>
   [
-    i.format === "riddle" && i.extra.answer && `This is a riddle. Pose the question, give the viewer a moment to guess, then show the answer: ${i.extra.answer}. ${i.kids ? "Ask the children to say the answer out loud; never ask for a comment." : "End by asking viewers to comment their guess."}`,
+    i.format === "riddle" && i.extra.answer && `The riddle's answer: ${i.extra.answer}.${i.kids ? " The viewers are children: ask them to say the answer out loud; never ask for a comment." : ""}`,
     i.format === "story" && !i.extra.theme && TRUE_STORY,
     i.hook && `Hook: ${i.hook}`,
     i.why && `Why: ${i.why}`,
@@ -174,8 +174,8 @@ export interface FilmPrefill {
   channelId: string | null;
   /** A film is narrated in English or Tamil; any other channel language starts as English. */
   lang: "en" | "ta";
-  /** A kids story idea opens the form on the story shape with its theme. */
-  shape?: "story";
+  /** A riddle opens on the riddle shape; a kids story on the story shape with its theme. */
+  shape?: "story" | "riddle";
   theme?: string;
 }
 export type IdeaPrefill = FilmPrefill & { id: string };
@@ -190,7 +190,7 @@ export async function ideaForFilm(db: pg.Pool, id: unknown): Promise<IdeaPrefill
   const i = r.rows[0];
   if (!i) return null;
   const kids = typeRules(i.type ?? "") === "kids";
-  return { id, topic: i.topic, notes: ideaNotes({ ...i, kids }), channelId: i.channel_id, lang: channelLang(i.lang) === "ta" ? "ta" : "en", ...(i.extra.theme ? { shape: "story" as const, theme: i.extra.theme } : {}) };
+  return { id, topic: i.topic, notes: ideaNotes({ ...i, kids }), channelId: i.channel_id, lang: channelLang(i.lang) === "ta" ? "ta" : "en", ...(i.format === "riddle" ? { shape: "riddle" as const } : i.extra.theme ? { shape: "story" as const, theme: i.extra.theme } : {}) };
 }
 
 /** The form made a film from this idea: the idea now points at it. Does nothing for an idea that is no longer waiting. */

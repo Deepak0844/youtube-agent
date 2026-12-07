@@ -151,7 +151,7 @@ export async function versionSeed(db: pg.Pool, root: string, mainVideoId: string
   const { lines, treatment, facts } = approved.script;
   if (typeof treatment !== "string" || typeof facts !== "string") return null;
   const dir = path.join(root, "videos", mainVideoId, "mango");
-  const sidecarName = film.brief.shape === "ladder" || film.brief.shape === "story" ? path.basename(SIDECAR[film.brief.shape]) : null;
+  const sidecarName = film.brief.shape && film.brief.shape !== "explain" ? path.basename(SIDECAR[film.brief.shape]) : null;
   const turns = sidecarName ? await readFile(path.join(dir, sidecarName), "utf8").then((text) => ({ name: sidecarName, text }), () => null) : null;
   // events.json holds the labels as the finished film shows them (film made before labels were saved there: none, and its labels stay as they are)
   const events = await readFile(path.join(dir, "events.json"), "utf8").then((t) => JSON.parse(t) as { texts?: Array<{ id?: unknown; text?: unknown }> }, () => ({}) as { texts?: Array<{ id?: unknown; text?: unknown }> });
