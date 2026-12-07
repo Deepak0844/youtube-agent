@@ -220,7 +220,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         parseLines(await need("film/lines.json"));
       }
       const files = ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json"];
-      const shape = s.brief.shape === "ladder" || s.brief.shape === "story" ? s.brief.shape : null;
+      const shape = s.brief.shape && s.brief.shape !== "explain" ? s.brief.shape : null;
       if (shape) {
         const check = async (): Promise<string[]> => shapeProblems(shape, await deps.readWork(SIDECAR[shape]), parseLines(await need("film/lines.json")), s.brief.hook, minTurnsFor(s.brief.seconds[1]));
         // A repair cut off part way (s.open) carries on with its list; any other try checks the plan again, so a Retry never

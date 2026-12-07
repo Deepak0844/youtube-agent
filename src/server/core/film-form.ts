@@ -81,23 +81,24 @@ export const isBlender = (style: string | undefined): boolean => style === "blen
 export const isCartoonWorld = (style: string | undefined): boolean => style === "cartoon-world";
 export const is3d = (style: string | undefined): boolean => isBlender(style) || isCartoonWorld(style);
 /** Films over 90 seconds are for the looks drawn in the browser as flat pictures: not 3D, not paid stop-motion. */
-const longLook = (style: string | undefined): boolean => !is3d(style) && !isAnimiStyle(style);
+export const longLook = (style: string | undefined): boolean => !is3d(style) && !isAnimiStyle(style);
 /** The lengths the form offers for a look and script type. The schema refuses the same ones. */
 export const lengthsFor = (style: string, shape: ScriptShape) =>
-  FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" : l.seconds[1] <= 90 || (shape !== "story" && longLook(style))));
+  FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && longLook(style))));
 /** Whether the film stops for the owner at test pictures: a Blender film always, a browser cartoon film when asked. */
 export const hasLookGate = (brief: { style?: string; checkPictures?: boolean } | undefined): boolean => isBlender(brief?.style) || (isCartoonWorld(brief?.style) && brief?.checkPictures === true);
 /**
  * Which script types a style is built for: a hint in the form, never a block. Judged from each style's own guide (what it says it
  * is for) and unproven until a film is made in it. A style not listed suits no script type but the plain explainer.
  */
-export const STYLE_SUITS: Partial<Record<FilmStyle, readonly ("ladder" | "story")[]>> = {
+export const STYLE_SUITS: Partial<Record<FilmStyle, readonly Exclude<ScriptShape, "explain">[]>> = {
   "iso-infographic": ["ladder"], whiteboard: ["ladder"], "blender-3d": ["ladder"], "cartoon-world": ["ladder"], "isometric-picture-book": ["ladder"],
   sketchnote: ["ladder"], "stick-explainer": ["ladder"], "flat-space-explainer": ["ladder"],
-  "crayon-book": ["story"], "rubber-hose": ["story"], "scifi-toon": ["story"],
+  "crayon-book": ["story", "tale"], "rubber-hose": ["story", "tale"], "scifi-toon": ["story", "tale"],
+  "shadow-puppet": ["tale"], "ink-wash": ["tale"], "papercut-red": ["tale"], "paper-lantern": ["tale"], "cel-anime-80s": ["tale"],
   clay: ["story"], felt: ["story"], crochet: ["story"], fabric: ["story"],
 };
-export type ScriptShape = "explain" | "ladder" | "story";
+export type ScriptShape = "explain" | "ladder" | "story" | "tale";
 /** An explainer suits every style. */
 export const suitsShape = (style: string, shape: ScriptShape): boolean => shape === "explain" || (STYLE_SUITS[style as FilmStyle] ?? []).includes(shape);
 /** The styles as the form lists them: for a ladder or a story the ones that suit it come first. */
@@ -129,6 +130,16 @@ export const STORY_THEMES = [
 ] as const;
 export type StoryTheme = (typeof STORY_THEMES)[number]["id"];
 
+/** The genres of the story script type. `rules` is what the story prompt is told. */
+export const GENRES = [
+  { id: "horror", label: "Horror", rules: "Open on a warning or something wrong. Dread builds through small signs, and a rule the viewer can wait for. End on one chilling image, nothing shown in gore. Dim warm light, deep shadows, a low drone, silence before each scare." },
+  { id: "mystery", label: "Mystery / thriller", rules: "Open on the puzzle. Give one clue at a time, each changing what we think. End with a fair twist the clues allowed. Cool light, tight framing, a ticking pulse." },
+  { id: "folk", label: "Folk tale / myth", rules: "Open on the old saying or the wonder. Tell it as a village elder would, in clear steps. End on why people still say it, as a saying and never as fact. Warm earthy light, local instruments." },
+  { id: "comedy", label: "Comedy", rules: "Open mid-trouble. Each try makes it worse in a bigger way. End on a punchline the opening set up. Bright light, bouncy music, a beat of pause before each laugh." },
+  { id: "drama", label: "Emotional drama", rules: "Open on a small act that raises a question. Let one relationship carry it, shown through what people do. End on a quiet turn that changes how the opening reads. Soft light, sparse gentle music." },
+] as const;
+export type GenreId = (typeof GENRES)[number]["id"];
+
 /** The other language a film also asks for, and the channel it should go to (null: made, but not uploaded). */
 export interface AlsoLang { lang: "en" | "ta"; channelId: string | null; /** Its VoiceStudio profile; absent = the default voice route. */ voice?: string }
 
@@ -148,7 +159,8 @@ export const filmRequestSchema = z.object({
   /** "Show me test pictures first": read only for the browser cartoon world. */
   checkPictures: z.boolean().optional(),
   slowerPct: z.literal(FILM_PACES, "Pick a voice pace from the list.").optional(),
-  shape: z.enum(["explain", "ladder", "story"], "Pick a script shape from the list.").optional(),
+  shape: z.enum(["explain", "ladder", "story", "tale"], "Pick a script shape from the list.").optional(),
+  genre: z.enum(GENRES.map((g) => g.id) as [GenreId, ...GenreId[]], "Pick a genre from the list.").optional(),
   niche: z.enum(["objects", "tech", "science-history", "money"], "Pick a topic area from the list.").optional(),
   /** A VoiceStudio profile name chosen for this film; absent = the default voice route. */
   voice: z.string().trim().min(1).max(VOICE_NAME_MAX, "That voice name is too long.").optional(),
@@ -169,7 +181,11 @@ export const filmRequestSchema = z.object({
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")
   .refine((f) => f.seconds[0] !== 12 || f.shape !== "story", "A 12 to 18 second film cannot be a kids story.")
   .refine((f) => f.seconds[1] <= 90 || longLook(f.style), "Films over 90 seconds are for 2D looks only.")
-  .refine((f) => f.seconds[1] <= 90 || f.shape !== "story", "A kids story is at most 90 seconds.");
+  .refine((f) => f.seconds[1] <= 90 || f.shape !== "story", "A kids story is at most 90 seconds.")
+  .refine((f) => f.shape !== "tale" || f.genre !== undefined, "Pick a genre for the story.")
+  .refine((f) => !f.genre || f.shape === "tale", "A genre needs the story script type.")
+  .refine((f) => f.shape !== "tale" || longLook(f.style), "A story needs a 2D look.")
+  .refine((f) => f.shape !== "tale" || f.seconds[0] >= 30, "A story is at least 30 seconds.");
 export type FilmRequest = FilmBrief & { channelId: string | null; requestId: string; also?: AlsoLang[] };
 
 export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest } | { ok: false; message: string } {
@@ -189,5 +205,5 @@ export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } 
       return { ok: false, message: "The extra language did not arrive. Reload the page and try again." };
     }
   }
-  return parseFilmRequest({ also, topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, pictureBudgetInr: g("pictureBudgetInr") ? Number(g("pictureBudgetInr")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, voice: g("voice") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
+  return parseFilmRequest({ also, topic: g("topic"), size: g("size"), seconds: FILM_LENGTHS.find((l) => l.id === g("length"))?.seconds, lang: g("lang"), style: g("style") || undefined, checkPictures: g("checkPictures") ? true : undefined, slowerPct: g("pace") ? Number(g("pace")) : undefined, pictureBudgetInr: g("pictureBudgetInr") ? Number(g("pictureBudgetInr")) : undefined, notes: g("notes") || undefined, shape: g("shape") || undefined, niche: g("niche") || undefined, theme: g("theme") || undefined, genre: g("genre") || undefined, voice: g("voice") || undefined, hook: g("hookText").trim() ? { text: g("hookText"), ...(g("hookTextEn").trim() ? { textEn: g("hookTextEn") } : {}), formula: g("hookFormula") } : undefined, channelId: g("channel") || null, requestId: g("requestId") });
 }

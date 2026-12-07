@@ -81,7 +81,7 @@ async function existing(db: pg.Pool, requestId: string, brief: FilmBrief, also: 
   // The channel is saved as asked or as none (a channel that is not connected), so only the language is compared.
   const langs = (list: AlsoLang[]) => JSON.stringify(list.map((a) => [a.lang, a.voice ?? ""]));
   if (langs(row.also) !== langs(also)) return { ok: false, message: "This form was already used for another film. Reload the page to start a new one." };
-  const asked = (b: FilmBrief) => JSON.stringify([b.topic, b.size, b.seconds, b.lang, b.notes ?? "", filmStyle(b.style)?.id, b.slowerPct ?? 0, b.shape ?? "", b.niche ?? "", b.theme ?? "", b.voice ?? "", b.hook ? [b.hook.text, b.hook.textEn ?? "", b.hook.formula] : "", b.checkPictures ?? false]);
+  const asked = (b: FilmBrief) => JSON.stringify([b.topic, b.size, b.seconds, b.lang, b.notes ?? "", filmStyle(b.style)?.id, b.slowerPct ?? 0, b.shape ?? "", b.niche ?? "", b.theme ?? "", b.genre ?? "", b.voice ?? "", b.hook ? [b.hook.text, b.hook.textEn ?? "", b.hook.formula] : "", b.checkPictures ?? false]);
   return asked(row.brief) === asked(brief) ? { ok: true, videoId: row.video_id } : { ok: false, message: "This form was already used for another film. Reload the page to start a new one." };
 }
 
