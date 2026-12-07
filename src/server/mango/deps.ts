@@ -6,7 +6,7 @@ import { filmStyle, frameOf, type FilmStyle, is3d, isBlender, isCartoonWorld, is
 import { createFilmProgress, filmRenderer } from "@/server/core/film-view";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
-import { recordLiveSpend, saveFilmState, type FilmRow } from "@/server/db/films";
+import { loadFilm, recordLiveSpend, saveFilmState, type FilmRow } from "@/server/db/films";
 import { loadKeyring } from "@/server/db/master-key";
 import { loadInrRate } from "@/server/db/system-settings";
 import { loadWatermarkForVideo } from "@/server/db/watermark";
@@ -41,6 +41,7 @@ import type { FilmDeps, FilmState } from "./steps";
 import { syncFilm } from "./sync";
 import { buildsObjects, ffmpegRunner, filmTools, type FilmToolDeps } from "./tools";
 import { stampWatermark } from "./watermark";
+import { copyKept, retimeFilm, writeSeedFiles } from "./version";
 import { parseLines, voiceFilm, type FilmLine } from "./voice";
 
 // Everything the film steps (steps.ts) touch, wired to the real app: the AI runs with their rupee stop, the voice, the
@@ -83,6 +84,12 @@ export interface FilmWiringArgs {
   /** A stop-motion film only. The picture maker (default: the owner's OpenAI key and the registry price) and the owner's answer to "may it spend more?" (default: no). */
   animi?: { maker?: PuppetImageProvider; approve?: ImageToolDeps["approve"] };
 }
+
+/**
+ * The length the film's own check holds the film to. A language version's length is set by its voice, not its drawing: Tamil
+ * runs about a third longer than English, so the main film's length is widened by 1.6 each way instead of failing every one.
+ */
+export const lengthAsked = (brief: { seconds: [number, number]; source?: unknown }): [number, number] => (brief.source ? [Math.floor(brief.seconds[0] / 1.6), Math.ceil(brief.seconds[1] * 1.6)] : brief.seconds);
 
 export interface FilmWiring extends FilmDeps {
   /** A 3D film only: makes the model file of film/obj_<name>.py into <filmDir>/objects3d. */
@@ -135,7 +142,12 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const outDir = path.join(root, "videos", videoId, "mango-out");
   for (const d of [filmDir, outDir]) await mkdir(d, { recursive: true });
   // Before any AI run: what the film can see of the owner's kept objects is fixed here, once.
-  if (three) await snapshotKept(root, filmDir);
+  // A language version first takes the models its main film used, so that it sees the same library the main film did.
+  const sourceDir = film.sourceVideoId ? path.join(root, "videos", film.sourceVideoId, "mango") : null;
+  if (three) {
+    if (sourceDir) await copyKept(sourceDir, filmDir);
+    await snapshotKept(root, filmDir);
+  }
   const run = (spec: Parameters<typeof runChild>[0]) => runChild(spec, { registry: a.childRegistry });
   // Only the long "make the film" step has a bar; research and plan cannot be measured, so it shows none.
   const progress = createFilmProgress((percent, note) => (ctx.stage.name === "render" || ctx.stage.name === "look" ? ctx.progress?.(percent, note) : undefined));
@@ -194,6 +206,17 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     ...(blender && { object: (name: string) => extras!.object(ctx, videoId, name) }),
     save,
     voice: speak,
+    seed: film.seed,
+    async useSeed() {
+      if (!film.seed) throw new KnownFailure("This language film has no plan to start from.");
+      await writeSeedFiles(workDir, film.seed);
+    },
+    async retime(durations) {
+      const main = film.sourceVideoId ? await loadFilm(db, film.sourceVideoId) : null;
+      if (!film.seed || !sourceDir || !main?.state.voice) throw new KnownFailure("The main film's voice is not saved, so this film cannot follow its timing.");
+      await restoreWork();
+      await retimeFilm({ sourceDir, workDir, filmDir, seed: film.seed, sourceDurations: main.state.voice.durations, durations });
+    },
     async frames(times) {
       if (!three) throw new KnownFailure("The app has no sample-frame step.");
       await restoreWork();
@@ -296,7 +319,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         ...(animi && { sync: ANIMI_SYNC, credits: [ANIMI_CREDIT, "Stop-motion toolkit licence: CC BY-NC 4.0, personal channel use only."] }),
         ...(mark && { stamp: (file: string) => stampWatermark({ file, mark, frame: frameOf(brief.size), tmpDir: ctx.attemptDir, ffmpeg: ffmpegRunner(ctx, undefined, 600_000) }) }),
         ...(a.approvedLines && { approvedLines: a.approvedLines }),
-        blocking: (file) => mangoBlocking(file, { signal: ctx.signal, storageRoot: root, attemptDir: ctx.attemptDir, size: brief.size }, ctx.config.qa, format), ctx, renderer, videoId, filmDir, workDir, outDir, size: brief.size, seconds: brief.seconds, lang: brief.lang, narration: lines.map((l) => l.say ?? l.text).join(" "), transcriber: await transcriber(), ffmpeg });
+        blocking: (file) => mangoBlocking(file, { signal: ctx.signal, storageRoot: root, attemptDir: ctx.attemptDir, size: brief.size }, ctx.config.qa, format), ctx, renderer, videoId, filmDir, workDir, outDir, size: brief.size, seconds: lengthAsked(brief), lang: brief.lang, narration: lines.map((l) => l.say ?? l.text).join(" "), transcriber: await transcriber(), ffmpeg });
     },
     now: () => Date.now(),
     newId: () => crypto.randomUUID(),

@@ -199,5 +199,24 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByTestId("film-3d-note")).toContainText("at the plan and at test pictures");
       await look(page, `new-cartoon-${scheme}`);
     });
+
+    test("the same film in the other language is offered for 3D Cartoon World only, with the channels of that language", async ({ page }) => {
+      await page.goto("/videos/new");
+      await expect(page.getByTestId("film-also-unavailable")).toBeVisible();
+      await expect(page.getByTestId("film-also")).toHaveCount(0);
+      await page.getByRole("radiogroup", { name: "Look" }).getByText("3D Cartoon World (Mango)", { exact: true }).click();
+      await expect(page.getByTestId("film-also-unavailable")).toHaveCount(0);
+      const box = page.getByLabel("Also make it in Tamil");
+      await expect(box).not.toBeChecked();
+      await expect(page.locator('input[name="also"]')).toHaveValue("");
+      await box.check();
+      await expect(page.getByTestId("film-also-nochannel")).toContainText("No Tamil channel is connected");
+      await expect(page.locator('input[name="also"]')).toHaveValue('[{"lang":"ta","channelId":null}]');
+      await page.getByRole("radiogroup", { name: "Narration language" }).getByText("Tamil", { exact: true }).click();
+      await expect(page.getByLabel("Also make it in English")).toBeVisible();
+      await expect(page.locator('input[name="also"]')).toHaveValue('[{"lang":"en","channelId":null}]');
+      await page.getByRole("radiogroup", { name: "Look" }).getByText("Isometric Infographic", { exact: true }).click();
+      await expect(page.locator('input[name="also"]')).toHaveValue("");
+    });
   });
 }

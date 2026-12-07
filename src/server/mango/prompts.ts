@@ -1,4 +1,4 @@
-import { SPOKEN_ENGLISH, SPOKEN_TAMIL } from "@/server/core/lang";
+import { SPOKEN_ENGLISH, SPOKEN_TAMIL, spokenRule } from "@/server/core/lang";
 import { isAnimiStyle } from "@/server/animi/jobs";
 import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type StoryTheme, is3d, isBlender, isCartoonWorld } from "@/server/core/film-form";
 import type { AnimiStyleId } from "@/server/animi/jobs";
@@ -42,6 +42,8 @@ export interface FilmBrief {
   /** A VoiceStudio profile for this film's narration. Absent: the default voice route. Not shown to the drawing AI. */
   voice?: string;
   hook?: FilmHook;
+  /** A language version: the film it is the same film as. Set only by the app, never from the form. */
+  source?: { videoId: string };
 }
 
 export const briefText = (b: FilmBrief): string =>
@@ -221,6 +223,15 @@ ${pictureRules(shape)}${shape === "ladder" ? `\n${WORD_CAPTIONS}` : ""}
 Then, before the full review, look at 3 style frames with still (one of them the signature shot), compare them with ref/style/STYLE.md and ref/style/poster.jpg, fix any cropped, oversized or empty frame, and continue without stopping.`}
 Then write film/mix.py, film/cues.json and film/CREDITS. Run the review loop of TECHNIQUE.md section 8 and the checks of DIRECTOR.md section 11 with your tools: contact sheets over the whole film, a few 0.2 s strips for the key actions that need them, events, readcheck, sound_check. Do the "not the demo again" comparison with ref/style/poster.jpg. Before you finish, one contact sheet over the whole film. ${BATCH}
 input/durations.json holds the voice's real line lengths.`,
+  /**
+   * A language version: the main film's narration and labels are said again in this brief's language. Nothing is drawn and
+   * nothing is searched: the main film's pictures are kept, so every line id and label id must stay.
+   */
+  translate: (brief: FilmBrief): string => `You are making the same film again in ${brief.lang === "ta" ? "Tamil" : "English"}. The owner's brief is in input/brief.md; the finished film this one copies is described by input/source-lines.json (its narration lines), input/source-texts.json (its on-screen labels, by id) and input/source-treatment.md (its plan). Read all four now. The pictures are kept as they are: you draw nothing and you search nothing.
+Your task now: write film/lines.json: the same lines, with the same "id" in the same order, each said the way a ${brief.lang === "ta" ? "Tamil" : "English"} speaker would tell it, not translated word for word: ${spokenRule(brief.lang)} Keep every fact and number as it is. A line may be a little longer or shorter than the original. Add "say" to a line only when what is spoken must differ from what is shown (numbers, hard names).
+Then write film/labels.json: an object of every label id in input/source-texts.json to its words in ${brief.lang === "ta" ? "Tamil" : "English"}, short enough to fit where the original did. If there are no labels, write {}.
+If input/notes.md exists, the owner sent the last version back: follow the notes. Then stop.`,
+  translateFix: (problems: readonly string[]): string => `The app checked your translation and found problems:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix film/lines.json and film/labels.json in this one round so every line id and label id is kept, then stop.`,
   /** Said to a session that replaces a lost one: the task speaks of files "already read", and it has read none. */
   reread: "This is a new session and you have read nothing yet: first read ref/guides/DIRECTOR.md, ref/style/STYLE.md, input/brief.md, film/TREATMENT.md, film/FACTS.md and film/lines.json (and film/TURNS.json or film/STORY.json if the film has one), even where the task below says you have read them.",
   shapeFix: (problems: readonly string[], sidecar: string) => `The app checked the script shape and found problems:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix film/lines.json and ${sidecar} in this one round so they agree, then stop. No more searches.`,

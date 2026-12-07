@@ -158,11 +158,11 @@ describe("what a job leaves in the film folder", () => {
     expect(readFileSync(path.join(film, "world3d", "mine", "crane.glb"), "utf8")).toBe("model");
   });
 
-  it("saves only the sounds and line starts, and makes the word captions and subtitles", async () => {
+  it("saves only the sounds, line starts and label words, and makes the word captions and subtitles", async () => {
     writeFileSync(path.join(film, "words3d.json"), "old");
     const r = await make(helper()).run(ctx(), req({ kind: "events" }));
     expect(r).toMatchObject({ where: "gpu", files: ["events.json"], code: 0 });
-    expect(JSON.parse(readFileSync(path.join(film, "events.json"), "utf8"))).toEqual({ dur: 10, ev: [{ t: 2, type: "pop", gain: 0.5 }], lines: { n01: 0.4 } });
+    expect(JSON.parse(readFileSync(path.join(film, "events.json"), "utf8"))).toEqual({ dur: 10, ev: [{ t: 2, type: "pop", gain: 0.5 }], lines: { n01: 0.4 }, texts: [{ id: "tap", text: "Tap" }] });
     expect((JSON.parse(readFileSync(path.join(film, "words3d.json"), "utf8")) as { id: string }[])[0]!.id).toBe("w-0001");
     expect(JSON.parse(readFileSync(path.join(film, "cues.json"), "utf8"))).toEqual([{ t0: 0.4, t1: 2.4, text: "Water comes in." }]);
   });

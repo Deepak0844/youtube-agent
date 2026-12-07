@@ -82,3 +82,25 @@ describe("film form: show me test pictures first", () => {
     }
   });
 });
+
+describe("film form: an extra language", () => {
+  const cw = { ...asked, style: "cartoon-world", size: "720x1280" };
+  const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries({ topic: "T", size: "720x1280", length: "60-90", lang: "en", style: "cartoon-world", requestId: asked.requestId, ...o })) f.set(k, v); return f; };
+  it("carries one other language and its channel", () => {
+    expect(parseFilmRequest({ ...cw, also: [{ lang: "ta", channelId: "UC1" }] })).toMatchObject({ ok: true, value: { also: [{ lang: "ta", channelId: "UC1" }] } });
+  });
+  it("a request without it, or with an empty list, is exactly what it was before", () => {
+    expect(parseFilmRequest({ ...cw, also: [] })).toEqual(parseFilmRequest(cw));
+    expect(parseFilmRequest(cw)).not.toHaveProperty("value.also");
+  });
+  it("refuses the main language again, a second extra language, and another style", () => {
+    expect(parseFilmRequest({ ...cw, also: [{ lang: "en", channelId: null }] })).toEqual({ ok: false, message: "Pick the other language for the extra film." });
+    expect(parseFilmRequest({ ...cw, also: [{ lang: "ta", channelId: null }, { lang: "ta", channelId: null }] })).toMatchObject({ ok: false });
+    expect(parseFilmRequest({ ...asked, also: [{ lang: "ta", channelId: null }] })).toEqual({ ok: false, message: "An extra language is only available for 3D Cartoon World (Mango) films yet." });
+  });
+  it("reads the hidden field of the form, and says plainly when it is not valid", () => {
+    expect(parseFilmForm(form({ also: JSON.stringify([{ lang: "ta", channelId: null }]) }))).toMatchObject({ ok: true, value: { also: [{ lang: "ta", channelId: null }] } });
+    expect(parseFilmForm(form({ also: "{nope" }))).toEqual({ ok: false, message: "The extra language did not arrive. Reload the page and try again." });
+    expect(parseFilmForm(form({}))).not.toHaveProperty("value.also");
+  });
+});

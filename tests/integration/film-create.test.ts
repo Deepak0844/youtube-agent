@@ -278,6 +278,42 @@ describe("parseFilmForm", () => {
   });
 });
 
+describe("a film that also asks for another language", () => {
+  const withTamil = (over: Partial<FilmRequest> = {}) => request({ style: "cartoon-world", size: "720x1280", also: [{ lang: "ta", channelId: null }], ...over });
+
+  it("keeps the other language on the film row and not in the brief", async () => {
+    const r = await startFilm(db.pool, queue(), OWNER, withTamil(), ready);
+    if (!r.ok) throw new Error(r.message);
+    const film = (await loadFilm(db.pool, r.videoId))!;
+    expect(film.also).toEqual([{ lang: "ta", channelId: null }]);
+    expect(film.brief).not.toHaveProperty("also");
+    expect(film.sourceVideoId).toBeNull();
+  });
+
+  it("checks the voice of the other language before anything is made", async () => {
+    const asked: Array<[string, string]> = [];
+    const checks: FilmChecks = { voiceProblem: async (lang, format) => (asked.push([lang, format]), lang === "ta" ? "No Tamil voice is routed." : null) };
+    expect(await startFilm(db.pool, queue(), OWNER, withTamil(), checks)).toEqual({ ok: false, message: "No Tamil voice is routed." });
+    expect(asked).toEqual([["en", "short"], ["ta", "short"]]);
+    expect(await counts()).toEqual(none);
+  });
+
+  it("saves a channel that is not connected as no channel, not as an error", async () => {
+    const r = await startFilm(db.pool, queue(), OWNER, withTamil({ also: [{ lang: "ta", channelId: "UCnotconnected" }] }), ready);
+    if (!r.ok) throw new Error(r.message);
+    expect((await loadFilm(db.pool, r.videoId))!.also).toEqual([{ lang: "ta", channelId: null }]);
+  });
+
+  it("one request id makes one film, and the same id with another extra language is refused", async () => {
+    const asked = withTamil();
+    const first = await startFilm(db.pool, queue(), OWNER, asked, ready);
+    expect(first.ok).toBe(true);
+    expect(await startFilm(db.pool, queue(), OWNER, asked, ready)).toEqual(first);
+    expect(await startFilm(db.pool, queue(), OWNER, { ...asked, also: undefined }, ready)).toMatchObject({ ok: false, message: expect.stringContaining("already used") });
+    expect((await counts()).films).toBe(1);
+  });
+});
+
 // SAFETY: a films row is what lets the worker spend on a film, so only the New video form's code may make one.
 describe("who can make a film row", () => {
   const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(path.join(d, n)).isDirectory() ? walk(path.join(d, n)) : [path.join(d, n)]));

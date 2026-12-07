@@ -131,7 +131,8 @@ export function cartoonRenderer(deps: { root: string; helper: Helper | null; ffm
       await rm(path.join(filmDir, name), { recursive: true, force: true });
       await writeFile(path.join(filmDir, name), JSON.stringify(body), { flag: "wx" });
     };
-    await write("events.json", { dur, ev, lines: meta.data.lines });
+    // The label words are kept too: a film made again in another language starts from them.
+    await write("events.json", { dur, ev, lines: meta.data.lines, texts: meta.data.texts.map(({ id, text }) => ({ id, text })) });
     await write("words3d.json", spoken.words);
     await write("cues.json", spoken.cues);
     return { dur, texts: meta.data.texts, lineStarts: Object.values(meta.data.lines ?? {}) };

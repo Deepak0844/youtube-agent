@@ -62,7 +62,7 @@ describe("syncFilm", () => {
     expect(readFileSync(path.join(film, "a.js"), "utf8")).toBe("old");
   });
 
-  it.each([["run.sh", /type/], [".env", /name/], ["voice/mine.wav", /made by the app/], ["fonts/x.woff2", /made by the app/], ["events.json", /made by the app/], ["video.mp4", /made by the app/], ["out/final.mp4", /made by the app/], ["world3d/x.js", /made by the app/], ["World3d/kit/page.js", /made by the app/], ["a b.js", /name/]])("refuses %s", async (rel, why) => {
+  it.each([["run.sh", /type/], [".env", /name/], ["voice/mine.wav", /made by the app/], ["fonts/x.woff2", /made by the app/], ["events.json", /made by the app/], ["warp.json", /made by the app/], ["Warp.json", /made by the app/], ["video.mp4", /made by the app/], ["out/final.mp4", /made by the app/], ["world3d/x.js", /made by the app/], ["World3d/kit/page.js", /made by the app/], ["a b.js", /name/]])("refuses %s", async (rel, why) => {
     put(rel);
     await expect(syncFilm(work, film)).rejects.toThrow(why);
   });

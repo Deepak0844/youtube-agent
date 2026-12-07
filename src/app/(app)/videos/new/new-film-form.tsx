@@ -48,7 +48,7 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 );
 
 /** `prefill` fills the form in when it was opened from Ideas or a series (`from` says which); nothing starts until Start film is pressed. */
-export function NewFilmForm({ requestId, limitInr, channels, prefill = null, from = {}, threeDProblem = null, voices }: { /** Why 3D cannot be chosen now, or null. */ threeDProblem?: string | null; /** The voice profiles on offer (empty when narration does not come from VoiceStudio or it did not answer). */ voices: VoiceChoices; requestId: string; limitInr: number; channels: ReadonlyArray<{ channelId: string; title: string }>; prefill?: FilmPrefill | null; from?: Record<string, string> }) {
+export function NewFilmForm({ requestId, limitInr, channels, prefill = null, from = {}, threeDProblem = null, voices }: { /** Why 3D cannot be chosen now, or null. */ threeDProblem?: string | null; /** The voice profiles on offer (empty when narration does not come from VoiceStudio or it did not answer). */ voices: VoiceChoices; requestId: string; limitInr: number; channels: ReadonlyArray<{ channelId: string; title: string; language?: string }>; prefill?: FilmPrefill | null; from?: Record<string, string> }) {
   const [state, run, pending] = useActionState<NewFilmState, FormData>(startFilmAction, {});
   const [style, setStyle] = useState<string>(FILM_STYLES[0].id);
   const [search, setSearch] = useState("");
@@ -71,6 +71,14 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const [asking, setAsking] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [lang, setLang] = useState<string>(prefill?.lang ?? "en");
+  // The same film in the other language, made when this film is approved (3D Cartoon World only). null: the first channel of that language.
+  const [alsoOn, setAlsoOn] = useState(false);
+  const [alsoChannel, setAlsoChannel] = useState<string | null>(null);
+  const otherLang = lang === "en" ? "ta" : "en";
+  const otherLabel = FILM_LANGUAGES.find((l) => l.id === otherLang)!.label;
+  const alsoChannels = channels.filter((c) => c.language === otherLang);
+  const alsoChannelNow = alsoChannel !== null && (alsoChannel === "" || alsoChannels.some((c) => c.channelId === alsoChannel)) ? alsoChannel : (alsoChannels[0]?.channelId ?? "");
+  const alsoNow = alsoOn && isCartoonWorld(style);
   const [voice, setVoice] = useState("");
   const [topic, setTopic] = useState(prefill?.topic ?? "");
   const [notes, setNotes] = useState(prefill?.notes ?? "");
@@ -296,6 +304,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             <dt className="text-muted">Look</dt><dd className="m-0 text-right">{current.label}</dd>
             <dt className="text-muted">Length</dt><dd className="m-0 text-right">{lengths.find((l) => l.id === lengthNow)!.label}</dd>
             <dt className="text-muted">Narration</dt><dd className="m-0 text-right">{FILM_LANGUAGES.find((l) => l.id === lang)?.label}</dd>
+            {alsoNow ? <><dt className="text-muted">Also in</dt><dd className="m-0 text-right">{otherLabel}, after you approve this film</dd></> : null}
             {showVoice ? <><dt className="text-muted">Voice</dt><dd className="m-0 text-right">{voiceName ?? "Default"}</dd></> : null}
             <dt className="text-muted">Shape</dt><dd className="m-0 text-right">{FILM_SIZES.find((s) => s.id === sizeNow)!.label}</dd>
           </dl>
@@ -309,8 +318,28 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           <div className="flex flex-col gap-2">
             <span id="film-lang-label" className="text-small font-medium">Narration language</span>
             <div role="radiogroup" aria-labelledby="film-lang-label" className="flex flex-wrap gap-2">
-              {FILM_LANGUAGES.map((l) => <Choice key={l.id} name="lang" value={l.id} checked={lang === l.id} disabled={stopMotion && l.id !== "en"} onChange={() => { setLang(l.id); clearHooks(); clearIdeas(); }} className="items-center px-3">{l.label}</Choice>)}
+              {FILM_LANGUAGES.map((l) => <Choice key={l.id} name="lang" value={l.id} checked={lang === l.id} disabled={stopMotion && l.id !== "en"} onChange={() => { setLang(l.id); setAlsoChannel(null); clearHooks(); clearIdeas(); }} className="items-center px-3">{l.label}</Choice>)}
             </div>
+            {isCartoonWorld(style) ? (
+              <div className="flex flex-col gap-2">
+                <label className="flex min-h-11 items-center gap-2 text-body sm:min-h-8">
+                  <input type="checkbox" data-testid="film-also" checked={alsoOn} onChange={(e) => setAlsoOn(e.target.checked)} className={cn("size-5 shrink-0 accent-[var(--text)]", focusRing)} />
+                  Also make it in {otherLabel}
+                </label>
+                {alsoOn ? (
+                  <>
+                    <Label htmlFor="film-also-channel">{otherLabel} channel</Label>
+                    <select id="film-also-channel" value={alsoChannelNow} onChange={(e) => setAlsoChannel(e.target.value)} className={selectClass}>
+                      {alsoChannels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>)}
+                      <option value="">No channel yet (make the film, upload later)</option>
+                    </select>
+                    {alsoChannels.length === 0 ? <p data-testid="film-also-nochannel" className="m-0 text-small text-muted">No {otherLabel} channel is connected. Set a channel&apos;s language in Settings, Channels.</p> : null}
+                    <p data-testid="film-also-note" className="m-0 text-small text-muted">Made from this film&apos;s pictures and plan when you approve this film. You approve its {otherLabel} script before anything is voiced. Up to ₹{limitInr}.</p>
+                  </>
+                ) : null}
+              </div>
+            ) : <p data-testid="film-also-unavailable" className="m-0 text-small text-muted">Another-language version is only for 3D Cartoon World (Mango) films for now.</p>}
+            <input type="hidden" name="also" value={alsoNow ? JSON.stringify([{ lang: otherLang, channelId: alsoChannelNow || null }]) : ""} />
           </div>
           {showVoice ? (
             <div className="flex flex-col gap-2">
