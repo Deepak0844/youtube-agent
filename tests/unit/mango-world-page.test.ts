@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLabels, checkFilm, checkWarp, filmEvents, locked, tubeRings, warpMap } from "../../engine-kit/mango-world/kit/maths.js";
+import { applyLabels, checkFilm, checkWarp, filmEvents, locked, roomAt, tubeRings, warpMap } from "../../engine-kit/mango-world/kit/maths.js";
 
 // What the app's film page does with film.js before anything is drawn. Drawing itself is checked by looking.
 
@@ -97,8 +97,12 @@ describe("a film's time warped to another voice", () => {
   });
   it("puts translated labels on the texts with the same id, and nothing else", () => {
     const texts = [{ id: "tap", text: "Tap", t0: 1, t1: 2 }, { id: "pump", text: "Pump", t0: 3, t1: 4 }];
-    expect(applyLabels(texts, { tap: "குழாய்", unknown: "x", pump: 7 })).toEqual([{ id: "tap", text: "குழாய்", t0: 1, t1: 2 }, { id: "pump", text: "Pump", t0: 3, t1: 4 }]);
+    expect(applyLabels(texts, { tap: "குழாய்", unknown: "x", pump: 7 })).toEqual([{ id: "tap", text: "குழாய்", t0: 1, t1: 2, translated: true }, { id: "pump", text: "Pump", t0: 3, t1: 4 }]);
     expect(applyLabels(texts, null)).toEqual(texts);
     expect(applyLabels(texts, { tap: "x".repeat(201) })).toEqual(texts);
+  });
+  it("gives a translated card only the room that is left where it stands", () => {
+    expect(roomAt(0)).toBe(960);
+    expect(roomAt(-0.5)).toBe(507);
   });
 });
