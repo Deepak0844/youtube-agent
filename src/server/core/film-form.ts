@@ -98,13 +98,13 @@ export const STYLE_SUITS: Partial<Record<FilmStyle, readonly Exclude<ScriptShape
   "shadow-puppet": ["tale"], "ink-wash": ["tale"], "papercut-red": ["tale"], "paper-lantern": ["tale"], "cel-anime-80s": ["tale"],
   clay: ["story"], felt: ["story"], crochet: ["story"], fabric: ["story"],
 };
-export type ScriptShape = "explain" | "ladder" | "story" | "tale";
-/** An explainer suits every style. */
-export const suitsShape = (style: string, shape: ScriptShape): boolean => shape === "explain" || (STYLE_SUITS[style as FilmStyle] ?? []).includes(shape);
+export type ScriptShape = "explain" | "ladder" | "story" | "tale" | "riddle";
+/** An explainer or a riddle suits every style. */
+export const suitsShape = (style: string, shape: ScriptShape): boolean => shape === "explain" || shape === "riddle" || (STYLE_SUITS[style as FilmStyle] ?? []).includes(shape);
 /** The styles as the form lists them: for a ladder or a story the ones that suit it come first. */
 export function stylesFor(shape: ScriptShape): Array<(typeof FILM_STYLES)[number] & { suits: boolean }> {
   const all = FILM_STYLES.map((s) => ({ ...s, suits: suitsShape(s.id, shape) }));
-  return shape === "explain" ? all : [...all.filter((s) => s.suits), ...all.filter((s) => !s.suits)];
+  return shape === "explain" || shape === "riddle" ? all : [...all.filter((s) => s.suits), ...all.filter((s) => !s.suits)];
 }
 /** A search box match: every word typed is found in the style's name or its short description, ignoring case. An empty search matches all. */
 export const matchesLook = (s: { label: string; note: string }, q: string): boolean => {
@@ -159,7 +159,7 @@ export const filmRequestSchema = z.object({
   /** "Show me test pictures first": read only for the browser cartoon world. */
   checkPictures: z.boolean().optional(),
   slowerPct: z.literal(FILM_PACES, "Pick a voice pace from the list.").optional(),
-  shape: z.enum(["explain", "ladder", "story", "tale"], "Pick a script shape from the list.").optional(),
+  shape: z.enum(["explain", "ladder", "story", "tale", "riddle"], "Pick a script shape from the list.").optional(),
   genre: z.enum(GENRES.map((g) => g.id) as [GenreId, ...GenreId[]], "Pick a genre from the list.").optional(),
   niche: z.enum(["objects", "tech", "science-history", "money"], "Pick a topic area from the list.").optional(),
   /** A VoiceStudio profile name chosen for this film; absent = the default voice route. */

@@ -175,6 +175,7 @@ describe("idea formats", () => {
       return ideaForFilm(db.pool, a.id);
     };
     const riddle = await add("What gets wetter as it dries", { ...proof, format: "riddle", extra: { answer: "A towel" } });
+    expect(riddle!.shape).toBe("riddle");
     expect(riddle!.notes).toContain("A towel");
     expect(riddle!.notes).toContain("out loud");
     expect(riddle!.notes).not.toContain("comment their guess");

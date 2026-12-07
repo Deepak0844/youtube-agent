@@ -116,7 +116,7 @@ async function buildView(c: pg.PoolClient, v: VideoLocked, readers: PipelineRead
     format: v.format,
     flags: { requireEvidence, ...(film3d ? { film3d: true } : {}) },
     // A long video's chosen length range is part of its parameters (a short adds nothing, so every short hash stays what it was).
-    paramsHash: sha256Hex(canonicalJson({ format: v.format, kind: v.kind, language: v.language, topic: v.topic, notes: v.notes, ...(v.format === "long" ? { length: [v.length_min_minutes, v.length_max_minutes] } : {}), ...(v.derive_from_scene !== null ? { derive: [v.derived_from, v.derive_from_scene, v.derive_to_scene] } : {}), ...(filmRow?.shape === "ladder" || filmRow?.shape === "story" ? { script: [filmRow.shape, filmRow.niche, filmRow.hook, ...(filmRow.theme ? [filmRow.theme] : [])] } : {}) })),
+    paramsHash: sha256Hex(canonicalJson({ format: v.format, kind: v.kind, language: v.language, topic: v.topic, notes: v.notes, ...(v.format === "long" ? { length: [v.length_min_minutes, v.length_max_minutes] } : {}), ...(v.derive_from_scene !== null ? { derive: [v.derived_from, v.derive_from_scene, v.derive_to_scene] } : {}), ...(filmRow?.shape === "ladder" || filmRow?.shape === "story" || filmRow?.shape === "riddle" ? { script: [filmRow.shape, filmRow.niche, filmRow.hook, ...(filmRow.theme ? [filmRow.theme] : [])] } : {}) })),
     feedback: film && readers.filmFeedback ? await readers.filmFeedback(c, v.id) : await readers.feedback(c, v.id),
     ...(film3d && readers.lookFeedback ? { lookFeedback: await readers.lookFeedback(c, v.id) } : {}),
     content: shas,

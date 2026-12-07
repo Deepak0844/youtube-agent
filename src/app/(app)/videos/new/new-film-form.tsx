@@ -20,6 +20,7 @@ type Shape = ScriptShape;
 const SHAPES: ReadonlyArray<{ id: Shape; title: string; line: string; best: string }> = [
   { id: "explain", title: "Explainer", line: "Explains how a thing works, in order.", best: "The default, as before." },
   { id: "ladder", title: "Ladder", line: "If you…, but…, so… One thing is built step by step until the real one appears.", best: "Best for how things work." },
+  { id: "riddle", title: "Riddle", line: "A question, a moment to guess, then the answer.", best: "Ends by asking viewers for their guess." },
   { id: "tale", title: "Story", line: "A told story: horror, mystery, folk tale, comedy or drama.", best: "2D looks only." },
   { id: "story", title: "Kids story", line: "A short fable with one character and a moral.", best: "Pick a look with a character." },
 ];
@@ -175,7 +176,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
         </Section>
 
         <Section title="How should the script go?" hint="The script type decides how the narration is built and checked.">
-          <div role="radiogroup" aria-label="Script type" className="grid gap-3 sm:grid-cols-3">
+          <div role="radiogroup" aria-label="Script type" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {SHAPES.filter((s) => !series || (lock ? s.id === (lock.shape ?? "explain") : series.genre ? s.id === "tale" : s.id !== "tale")).map((s) => (
               <Choice key={s.id} name="shape" value={s.id} checked={shape === s.id} onChange={() => { setShape(s.id); if (s.id === "tale" && !longLook(style)) setStyle(FILM_STYLES[0].id); }} className="flex-col items-start gap-1 p-3 text-left">
                 <span className="font-semibold">{s.title}</span>
