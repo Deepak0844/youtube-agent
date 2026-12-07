@@ -145,6 +145,9 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
       if (!ch.type && found) await setChannelType(db, ch.id, found, "auto", sessionId);
       const gathered = await collectEvidence(opts.evidence?.({ id: ch.id, language: ch.language, type }) ?? NO_SOURCES, phrases, c.breakouts, now, type);
       for (const p of gathered.problems) problems.add(p);
+      const videos = gathered.evidence.filter((e) => e.kind === "video").length;
+      const pages = gathered.evidence.length - videos;
+      if (videos > 0 && pages === 0) problems.add("web search gave no pages");
       let spent = seeds.spent;
       let overCap = seeds.overCap;
       let n = 0;
@@ -165,7 +168,7 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
           }
         }
       }
-      await recordAudit(db, "ideas.researched", { by: by.kind, sessionId, channelId: ch.channelId, added: n, costMicroUsd: spent, overCap });
+      await recordAudit(db, "ideas.researched", { by: by.kind, sessionId, channelId: ch.channelId, added: n, costMicroUsd: spent, overCap, videos, pages });
       capHit ||= overCap;
       added += n;
       cost += spent;
