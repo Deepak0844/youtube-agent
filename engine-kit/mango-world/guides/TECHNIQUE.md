@@ -197,6 +197,9 @@ When the topic is a thing or machine (fridge, clock, pump), the thing and its pa
 - Build each part as itself, from several shapes (a compressor is a dome with a motor, pipes and mounts; coils are a run of bent tube; a seal is a thin lip): never a plain box with a name.
 - Give each part its own colour from `kit.mat`, so neighbours never merge. Label each part with a short `TEXTS` label as the narration names it, and show what moves or flows (a heat colour on the pipe, moving dots or arrows along it).
 - Show the parts one at a time in the order of the chain, then pull back to the whole thing working. Use `kit.look` close-ups on a part while it is explained.
+- Make it slightly real, still the library's rounded world: real proportions and parts (a compressor is a dark dome with a motor stub, cooling fins and copper tubes; coils are a run of bent copper or black tube; a door seal is a soft grey lip; shelves are glass or wire), never toy blocks.
+- Real materials from `kit.mat`: painted steel `{ rough: 0.35, metal: 0.4 }`, bare metal and copper `{ rough: 0.25, metal: 0.8 }`, rubber `{ rough: 0.9 }`, plastic `{ rough: 0.5 }`, glass shelves and bottles with `alpha` about 0.35, frost a pale rough layer that grows. Never one flat colour on a whole part: use two or three materials on it (body, trim, fixings).
+- Small real details: screws, mounting feet, wire and label plates on the parts; a light inside the fridge; shadows and a floor that reflects a little. Hot pipes warm to red and cold ones to blue with a little `glow`; gas, vapour and heat are drifting translucent puffs, not plain dots. Keep counts low and reuse geometry (the speed rule).
 - The "at most 2" below does not apply to the thing itself: build all its parts.
 
 ### A thing we do not have
@@ -205,7 +208,7 @@ Only when the story needs it and `ref/world/catalog.json` has nothing close, and
 
 Build it in your film from the kit's shapes, in `build`: put its parts in one `kit.link(new THREE.Group())`, standing on z = 0, facing -Y, in metres, and move the group in `update`.
 
-- Colours from `kit.mat` only: no glow, nothing see-through, no pictures or patterns.
+- Colours from `kit.mat` only: no glow, nothing see-through, no pictures or patterns (a film about a thing may use glow and see-through as the section above says).
 - Solid, rounded, chunky and colourful, like the library.
 - Look at it beside a person in a still before you use it in the film. Fix what is wrong once.
 
