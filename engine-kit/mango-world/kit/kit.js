@@ -34,7 +34,7 @@ import { Computer } from "./piece-computer.js";
 import { Engine } from "./piece-engine.js";
 import { Dig, Pour, Smoke, Pipeline } from "./effects.js";
 import { Overlay, loadFonts } from "./overlay.js";
-import { FilmError, allPlaced, cardAt, checkBorewell, checkPlace, checkWaterHome, ease, faceBehind, groundLayers, hex, needGround, pick, stroke, takeGround, travel } from "./maths.js";
+import { FilmError, allPlaced, cardAt, checkBorewell, checkPlace, checkWaterHome, ease, faceBehind, groundLayers, hex, needGround, pick, roomAt, stroke, takeGround, travel } from "./maths.js";
 
 // Some library models have surfaces that point inwards (Blender does not mind). A shadow is looked up a little along the
 // surface's direction, so such a surface would stand in its own shadow: look towards the camera's side of it instead.
@@ -534,7 +534,7 @@ export class Kit {
 
   pinCard(id, x, y, point) {
     const text = this.texts.find((t) => t.id === id);
-    const size = text && !this.cards.has(id) ? this.overlay.card(id, text.text, text.style) : { w: 0, h: 0 };
+    const size = text && !this.cards.has(id) ? this.overlay.card(id, text.text, text.style, text.translated ? roomAt(x) : undefined) : { w: 0, h: 0 };
     cardAt(this.texts, this.cards, id, size, x, y);
     const card = new Card(text, size, x, y, point);
     this.cards.set(id, card);

@@ -189,7 +189,7 @@ export function warpMap(anchors) {
 /** The film's texts with the words of a language version put on the texts of the same id. Anything else in it is ignored. */
 export function applyLabels(texts, labels) {
   if (!labels || typeof labels !== "object") return texts;
-  return texts.map((x) => (typeof labels[x.id] === "string" && labels[x.id].trim() && labels[x.id].length <= 200 ? { ...x, text: labels[x.id].trim() } : x));
+  return texts.map((x) => (typeof labels[x.id] === "string" && labels[x.id].trim() && labels[x.id].length <= 200 ? { ...x, text: labels[x.id].trim(), translated: true } : x));
 }
 
 /** "RRGGBB", or an error that says the form. */
@@ -445,6 +445,11 @@ export function swingPoint(point, hinge, axis, degrees) {
 
 // ---------------- captions and labels (overlay.js draws them) ----------------
 // Sizes are pixels of the 1080x1920 layout; places run from -1 to 1 across and up, as in kit.caption and kit.label.
+
+/** How wide a card that stands x across may be. Translated words are often longer, so they wrap onto more lines to fit it. */
+export function roomAt(x) {
+  return Math.min(960, Math.floor((0.97 - Math.abs(x)) * 1080));
+}
 
 /** A film card's half sizes, once it may stand at (x, y). */
 export function cardAt(texts, placed, id, { w, h }, x, y) {

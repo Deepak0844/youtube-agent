@@ -27,12 +27,12 @@ export class Overlay {
   }
 
   /** A hidden card, measured: {el, w, h}. style: "caption", "label" or "word". */
-  card(id, text, style) {
+  card(id, text, style, room = 960) {
     const el = document.createElement("div");
     el.textContent = text;
     this.root.append(el);
     const dress = (px) => {
-      const wrap = style === "word" ? "white-space:nowrap;z-index:1" : "max-width:960px;white-space:pre-line;overflow-wrap:anywhere";
+      const wrap = style === "word" ? "white-space:nowrap;z-index:1" : `max-width:${room}px;white-space:pre-line;overflow-wrap:anywhere`;
       el.style.cssText = `position:absolute;left:0;top:0;width:max-content;box-sizing:border-box;${wrap};text-align:center;font:700 ${px}px/1.38 'Tamil Sangam MN','Arial Rounded MT Bold','KitTamil',sans-serif;color:#fff;background:#0B0F16;border-radius:${px * 0.45}px;padding:${px * 0.32}px ${px * 0.55}px`;
       return el.offsetWidth;
     };

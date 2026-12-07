@@ -122,7 +122,7 @@ export const STORY_THEMES = [
 export type StoryTheme = (typeof STORY_THEMES)[number]["id"];
 
 /** The other language a film also asks for, and the channel it should go to (null: made, but not uploaded). */
-export interface AlsoLang { lang: "en" | "ta"; channelId: string | null }
+export interface AlsoLang { lang: "en" | "ta"; channelId: string | null; /** Its VoiceStudio profile; absent = the default voice route. */ voice?: string }
 
 export const TOPIC_MAX = 300;
 export const NOTES_MAX = 4000;
@@ -148,7 +148,7 @@ export const filmRequestSchema = z.object({
   /** Stop-motion styles only: the most this film may spend on pictures. The owner's approval of that money is this number. */
   pictureBudgetInr: z.number().int("Give the picture budget in whole rupees.").min(PICTURE_BUDGET_INR.min, `The picture budget is at least ₹${PICTURE_BUDGET_INR.min}.`).max(PICTURE_BUDGET_INR.max, `The picture budget is at most ₹${PICTURE_BUDGET_INR.max}.`).optional(),
   /** One other language the same film is also made in, started when the owner approves this film. */
-  also: z.array(z.object({ lang: z.enum(["en", "ta"], "Pick English or Tamil."), channelId: z.string().max(200).nullable() })).max(1, "Only one extra language for now.").optional(),
+  also: z.array(z.object({ lang: z.enum(["en", "ta"], "Pick English or Tamil."), channelId: z.string().max(200).nullable(), voice: z.string().trim().min(1).max(VOICE_NAME_MAX, "That voice name is too long.").optional() })).max(1, "Only one extra language for now.").optional(),
   hook: z.object({ text: z.string().trim().min(1, "The hook cannot be empty.").max(200, "Keep the hook to 200 characters or fewer."), textEn: z.string().trim().min(1).max(200, "Keep the English hook to 200 characters or fewer.").optional(), formula: z.string().trim().min(1, "Pick a hook from the list.").max(60) }).optional(),
 }).refine((f) => !is3d(f.style) || !isWide(f.size), "A 3D film is tall only.")
   .refine((f) => !isAnimiStyle(f.style) || f.pictureBudgetInr !== undefined, "A stop-motion film needs a picture budget: the most it may spend on pictures.")

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseFilmForm, parseFilmRequest } from "@/server/core/film-form";
-import { parseVoiceProfiles, VOICE_NAME_MAX, VOICE_PROFILES_MAX, voiceFits } from "@/server/core/voice-profiles";
+import { autoVoice, parseVoiceProfiles, VOICE_NAME_MAX, VOICE_PROFILES_MAX, voiceFits } from "@/server/core/voice-profiles";
 
 const asked = { topic: "How a lock works", size: "1080x1920", seconds: [60, 90], lang: "en", channelId: null, requestId: "0198f2a0-0000-7000-8000-000000000001" };
 
@@ -45,5 +45,15 @@ describe("the voice in the film form", () => {
     const none = parseFilmForm(f(""));
     expect(none.ok && none.value.voice).toBeUndefined();
     expect(none.ok).toBe(true);
+  });
+});
+
+describe("autoVoice", () => {
+  const profiles = [{ name: "Arjun", language: "English" }, { name: "Mahesh", language: "Tamil" }];
+  it("picks a profile of the language only when the default voice cannot read it", () => {
+    expect(autoVoice({ defaultName: "Arjun", profiles }, "ta")).toBe("Mahesh");
+    expect(autoVoice({ defaultName: "Arjun", profiles }, "en")).toBe("");
+    expect(autoVoice({ defaultName: "Arjun", profiles: profiles.slice(0, 1) }, "ta")).toBe("");
+    expect(autoVoice({ defaultName: null, profiles: [] }, "ta")).toBe("");
   });
 });

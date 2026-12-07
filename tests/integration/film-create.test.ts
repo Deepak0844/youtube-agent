@@ -281,6 +281,12 @@ describe("parseFilmForm", () => {
 describe("a film that also asks for another language", () => {
   const withTamil = (over: Partial<FilmRequest> = {}) => request({ style: "cartoon-world", size: "720x1280", also: [{ lang: "ta", channelId: null }], ...over });
 
+  it("keeps the voice chosen for the other language", async () => {
+    const r = await startFilm(db.pool, queue(), OWNER, withTamil({ voice: "Arjun", also: [{ lang: "ta", channelId: null, voice: "Mahesh" }] }), ready);
+    if (!r.ok) throw new Error(r.message);
+    expect((await loadFilm(db.pool, r.videoId))!.also).toEqual([{ lang: "ta", channelId: null, voice: "Mahesh" }]);
+  });
+
   it("keeps the other language on the film row and not in the brief", async () => {
     const r = await startFilm(db.pool, queue(), OWNER, withTamil(), ready);
     if (!r.ok) throw new Error(r.message);

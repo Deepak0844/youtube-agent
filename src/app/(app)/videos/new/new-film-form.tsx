@@ -10,7 +10,7 @@ import { Label } from "@/ui/primitives/label";
 import type { FilmPrefill } from "@/server/db/ideas";
 import type { HookChoice } from "@/server/core/hook-suggest";
 import type { StoryIdea } from "@/server/core/story-ideas";
-import { voiceFits } from "@/server/core/voice-profiles";
+import { autoVoice, voiceFits } from "@/server/core/voice-profiles";
 import type { VoiceChoices } from "@/server/db/voice-profiles";
 import { startFilmAction, suggestHooksAction, suggestStoryIdeasAction, type NewFilmState } from "./actions";
 
@@ -79,7 +79,11 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const alsoChannels = channels.filter((c) => c.language === otherLang);
   const alsoChannelNow = alsoChannel !== null && (alsoChannel === "" || alsoChannels.some((c) => c.channelId === alsoChannel)) ? alsoChannel : (alsoChannels[0]?.channelId ?? "");
   const alsoNow = alsoOn && isCartoonWorld(style);
-  const [voice, setVoice] = useState("");
+  // null: not picked, so the voice follows the language.
+  const [voicePick, setVoice] = useState<string | null>(null);
+  const [alsoVoicePick, setAlsoVoice] = useState<string | null>(null);
+  const voice = voicePick ?? autoVoice(voices, lang === "ta" ? "ta" : "en");
+  const alsoVoice = alsoVoicePick ?? autoVoice(voices, otherLang);
   const [topic, setTopic] = useState(prefill?.topic ?? "");
   const [notes, setNotes] = useState(prefill?.notes ?? "");
   const [theme, setTheme] = useState<string>(STORY_THEMES[0].id);
@@ -145,6 +149,8 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const voiceProfile = voices.profiles.find((p) => p.name === voiceName);
   const voiceMisfit = voiceProfile && !voiceFits(voiceProfile.language, lang === "ta" ? "ta" : "en") ? voiceProfile : null;
   const showVoice = voices.defaultName !== null;
+  const alsoProfile = voices.profiles.find((p) => p.name === (alsoVoice || voices.defaultName));
+  const alsoMisfit = alsoProfile && !voiceFits(alsoProfile.language, otherLang) ? alsoProfile : null;
 
   return (
     <form ref={formRef} onSubmit={submit} className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
@@ -260,7 +266,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           {shown === 0 ? <p data-testid="film-look-empty" className="m-0 rounded-control border border-dashed border-control p-4 text-body text-muted">No look matches that search. Try a shorter word, such as &quot;sketch&quot; or &quot;cartoon&quot;.</p> : null}
           <div role="radiogroup" aria-label="Look" aria-describedby={styleNote ? "film-style-note" : undefined} tabIndex={0} className={cn("grid max-h-[28rem] grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] content-start gap-3 overflow-y-auto rounded-control border border-border bg-raised p-1", focusRing)}>
             {ordered.map((s) => (
-              <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => { setStyle(s.id); if (isAnimiStyle(s.id)) setLang("en"); }} disabled={isBlender(s.id) && threeDProblem !== null} hidden={!matchesLook(s, search)} className="flex-col overflow-hidden">
+              <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => { setStyle(s.id); if (isAnimiStyle(s.id)) { setLang("en"); setVoice(null); setAlsoVoice(null); } }} disabled={isBlender(s.id) && threeDProblem !== null} hidden={!matchesLook(s, search)} className="flex-col overflow-hidden">
                 <img src={stylePoster(s.id)} alt="" loading="lazy" className="block aspect-video w-full bg-raised object-cover" />
                 <span className="flex flex-col gap-1 p-3">
                   <span className="text-small font-semibold">{s.label}{isBlender(s.id) && threeDProblem !== null ? " (not available now)" : ""}</span>
@@ -318,7 +324,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           <div className="flex flex-col gap-2">
             <span id="film-lang-label" className="text-small font-medium">Narration language</span>
             <div role="radiogroup" aria-labelledby="film-lang-label" className="flex flex-wrap gap-2">
-              {FILM_LANGUAGES.map((l) => <Choice key={l.id} name="lang" value={l.id} checked={lang === l.id} disabled={stopMotion && l.id !== "en"} onChange={() => { setLang(l.id); setAlsoChannel(null); clearHooks(); clearIdeas(); }} className="items-center px-3">{l.label}</Choice>)}
+              {FILM_LANGUAGES.map((l) => <Choice key={l.id} name="lang" value={l.id} checked={lang === l.id} disabled={stopMotion && l.id !== "en"} onChange={() => { setLang(l.id); setAlsoChannel(null); setVoice(null); setAlsoVoice(null); clearHooks(); clearIdeas(); }} className="items-center px-3">{l.label}</Choice>)}
             </div>
             {isCartoonWorld(style) ? (
               <div className="flex flex-col gap-2">
@@ -334,12 +340,22 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
                       <option value="">No channel yet (make the film, upload later)</option>
                     </select>
                     {alsoChannels.length === 0 ? <p data-testid="film-also-nochannel" className="m-0 text-small text-muted">No {otherLabel} channel is connected. Set a channel&apos;s language in Settings, Channels.</p> : null}
+                    {showVoice ? (
+                      <>
+                        <Label htmlFor="film-also-voice">{otherLabel} voice</Label>
+                        <select id="film-also-voice" value={alsoVoice} onChange={(e) => setAlsoVoice(e.target.value)} disabled={voices.profiles.length === 0} className={selectClass}>
+                          <option value="">{voices.defaultName ? `Default voice (${voices.defaultName})` : "Default voice"}</option>
+                          {voices.profiles.map((p) => <option key={p.name} value={p.name}>{p.name} · {p.language}</option>)}
+                        </select>
+                        {alsoMisfit ? <p data-testid="film-also-voice-fit" className="m-0 text-small text-pill-warning-ink">{alsoMisfit.name} is a {alsoMisfit.language} voice. {otherLabel} narration may come out wrong.</p> : null}
+                      </>
+                    ) : null}
                     <p data-testid="film-also-note" className="m-0 text-small text-muted">Made from this film&apos;s pictures and plan when you approve this film. You approve its {otherLabel} script before anything is voiced. Up to ₹{limitInr}.</p>
                   </>
                 ) : null}
               </div>
             ) : <p data-testid="film-also-unavailable" className="m-0 text-small text-muted">Another-language version is only for 3D Cartoon World (Mango) films for now.</p>}
-            <input type="hidden" name="also" value={alsoNow ? JSON.stringify([{ lang: otherLang, channelId: alsoChannelNow || null }]) : ""} />
+            <input type="hidden" name="also" value={alsoNow ? JSON.stringify([{ lang: otherLang, channelId: alsoChannelNow || null, ...(alsoVoice && { voice: alsoVoice }) }]) : ""} />
           </div>
           {showVoice ? (
             <div className="flex flex-col gap-2">

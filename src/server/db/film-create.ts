@@ -79,7 +79,8 @@ async function existing(db: pg.Pool, requestId: string, brief: FilmBrief, also: 
   const row = (await db.query<{ video_id: string; brief: FilmBrief; also: AlsoLang[] }>("select video_id, brief, also from films where request_id = $1", [requestId])).rows[0];
   if (!row) return null;
   // The channel is saved as asked or as none (a channel that is not connected), so only the language is compared.
-  if (JSON.stringify(row.also.map((a) => a.lang)) !== JSON.stringify(also.map((a) => a.lang))) return { ok: false, message: "This form was already used for another film. Reload the page to start a new one." };
+  const langs = (list: AlsoLang[]) => JSON.stringify(list.map((a) => [a.lang, a.voice ?? ""]));
+  if (langs(row.also) !== langs(also)) return { ok: false, message: "This form was already used for another film. Reload the page to start a new one." };
   const asked = (b: FilmBrief) => JSON.stringify([b.topic, b.size, b.seconds, b.lang, b.notes ?? "", filmStyle(b.style)?.id, b.slowerPct ?? 0, b.shape ?? "", b.niche ?? "", b.theme ?? "", b.voice ?? "", b.hook ? [b.hook.text, b.hook.textEn ?? "", b.hook.formula] : "", b.checkPictures ?? false]);
   return asked(row.brief) === asked(brief) ? { ok: true, videoId: row.video_id } : { ok: false, message: "This form was already used for another film. Reload the page to start a new one." };
 }
@@ -94,12 +95,12 @@ export async function startFilm(db: pg.Pool, queue: EnqueueOnly, actor: GateActo
   const format: VideoFormat = isWide(brief.size) ? "long" : "short";
   // A Blender film is refused before anything is made or spent when this computer cannot draw it. A browser cartoon film
   // is asked of its drawer as it starts, before anything is spent.
-  const blocked = (await filmBlocker(db)) ?? (isBlender(brief.style) ? await film3dProblem(db) : null) ?? (isAnimiStyle(brief.style) ? await puppetProblem(db) : null) ?? (await checks.voiceProblem(brief.lang, format)) ?? (brief.voice ? await checks.voiceChoiceProblem?.(brief.voice) ?? null : null) ?? (await firstOf(also, (a) => checks.voiceProblem(a.lang, format)));
+  const blocked = (await filmBlocker(db)) ?? (isBlender(brief.style) ? await film3dProblem(db) : null) ?? (isAnimiStyle(brief.style) ? await puppetProblem(db) : null) ?? (await checks.voiceProblem(brief.lang, format)) ?? (brief.voice ? await checks.voiceChoiceProblem?.(brief.voice) ?? null : null) ?? (await firstOf(also, async (a) => (await checks.voiceProblem(a.lang, format)) ?? (a.voice ? (await checks.voiceChoiceProblem?.(a.voice)) ?? null : null)));
   if (blocked) return { ok: false, message: blocked };
   if (channelId !== null && !(await db.query("select 1 from youtube_channels where channel_id = $1 and status = 'connected'", [channelId])).rowCount) return { ok: false, message: "That channel is not connected." };
   // A channel that is not connected (any more) is saved as none: the extra film is still made, and not uploaded.
   const connected = new Set((await db.query<{ channel_id: string }>("select channel_id from youtube_channels where status = 'connected'")).rows.map((r) => r.channel_id));
-  const wanted: AlsoLang[] = also.map((a) => ({ lang: a.lang, channelId: a.channelId !== null && connected.has(a.channelId) ? a.channelId : null }));
+  const wanted: AlsoLang[] = also.map((a) => ({ ...a, channelId: a.channelId !== null && connected.has(a.channelId) ? a.channelId : null }));
   const limit = await loadFilmStopInr(db);
 
   // The video and its film row are made together: a Mango video without one is never worked on.
@@ -163,7 +164,8 @@ export async function makeVersions(client: pg.PoolClient, mainVideoId: string, s
     // Another language has another voice and another hook, and a language version never stops for test pictures or draws again.
     const brief: FilmBrief = { ...film.brief, lang: a.lang, source: { videoId: mainVideoId } };
     delete brief.hook;
-    delete brief.voice;
+    if (a.voice) brief.voice = a.voice;
+    else delete brief.voice;
     delete brief.checkPictures;
     // One at a time inside the transaction: a second approval of the same film finds the language already made.
     await client.query("savepoint version");
