@@ -177,7 +177,7 @@ ${TIMING_3D}${isCartoonWorld(style) ? `\n${REAL_LOOK}` : ""}`;
 const look3d = (style?: FilmStyle) => `Your task now: prove the look (DIRECTOR.md section 5). Web search is over.
 ${firstDrawing3d(style)}
 Write the drawing code of the whole film in one go (${write3d(style).code}). Choose 3 style frames, one of them the signature shot, fix what does not match STYLE.md, and write their times to film/FRAMES.json as [t1, t2, t3]. Before you stop, check your pictures against "Before the owner sees it" in ref/guides/TECHNIQUE.md. ${BATCH} Then stop.
-If input/notes.md exists, the owner sent the frames back: follow the notes.`;
+If input/notes.md exists, the owner sent the frames back: follow the notes. They may be new since your last reply, so read input/notes.md in full again, compare each point with a fresh still, and edit film/film.js for every point not yet met. Never answer that they are already applied without a new still that shows it; a point you cannot meet, say so.`;
 
 const build3d = (reviewed: boolean, style?: FilmStyle) => `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot. Keep the approved look.` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over.
 ${firstDrawing3d(style)}
