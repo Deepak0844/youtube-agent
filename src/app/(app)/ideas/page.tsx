@@ -1,20 +1,25 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { Lightbulb } from "lucide-react";
-import { clampPage, pageHref, parsePage } from "@/server/core/paging";
-import { EmptyState } from "@/ui/states/empty-state";
-import { Pagination } from "@/ui/states/pagination";
-import { PageSkeleton } from "@/ui/states/page-skeleton";
+import { RESEARCH_CAP_USD, SEEDS_CAP_USD } from "@/server/core/idea-research";
+import { formatIst, formatMoney } from "@/server/core/display-format";
 import { requireOwner } from "@/lib/auth/require-owner";
-import { connectedChannelOptions, listIdeas } from "@/server/db/ideas";
+import { ideaChannels, lastResearchAt, listIdeas } from "@/server/db/ideas";
 import { getPool } from "@/server/db/pool";
+import { loadResearch } from "@/server/db/research";
+import { loadInrRate } from "@/server/db/system-settings";
+import { cn, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
-import { AddIdeaForm, IdeaCard } from "./idea-parts";
-import { ResearchNowForm } from "./research-now";
+import { EmptyState } from "@/ui/states/empty-state";
+import { PageSkeleton } from "@/ui/states/page-skeleton";
+import { ChannelsTab } from "./channels-tab";
+import { ChannelType, HeaderActions, selectClass } from "./header-actions";
+import { IdeaList } from "./idea-list";
 
 export const metadata = { title: "Ideas" };
 
-// The idea backlog. requireOwner() reads the cookie (request-time data), so it runs inside <Suspense> (cacheComponents).
+// requireOwner() reads the cookie (request-time data), so it runs inside <Suspense> (cacheComponents).
 export default function IdeasPage({ searchParams }: PageProps<"/ideas">) {
   return (
     <Suspense fallback={<PageSkeleton variant="form" />}>
@@ -27,72 +32,61 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/ideas">["sear
   await requireOwner();
   const sp = await searchParams;
   const db = getPool();
-  const channels = await connectedChannelOptions(db);
+  const channels = await ideaChannels(db);
   const pick = typeof sp.channel === "string" ? sp.channel : "";
+  const chosen = channels.find((c) => c.channelId === pick) ?? (channels.length === 1 && !pick ? channels[0]! : null);
   // "none" = general ideas (no channel); a channel id = that channel's ideas; anything else shows all.
-  const all = await listIdeas(db);
-  const known = pick === "none" || channels.some((c) => c.channelId === pick);
-  const ideas = pick === "none" ? all.filter((i) => !i.channelId) : known ? all.filter((i) => i.channelId === pick) : all;
-  const shown = known ? pick : "";
-  // One group per channel, general ideas last; the sort is stable, so each group keeps the list's own order.
-  const rank = (id: string | null) => (id === null ? channels.length + 1 : channels.findIndex((c) => c.channelId === id) + 1 || channels.length);
-  const grouped = [...ideas].sort((a, b) => rank(a.channelId) - rank(b.channelId));
-  const req = clampPage(parsePage(sp), ideas.length);
-  const pageRows = grouped.slice(req.offset, req.offset + req.limit);
-  const groups = new Map<string, typeof pageRows>();
-  for (const i of pageRows) {
-    const name = i.channelId ? i.channelTitle || i.channelId : "General";
-    groups.set(name, [...(groups.get(name) ?? []), i]);
-  }
-  const params = { channel: shown || undefined, page: typeof sp.page === "string" ? sp.page : undefined, size: typeof sp.size === "string" ? sp.size : undefined };
+  const shown = pick === "none" || channels.some((c) => c.channelId === pick) ? pick : "";
+  const tab = sp.tab === "channels" ? "channels" : "ideas";
+  const [all, last, rate, research] = await Promise.all([
+    listIdeas(db),
+    lastResearchAt(db, chosen?.channelId ?? null),
+    loadInrRate(db),
+    // The channels tab always shows one channel: the picked one, else the first.
+    loadResearch(db, (chosen ?? channels[0])?.channelId ?? null),
+  ]);
+  const ideas = shown === "none" ? all.filter((i) => !i.channelId) : shown ? all.filter((i) => i.channelId === shown) : all;
+  const href = (t: string) => `/ideas?${new URLSearchParams({ ...(t === "channels" ? { tab: t } : {}), ...(shown ? { channel: shown } : {}) })}`;
   return (
-    <div className="grid min-w-0 gap-layout xl:grid-cols-[minmax(340px,420px)_minmax(0,1fr)] xl:items-start">
-      <header className="xl:col-span-2">
-        <h1 className="text-page-title font-semibold tracking-tight">Ideas</h1>
-        <p className="mt-2 max-w-prose text-body text-muted">
-          Topics to make next. Make a film opens the New video form filled in with the idea: nothing starts until you press Start film there. Ideas too like an old idea or an existing video are refused.
-        </p>
+    <div className="flex min-w-0 flex-col gap-layout">
+      <header className="flex min-w-0 flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-2">
+          <h1 className="text-page-title font-semibold tracking-tight">Ideas</h1>
+          <form method="get" className="flex flex-wrap items-end gap-3">
+            {tab === "channels" ? <input type="hidden" name="tab" value="channels" /> : null}
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="filter-channel">Channel</Label>
+              <select id="filter-channel" name="channel" defaultValue={shown} className={selectClass}>
+                <option value="">All channels</option>
+                <option value="none">General</option>
+                {channels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>)}
+              </select>
+            </div>
+            <Button type="submit" variant="secondary">Show</Button>
+          </form>
+          {chosen ? <ChannelType key={chosen.id} row={chosen.id} type={chosen.type} /> : null}
+          <p className="m-0 text-small text-muted">
+            {last ? `Last research: ${formatIst(last)}` : "No research yet"} · <span data-testid="search-counter">Searches today: {research.searchesToday} of {research.searchStop}</span>
+          </p>
+        </div>
+        <HeaderActions channels={channels} picked={shown} cost={formatMoney(Math.round((SEEDS_CAP_USD + RESEARCH_CAP_USD) * 1_000_000), rate)} />
       </header>
-      <div className="flex min-w-0 flex-col gap-layout">
-        <ResearchNowForm channels={channels} />
-        <AddIdeaForm channels={channels} />
-      </div>
-      <section aria-labelledby="backlog-h" className="flex min-w-0 flex-col gap-3">
-        <h2 id="backlog-h" className="text-title font-semibold">Backlog</h2>
-        <form method="get" className="flex flex-wrap items-end gap-3">
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="filter-channel">Show channel</Label>
-            <select id="filter-channel" name="channel" defaultValue={shown} className="min-h-11 rounded-control border border-control bg-surface px-4 text-body text-text">
-              <option value="">All channels</option>
-              <option value="none">General</option>
-              {channels.map((c) => (
-                <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>
-              ))}
-            </select>
-          </div>
-          <Button type="submit" variant="secondary">Filter</Button>
-        </form>
-        {ideas.length === 0 ? (
-          <EmptyState icon={Lightbulb} title="No ideas yet" body="Add one above, or let research suggest some." filtered={shown ? { clearHref: "/ideas" } : undefined} />
-        ) : (
-          <>
-            {[...groups].map(([name, rows]) => (
-              <div key={name} className="flex min-w-0 flex-col gap-3">
-                <h3 className="m-0 text-section font-semibold">{name}</h3>
-                {name === "General" ? <p className="m-0 text-small text-muted">Topics that suit more than one channel. Pick the channel when you make the film.</p> : null}
-                <ul aria-label={`${name} ideas`} className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-gap p-0">
-                  {rows.map((i) => (
-                    <li key={i.id} className="min-w-0 rounded-card border border-border bg-surface p-pad">
-                      <IdeaCard idea={i} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-            {ideas.length > 25 ? <Pagination page={req.page} size={req.size} total={ideas.length} hrefFor={(c) => pageHref("/ideas", params, c)} /> : null}
-          </>
-        )}
-      </section>
+
+      <nav aria-label="Ideas views" className="flex gap-4 border-b border-border">
+        {([["ideas", "Ideas"], ["channels", "Channels I learn from"]] as const).map(([t, label]) => (
+          <Link key={t} href={href(t)} aria-current={tab === t ? "page" : undefined} className={cn("-mb-px flex min-h-11 items-center border-b-2 border-transparent text-body text-muted aria-[current=page]:border-text aria-[current=page]:text-text sm:min-h-9", focusRing)}>
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      {tab === "channels" ? (
+        <ChannelsTab channel={chosen ?? channels[0] ?? null} v={research} />
+      ) : ideas.length === 0 ? (
+        <EmptyState icon={Lightbulb} title="No ideas yet" body="Press Find new ideas, or add your own." filtered={shown ? { clearHref: "/ideas" } : undefined} />
+      ) : (
+        <IdeaList ideas={ideas} showChannel={!shown && channels.length > 1} />
+      )}
     </div>
   );
 }

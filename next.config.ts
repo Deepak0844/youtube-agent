@@ -18,6 +18,10 @@ const csp = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  // Research moved into the Ideas page. Old links and bookmarks still work.
+  async redirects() {
+    return [{ source: "/research", destination: "/ideas?tab=channels", permanent: false }];
+  },
   async headers() {
     return [
       {

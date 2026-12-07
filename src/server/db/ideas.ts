@@ -70,10 +70,21 @@ export async function setChannelType(db: pg.Pool, rowId: string, type: string, b
 
 /** Dismisses every waiting idea that never had proof (the ones made before research gathered any). */
 export async function dismissUnproven(db: pg.Pool, actor: GateActor): Promise<number> {
-  const r = await db.query("update ideas set status = 'dismissed', updated_at = now() where status = 'proposed' and proof_score is null");
+  const r = await db.query("update ideas set status = 'dismissed', updated_at = now() where status = 'proposed' and proof_score is null and not proof_expired");
   const n = r.rowCount ?? 0;
   if (n) await recordAudit(db, "idea.dismissed_unproven", { count: n, sessionId: actor.sessionId });
   return n;
+}
+
+/** Connected channels for the Ideas page, with the type research uses. */
+export async function ideaChannels(db: pg.Pool): Promise<Array<{ id: string; channelId: string; title: string; language: string; type: string }>> {
+  const { rows } = await db.query<{ id: string; channel_id: string; title: string; default_language: string; channel_type: string }>("select id, channel_id, title, default_language, channel_type from youtube_channels where status = 'connected' order by created_at, id");
+  return rows.map((r) => ({ id: r.id, channelId: r.channel_id, title: r.title, language: r.default_language, type: r.channel_type }));
+}
+
+export async function lastResearchAt(db: pg.Pool, channelId: string | null): Promise<Date | null> {
+  const { rows } = await db.query<{ at: Date | null }>("select max(at) as at from audit_log where event = 'ideas.researched' and ($1::text is null or detail->>'channelId' = $1)", [channelId]);
+  return rows[0]?.at ?? null;
 }
 
 /** Connected channels, for the channel selects. */

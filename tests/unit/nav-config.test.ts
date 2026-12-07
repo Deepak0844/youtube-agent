@@ -39,7 +39,7 @@ describe("nav config", () => {
     const labels = (name: string) => areas.find((a) => a.area === name)!.items.map((i) => i.label);
     expect(labels("Home")).toEqual(["Home"]);
     expect(labels("Make")).toEqual(["Queue", "Videos", "New video", "Ideas", "Series", "Assets"]);
-    expect(labels("Plan")).toEqual(["Calendar", "Research", "Targets"]);
+    expect(labels("Plan")).toEqual(["Calendar", "Targets"]);
     expect(labels("Publish")).toEqual(["Engagement", "Analytics"]);
     const settings = areas.find((a) => a.area === "Settings")!;
     expect(settings.sections!.map((s) => [s.section, s.items.map((i) => i.label)])).toEqual([
