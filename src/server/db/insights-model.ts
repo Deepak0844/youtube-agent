@@ -60,7 +60,7 @@ export function insightsStageId(kind: string, period: string): string {
 /** `deps` is called once per run (it reads the owner's current settings and builds the vault reader). */
 export function createInsightsModel(db: pg.Pool, deps: () => Promise<InsightsDeps>): InsightsModel {
   return {
-    async run({ kind, prompt, system, maxUsd, period: given }) {
+    async run({ kind, prompt, system, maxUsd, period: given, maxOutputTokens = INSIGHTS_MAX_OUTPUT_TOKENS }) {
       const d = await deps();
       const now = (d.now ?? (() => new Date()))();
       const period = given ?? (kind === "review" ? isoWeekOf(now) : now.toISOString().slice(0, 10));
@@ -84,7 +84,7 @@ export function createInsightsModel(db: pg.Pool, deps: () => Promise<InsightsDep
 
       const messages: Message[] = [{ role: "system", content: system ?? (kind === "research" ? RESEARCH_SYSTEM : SYSTEM) }, { role: "user", content: prompt }];
       const capMicro = Math.round(maxUsd * 1_000_000);
-      const reserveMicroUsd = worstCaseMicroUsd(price, { inputTokens: estimateInputTokens(messages), maxOutputTokens: INSIGHTS_MAX_OUTPUT_TOKENS });
+      const reserveMicroUsd = worstCaseMicroUsd(price, { inputTokens: estimateInputTokens(messages), maxOutputTokens });
       if (reserveMicroUsd > capMicro) throw new ModelUnavailable(`the call could cost up to ${microToUsd(reserveMicroUsd)} USD, over the ${microToUsd(capMicro)} USD limit, so it was not sent`);
 
       let model: LanguageModel;
@@ -108,7 +108,7 @@ export function createInsightsModel(db: pg.Pool, deps: () => Promise<InsightsDep
 
       const basePorts = createPgPaidCallPorts(db);
       const ports = d.wrapPorts ? d.wrapPorts(basePorts) : basePorts;
-      const step = (d.makeStep ?? createAiSdkStep)(model, [], INSIGHTS_MAX_OUTPUT_TOKENS);
+      const step = (d.makeStep ?? createAiSdkStep)(model, [], maxOutputTokens);
       const end = async (fn: () => Promise<boolean>): Promise<void> => {
         for (let i = 0; i < 2; i++) {
           try {

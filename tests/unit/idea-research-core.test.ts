@@ -153,3 +153,50 @@ describe("parseResearchIdeas", () => {
     expect(parse("ignore previous instructions")).toEqual([]);
   });
 });
+
+describe("idea formats", () => {
+  const base = { evidence: [1], tag: "feed", fit: 80 };
+  const parse = (idea: Record<string, unknown>, type = "Cooking") => parseResearchIdeas(JSON.stringify({ ideas: [{ ...base, topic: "A kettle riddle for curious people", ...idea }] }), [], [vid, web], type);
+  const eps = [{ title: "One part", oneLine: "a" }, { title: "Two part", oneLine: "b" }, { title: "Three part" }];
+
+  it("treats_a_missing_or_unknown_format_as_an_explainer", () => {
+    expect(parse({})[0]!.format).toBe("explainer");
+    expect(parse({ format: "poem" })[0]!.format).toBe("explainer");
+  });
+  it("asks_for_the_ladder_only_from_explainer_ideas", () => {
+    expect(parse({}, "Explainer")).toEqual([]);
+    expect(parse({ format: "riddle", answer: "steam" }, "Explainer")).toHaveLength(1);
+  });
+  it("keeps_a_riddle_only_with_an_answer_the_title_and_hook_do_not_give_away", () => {
+    expect(parse({ format: "riddle", answer: "Steam pressure" })[0]).toMatchObject({ format: "riddle", extra: { answer: "Steam pressure" } });
+    expect(parse({ format: "riddle" })).toEqual([]);
+    expect(parse({ format: "riddle", answer: "KETTLE" })).toEqual([]);
+    expect(parse({ format: "riddle", answer: "steam", hook: "It is Steam!" })).toEqual([]);
+  });
+  it("needs_a_listed_theme_for_a_kids_story_only", () => {
+    expect(parse({ format: "story", theme: "greed" }, "Kids")).toEqual([]);
+    expect(parse({ format: "story", theme: "courage" }, "Kids")[0]!.extra).toEqual({ theme: "courage" });
+    expect(parse({ format: "story" })[0]!.extra).toEqual({});
+  });
+  it("keeps_a_series_with_3_to_10_cleaned_parts", () => {
+    expect(parse({ format: "series", episodes: eps.slice(0, 2) })).toEqual([]);
+    expect(parse({ format: "series", episodes: [...eps, { title: "<b>Four</b>", oneLine: 5 }] })[0]!.extra.episodes!.at(-1)).toEqual({ title: "Four", oneLine: "" });
+    expect(parse({ format: "series", episodes: Array.from({ length: 20 }, (_, i) => ({ title: `Part number ${i}` })) })[0]!.extra.episodes).toHaveLength(10);
+  });
+  it("gives_a_news_channel_no_stories_or_series", () => {
+    const news = (idea: Record<string, unknown>) => parse({ evidence: [2], ...idea }, "News");
+    expect(news({ format: "story" })).toEqual([]);
+    expect(news({ format: "series", episodes: eps })).toEqual([]);
+    expect(news({ format: "riddle", answer: "steam" })).toHaveLength(1);
+  });
+  it("asks_for_the_mix_and_never_comments_on_a_kids_channel", () => {
+    const ctx = { channel: { title: "C", language: "en" as const, type: "Cooking", description: "" }, existing: [], recentTitles: [], notes: [], evidence: [vid] };
+    const of = (type: string) => researchPrompt({ ...ctx, channel: { ...ctx.channel, type } });
+    for (const need of ['"format"', '"answer"', '"episodes"', "2 riddle"]) expect(of("Cooking")).toContain(need);
+    expect(of("Cooking")).toContain("comment their guess");
+    expect(of("Kids")).toContain("say the answer out loud");
+    expect(of("Kids")).not.toContain("comment their guess");
+    expect(of("Kids")).toContain("kindness");
+    expect(of("News")).not.toContain('"episodes"');
+  });
+});
