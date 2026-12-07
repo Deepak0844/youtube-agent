@@ -2,12 +2,11 @@ import type { StageName } from "@/server/core/pipeline-plan";
 import { estimateLabel, headline, rerunOffered } from "@/server/core/video-page-view";
 import type { QueueData } from "@/server/db/queue-data";
 import type { VideoPage } from "@/server/db/video-page";
-import { Pop } from "@/ui/primitives/pop";
 import { Progress } from "@/ui/primitives/progress";
 import { Spinner } from "@/ui/primitives/spinner";
 import { DecisionCard } from "../../queue/decision-card";
-import { ageLabel, gateAsk, GateButtons, GateNotes, gateWords, istInput } from "../../queue/gate-card";
-import { PublishChoiceForm } from "../../queue/forms";
+import { ageLabel, gateAsk, GateButtons, GateNotes, gateWords } from "../../queue/gate-card";
+import Link from "next/link";
 import { AllowMoreForm, RerunForm } from "./controls";
 
 const STRIP = "todo flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-card border border-border bg-raised p-3";
@@ -16,7 +15,7 @@ const H = ({ children }: { children: React.ReactNode }) => <h2 className="m-0 te
 type QueueItem = QueueData["items"][number];
 
 /** What to do now, at the top of the page: an approval, a decision, progress, or why it stopped. Nothing when there is nothing. */
-export function TodoStrip({ p, card }: { p: VideoPage; card: QueueItem | undefined }) {
+export function TodoStrip({ p, card, step }: { p: VideoPage; card: QueueItem | undefined; step?: string }) {
   const live = p.head.status === "active" || p.head.status === "waiting";
   const film = p.film;
   const again = live ? p.stages.filter((s) => rerunOffered(p.runStatus[s.stage as StageName], p.head.status)) : [];
@@ -26,7 +25,7 @@ export function TodoStrip({ p, card }: { p: VideoPage; card: QueueItem | undefin
   // one box for them all: on a phone it sticks to the bottom, so two strips never cover each other
   return (
     <div className="strips flex min-w-0 shrink-0 flex-col gap-3 empty:hidden">
-      {card?.kind === "gate" ? <Gate p={p} card={card} /> : null}
+      {card?.kind === "gate" && !(card.content.kind === "publish" && step === "publish") ? <Gate p={p} card={card} /> : null}
       {card?.kind === "decision" ? <div className="todo-tall min-w-0 shrink-0"><DecisionCard item={card} /></div> : null}
       {film?.running ? (
         <section aria-label="Progress now" data-testid="film-running" className={STRIP}>
@@ -76,15 +75,10 @@ function Gate({ p, card }: { p: VideoPage; card: Extract<QueueItem, { kind: "gat
       <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-1">
         <h2 className="m-0 flex flex-wrap items-baseline gap-2 text-section font-semibold">Your turn: {g.name} <span className="text-small font-normal text-faint">waiting {ageLabel(card.waitingSince)}</span></h2>
         <p data-testid="gate-ask" className="m-0 max-w-[90ch] text-body text-muted">{gateAsk(card)}</p>
-        <GateNotes item={card} where="Use Channel, visibility, time (and the Publish tab if details are missing), then reload this page." />
+        <GateNotes item={card} where="Use the Publish step (channel, visibility, time), then reload this page." />
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-3">
-        {c.kind === "publish" ? (
-          <Pop label="Channel, visibility, time">
-            <PublishChoiceForm videoId={p.head.id} visibility={c.visibility} publishAtIst={istInput(c.publishAt)} channelId={c.channel} channels={c.channels} publicOpen={c.publicOpen} />
-          </Pop>
-        ) : null}
-        <GateButtons item={card} pop />
+        {c.kind === "publish" ? <Link href={`/videos/${p.head.id}?tab=publish`} className="inline-flex min-h-11 items-center rounded-control border border-control bg-surface px-3 text-body sm:min-h-9">Open Publish</Link> : <GateButtons item={card} pop />}
       </div>
     </article>
   );

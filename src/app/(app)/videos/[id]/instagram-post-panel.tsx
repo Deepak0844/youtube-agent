@@ -78,7 +78,9 @@ function PostRow({ p, posts }: { p: PostView; posts: PostView[] }) {
 
 export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText, hasCover }: { videoId: string; accounts: IgAccountView[]; posts: PostView[]; hasVideo: boolean; hasText: boolean; hasCover: boolean }) {
   const usable = accounts.filter((a) => a.status === "ok");
-  const [accountId, setAccountId] = useState(usable[0]?.id ?? "");
+  const [pickedId, setAccountId] = useState(usable[0]?.id ?? "");
+  // If the picked account is no longer usable (list changed after a refresh), the first one is shown AND used: the box and the post always agree.
+  const accountId = usable.some((a) => a.id === pickedId) ? pickedId : (usable[0]?.id ?? "");
   const [at, setAt] = useState("");
   // Uncontrolled: a time typed before the page finished loading is kept, then read here.
   const atBox = useRef<HTMLInputElement>(null);
