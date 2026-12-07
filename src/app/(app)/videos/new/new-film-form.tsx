@@ -2,7 +2,7 @@
 
 import { useActionState, startTransition, useRef, useState } from "react";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { type FilmSize, FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, is3d, lengthsFor, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
+import { type FilmSize, FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -15,10 +15,11 @@ import type { VoiceChoices } from "@/server/db/voice-profiles";
 import { startFilmAction, suggestHooksAction, suggestStoryIdeasAction, type NewFilmState } from "./actions";
 
 const MAX_ATTEMPTS = 10;
-type Shape = "explain" | "ladder" | "story";
+type Shape = ScriptShape;
 const SHAPES: ReadonlyArray<{ id: Shape; title: string; line: string; best: string }> = [
   { id: "explain", title: "Explainer", line: "Explains how a thing works, in order.", best: "The default, as before." },
   { id: "ladder", title: "Ladder", line: "If you…, but…, so… One thing is built step by step until the real one appears.", best: "Best for how things work." },
+  { id: "tale", title: "Story", line: "A told story: horror, mystery, folk tale, comedy or drama.", best: "2D looks only." },
   { id: "story", title: "Kids story", line: "A short fable with one character and a moral.", best: "Pick a look with a character." },
 ];
 const NICHES = [{ id: "objects", label: "How objects work" }, { id: "tech", label: "Tech and software" }, { id: "science-history", label: "Science and history" }, { id: "money", label: "Money and finance" }] as const;
@@ -87,6 +88,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const [topic, setTopic] = useState(prefill?.topic ?? "");
   const [notes, setNotes] = useState(prefill?.notes ?? "");
   const [theme, setTheme] = useState<string>(STORY_THEMES[0].id);
+  const [genre, setGenre] = useState<string>(GENRES[0].id);
   const [ideas, setIdeas] = useState<StoryIdea[]>([]);
   const [ideaTitle, setIdeaTitle] = useState("");
   const [ideaNote, setIdeaNote] = useState<string | null>(null);
@@ -140,7 +142,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const orientNow = three ? "tall" : orient; // 3D is tall only
   const sizeNow = (orientNow === "tall" ? (quality === "720" ? "720x1280" : "1080x1920") : quality === "720" ? "1280x720" : "1920x1080") as FilmSize;
   const lengthNow = lengths.some((l) => l.id === length) ? length : FILM_LENGTHS[0].id;
-  const ordered = stylesFor(shape);
+  const ordered = stylesFor(shape).filter((s) => shape !== "tale" || longLook(s.id)); // a story needs a 2D look
   const shown = ordered.filter((s) => matchesLook(s, search)).length;
   const current = FILM_STYLES.find((s) => s.id === style)!;
   const shapeNow = SHAPES.find((s) => s.id === shape)!;
@@ -172,13 +174,21 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
         <Section title="How should the script go?" hint="The script type decides how the narration is built and checked.">
           <div role="radiogroup" aria-label="Script type" className="grid gap-3 sm:grid-cols-3">
             {SHAPES.map((s) => (
-              <Choice key={s.id} name="shape" value={s.id} checked={shape === s.id} onChange={() => setShape(s.id)} className="flex-col items-start gap-1 p-3 text-left">
+              <Choice key={s.id} name="shape" value={s.id} checked={shape === s.id} onChange={() => { setShape(s.id); if (s.id === "tale" && !longLook(style)) setStyle(FILM_STYLES[0].id); }} className="flex-col items-start gap-1 p-3 text-left">
                 <span className="font-semibold">{s.title}</span>
                 <span className="text-small text-muted">{s.line}</span>
                 <span className="mt-1 text-small text-muted">{s.best}</span>
               </Choice>
             ))}
           </div>
+          {shape === "tale" ? (
+            <div className="flex flex-col gap-2">
+              <span id="film-genre-label" className="text-small font-medium">Genre</span>
+              <div role="radiogroup" aria-labelledby="film-genre-label" className="flex flex-wrap gap-2">
+                {GENRES.map((g) => <Choice key={g.id} name="genre" value={g.id} checked={genre === g.id} onChange={() => setGenre(g.id)} className="items-center rounded-full px-4">{g.label}</Choice>)}
+              </div>
+            </div>
+          ) : null}
           {shape === "story" ? (
             <div className="flex flex-col gap-4 border-t border-rule pt-4">
               <div className="flex flex-col gap-2">
