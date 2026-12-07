@@ -86,3 +86,15 @@ describe("hooks name the topic early", () => {
     expect(chooseHooks(raw, "How a microwave works")[0]!.textEn).toContain("microwave");
   });
 });
+
+describe("teaser hook rules", () => {
+  it("bans setup openers and does not ask a ladder film for an invention-ladder line", () => {
+    const p = hookPrompt({ topic: "How a borewell works", lang: "en", niche: "objects" }).user;
+    expect(p).toContain("Never open with a negation");
+    expect(p).toContain("Do not use invention-ladder for a line");
+    expect(p).not.toContain("at least one of the lines uses the formula invention-ladder");
+  });
+  it("the example teaser names the topic, so the topic check keeps it first", () => {
+    expect(namesTopic("Your borewell water comes out of a crack in solid rock. How?", "How a borewell works")).toBe(true);
+  });
+});
