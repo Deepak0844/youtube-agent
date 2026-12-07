@@ -70,7 +70,7 @@ export async function setChannelType(db: pg.Pool, rowId: string, type: string, b
 
 /** Dismisses every waiting idea that never had proof (the ones made before research gathered any). */
 export async function dismissUnproven(db: pg.Pool, actor: GateActor): Promise<number> {
-  const r = await db.query("update ideas set status = 'dismissed', updated_at = now() where status = 'proposed' and proof_score is null");
+  const r = await db.query("update ideas set status = 'dismissed', updated_at = now() where status = 'proposed' and proof_score is null and not proof_expired");
   const n = r.rowCount ?? 0;
   if (n) await recordAudit(db, "idea.dismissed_unproven", { count: n, sessionId: actor.sessionId });
   return n;

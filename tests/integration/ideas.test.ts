@@ -119,6 +119,13 @@ describe("idea proof", () => {
     expect(await dismissUnproven(db.pool, actor)).toBe(1);
     expect((await listIdeas(db.pool)).map((i) => i.topic)).toEqual(["How a hash map works"]);
   });
+  it("keeps ideas whose proof only expired", async () => {
+    await two();
+    await db.ownerPool.query("update idea_evidence set fetched_at = now() - interval '31 days'");
+    await purgeStaleResearch(db.pool);
+    expect(await dismissUnproven(db.pool, actor)).toBe(1);
+    expect((await listIdeas(db.pool)).map((i) => i.topic)).toEqual(["How a hash map works"]);
+  });
   it("never lets research overwrite the owner's channel type", async () => {
     await ensureChannel(db.ownerPool, "UCa");
     const { rows } = await db.ownerPool.query("select id from youtube_channels");

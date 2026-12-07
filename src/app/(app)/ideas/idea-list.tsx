@@ -110,7 +110,7 @@ export function IdeaList({ ideas, showChannel }: { ideas: IdeaRow[]; showChannel
   const panel = useRef<HTMLElement>(null);
   const rows = ideas.filter((i) => filter === "all" || i.tag === filter);
   const current = rows.find((i) => i.id === selected) ?? rows[0];
-  const unproven = ideas.filter((i) => i.status === "proposed" && i.proofScore === null).length;
+  const unproven = ideas.filter((i) => i.status === "proposed" && i.proofScore === null && !i.proofExpired).length;
   const pick = (id: string) => {
     setSelected(id);
     // Narrow screens put the detail under the list, so bring it into view.
