@@ -135,7 +135,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
               // Idea researcher: one capped model call over our own data, nothing fetched; adds proposed ideas only. Skips quietly with no
               // priced "Titles and insights" model or at a spend limit.
               research: async () => (await runIdeaResearch(p, insightsModel(p), { kind: "worker" }, { evidence: (ch) => evidenceDeps(p, loadKeyring, defaultGoogleHttp, ch), refreshDescription: (id) => refreshChannelDescription(p, loadKeyring, defaultGoogleHttp, id, { sessionId: null }) })).message,
-              // Research (read only): competitor stats and trend lists, quota guarded; also deletes research rows older than 30 days.
+              // Research (read only): competitor stats, quota guarded; also deletes research rows older than 30 days.
               competitors: () => runCompetitorsJob(p, loadKeyring, defaultGoogleHttp),
             },
             send,
