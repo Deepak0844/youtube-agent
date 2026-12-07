@@ -366,6 +366,12 @@ export async function saveChannelSettings(pool: pg.Pool, id: string, input: unkn
 }
 
 // ---- Quota guard ----
+/** Units still free today (Google's quota day), by the app's own counter. */
+export async function quotaLeft(db: Pick<pg.Pool, "query">, now: Date = new Date()): Promise<number> {
+  const { rows } = await db.query<{ units: number }>("select units from quota_usage where day = $1", [quotaDay(now)]);
+  return Math.max(0, loadPolicy().quotaBudget - Number(rows[0]?.units ?? 0));
+}
+
 /**
  * Atomically adds the call's cost to today's (Pacific) counter ONLY if it stays within `budget`. Returns false (and counts
  * nothing) when it would go over. Skeleton: callers of the YouTube API reserve before the call.

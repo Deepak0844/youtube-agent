@@ -159,6 +159,8 @@ export const AUDIT_EVENTS = {
   "idea.added": "The owner added an idea to the backlog (detail: idea id, source count, session id)",
   "ideas.researched": "The idea researcher ran one capped model call and added proposed ideas; nothing was drafted or approved (detail: who asked, ideas added, model cost in micro-USD)",
   "idea.filmed": "The owner started a film from an idea with the New video form (detail: idea id, video id, session id)",
+  "idea.dismissed_unproven": "The owner dismissed every waiting idea that had no proof (detail: how many, session id)",
+  "ideas.channel_type": "A channel's type for idea research was set, by research or by the owner (detail: channel row id, who set it, session id)",
   "idea.dismissed": "The owner dismissed an idea (detail: idea id, session id)",
   "scheduler.draft_started": "Overnight drafting started a normal draft from an idea; nothing was approved or uploaded (detail: idea id, video id, kind, number this night)",
   "idea.drafted": "The owner turned an idea into a normal video draft; nothing was approved or uploaded (detail: idea id, video id, kind, session id)",

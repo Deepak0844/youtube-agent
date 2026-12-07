@@ -320,12 +320,15 @@ export async function setUseTrends(db: pg.Pool, rowId: string, on: boolean, sess
 }
 
 // ---- 30 day refresh-or-delete ----
-export interface PurgeResult { candidates: number; watch: number; videos: number; trends: number }
+export interface PurgeResult { candidates: number; watch: number; videos: number; trends: number; evidence: number }
 export async function purgeStaleResearch(db: pg.Pool): Promise<PurgeResult> {
   const del = async (table: string): Promise<number> =>
     (await db.query(`delete from ${table} where refreshed_at < now() - ($1::int * interval '1 day')`, [RETENTION_DAYS])).rowCount ?? 0; // table names are constants below
-  const out: PurgeResult = { candidates: await del("research_candidates"), watch: await del("research_watch"), videos: await del("research_videos"), trends: await del("research_trends") };
-  if (out.candidates + out.watch + out.videos + out.trends > 0) await recordAudit(db, "research.purged", { ...out });
+  const out: PurgeResult = { candidates: await del("research_candidates"), watch: await del("research_watch"), videos: await del("research_videos"), trends: await del("research_trends"), evidence: 0 };
+  const gone = await db.query<{ idea_id: string }>("delete from idea_evidence where fetched_at < now() - ($1::int * interval '1 day') returning idea_id", [RETENTION_DAYS]);
+  out.evidence = gone.rowCount ?? 0;
+  if (out.evidence) await db.query("update ideas set proof_score = null, score_parts = null, proof_expired = true, updated_at = now() where id = any($1::uuid[])", [gone.rows.map((r) => r.idea_id)]);
+  if (out.candidates + out.watch + out.videos + out.trends + out.evidence > 0) await recordAudit(db, "research.purged", { ...out });
   return out;
 }
 
