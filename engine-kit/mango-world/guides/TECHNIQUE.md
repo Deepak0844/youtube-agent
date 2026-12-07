@@ -99,6 +99,7 @@ When the topic is one of these, show it with the ready piece, never with your ow
 ## Before the owner sees it
 
 Check every item on your stills and contact sheets; fix before you stop:
+- Realism check ("Slightly real, in every film"), on a still of each shot: no faceted blobs where grass, cloth, fruit or smoke should be; no pipe, wire or rail ends in mid-air; no flat strip for water and no thick rain sticks; at least 5 small details you can see; no hero or people in a film about a thing; every repeated part has its real count; drops cling to surfaces. Fix each failure, then look again once.
 - A ready cut-open piece is used where one fits; none of its parts is drawn again.
 - The first shot shows the simplest, smallest version, so that each later fix visibly changes it.
 - The picture shows what the words say at that moment. When the words say water is gone, a tap is dry or something broke, that is what is seen: nothing on screen still shows it working.
@@ -212,6 +213,12 @@ Whatever the topic (a machine, a street, a river, a kitchen, a story), keep the 
 - Water drops cling to a surface or fall in a line, never hang in the air. Vapour, dust, steam and heat are small, soft, smooth puffs (`kit.ball(..., { sub: 3 })` or smoother, `alpha` 0.2 to 0.3, about 12 on screen at most) that drift off the source and never cover the part being named.
 - Heat and cold on a surface is a thin tinted layer just wider than it with round ends, or a colour change of its own material, never a square glassy sleeve or a rainbow gradient. Flow arrows are thin flat chevrons lying on the path and following its bends, never cones.
 - Cords and ropes are smooth tubes with a gentle twist, never spiky; wires bend in curves, are held by clips and run into something. Cloth and soft things use a smooth surface (`sub` 3 or more) with a few long folds, never flat facets or one blob.
+
+**Nature, ground and water**
+- A ground edge is turf: thin grass blades over a dark root-bound topsoil layer with fine branching roots, never a row of faceted green blobs. Grass, bushes and crops are many thin blades or small leaves in clumps; trees have a tapering trunk and layered leaf clusters; rocks and pebbles are uneven and different sizes.
+- A cut-open soil or rock face has texture, stones of several sizes and layers; water in it only darkens it as one soft irregular stain, never drops floating inside, discs or rods.
+- Rain is many fine thin streaks, never thick sticks. Falling water is round drops that splash where they land and leave a wet sheen.
+- A river, stream or puddle has a rippled surface with a darker centre, white foam along the edges, pebbles on the banks and a visible width (at least a third of the frame height when it is the subject); never a flat strip. Waves, steam, smoke and clouds are soft layered shapes, never flat discs.
 
 **Connected, never loose**
 - Anything that is one path (pipes, wires, rails, a road, a river, a belt, a rope) is unbroken: every end meets a fitting, a part's inlet or outlet, a wall with a collar, or a clear edge. Nothing ends in mid-air. Draw each segment between two points with the end of one equal to the start of the next, and check the whole path in one still before you stop.
