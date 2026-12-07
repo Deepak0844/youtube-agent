@@ -2,7 +2,7 @@
 
 import { useActionState, startTransition, useRef, useState } from "react";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { type FilmSize, FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, is3d, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
+import { type FilmSize, FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, is3d, lengthsFor, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -136,7 +136,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   };
 
   // What is on offer now: a story alone gets the shortest length, 3D is tall only, and the looks are ordered by script type, then searched.
-  const lengths = FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" : true));
+  const lengths = lengthsFor(style, shape);
   const orientNow = three ? "tall" : orient; // 3D is tall only
   const sizeNow = (orientNow === "tall" ? (quality === "720" ? "720x1280" : "1080x1920") : quality === "720" ? "1280x720" : "1920x1080") as FilmSize;
   const lengthNow = lengths.some((l) => l.id === length) ? length : FILM_LENGTHS[0].id;

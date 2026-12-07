@@ -18,10 +18,11 @@ test("New video offers the film form, says the cost, and explains why a film can
   await expect(page.getByRole("heading", { level: 1, name: "New video" })).toBeVisible();
   await expect(page.getByTestId("film-cost")).toContainText("₹400");
   await expect(page.getByTestId("film-blocker")).toContainText("switched off");
-  await expect(page.getByRole("radiogroup", { name: "Length" }).getByRole("radio")).toHaveCount(3);
+  await expect(page.getByRole("radiogroup", { name: "Length" }).getByRole("radio")).toHaveCount(5);
   await expect(page.getByRole("radio", { name: "12 to 18 seconds (a quick hook)" })).toHaveCount(1);
   await expect(page.getByRole("radio", { name: "30 to 60 seconds" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "60 to 90 seconds" })).toHaveCount(1);
+  await expect(page.getByRole("radio", { name: "120 to 150 seconds" })).toHaveCount(1); // the default look is 2D
   await expect(page.locator('input[name="style"]')).toHaveCount(37);
   expect(await page.locator('input[name="style"]').evaluateAll((all) => all.map((e) => (e as HTMLInputElement).value)).then((v) => v.slice(0, 4))).toEqual(["iso-infographic", "whiteboard", "blender-3d", "cartoon-world"]);
   // the search narrows the looks and says when nothing matches
