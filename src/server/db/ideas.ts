@@ -1,7 +1,8 @@
 import type pg from "pg";
 import type { GateActor } from "@/server/core/approvals";
-import { findSimilar, type IdeaInput } from "@/server/core/ideas";
-import { channelLang } from "@/server/core/idea-research";
+import { cleanText, findSimilar, type IdeaInput } from "@/server/core/ideas";
+import { channelLang, type IdeaTag } from "@/server/core/idea-research";
+import type { Evidence, ScoreParts } from "@/server/core/idea-score";
 import type { Lang } from "@/server/core/lang";
 import { recordAudit } from "@/server/db/audit";
 import type { Db } from "@/server/db/stages";
@@ -23,17 +24,56 @@ export interface IdeaRow {
   channelTitle: string;
   language: Lang;
   createdAt: Date;
+  tag: IdeaTag | null;
+  /** 0..100 from the evidence; null = never proven, or the proof expired. */
+  proofScore: number | null;
+  parts: ScoreParts | null;
+  proofExpired: boolean;
+  evidence: IdeaEvidence[];
 }
+export interface IdeaEvidence { n: number; kind: "video" | "web"; url: string; title: string; views: number | null; subs: number | null; ageDays: number | null }
 
 type Result = { ok: true } | { ok: false; message: string };
 
 export async function listIdeas(db: pg.Pool): Promise<IdeaRow[]> {
-  const { rows } = await db.query<Omit<IdeaRow, "videoId" | "score" | "channelId" | "channelTitle" | "language" | "createdAt"> & { created_at: Date; video_id: string | null; score: string; channel_id: string | null; title: string | null; lang: string | null }>(
-    `select i.id, i.topic, i.hook, i.why, i.sources, i.score, i.status, i.video_id, i.channel_id, i.created_at, c.title, c.default_language as lang
+  const { rows } = await db.query<Pick<IdeaRow, "id" | "topic" | "hook" | "why" | "sources" | "status" | "tag" | "evidence"> & { created_at: Date; video_id: string | null; score: string; channel_id: string | null; title: string | null; lang: string | null; proof_score: number | null; score_parts: ScoreParts | null; proof_expired: boolean }>(
+    `select i.id, i.topic, i.hook, i.why, i.sources, i.score, i.status, i.video_id, i.channel_id, i.created_at, c.title, c.default_language as lang,
+            i.tag, i.proof_score, i.score_parts, i.proof_expired,
+            coalesce((select jsonb_agg(jsonb_build_object('n', e.n, 'kind', e.kind, 'url', e.url, 'title', e.title, 'views', e.views, 'subs', e.subs, 'ageDays', e.age_days) order by e.views desc nulls last, e.n) from idea_evidence e where e.idea_id = i.id), '[]'::jsonb) as evidence
        from ideas i left join youtube_channels c on c.channel_id = i.channel_id
-      where i.status <> 'dismissed' order by (i.status = 'proposed') desc, (i.created_at at time zone 'Asia/Kolkata')::date desc, i.score desc, i.created_at`,
+      where i.status <> 'dismissed' order by (i.status = 'proposed') desc, i.proof_score desc nulls last, (i.created_at at time zone 'Asia/Kolkata')::date desc, i.score desc, i.created_at`,
   );
-  return rows.map(({ video_id, score, channel_id, title, lang, created_at, ...r }) => ({ ...r, createdAt: created_at, score: Number(score), videoId: video_id, channelId: channel_id, channelTitle: title ?? "", language: channelLang(lang) }));
+  return rows.map(({ video_id, score, channel_id, title, lang, created_at, proof_score, score_parts, proof_expired, ...r }) => ({
+    ...r, createdAt: created_at, score: Number(score), videoId: video_id, channelId: channel_id, channelTitle: title ?? "", language: channelLang(lang), proofScore: proof_score, parts: score_parts, proofExpired: proof_expired,
+  }));
+}
+
+export async function saveIdeaProof(db: Db, ideaId: string, p: { tag: IdeaTag; parts: ScoreParts; proofScore: number; evidence: readonly Evidence[] }): Promise<void> {
+  await db.query("update ideas set tag = $2, score_parts = $3::jsonb, proof_score = $4, proof_expired = false, updated_at = now() where id = $1", [ideaId, p.tag, JSON.stringify(p.parts), p.proofScore]);
+  for (const e of p.evidence) {
+    await db.query(
+      "insert into idea_evidence (idea_id, n, kind, url, title, views, subs, age_days) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict do nothing",
+      [ideaId, e.n, e.kind, e.url, e.title.slice(0, 300), e.kind === "video" ? e.views : null, e.kind === "video" ? e.subs : null, e.ageDays],
+    );
+  }
+}
+
+/** The channel type: 'auto' (found by research) never overwrites the owner's choice. */
+export async function setChannelType(db: pg.Pool, rowId: string, type: string, by: "auto" | "owner", sessionId: string | null): Promise<boolean> {
+  const t = cleanText(type.replace(/[<>]/g, ""), 40);
+  if (!t) return false;
+  const r = await db.query("update youtube_channels set channel_type = $2, channel_type_by = $3 where id = $1 and ($3 = 'owner' or channel_type_by = 'auto')", [rowId, t, by]);
+  if (!r.rowCount) return false;
+  await recordAudit(db, "ideas.channel_type", { channelRow: rowId, by, sessionId });
+  return true;
+}
+
+/** Dismisses every waiting idea that never had proof (the ones made before research gathered any). */
+export async function dismissUnproven(db: pg.Pool, actor: GateActor): Promise<number> {
+  const r = await db.query("update ideas set status = 'dismissed', updated_at = now() where status = 'proposed' and proof_score is null");
+  const n = r.rowCount ?? 0;
+  if (n) await recordAudit(db, "idea.dismissed_unproven", { count: n, sessionId: actor.sessionId });
+  return n;
 }
 
 /** Connected channels, for the channel selects. */

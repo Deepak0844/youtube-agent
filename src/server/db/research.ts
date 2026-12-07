@@ -87,6 +87,26 @@ async function openApi(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string,
 }
 const failure = (e: unknown): Failure => ({ ok: false, reason: e instanceof Stop ? e.message : `YouTube research failed (${safeReason(e)}).` });
 
+// ---- one search for idea evidence ----
+export type SearchShortsResult = { ok: true; videos: Array<VideoInfo & { subs: number | null }> } | Failure;
+
+/** One counted search for recent Shorts on a phrase, with each channel's size. Read only; the caller decides what is kept. */
+export async function searchShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, phrase: string, lang: string, safe: boolean, now: Date = new Date()): Promise<SearchShortsResult> {
+  const opened = await openApi(db, ring, http, rowId, now);
+  if ("ok" in opened) return opened;
+  const { api } = opened;
+  try {
+    if (!(await reserveSearch(db, now))) return { ok: false, reason: "The daily search limit is reached." };
+    const params = { ...winnerSearchParams(phrase, lang, now), maxResults: "25", ...(safe ? { safeSearch: "strict" } : {}) };
+    const ids = parseSearchVideoIds(await yt(api, "search.list", "search", params));
+    const videos = ids.length ? await videosByIds(api, ids) : [];
+    const subs = new Map((videos.length ? await subsByIds(api, [...new Set(videos.map((v) => v.channelId))]) : []).map((c) => [c.id, c.subs]));
+    return { ok: true, videos: videos.map((v) => ({ ...v, subs: subs.get(v.channelId) ?? null })) };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
 // ---- find winners ----
 export type WinnersResult = { ok: true; winners: Winner[]; searchesToday: number; checked: number } | Failure;
 
@@ -320,12 +340,15 @@ export async function setUseTrends(db: pg.Pool, rowId: string, on: boolean, sess
 }
 
 // ---- 30 day refresh-or-delete ----
-export interface PurgeResult { candidates: number; watch: number; videos: number; trends: number }
+export interface PurgeResult { candidates: number; watch: number; videos: number; trends: number; evidence: number }
 export async function purgeStaleResearch(db: pg.Pool): Promise<PurgeResult> {
   const del = async (table: string): Promise<number> =>
     (await db.query(`delete from ${table} where refreshed_at < now() - ($1::int * interval '1 day')`, [RETENTION_DAYS])).rowCount ?? 0; // table names are constants below
-  const out: PurgeResult = { candidates: await del("research_candidates"), watch: await del("research_watch"), videos: await del("research_videos"), trends: await del("research_trends") };
-  if (out.candidates + out.watch + out.videos + out.trends > 0) await recordAudit(db, "research.purged", { ...out });
+  const out: PurgeResult = { candidates: await del("research_candidates"), watch: await del("research_watch"), videos: await del("research_videos"), trends: await del("research_trends"), evidence: 0 };
+  const gone = await db.query<{ idea_id: string }>("delete from idea_evidence where fetched_at < now() - ($1::int * interval '1 day') returning idea_id", [RETENTION_DAYS]);
+  out.evidence = gone.rowCount ?? 0;
+  if (out.evidence) await db.query("update ideas set proof_score = null, score_parts = null, proof_expired = true, updated_at = now() where id = any($1::uuid[])", [gone.rows.map((r) => r.idea_id)]);
+  if (out.candidates + out.watch + out.videos + out.trends + out.evidence > 0) await recordAudit(db, "research.purged", { ...out });
   return out;
 }
 

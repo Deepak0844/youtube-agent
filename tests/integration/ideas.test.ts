@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { addIdea, dismissIdea, ideaForFilm, listIdeas, markIdeaFilmed } from "@/server/db/ideas";
+import { addIdea, dismissIdea, dismissUnproven, ideaForFilm, listIdeas, markIdeaFilmed, saveIdeaProof, setChannelType } from "@/server/db/ideas";
+import { purgeStaleResearch } from "@/server/db/research";
 import { createVideoRow } from "@/server/db/videos";
+import { ensureChannel } from "../support/channel-fixture";
 import { withTestDb, type TestDb } from "../support/db";
 
 let db: TestDb;
@@ -83,5 +85,46 @@ describe("an idea as a film", () => {
     expect((await listIdeas(db.pool))[0]).toMatchObject({ status: "drafted", videoId: video.id });
     expect(await ideaForFilm(db.pool, id)).toBeNull();
     expect((await db.pool.query("select count(*)::int as n from audit_log where event = 'idea.filmed'")).rows[0].n).toBe(1);
+  });
+});
+
+describe("idea proof", () => {
+  const parts = { demand: 80, breakout: 90, room: 60, fit: 70 };
+  const evidence = [{ n: 1, kind: "video", phrase: "p", url: "https://www.youtube.com/shorts/abc", title: "A video", views: 5000, subs: 100, xMedian: null, ageDays: 3 }] as const;
+  const two = async () => {
+    const a = await addIdea(db.pool, actor, idea("How a hash map works"));
+    const b = await addIdea(db.pool, actor, idea("Why a ship floats on water", { score: 9 }));
+    if (!a.ok || !b.ok) throw new Error("setup");
+    await saveIdeaProof(db.pool, a.id, { tag: "feed", parts, proofScore: 77, evidence });
+    return { a, b };
+  };
+
+  it("stores the proof and lists proven ideas above unproven ones", async () => {
+    await two();
+    const [first, second] = await listIdeas(db.pool);
+    expect(first).toMatchObject({ topic: "How a hash map works", tag: "feed", proofScore: 77, parts, proofExpired: false });
+    expect(first!.evidence).toEqual([{ n: 1, kind: "video", url: evidence[0].url, title: "A video", views: 5000, subs: 100, ageDays: 3 }]);
+    expect(second).toMatchObject({ proofScore: null, evidence: [] });
+  });
+  it("deletes evidence older than 30 days and marks the idea's proof expired", async () => {
+    await two();
+    await db.ownerPool.query("update idea_evidence set fetched_at = now() - interval '31 days'");
+    expect((await purgeStaleResearch(db.pool)).evidence).toBe(1);
+    const row = (await listIdeas(db.pool)).find((i) => i.topic === "How a hash map works")!;
+    expect(row).toMatchObject({ proofExpired: true, proofScore: null, parts: null, evidence: [] });
+  });
+  it("clears only the waiting ideas without proof", async () => {
+    await two();
+    expect(await dismissUnproven(db.pool, actor)).toBe(1);
+    expect((await listIdeas(db.pool)).map((i) => i.topic)).toEqual(["How a hash map works"]);
+  });
+  it("never lets research overwrite the owner's channel type", async () => {
+    await ensureChannel(db.ownerPool, "UCa");
+    const { rows } = await db.ownerPool.query("select id from youtube_channels");
+    const id = rows[0].id as string;
+    expect(await setChannelType(db.pool, id, "Cooking", "auto", null)).toBe(true);
+    expect(await setChannelType(db.pool, id, "News", "owner", actor.sessionId)).toBe(true);
+    expect(await setChannelType(db.pool, id, "Gaming", "auto", null)).toBe(false);
+    expect((await db.ownerPool.query("select channel_type from youtube_channels")).rows[0].channel_type).toBe("News");
   });
 });

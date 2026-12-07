@@ -178,7 +178,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/research">["s
         <section aria-labelledby="trend-h" className={`${card} xl:col-span-2`}>
           <h2 id="trend-h" className="text-title font-semibold">General trends</h2>
           <p className="m-0 max-w-prose text-small text-muted">
-            Hacker News and the most-read pages on Wikipedia. These are not about your channel. {v.useTrends ? "On for this channel: they are also sent to its idea research." : "Off for this channel. Turn it on only if the channel covers tech or current events."}
+            Hacker News and the most-read pages on Wikipedia. These are not about your channel. Idea research does not use them.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <TrendsSwitch key={chosen.id} row={chosen.id} on={v.useTrends} />

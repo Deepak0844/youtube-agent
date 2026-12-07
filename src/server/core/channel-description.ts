@@ -16,4 +16,14 @@ export function parseChannelDescription(body: unknown, channelId: string): strin
 }
 
 export const channelDescriptionUrl = (channelId: string): string =>
-  `https://www.googleapis.com/youtube/v3/channels?part=snippet&id=${encodeURIComponent(channelId)}`;
+  `https://www.googleapis.com/youtube/v3/channels?part=snippet,topicDetails,status&id=${encodeURIComponent(channelId)}`;
+
+export interface ChannelFacts { topics: string[]; madeForKids: boolean | null }
+/** YouTube's own topic labels (Wikipedia links, read as names) and "made for kids" mark, where the reply has them. */
+export function parseChannelFacts(body: unknown, channelId: string): ChannelFacts {
+  const items = (body as { items?: unknown } | null)?.items;
+  const it = (Array.isArray(items) ? items : []).find((x) => (x as { id?: unknown })?.id === channelId) as { topicDetails?: { topicCategories?: unknown }; status?: { madeForKids?: unknown } } | undefined;
+  const cats = Array.isArray(it?.topicDetails?.topicCategories) ? it.topicDetails.topicCategories : [];
+  const topics = cats.flatMap((c) => (typeof c === "string" ? cleanText((c.split("/").pop() ?? "").replace(/_/g, " ").replace(/[<>]/g, ""), 60) : "") || []).slice(0, 10);
+  return { topics, madeForKids: typeof it?.status?.madeForKids === "boolean" ? it.status.madeForKids : null };
+}
