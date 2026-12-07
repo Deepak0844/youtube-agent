@@ -53,6 +53,8 @@ export async function seriesContext(db: pg.Pool, ref: PartRef): Promise<SeriesCo
     }
   }
   const at = parts.indexOf(part);
+  // With no cast yet, the next film becomes Part 1: only the first part still waiting may be it.
+  if (!row.saved && parts.slice(0, at).some((p) => p.status === "planned")) return { ok: false, message: "Start the earlier part first: the first film of a series saves its cast." };
   const earlier = parts.slice(0, at);
   const previous = [...earlier].reverse().find((p) => p.videoId);
   const story = [

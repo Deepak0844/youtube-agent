@@ -35,6 +35,7 @@ describe("seriesContext", () => {
   it("counts only parts still in the plan, and knows the last one", async () => {
     const id = await make();
     await dropPart(db.pool, id, 2);
+    await db.ownerPool.query("update series set cast_saved_at = now() where id = $1", [id]);
     expect(await seriesContext(db.pool, ref(id, 3, "The sea"))).toMatchObject({ ok: true, series: { partNo: 2, partOf: 2, last: true } });
   });
   it("waits while Part 1 is being made, and lets it go once that film is over", async () => {
@@ -51,6 +52,10 @@ describe("seriesContext", () => {
     await startPartOne(id);
     await db.ownerPool.query("update series set cast_saved_at = now() where id = $1", [id]);
     expect(await seriesContext(db.pool, ref(id, 2, "The name"))).toMatchObject({ ok: true, series: { role: "next" } });
+  });
+  it("makes only the first waiting part the one that saves the cast", async () => {
+    const id = await make();
+    expect(await seriesContext(db.pool, ref(id, 2, "The name"))).toEqual({ ok: false, message: "Start the earlier part first: the first film of a series saves its cast." });
   });
   it("refuses a part that is not there and a series at its cap", async () => {
     const id = await make({ cap: 0 });

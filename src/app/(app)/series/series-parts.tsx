@@ -10,7 +10,7 @@ import { Button } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
 import { Pill } from "@/ui/primitives/pill";
 import { Progress } from "@/ui/primitives/progress";
-import { dropPartAction, movePartAction, planPartsAction, type SeriesFormState } from "./actions";
+import { dropPartAction, forgetCastAction, movePartAction, planPartsAction, type SeriesFormState } from "./actions";
 
 const areaClass = cn("w-full rounded-control border border-control bg-surface px-4 py-2 text-body text-text", control, fade, focusRing);
 
@@ -118,5 +118,20 @@ export function PartCard({ seriesId, part, capReached }: { seriesId: string; par
       <Msg s={moveState} />
       <Msg s={dropState} />
     </div>
+  );
+}
+
+export function ForgetCastForm({ seriesId }: { seriesId: string }) {
+  const [state, run, pending] = useActionState<SeriesFormState, FormData>(forgetCastAction, {});
+  return (
+    <details>
+      <summary className="cursor-pointer text-small text-muted">The cast draws badly?</summary>
+      <form action={run} className="flex flex-wrap items-center gap-3 pt-2">
+        <input type="hidden" name="id" value={seriesId} />
+        <Button type="submit" variant="secondary" loading={pending}>Forget the saved cast</Button>
+        <span className="text-small text-muted">The next part you start becomes the new Part 1.</span>
+        <Msg s={state} />
+      </form>
+    </details>
   );
 }
