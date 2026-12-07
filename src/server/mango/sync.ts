@@ -10,7 +10,7 @@ import { copyRegular } from "@/server/storage/regular-file";
 
 const TYPES = new Set([".html", ".js", ".json", ".css", ".py", ".md", ".txt", ".woff2", ".jpg", ".png", ".wav"]);
 const NAMED = new Set(["CREDITS"]);
-const APP_MADE = new Set(["voice", "fonts", "stills", "out", "video.mp4", "events.json", "captions3d", "frames3d", "texts3d.json", "words3d.json", "objects3d", "kept3d", "world3d"]);
+const APP_MADE = new Set(["voice", "fonts", "stills", "out", "video.mp4", "events.json", "captions3d", "frames3d", "texts3d.json", "words3d.json", "warp.json", "objects3d", "kept3d", "world3d"]);
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const MAX_DEPTH = 4;
 const LIMITS = { maxFiles: 300, maxBytes: 200 * 1024 * 1024 };

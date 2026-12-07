@@ -152,7 +152,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
           if (why) throw new KnownFailure(why);
           const v = await d.voice!(lines);
           const each = Object.entries(v.durations).map(([id, s]) => `${id} ${s}`).join(", ");
-          return say([`voiced ${Object.keys(v.durations).length} lines (seconds): ${each}. voice/dur.json and voice/words.json are updated.`, ...v.warnings].join("\n"));
+          return say([`voiced ${Object.keys(v.durations).length} lines (seconds): ${each}. The film is timed to these lengths (the voice files are kept outside your folder).`, ...v.warnings].join("\n"));
         }),
       }]
     : [];

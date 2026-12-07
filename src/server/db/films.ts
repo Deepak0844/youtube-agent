@@ -5,11 +5,16 @@ import { LeaseLostError } from "@/server/core/paid-call";
 import { recordAudit } from "@/server/db/audit";
 import { atomic, type Claim, type Db } from "@/server/db/stages";
 import { loadInrRate } from "@/server/db/system-settings";
+import type { AlsoLang } from "@/server/core/film-form";
 import type { FilmBrief } from "@/server/mango/prompts";
 import { newFilmState, type FilmState } from "@/server/mango/steps";
 
 // A film's own row (migration 0118): what was asked for, how far it is, and what it has used. Only the New video form
 // creates one. The state is written only by the worker that holds the film's stage.
+
+export type { AlsoLang };
+/** What a language version starts from: its main film's approved plan, taken when the owner approved that film. */
+export interface FilmSeed { lines: unknown; treatment: string; facts: string; turns: { name: string; text: string } | null; texts: Record<string, string> }
 
 export interface FilmRow {
   videoId: string;
@@ -19,19 +24,23 @@ export interface FilmRow {
   limitInr: number;
   /** What the film has used, including a run still going. Above state.spentUsd only after a crash. */
   liveUsd: number;
+  /** The film this one is a language version of, or null. */
+  sourceVideoId: string | null;
+  also: AlsoLang[];
+  seed: FilmSeed | null;
 }
 
-export async function createFilm(db: Db, videoId: string, brief: FilmBrief, limitInr: number, requestId: string, o: { reviewFrames?: boolean } = {}): Promise<void> {
-  await db.query("insert into films (video_id, brief, state, request_id, limit_inr) values ($1, $2::jsonb, $3::jsonb, $4, $5)", [videoId, JSON.stringify(brief), JSON.stringify(newFilmState(brief, o)), requestId, limitInr]);
+export async function createFilm(db: Db, videoId: string, brief: FilmBrief, limitInr: number, requestId: string, o: { reviewFrames?: boolean; also?: AlsoLang[]; sourceVideoId?: string; seed?: FilmSeed } = {}): Promise<void> {
+  await db.query("insert into films (video_id, brief, state, request_id, limit_inr, also, source_video_id, seed) values ($1, $2::jsonb, $3::jsonb, $4, $5, $6::jsonb, $7, $8::jsonb)", [videoId, JSON.stringify(brief), JSON.stringify(newFilmState(brief, o)), requestId, limitInr, JSON.stringify(o.also ?? []), o.sourceVideoId ?? null, o.seed ? JSON.stringify(o.seed) : null]);
 }
 
 export async function loadFilm(db: Db, videoId: string): Promise<FilmRow | null> {
-  const r = await db.query<{ video_id: string; brief: FilmBrief; state: FilmState; request_id: string; limit_inr: number; live_usd: string }>(
-    "select video_id, brief, state, request_id, limit_inr, live_usd from films where video_id = $1",
+  const r = await db.query<{ video_id: string; brief: FilmBrief; state: FilmState; request_id: string; limit_inr: number; live_usd: string; source_video_id: string | null; also: AlsoLang[]; seed: FilmSeed | null }>(
+    "select video_id, brief, state, request_id, limit_inr, live_usd, source_video_id, also, seed from films where video_id = $1",
     [videoId],
   );
   const x = r.rows[0];
-  return x ? { videoId: x.video_id, brief: x.brief, state: x.state, requestId: x.request_id, limitInr: x.limit_inr, liveUsd: Number(x.live_usd) } : null;
+  return x ? { videoId: x.video_id, brief: x.brief, state: x.state, requestId: x.request_id, limitInr: x.limit_inr, liveUsd: Number(x.live_usd), sourceVideoId: x.source_video_id, also: x.also, seed: x.seed } : null;
 }
 
 /**

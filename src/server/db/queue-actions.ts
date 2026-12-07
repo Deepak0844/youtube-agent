@@ -5,7 +5,9 @@ import { validateOutline } from "@/server/core/long-form";
 import { addContentIfLatest, latestContent } from "@/server/db/videos";
 import { approvalReaders } from "@/server/db/approval-readers";
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
-import { approveGate, liveGateHash, readSnapshot, sendBack } from "@/server/db/approvals";
+import { approveGateWith, liveGateHash, readSnapshot, sendBack } from "@/server/db/approvals";
+import { makeVersions, versionSeed } from "@/server/db/film-create";
+import { storageRoot } from "@/server/storage/paths";
 import { recordAudit } from "@/server/db/audit";
 import { resetBreaker } from "@/server/db/breakers";
 import { getDecision, resolveDecision } from "@/server/db/decision";
@@ -138,9 +140,12 @@ export async function decideGate(db: pg.Pool, q: Queues, actor: GateActor, i: Ga
     if (!t.ok) return refuse(t.message);
     if (t.hash) seenHash = t.hash;
   }
-  const r = await approveGate(db, { videoId: i.videoId, gate: i.gate, seenHash, actor });
+  // Approving a finished film also makes the other-language films it asked for, in the same transaction (a lost one is never made again).
+  const seed = i.gate === "video" ? await versionSeed(db, opts.root ?? storageRoot(), i.videoId) : null;
+  const r = await approveGateWith(db, { videoId: i.videoId, gate: i.gate, seenHash, actor }, { after: (client) => makeVersions(client, i.videoId, seed) });
   if (!r.ok) return refuse(say(r.reason));
   await advance(db, q.stage, i.videoId);
+  for (const id of r.extra) await advance(db, q.stage, id);
   return { ok: true, message: i.gate === "look" ? "Approved. The long render starts now." : "Approved." };
 }
 

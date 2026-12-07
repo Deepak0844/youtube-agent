@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { stableExpiry } from "@/server/storage/sign";
-import { isMediaPlaying, PLAYBACK_RECHECK_MS, refreshUnlessPlaying } from "@/app/(app)/queue/media-gate";
+import { isEditing, isMediaPlaying, PLAYBACK_RECHECK_MS, refreshUnlessPlaying } from "@/app/(app)/queue/media-gate";
 
 describe("stableExpiry", () => {
   const W = 3600, M = 1800;
@@ -41,6 +41,24 @@ describe("refreshUnlessPlaying", () => {
   it("postpones while playing", () => {
     const refresh = vi.fn(), later = vi.fn();
     refreshUnlessPlaying(media(true), refresh, later);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(later).toHaveBeenCalledWith(PLAYBACK_RECHECK_MS);
+  });
+});
+
+describe("isEditing: a live refresh waits while the owner is choosing or typing", () => {
+  const at = (tagName?: string, type?: string) => ({ ...media(), activeElement: tagName ? { tagName, type } : null });
+  it("true in a dropdown, a text box, a date box or a note", () => {
+    for (const [t, ty] of [["SELECT", "select-one"], ["INPUT", "text"], ["INPUT", "datetime-local"], ["TEXTAREA", "textarea"]] as const) expect(isEditing(at(t, ty))).toBe(true);
+  });
+  it("false on a button, a tick box, a radio, or nothing focused", () => {
+    for (const [t, ty] of [["INPUT", "radio"], ["INPUT", "checkbox"], ["INPUT", "submit"], ["BUTTON", "submit"]] as const) expect(isEditing(at(t, ty))).toBe(false);
+    expect(isEditing(at())).toBe(false);
+    expect(isEditing(media())).toBe(false);
+  });
+  it("the refresh is put off, not dropped, while a field has the cursor", () => {
+    const refresh = vi.fn(), later = vi.fn();
+    refreshUnlessPlaying(at("SELECT", "select-one"), refresh, later);
     expect(refresh).not.toHaveBeenCalled();
     expect(later).toHaveBeenCalledWith(PLAYBACK_RECHECK_MS);
   });

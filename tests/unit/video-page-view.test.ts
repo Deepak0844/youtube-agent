@@ -1,28 +1,52 @@
 import { describe, expect, it } from "vitest";
-import { scriptSuggestion, estimateLabel, forceRerunOffered, fmtDuration, headline, median, groupsFor, logTime, publishStep, parseFindings, parseGroup, rerunOffered, stageViews, type RunFact } from "@/server/core/video-page-view";
+import { scriptSuggestion, estimateLabel, forceRerunOffered, fmtDuration, headline, median, currentStep, logTime, publishStep, parseFindings, parseStep, rerunOffered, stepsFor, stageViews, type RunFact } from "@/server/core/video-page-view";
 
 const run = (o: Partial<RunFact>): RunFact => ({ status: "succeeded", createdAt: 0, updatedAt: 0, retryNumber: 0, error: null, percent: null, ...o });
 const plan = ["draft", "look", "render", "qa"] as const;
 const base = { plan: [...plan], gates: { draft: { gate: "script" as const, when: "after" as const } }, openGate: null, estimates: {}, maxTries: 10, now: 100_000 };
 
-describe("groups (four tabs)", () => {
-  const all = groupsFor({ state: "made" });
-  it("old tab names open their group", () => {
-    expect(all.map((g) => g.id)).toEqual(["main", "publish", "checks", "history"]);
-    for (const [old, group] of [["script", "main"], ["beats", "main"], ["titles", "publish"], ["instagram", "publish"], ["evidence", "checks"], ["qa", "checks"], ["sound", "checks"], ["cost", "history"], ["audit", "history"], ["log", "history"], ["publish", "publish"]] as const) expect(parseGroup(old, all)).toBe(group);
-    expect(parseGroup(["cost", "qa"], all)).toBe("history");
+describe("steps (Script, Pictures, Video, Publish)", () => {
+  it("old tab names open the step that holds their content", () => {
+    for (const [old, step] of [["script", "script"], ["beats", "script"], ["look", "pictures"], ["checks", "video"], ["evidence", "video"], ["qa", "video"], ["sound", "video"], ["titles", "publish"], ["instagram", "publish"], ["publish", "publish"], ["cost", "history"], ["audit", "history"], ["log", "history"]] as const) expect(parseStep(old, "script")).toBe(step);
+    expect(parseStep(["cost", "qa"], "script")).toBe("history");
   });
-  it("unknown opens main", () => {
-    expect(parseGroup(undefined, all)).toBe("main");
-    expect(parseGroup("nope", all)).toBe("main");
-    expect(parseGroup("__proto__", all)).toBe("main");
+  it("main, nothing or junk opens the current step; nothing throws", () => {
+    for (const raw of [undefined, "main", "nope", "__proto__", 7, null]) expect(parseStep(raw, "video")).toBe("video");
   });
-  it("before a video, publish and checks show only when asked for or they have content", () => {
-    expect(groupsFor({ state: "plan" })).toEqual([{ id: "main", label: "Plan" }, { id: "history", label: "History" }]);
-    expect(groupsFor({ state: "making", asked: "qa" }).map((g) => g.id)).toEqual(["main", "checks", "history"]);
-    expect(groupsFor({ state: "making", publish: true }).map((g) => g.id)).toEqual(["main", "publish", "history"]);
-    expect(groupsFor({ state: "making" })[0]!.label).toBe("Script and pictures");
-    expect(all[0]!.label).toBe("Video and script");
+});
+
+describe("stepsFor and currentStep", () => {
+  const stage = (s: string, state: "pending" | "running" | "done" | "failed" | "needs_you") => ({ stage: s, state });
+  const base = { stages: [] as ReturnType<typeof stage>[], hasVideo: false, scriptApproved: false, filmRunning: false, upload: null, uploadPct: null, openGate: null } as const;
+  it("a new video: every step to do, opens on Script", () => {
+    const steps = stepsFor({ ...base, stages: [stage("draft", "pending"), stage("render", "pending"), stage("qa", "pending")] });
+    expect(steps.map((x) => [x.id, x.state])).toEqual([["script", "todo"], ["pictures", "todo"], ["video", "todo"], ["publish", "todo"]]);
+    expect(currentStep(steps)).toBe("script");
+  });
+  it("a script waiting for approval is the step to open", () => {
+    const steps = stepsFor({ ...base, stages: [stage("draft", "needs_you")] });
+    expect(steps[0]).toMatchObject({ state: "waiting", sub: "Waiting for you" });
+    expect(currentStep(steps)).toBe("script");
+  });
+  it("a film being made is running on Video, and Video is the step to open", () => {
+    const steps = stepsFor({ ...base, scriptApproved: true, filmRunning: true });
+    expect(steps.map((x) => x.state)).toEqual(["done", "todo", "running", "todo"]);
+    expect(currentStep(steps)).toBe("video");
+  });
+  it("a finished video with nothing published opens on Publish; a failed check shows on Video", () => {
+    const made = stepsFor({ ...base, scriptApproved: true, hasVideo: true, stages: [stage("draft", "done"), stage("render", "done"), stage("qa", "done")] });
+    expect(made.map((x) => x.state)).toEqual(["done", "done", "done", "todo"]);
+    expect(currentStep(made)).toBe("publish");
+    const bad = stepsFor({ ...base, scriptApproved: true, hasVideo: true, stages: [stage("render", "done"), stage("qa", "failed")] });
+    expect(bad[2]!.state).toBe("failed");
+    expect(currentStep(bad)).toBe("video");
+  });
+  it("publish waits at the publish gate, shows the upload percent, and ends done", () => {
+    const m = { ...base, scriptApproved: true, hasVideo: true };
+    expect(stepsFor({ ...m, openGate: "publish" })[3]).toMatchObject({ state: "waiting" });
+    expect(stepsFor({ ...m, upload: "uploading", uploadPct: 40 })[3]).toMatchObject({ state: "running", sub: "Uploading 40%" });
+    const done = stepsFor({ ...m, upload: "uploaded" });
+    expect(done[3]).toMatchObject({ state: "done", sub: "Published" });
   });
 });
 
@@ -112,23 +136,6 @@ describe("parseFindings", () => {
   it("keeps valid findings, drops junk", () => {
     expect(parseFindings([{ id: "a", severity: "warn", text: "t" }, { id: 1 }, null, { id: "b", severity: "bogus", text: "x" }])).toEqual([{ id: "a", severity: "warn", text: "t" }]);
     expect(parseFindings("x")).toEqual([]);
-  });
-});
-
-describe("stepBar (UI redesign step bar)", async () => {
-  const { stepBar } = await import("@/server/core/video-page-view");
-  const s = (label: string, state: "pending" | "running" | "done" | "failed" | "needs_you") => ({ label, state });
-  it("a short at the review gate: done steps, the gate waiting, the rest to do", () => {
-    expect(stepBar([s("Draft", "done"), s("Narration", "done"), s("Render", "done"), s("Check", "needs_you"), s("Publish", "pending")])).toEqual([
-      { label: "Draft", state: "done" },
-      { label: "Narration", state: "done" },
-      { label: "Render", state: "done" },
-      { label: "Check", state: "waiting" },
-      { label: "Publish", state: "todo" },
-    ]);
-  });
-  it("a long video with a failed render and a running step keeps both visible", () => {
-    expect(stepBar([s("Outline", "done"), s("Render", "failed"), s("Sound", "running")]).map((x) => x.state)).toEqual(["done", "failed", "running"]);
   });
 });
 

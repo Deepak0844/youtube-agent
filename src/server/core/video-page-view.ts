@@ -4,36 +4,60 @@ import { FORCE_RERUN_STAGES, type RunStatus, type StageName } from "@/server/cor
 // Pure view-model for the video page (/videos/[id]). No IO: tab parsing, the stage strip's plain words, the time estimate
 // rule, and the QA findings shape. Nothing here invents a number: no estimate unless there are enough past runs.
 
-export type GroupId = "main" | "publish" | "checks" | "history";
-/** Old one-tab-per-thing addresses open the group that now holds that content. */
-const GROUP_OF: Record<string, GroupId> = {
-  main: "main", script: "main", beats: "main",
+export type StepId = "script" | "pictures" | "video" | "publish" | "history";
+/** Old one-tab-per-thing addresses open the step that now holds that content. `main` has no fixed step: it opens the current one. */
+const STEP_OF: Record<string, StepId | null> = {
+  main: null, script: "script", beats: "script",
+  pictures: "pictures", look: "pictures",
+  video: "video", checks: "video", evidence: "video", qa: "video", sound: "video",
   publish: "publish", titles: "publish", instagram: "publish",
-  checks: "checks", evidence: "checks", qa: "checks", sound: "checks",
   history: "history", cost: "history", audit: "history", log: "history",
 };
-const groupOf = (raw: unknown): GroupId => {
+const stepOf = (raw: unknown): StepId | null => {
   const v = Array.isArray(raw) ? raw[0] : raw;
-  return typeof v === "string" && Object.hasOwn(GROUP_OF, v) ? GROUP_OF[v]! : "main";
+  return typeof v === "string" && Object.hasOwn(STEP_OF, v) ? STEP_OF[v]! : null;
 };
-const MAIN_LABEL = { plan: "Plan", making: "Script and pictures", made: "Video and script" } as const;
 
-/** The tabs a video shows. Publish and Checks appear once a video exists, or earlier when they have content or an old link asks for them. */
-export function groupsFor(p: { state: keyof typeof MAIN_LABEL; asked?: unknown; publish?: boolean; checks?: boolean }): { id: GroupId; label: string }[] {
-  const asked = groupOf(p.asked);
-  const made = p.state === "made";
+export type StepBarState = "done" | "waiting" | "running" | "failed" | "todo";
+export type StepView = { id: Exclude<StepId, "history">; label: string; state: StepBarState; sub: string };
+const SUB: Record<StepBarState, string> = { done: "Done", waiting: "Waiting for you", running: "Running", failed: "Failed", todo: "Not started" };
+const RANK: StepBarState[] = ["failed", "waiting", "running", "todo", "done"];
+/** The worst state of a group of steps: a failure shows over a wait, a wait over running, anything unfinished over done. */
+const worst = (xs: StepBarState[]): StepBarState => (xs.length === 0 ? "todo" : RANK.find((r) => xs.includes(r))!);
+
+/** The four steps of a video: Script, Pictures, Video (with its checks), Publish. Words and marks come from the state; nothing is invented. */
+export function stepsFor(p: {
+  stages: ReadonlyArray<{ stage: string; state: UiState }>;
+  hasVideo: boolean;
+  scriptApproved: boolean;
+  filmRunning: boolean;
+  upload: "publish_approved" | "uploading" | "uploaded" | "upload_failed" | null;
+  uploadPct: number | null;
+  openGate: GateId | null;
+}): StepView[] {
+  const st = (names: string[]) => p.stages.filter((s) => names.includes(s.stage)).map((s) => STEP_BAR[s.state]);
+  const script = p.scriptApproved ? "done" : worst(st(["draft"]));
+  const pictures = p.hasVideo ? "done" : worst(st(["look"]));
+  const video = p.filmRunning ? "running" : p.hasVideo && !st(["render", "qa"]).some((x) => x === "failed" || x === "waiting") ? "done" : worst(st(["render", "qa"]));
+  const publish = publishStep(p.upload, p.openGate);
+  const mk = (id: StepView["id"], label: string, state: StepBarState, sub = SUB[state]): StepView => ({ id, label, state, sub });
   return [
-    { id: "main" as const, label: MAIN_LABEL[p.state] },
-    ...(made || p.publish || asked === "publish" ? [{ id: "publish" as const, label: "Publish" }] : []),
-    ...(made || p.checks || asked === "checks" ? [{ id: "checks" as const, label: "Checks" }] : []),
-    { id: "history" as const, label: "History" },
+    mk("script", "Script", script),
+    mk("pictures", "Pictures", pictures),
+    mk("video", "Video", video),
+    mk("publish", "Publish", publish, p.upload === "uploading" && p.uploadPct !== null ? `Uploading ${p.uploadPct}%` : p.upload === "uploaded" ? "Published" : SUB[publish]),
   ];
 }
 
-/** Anything unknown, or a group this video does not show, falls back to the first tab (never an error). */
-export function parseGroup(raw: unknown, groups: readonly { id: GroupId }[]): GroupId {
-  const g = groupOf(raw);
-  return groups.some((x) => x.id === g) ? g : "main";
+/** The step to open when the address names none: the first one not done (a wait or failure first), else Publish. */
+export function currentStep(steps: readonly StepView[]): StepView["id"] {
+  const needs = steps.find((s) => s.state === "waiting" || s.state === "failed" || s.state === "running") ?? steps.find((s) => s.state !== "done");
+  return needs?.id ?? "publish";
+}
+
+/** Any known step in the address, old names included, else the current step. Never an error. */
+export function parseStep(raw: unknown, current: StepId): StepId {
+  return stepOf(raw) ?? current;
 }
 
 const LOG_CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "Asia/Kolkata" });
@@ -167,12 +191,7 @@ export function parseFindings(raw: unknown): QaFinding[] {
 }
 
 /** The step bar under the video title (UI redesign spec §4.3): one cell per step, told apart by word and shape. */
-export type StepBarState = "done" | "waiting" | "running" | "failed" | "todo";
 const STEP_BAR: Record<UiState, StepBarState> = { done: "done", needs_you: "waiting", running: "running", failed: "failed", pending: "todo" };
-export function stepBar(stages: ReadonlyArray<{ label: string; state: UiState }>): Array<{ label: string; state: StepBarState }> {
-  return stages.map((s) => ({ label: s.label, state: STEP_BAR[s.state] }));
-}
-
 /** The last cell of the step bar. */
 export function publishStep(upload: "publish_approved" | "uploading" | "uploaded" | "upload_failed" | null, openGate: GateId | null): StepBarState {
   if (upload === "uploaded") return "done";

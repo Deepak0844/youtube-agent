@@ -113,7 +113,7 @@ describe("film tools", () => {
     const got: string[][] = [];
     const voice = async (lines: Array<{ id: string }>) => { got.push(lines.map((l) => l.id)); return { durations: { n01: 2.5, n02: 3 }, words: {}, warnings: ["n02: check by ear"], spentMicroUsd: 0 }; };
     writeFileSync(path.join(work, "film", "lines.json"), JSON.stringify([{ id: "n01", text: "A." }, { id: "n02", text: "B." }]));
-    expect(text(await tools({ voice })("voice_lines"))).toBe("voiced 2 lines (seconds): n01 2.5, n02 3. voice/dur.json and voice/words.json are updated.\nn02: check by ear");
+    expect(text(await tools({ voice })("voice_lines"))).toBe("voiced 2 lines (seconds): n01 2.5, n02 3. The film is timed to these lengths (the voice files are kept outside your folder).\nn02: check by ear");
     expect(got).toEqual([["n01", "n02"]]);
     writeFileSync(path.join(work, "film", "lines.json"), "[]");
     await expect(tools({ voice })("voice_lines")).rejects.toThrow(/lines\.json/);

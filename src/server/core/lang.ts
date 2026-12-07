@@ -51,6 +51,11 @@ export const SPOKEN_ENGLISH =
   "In a story, let the characters speak a short line or two in quotes. " +
   "Read every line aloud in your head: if nobody would say it, rewrite it.";
 
+/** The spoken-style rule a film language is written under; the other languages have none. */
+export function spokenRule(lang: Lang): string {
+  return lang === "en" ? SPOKEN_ENGLISH : lang === "ta" ? SPOKEN_TAMIL : "";
+}
+
 export function draftInstruction(lang: Lang): string {
   if (lang === "en") return SPOKEN_ENGLISH;
   const { name, script } = INFO[lang];
@@ -60,6 +65,6 @@ export function draftInstruction(lang: Lang): string {
     `LANGUAGE: write ALL viewer-facing text (narration, on-screen words, the title) in ${name} using the ${script} script. ` +
     `Keep beat ids and file names in English. Aim for about ${target} spoken words (${min}-${max}); ${name} words are longer than English ones. ` +
     "Do not transliterate into Latin letters. Evidence claim text may be written in English." +
-    (lang === "ta" ? ` ${SPOKEN_TAMIL}` : "")
+    (spokenRule(lang) ? ` ${spokenRule(lang)}` : "")
   );
 }

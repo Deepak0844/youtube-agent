@@ -1,4 +1,4 @@
-import { SPOKEN_ENGLISH, SPOKEN_TAMIL } from "@/server/core/lang";
+import { SPOKEN_ENGLISH, SPOKEN_TAMIL, spokenRule } from "@/server/core/lang";
 import { isAnimiStyle } from "@/server/animi/jobs";
 import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type StoryTheme, is3d, isBlender, isCartoonWorld } from "@/server/core/film-form";
 import type { AnimiStyleId } from "@/server/animi/jobs";
@@ -42,6 +42,8 @@ export interface FilmBrief {
   /** A VoiceStudio profile for this film's narration. Absent: the default voice route. Not shown to the drawing AI. */
   voice?: string;
   hook?: FilmHook;
+  /** A language version: the film it is the same film as. Set only by the app, never from the form. */
+  source?: { videoId: string };
 }
 
 export const briefText = (b: FilmBrief): string =>
@@ -103,7 +105,8 @@ const HERE_CARTOON = HERE_3D.split("\n").map((line) => BROWSER_LINES.find(([star
 const hereOf = (style: FilmStyle | undefined): string => (isBlender(style) ? HERE_3D : isCartoonWorld(style) ? HERE_CARTOON : HERE);
 
 /** A web drawing run works in small steps: "few replies" made it plan the whole film in one huge reply. Research keeps HERE as it was. */
-const HERE_DRAWING = HERE.replace("- Write each file whole, in one go. Every reply re-reads everything so far, so use few replies.", "- Every reply re-reads everything so far: make all the edits one look asks for in the same reply.");
+const HERE_DRAWING = HERE.replace("- Write each file whole, in one go. Every reply re-reads everything so far, so use few replies.", "- Every reply re-reads everything so far: read every file you need in one reply, call the checks together, and make all the edits one look asks for in the same reply.")
+  .replace("never write those yourself.", "never write those yourself. film/events.json and film/voice/ are kept outside your folder: do not look for them; events() and voice_lines() answer with what they hold.");
 
 const DRAW_IN_PARTS = "Write the drawing code in two or three parts, not the whole film in one reply (this replaces the earlier rule about few replies): first film/index.html, the main scene and the opening shots, then look with still at one or two frames and fix what is wrong (these are quick looks: the full review later starts with contact sheets); then add the rest, in its own .js files or with Edit, and look again after each part. Work out each part when you write it: do not work out the whole film in your head first.";
 
@@ -226,6 +229,15 @@ ${pictureRules(shape)}${shape === "ladder" ? `\n${WORD_CAPTIONS}` : ""}
 Then, before the full review, look at 3 style frames with still (one of them the signature shot), compare them with ref/style/STYLE.md and ref/style/poster.jpg, fix any cropped, oversized or empty frame, and continue without stopping.`}
 Then write film/mix.py, film/cues.json and film/CREDITS. Run the review loop of TECHNIQUE.md section 8 and the checks of DIRECTOR.md section 11 with your tools: contact sheets over the whole film, a few 0.2 s strips for the key actions that need them, events, readcheck, sound_check. Do the "not the demo again" comparison with ref/style/poster.jpg. Before you finish, one contact sheet over the whole film. ${BATCH}
 input/durations.json holds the voice's real line lengths.`,
+  /**
+   * A language version: the main film's narration and labels are said again in this brief's language. Nothing is drawn and
+   * nothing is searched: the main film's pictures are kept, so every line id and label id must stay.
+   */
+  translate: (brief: FilmBrief): string => `You are making the same film again in ${brief.lang === "ta" ? "Tamil" : "English"}. The owner's brief is in input/brief.md; the finished film this one copies is described by input/source-lines.json (its narration lines), input/source-texts.json (its on-screen labels, by id) and input/source-treatment.md (its plan). Read all four now. The pictures are kept as they are: you draw nothing and you search nothing.
+Your task now: write film/lines.json: the same lines, with the same "id" in the same order, each said the way a ${brief.lang === "ta" ? "Tamil" : "English"} speaker would tell it, not translated word for word: ${spokenRule(brief.lang)} Keep every fact and number as it is. A line may be a little longer or shorter than the original. Add "say" to a line only when what is spoken must differ from what is shown (numbers, hard names).
+Then write film/labels.json: an object of every label id in input/source-texts.json to its words in ${brief.lang === "ta" ? "Tamil" : "English"}, short enough to fit where the original did. If there are no labels, write {}.
+If input/notes.md exists, the owner sent the last version back: follow the notes. Then stop.`,
+  translateFix: (problems: readonly string[]): string => `The app checked your translation and found problems:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix film/lines.json and film/labels.json in this one round so every line id and label id is kept, then stop.`,
   /** Said to a session that replaces a lost one: the task speaks of files "already read", and it has read none. */
   reread: "This is a new session and you have read nothing yet: first read ref/guides/DIRECTOR.md, ref/style/STYLE.md, input/brief.md, film/TREATMENT.md, film/FACTS.md and film/lines.json (and film/TURNS.json or film/STORY.json if the film has one), even where the task below says you have read them.",
   shapeFix: (problems: readonly string[], sidecar: string) => `The app checked the script shape and found problems:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix film/lines.json and ${sidecar} in this one round so they agree, then stop. No more searches.`,

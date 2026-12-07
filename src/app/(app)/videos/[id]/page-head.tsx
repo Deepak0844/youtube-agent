@@ -1,14 +1,12 @@
 import Link from "next/link";
-import { Check, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { microToUsd } from "@/server/core/llm-catalog";
 import type { StageName } from "@/server/core/pipeline-plan";
-import { STAGE_LABELS, stepBar, publishStep, forceRerunOffered, type StepBarState } from "@/server/core/video-page-view";
+import { STAGE_LABELS, forceRerunOffered } from "@/server/core/video-page-view";
 import { FORMAT_WORDS, KIND_WORDS, LANGUAGE_WORDS, STATUS_WORDS } from "@/server/core/videos-view";
 import type { VideoPage } from "@/server/db/video-page";
-import { focusRing } from "@/ui/lib/cn";
 import { Pill } from "@/ui/primitives/pill";
 import { Pop } from "@/ui/primitives/pop";
-import { Spinner } from "@/ui/primitives/spinner";
 import { CancelForm } from "../../queue/forms";
 import { LiveFeed } from "../../queue/live-feed";
 import { LIVE_REFRESH_MS } from "@/server/core/upload-progress-text";
@@ -62,6 +60,7 @@ export function PageHead({ p, cancel }: { p: VideoPage; cancel: boolean }) {
         <h1 lang={p.head.language} className="m-0 min-w-0 text-title font-semibold tracking-tight [overflow-wrap:anywhere]">{p.head.topic}</h1>
         <Pill tone={status.tone}>{status.label}</Pill>
         <div className="ml-auto flex items-center gap-2">
+          <Link href={`/videos/${p.head.id}?tab=history`} data-testid="history-link" className="inline-flex min-h-11 items-center rounded-control border border-control px-3 text-body sm:min-h-9">History</Link>
           <Cost p={p} />
           {cancel || force.length > 0 ? (
             <Pop label="⋯" name="More" testid="more-button">
@@ -78,36 +77,26 @@ export function PageHead({ p, cancel }: { p: VideoPage; cancel: boolean }) {
         <span>{LANGUAGE_WORDS[p.head.language]}</span>
         <span data-testid="video-kind">Type: {KIND_WORDS[p.head.kind]}, {FORMAT_WORDS[p.head.format].toLowerCase()}</span>
         <span>Started {dt.format(new Date(p.head.createdAt))} IST</span>
+        <VersionNotes p={p} />
         <LiveFeed everyMs={p.uploadStatus === "uploading" ? LIVE_REFRESH_MS : p.film?.running ? 5000 : undefined} />
       </p>
     </header>
   );
 }
 
-const STEP_LOOK: Record<StepBarState, string> = {
-  done: "text-text",
-  waiting: "bg-pill-warning-bg text-pill-warning-ink",
-  running: "text-text",
-  failed: "bg-pill-negative-bg text-pill-negative-ink",
-  todo: "text-faint",
-};
-const STEP_WORD: Record<StepBarState, string> = { done: "done", waiting: "waiting for you", running: "running", failed: "failed", todo: "to do" };
-
-/** One line of steps, ending in Publish: done ✓, waiting for you, running, failed ✕, to do; words and marks, not colour alone. */
-export function Progress({ p }: { p: VideoPage }) {
-  const steps = [...stepBar(p.stages), { label: p.uploadPct !== null ? `Publish · ${p.uploadPct}%` : "Publish", state: publishStep(p.uploadStatus, p.openGate) }];
+/** The other-language films of this film, or the film this one is a version of. */
+function VersionNotes({ p }: { p: VideoPage }) {
+  const v = p.versions;
+  const word = (l: string) => LANGUAGE_WORDS[l as keyof typeof LANGUAGE_WORDS] ?? l;
+  const lines: ReactNode[] = [];
+  if (v.of) lines.push(<span key="of" data-testid="version-of">Version of <Link href={`/videos/${v.of.id}`} className="underline">{v.of.topic}</Link></span>);
+  for (const m of v.made) lines.push(<span key={m.id} data-testid="version-made"><Link href={`/videos/${m.id}`} className="underline">{word(m.lang)} version</Link>: {m.status}{m.channelTitle ? `, uploads to ${m.channelTitle}` : `. Connect a ${word(m.lang)} channel to upload`}</span>);
+  for (const w of v.waiting) lines.push(<span key={w.lang} data-testid="version-waiting">{word(w.lang)} version starts when you approve this film{w.channelTitle ? `, uploads to ${w.channelTitle}` : `. No ${word(w.lang)} channel yet, so it will not upload`}</span>);
+  if (lines.length === 0) return null;
   return (
-    // tabIndex: with four or more steps the bar scrolls on a phone, and the keyboard must be able to scroll it.
-    <ol tabIndex={0} aria-label="Progress" data-testid="step-bar" className={`m-0 flex min-w-0 shrink-0 list-none overflow-x-auto rounded-card border border-border bg-surface p-0 ${focusRing}`}>
-      {steps.map((s, i) => (
-        <li key={i} className={`flex min-w-max flex-1 flex-col border-r border-border px-3 py-1 last:border-0 ${STEP_LOOK[s.state]}`}>
-          <span className="text-small">{i + 1} · {STEP_WORD[s.state]}</span>
-          <span className="flex items-center gap-1.5 text-body font-medium whitespace-nowrap">
-            {s.state === "done" ? <Check size={14} aria-hidden className="text-positive" /> : s.state === "failed" ? <X size={14} aria-hidden /> : s.state === "running" ? <Spinner /> : null}
-            {s.label}
-          </span>
-        </li>
-      ))}
-    </ol>
+    <>
+      {lines}
+      <span className="text-faint">Background music is timed to the main film, so it may drift in a language version.</span>
+    </>
   );
 }
