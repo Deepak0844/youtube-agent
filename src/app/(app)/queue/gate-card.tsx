@@ -223,6 +223,8 @@ export function GateButtons({ item, pop = false }: { item: GateItem; pop?: boole
   if (item.blocked !== undefined) return null;
   return (
     <GateForms
+      // A new step starts fresh: without this, the buttons remember the last step's fingerprint and say "This changed".
+      key={`${item.videoId}-${item.gate}`}
       fields={{ videoId: item.videoId, gate: item.gate, seenHash: item.hash, seenVersions: item.versions }}
       approveLabel={gateWords(item).approve}
       canApprove={item.sentBackNote === null}
