@@ -19,7 +19,7 @@ export const frameOf = (size: FilmSize): { width: number; height: number } => {
 export const is720 = (size: FilmSize): boolean => Math.min(...Object.values(frameOf(size))) === 720;
 /** A wide film is a long video; a tall one is a Short. */
 export const isWide = (size: FilmSize): boolean => frameOf(size).width > frameOf(size).height;
-/** The lengths on offer. A longer film could pass its own checks and then fail the studio's final Check (180 s). */
+/** The lengths on offer. The studio's final Check stops at 180 s, so the longest ends well under it. */
 export const FILM_LENGTHS = [
   { id: "30-60", label: "30 to 60 seconds", seconds: [30, 60] },
   { id: "60-90", label: "60 to 90 seconds", seconds: [60, 90] },
@@ -27,6 +27,9 @@ export const FILM_LENGTHS = [
   { id: "12-18", label: "12 to 18 seconds (a quick hook)", seconds: [12, 18] },
   /** Kids stories only. */
   { id: "15-30", label: "15 to 30 seconds (kids story)", seconds: [15, 30] },
+  /** Over 90 seconds: 2D looks only (see lengthsFor). */
+  { id: "90-120", label: "90 to 120 seconds", seconds: [90, 120] },
+  { id: "120-150", label: "120 to 150 seconds", seconds: [120, 150] },
 ] as const;
 export const FILM_LANGUAGES = [{ id: "en", label: "English" }, { id: "ta", label: "Tamil" }] as const;
 /** The film styles in the kit (engine-kit/mango/styles/<id>; the 3D files are engine-kit/blender and engine-kit/mango-world). A film saved without one is isometric. */
@@ -77,6 +80,11 @@ export const PICTURE_BUDGET_INR = { min: 100, max: 1500, usual: 600 } as const;
 export const isBlender = (style: string | undefined): boolean => style === "blender-3d";
 export const isCartoonWorld = (style: string | undefined): boolean => style === "cartoon-world";
 export const is3d = (style: string | undefined): boolean => isBlender(style) || isCartoonWorld(style);
+/** Films over 90 seconds are for the looks drawn in the browser as flat pictures: not 3D, not paid stop-motion. */
+const longLook = (style: string | undefined): boolean => !is3d(style) && !isAnimiStyle(style);
+/** The lengths the form offers for a look and script type. The schema refuses the same ones. */
+export const lengthsFor = (style: string, shape: ScriptShape) =>
+  FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" : l.seconds[1] <= 90 || (shape !== "story" && longLook(style))));
 /** Whether the film stops for the owner at test pictures: a Blender film always, a browser cartoon film when asked. */
 export const hasLookGate = (brief: { style?: string; checkPictures?: boolean } | undefined): boolean => isBlender(brief?.style) || (isCartoonWorld(brief?.style) && brief?.checkPictures === true);
 /**
@@ -130,7 +138,7 @@ export const NOTES_MAX = 4000;
 export const filmRequestSchema = z.object({
   topic: z.string().trim().min(1, "Enter a topic.").max(TOPIC_MAX, `Keep the topic to ${TOPIC_MAX} characters or fewer.`),
   size: z.enum(FILM_SIZES.map((s) => s.id) as [FilmSize, ...FilmSize[]], "Pick a shape: tall or wide."),
-  seconds: z.union([z.tuple([z.literal(12), z.literal(18)]), z.tuple([z.literal(15), z.literal(30)]), z.tuple([z.literal(30), z.literal(60)]), z.tuple([z.literal(60), z.literal(90)])], "Pick a length."),
+  seconds: z.union([z.tuple([z.literal(12), z.literal(18)]), z.tuple([z.literal(15), z.literal(30)]), z.tuple([z.literal(30), z.literal(60)]), z.tuple([z.literal(60), z.literal(90)]), z.tuple([z.literal(90), z.literal(120)]), z.tuple([z.literal(120), z.literal(150)])], "Pick a length."),
   lang: z.enum(["en", "ta"], "Pick English or Tamil."),
   notes: z.string().trim().max(NOTES_MAX, `Keep the notes to ${NOTES_MAX} characters or fewer.`).optional(),
   channelId: z.string().max(200).nullable(),
@@ -159,7 +167,9 @@ export const filmRequestSchema = z.object({
   .refine((f) => !f.also?.some((a) => a.lang === f.lang), "Pick the other language for the extra film.")
   .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")
-  .refine((f) => f.seconds[0] !== 12 || f.shape !== "story", "A 12 to 18 second film cannot be a kids story.");
+  .refine((f) => f.seconds[0] !== 12 || f.shape !== "story", "A 12 to 18 second film cannot be a kids story.")
+  .refine((f) => f.seconds[1] <= 90 || longLook(f.style), "Films over 90 seconds are for 2D looks only.")
+  .refine((f) => f.seconds[1] <= 90 || f.shape !== "story", "A kids story is at most 90 seconds.");
 export type FilmRequest = FilmBrief & { channelId: string | null; requestId: string; also?: AlsoLang[] };
 
 export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest } | { ok: false; message: string } {
