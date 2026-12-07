@@ -6,7 +6,7 @@ import { getSeries } from "@/server/db/series";
 import type { FilmBrief } from "@/server/mango/prompts";
 
 // What a series part's film is started with: where it sits, what happened before, and what it may not change. It is frozen into
-// the film's brief by startFilm; the form can never set it.
+// the film's brief when it starts; the form can never set it.
 
 /** The settings every part keeps once Part 1's cast is saved. */
 export type Locked = Pick<FilmBrief, "style" | "size" | "lang" | "slowerPct" | "voice" | "shape" | "genre">;

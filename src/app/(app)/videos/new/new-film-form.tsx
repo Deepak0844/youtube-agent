@@ -420,7 +420,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           </details>
 
           <div className="flex flex-col gap-3 border-t border-rule pt-4">
-            {lock ? <p data-testid="film-series-lock" className="m-0 text-small text-muted">This series keeps Part 1's look, language, voice and shape.</p> : null}
+            {lock ? <p data-testid="film-series-lock" className="m-0 text-small text-muted">This series keeps Part 1&apos;s look, language, voice and shape.</p> : null}
             <Button type="submit" loading={pending}>Start film</Button>
             {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{state.error}</p> : null}
             <p data-testid="film-cost" className="m-0 text-small text-muted">
