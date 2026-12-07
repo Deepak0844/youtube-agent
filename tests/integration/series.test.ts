@@ -85,7 +85,7 @@ describe("partForFilm", () => {
     const id = await make();
     await planParts(db.pool, id, episodes);
     // The series is Hindi and films are English or Tamil, so the form starts as English.
-    expect(await partForFilm(db.pool, id, "1")).toEqual({ topic: "Arrays", notes: 'Part 1 of 3 of the series "Data structures".\nSeries idea: Short lessons\nThis part: Memory layout', channelId: null, lang: "en", part: { title: "Arrays", oneLine: "Memory layout" } });
+    expect(await partForFilm(db.pool, id, "1")).toEqual({ topic: "Arrays", notes: 'Part 1 of 3 of the series "Data structures".\nSeries idea: Short lessons\nThis part: Memory layout', channelId: null, lang: "en", part: { title: "Arrays", oneLine: "Memory layout" }, genre: null, locked: null });
     expect(await count("videos")).toBe(0);
     expect((await getSeries(db.pool, id))!.parts[0]!.status).toBe("planned");
   });

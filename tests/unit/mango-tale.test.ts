@@ -39,3 +39,14 @@ describe("story genres", () => {
     expect(shapeProblems("tale", sidecar, lines(8, "Subscribe for part two."))[0]).toContain("call to action");
   });
 });
+
+describe("a series part's brief", () => {
+  const series = { id: "x", partNo: 2, partOf: 3, last: false, role: "next" as const, story: "Part 1: The knock" };
+  const brief = { topic: "T", size: "1080x1920" as const, seconds: [60, 90] as [number, number], lang: "en" as const, shape: "tale" as const, genre: "horror" as const };
+  it("ends on a cliffhanger until the last part", () => {
+    expect(briefText({ ...brief, series })).toContain('Part 2 of 3 of a series');
+    expect(briefText({ ...brief, series })).toContain('"Part 3 next" card');
+    expect(briefText({ ...brief, series: { ...series, partNo: 3, last: true } })).toContain("resolve the story");
+    expect(briefText({ ...brief, shape: "ladder", series })).not.toContain("cliffhanger");
+  });
+});
