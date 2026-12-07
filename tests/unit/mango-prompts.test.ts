@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FONT_FAMILIES } from "@/server/mango/fonts";
-import { briefText, PROMPTS, SOUND_REFERENCE, THING_FOCUS } from "@/server/mango/prompts";
+import { briefText, OPENING_SHOT, PROMPTS, SOUND_REFERENCE, THING_FOCUS } from "@/server/mango/prompts";
 
 // The film works the way the terminal's did (plan 2026-11-30, option A): one director who reads the guide, searches for what
 // the film can show, writes a short treatment and draws the whole film in one go.
@@ -95,7 +95,7 @@ describe("film styles", () => {
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
   const brief = { topic: "T", size: "1080x1920" as const, seconds: [60, 90] as [number, number], lang: "en" as const };
   it("isometric prompts are pinned byte for byte", () => {
-    const pinned = ["4be254b7b928ff3b1eed56e0f5ca2edcb15ce6deb9c3fdd353d7b29cd04a42c4", "dc16c4b2b1e1fb05a21e12a29e69db0739ed455b69d4dd861ffb3ba3792d43a6", "baa2fbc6658155d5791f1cd9ede52238c78e63d51cf678b0cc5cbaa297057515", "50acbce6f4fd98ef3ad460c2dedd0afc130a704a4fd14004f629ac4fcb1a6d75", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "86a0a1a6c68e4d93cc5632850cc33513a9f2933e532ec6e0b52a3e6af23ea608"];
+    const pinned = ["4be254b7b928ff3b1eed56e0f5ca2edcb15ce6deb9c3fdd353d7b29cd04a42c4", "7857c3f4aef10203862b49f437581e5a5cac0d9b1891db1157d9783e7d9e2bcb", "e938b4b3947ac71b8b3525d995d645c962a46f07210c18d86ce036cc36ff05b6", "aa6f1d1d684f538127fb081916cadbff2a9456509c217f562a68e979f1e359b0", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "86a0a1a6c68e4d93cc5632850cc33513a9f2933e532ec6e0b52a3e6af23ea608"];
     for (const style of [undefined, "iso-infographic"] as const) {
       expect([PROMPTS.treatment(), PROMPTS.look(style), PROMPTS.build(true, style), PROMPTS.build(false, style), PROMPTS.fix(), briefText({ ...brief, ...(style && { style }) })].map(hash)).toEqual(pinned);
     }
@@ -262,5 +262,14 @@ describe("a 720p browser cartoon film", () => {
     const text = briefText({ topic: "wells", size: "720x1280", seconds: [30, 60], lang: "en", style: "cartoon-world" });
     expect(text).toContain("Build it exactly as for 1080x1920");
     expect(text).not.toContain("--size");
+  });
+});
+
+describe("the moving opening", () => {
+  it("is asked of every drawing run, and never of the research and script step", () => {
+    for (const style of ["whiteboard", "blender-3d", "cartoon-world"] as const) {
+      for (const p of [PROMPTS.look(style), PROMPTS.build(false, style)]) expect(p).toContain(OPENING_SHOT);
+      expect(PROMPTS.treatment(style)).not.toContain(OPENING_SHOT);
+    }
   });
 });

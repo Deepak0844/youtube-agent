@@ -101,7 +101,7 @@ When the topic is one of these, show it with the ready piece, never with your ow
 Check every item on your stills and contact sheets; fix before you stop:
 - Realism check ("Slightly real, in every film"), on a still of each shot: no faceted blobs where grass, cloth, fruit or smoke should be; no pipe, wire or rail ends in mid-air; no flat strip for water and no thick rain sticks; at least 5 small details you can see; no hero in a film about a thing (a person only where "A film about a thing" allows one); every repeated part has its real count; drops cling to surfaces. Fix each failure, then look again once.
 - A ready cut-open piece is used where one fits; none of its parts is drawn again.
-- The first shot shows the simplest, smallest version, so that each later fix visibly changes it.
+- The film opens on 1 to 2 seconds of the subject in action, close up and already moving at 0 seconds. The shot after it shows the simplest, smallest version, so that each later fix visibly changes it.
 - The picture shows what the words say at that moment. When the words say water is gone, a tap is dry or something broke, that is what is seen: nothing on screen still shows it working.
 - The person's mood fits the line: worried or shocked on a problem, happy only on a fix or the payoff.
 - Nothing hangs or stands without something holding it, and nothing appears from the sky.

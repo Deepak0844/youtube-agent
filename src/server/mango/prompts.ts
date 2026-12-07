@@ -110,11 +110,15 @@ const HERE_DRAWING = HERE.replace("- Write each file whole, in one go. Every rep
 
 const DRAW_IN_PARTS = "Write the drawing code in two or three parts, not the whole film in one reply (this replaces the earlier rule about few replies): first film/index.html, the main scene and the opening shots, then look with still at one or two frames and fix what is wrong (these are quick looks: the full review later starts with contact sheets); then add the rest, in its own .js files or with Edit, and look again after each part. Work out each part when you write it: do not work out the whole film in your head first.";
 
+/** The first moment decides whether a Shorts viewer swipes away, so it is asked of every drawing run. */
+export const OPENING_SHOT = "The opening, whatever the treatment says: the first 1 to 2 seconds show the film's subject doing its most striking thing (what the first line teases), close up and already moving at 0 seconds (steam blasting out, a valve rattling, water bursting). No still title and no slow zoom or fade in. Then go on to the film's first shot.";
+
 const pictureRules = (shape?: FilmBrief["shape"]): string => `Picture rules, for a viewer on a phone; where the style or the treatment would break one, the rule wins:
 - The subject of each shot fills at least one third of the frame height, large and near the middle, with no wide empty areas around it.
 - The subject stands out clearly from the background in tone, not only in colour: never pale on pale.
 - Nothing is cropped by accident, no caption is cut off, and there is no empty caption box.
-- Add one new part at a time, as the narration names it.${shape === "ladder" ? "\n- Keep a small progress strip along one edge, clear of the captions and the subject: one marker for each part the film adds, each lighting up when its part appears." : ""}`;
+- Add one new part at a time, as the narration names it.
+- ${OPENING_SHOT}${shape === "ladder" ? "\n- Keep a small progress strip along one edge, clear of the captions and the subject: one marker for each part the film adds, each lighting up when its part appears." : ""}`;
 
 const BATCH = "Look at overview contact sheets first, then fix everything you found in one reply before you look again. Every picture stays in what you re-read: look as few times as these checks need, and again only to confirm a real fix. Make all the edits one look asks for in the same reply. Call the checks together, in one reply: events, readcheck and sound_check.";
 
@@ -172,6 +176,7 @@ const WRITE_3D = {
 const write3d = (style: FilmStyle | undefined) => WRITE_3D[isCartoonWorld(style) ? "cartoon" : "blender"];
 const firstDrawing3d = (style?: FilmStyle) => `Read in full: ref/guides/TECHNIQUE.md, ref/world/catalog.json, ref/world/sheets/places.jpg,${write3d(style).skills} input/durations.json and input/words.json (the real voice: time the film to it).${write3d(style).more} Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation. You have read DIRECTOR.md and STYLE.md; do not read them again. Now you may read ref/style/DEMO.md and ref/style/demo/ to learn technique, never its story, shots or timings. ref/kit is the code behind the guide, and the guide is how you use it. Never read a file of ref/kit whole: where the guide leaves a question, Grep ref/kit for that one name and Read only those lines.
 ${SOUND_REFERENCE}
+${OPENING_SHOT}
 ${TIMING_3D}${isCartoonWorld(style) ? `\n${REAL_LOOK}` : ""}`;
 
 const look3d = (style?: FilmStyle) => `Your task now: prove the look (DIRECTOR.md section 5). Web search is over.
