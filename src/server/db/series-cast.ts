@@ -39,6 +39,10 @@ export async function saveCast(client: pg.PoolClient, c: PreparedCast): Promise<
   }
   const r = await client.query("update series set cast_saved_at = now(), cast_problem = null, locked = $2::jsonb where id = $1 and cast_saved_at is null", [c.seriesId, JSON.stringify(c.locked)]);
   if (r.rowCount !== 1) return void (await rm(c.staged, { recursive: true, force: true }));
-  await rm(c.to, { recursive: true, force: true });
-  await rename(c.staged, c.to);
+  try {
+    await rm(c.to, { recursive: true, force: true });
+    await rename(c.staged, c.to);
+  } catch {
+    await client.query("update series set cast_saved_at = null, locked = null, cast_problem = 'The cast files could not be saved.' where id = $1", [c.seriesId]);
+  }
 }

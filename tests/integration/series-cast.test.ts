@@ -47,6 +47,13 @@ describe("saving a series cast", () => {
     expect((await db.pool.query("select locked from series where id = $1", [id])).rows[0].locked).toEqual({ style: "whiteboard", size: "1080x1920", lang: "en" });
     await rm(root, { recursive: true, force: true });
   });
+  it("does not fail the approval when the files cannot be moved", async () => {
+    const id = await series();
+    const c = await prepareCast(db.pool, root, await partOne(id, { "CAST.md": "one", "a.js": "" }));
+    await rm(c!.staged!, { recursive: true, force: true });
+    await save(c);
+    expect(await getSeries(db.pool, id)).toMatchObject({ castSaved: false, castProblem: "The cast files could not be saved." });
+  });
   it("records why a broken cast was not saved", async () => {
     const id = await series();
     await save(await prepareCast(db.pool, root, await partOne(id, { "a.js": "" })));
