@@ -370,7 +370,7 @@ export function throttledResearchPurge(db: pg.Pool, everyMs = 6 * 3600_000): () 
 // ---- the daily job ----
 const IST_OFFSET_MS = 5.5 * 3600_000;
 
-/** Every connected channel: find competitors (when nothing is watched yet, and on Mondays), refresh and mine; then trends; then purge. */
+/** Every connected channel: find competitors (when nothing is watched yet, and on Mondays), refresh and mine; then purge. The trend lists are no longer shown, so they are not fetched. */
 export async function runCompetitorsJob(db: pg.Pool, ring: Ring, http: GoogleHttp, now: Date = new Date()): Promise<string> {
   const { rows: chans } = await db.query<{ id: string; channel_id: string; title: string }>("select id, channel_id, title from youtube_channels where status = 'connected' order by created_at, id");
   const monday = new Date(now.getTime() + IST_OFFSET_MS).getUTCDay() === 1;
@@ -393,12 +393,10 @@ export async function runCompetitorsJob(db: pg.Pool, ring: Ring, http: GoogleHtt
       failed++; // one channel's problem (quota, expired login) must not stop the others
     }
   }
-  const t = await refreshTrends(db, http, by, { now });
   await purgeStaleResearch(db);
   if (chans.length > 0 && failed === chans.length) throw new Error("every channel failed");
   if (chans.length === 0) parts.push("no connected channel");
   if (failed) parts.push(`${failed} channel(s) failed`);
-  parts.push(`trends: ${t.hackernews} Hacker News, ${t.wikimedia} Wikimedia${t.failed.length ? ` (${t.failed.join(", ")} unavailable)` : ""}`);
   return parts.join(". ");
 }
 

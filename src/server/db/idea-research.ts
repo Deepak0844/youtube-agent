@@ -13,6 +13,8 @@ import { loadInsightShorts, ModelUnavailable, type By, type InsightsModel } from
 // no tools. Its replies are parsed as data and each idea goes through the normal ideas door as 'proposed' for that channel. Nothing
 // here drafts, approves or uploads. One run at a time across the web app and the worker: a database advisory lock.
 
+// Eight ideas with riddle answers and series part lists do not fit the default reply length.
+const IDEAS_OUTPUT_TOKENS = 3500;
 const LOCK_KEY = 6_040_001; // arbitrary fixed id for "idea research is running"
 const micro = (usd: number) => Math.round(usd * 1_000_000);
 
@@ -105,9 +107,9 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
     let capHit = false;
     const problems = new Set<string>();
     /** null: this channel's period was already started. A refusal ends the run. */
-    const ask = async (prompt: string, period: string, maxUsd: number): Promise<{ text: string; spent: number; overCap: boolean } | null> => {
+    const ask = async (prompt: string, period: string, maxUsd: number, maxOutputTokens?: number): Promise<{ text: string; spent: number; overCap: boolean } | null> => {
       try {
-        const out = await model.run({ kind: "research", period, maxUsd, prompt });
+        const out = await model.run({ kind: "research", period, maxUsd, prompt, maxOutputTokens });
         const spent = micro(Number.isFinite(out.costUsd) && out.costUsd > 0 ? out.costUsd : 0);
         const overCap = spent > micro(maxUsd);
         return { text: overCap ? "" : out.text, spent, overCap };
@@ -155,7 +157,7 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
       else {
         const out = await ask(
           researchPrompt({ channel: { title: ch.title, language, description: ch.description, type }, existing: [...new Set([...c.own, ...c.known])], others, recentTitles: c.recent, notes: c.notes, evidence: gathered.evidence }),
-          period, RESEARCH_CAP_USD,
+          period, RESEARCH_CAP_USD, IDEAS_OUTPUT_TOKENS,
         );
         if (out) {
           spent += out.spent;

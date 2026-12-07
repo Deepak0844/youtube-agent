@@ -5,7 +5,7 @@ import { assertActionOrigin } from "@/lib/auth/action-origin";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { parseIdeaForm } from "@/server/core/ideas";
 import { evidenceDeps, proveIdea } from "@/server/db/idea-evidence";
-import { addIdea, dismissIdea, dismissUnproven, ideaChannels, setChannelType } from "@/server/db/ideas";
+import { addIdea, dismissIdea, dismissUnproven, ideaChannels, seriesFromIdea, setChannelType } from "@/server/db/ideas";
 import { loadKeyring } from "@/server/db/master-key";
 import { getPool } from "@/server/db/pool";
 import { defaultGoogleHttp } from "@/server/db/youtube-channels";
@@ -69,6 +69,18 @@ export async function setChannelTypeAction(_prev: IdeaFormState, form: FormData)
   if (origin) return { error: origin };
   const row = text(form, "row");
   if (!UUID.test(row) || !(await setChannelType(getPool(), row, text(form, "type"), "owner", owner.sessionId))) return { error: "Type a channel type, such as Explainer, Kids or Cooking." };
+  refresh();
+  return { ok: true };
+}
+
+export async function createSeriesFromIdeaAction(_prev: IdeaFormState, form: FormData): Promise<IdeaFormState> {
+  const owner = await requireOwner();
+  const origin = await assertActionOrigin();
+  if (origin) return { error: origin };
+  const id = text(form, "id");
+  if (!UUID.test(id)) return { error: "That series idea is no longer waiting." };
+  const r = await seriesFromIdea(getPool(), { kind: "session", sessionId: owner.sessionId }, id);
+  if (!r.ok) return { error: r.message };
   refresh();
   return { ok: true };
 }

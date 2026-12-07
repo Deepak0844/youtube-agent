@@ -209,13 +209,13 @@ describe("30 day refresh or delete", () => {
 });
 
 describe("the daily competitors job", () => {
-  it("discovers_when_nothing_is_watched_refreshes_and_pulls_trends", async () => {
+  it("discovers_when_nothing_is_watched_and_refreshes", async () => {
     const f = fake();
     await connect(f);
     f.searchIds = [RUST];
     const msg = await runCompetitorsJob(db.pool, ring, f.http, NOW);
     expect(msg).toContain("1 suggestion");
-    expect((await loadResearch(db.pool, ME, NOW)).trends.hackernews).toHaveLength(2);
+    expect((await loadResearch(db.pool, ME, NOW)).trends.hackernews).toHaveLength(0);
   });
   it("fails_loudly_when_every_channel_fails_so_the_owner_gets_run_failed", async () => {
     const f = fake();
@@ -223,7 +223,7 @@ describe("the daily competitors job", () => {
     const down: GoogleHttp = async (url, init) => (url.includes("/youtube/v3/") ? reply({ error: "down" }, 500) : f.http(url, init));
     await expect(runCompetitorsJob(db.pool, ring, down, NOW)).rejects.toThrow();
   });
-  it("with_no_connected_channel_it_only_pulls_trends", async () => {
+  it("with_no_connected_channel_it_says_so", async () => {
     const f = fake();
     expect(await runCompetitorsJob(db.pool, ring, f.http, NOW)).toContain("no connected channel");
   });

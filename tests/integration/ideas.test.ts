@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { proveIdea } from "@/server/db/idea-evidence";
-import { addIdea, dismissIdea, dismissUnproven, ideaForFilm, listIdeas, markIdeaFilmed, saveIdeaProof, setChannelType } from "@/server/db/ideas";
+import { addIdea, dismissIdea, dismissUnproven, ideaForFilm, listIdeas, markIdeaFilmed, saveIdeaProof, seriesFromIdea, setChannelType } from "@/server/db/ideas";
 import { purgeStaleResearch } from "@/server/db/research";
 import { createVideoRow } from "@/server/db/videos";
 import { ensureChannel } from "../support/channel-fixture";
@@ -152,5 +152,50 @@ describe("proof for a typed idea", () => {
     const [row] = await listIdeas(db.pool);
     expect(row).toMatchObject({ tag: "search", parts: { fit: 50 } });
     expect(row!.evidence).toHaveLength(4);
+  });
+});
+
+describe("idea formats", () => {
+  const proof = { tag: "feed" as const, parts: { demand: 1, breakout: 1, room: 1, fit: 1 }, proofScore: 1, evidence: [] };
+  const episodes = [{ title: "One", oneLine: "a" }, { title: "Two", oneLine: "" }, { title: "Three", oneLine: "c" }];
+
+  it("stores the format and what it carries", async () => {
+    const a = await addIdea(db.pool, actor, idea("What gets wetter as it dries"));
+    if (!a.ok) throw new Error("setup");
+    await saveIdeaProof(db.pool, a.id, { ...proof, format: "riddle", extra: { answer: "A towel" } });
+    expect((await listIdeas(db.pool))[0]).toMatchObject({ format: "riddle", extra: { answer: "A towel" }, seriesId: null });
+  });
+  it("fills the film form to suit the format, and not at all for a series", async () => {
+    await ensureChannel(db.ownerPool, "UCa");
+    await db.ownerPool.query("update youtube_channels set channel_type = 'Kids'");
+    const add = async (topic: string, p: Parameters<typeof saveIdeaProof>[2]) => {
+      const a = await addIdea(db.pool, actor, idea(topic, { hook: "Guess!" }), "UCa");
+      if (!a.ok) throw new Error("setup");
+      await saveIdeaProof(db.pool, a.id, p);
+      return ideaForFilm(db.pool, a.id);
+    };
+    const riddle = await add("What gets wetter as it dries", { ...proof, format: "riddle", extra: { answer: "A towel" } });
+    expect(riddle!.notes).toContain("A towel");
+    expect(riddle!.notes).toContain("out loud");
+    expect(riddle!.notes).not.toContain("comment their guess");
+    expect(await add("The brave little snail", { ...proof, format: "story", extra: { theme: "courage" } })).toMatchObject({ shape: "story", theme: "courage" });
+    expect(await add("How bridges stay up", { ...proof, format: "series", extra: { episodes } })).toBeNull();
+  });
+  it("makes one series from a series idea, however often it is pressed", async () => {
+    const a = await addIdea(db.pool, actor, idea("How bridges stay up"));
+    if (!a.ok) throw new Error("setup");
+    await saveIdeaProof(db.pool, a.id, { ...proof, format: "series", extra: { episodes } });
+    const [x, y] = await Promise.all([seriesFromIdea(db.pool, actor, a.id), seriesFromIdea(db.pool, actor, a.id)]);
+    expect([x.ok, y.ok].sort()).toEqual([false, true]);
+    expect((await db.ownerPool.query("select title, parts_planned from series")).rows).toEqual([{ title: "How bridges stay up", parts_planned: 3 }]);
+    expect((await listIdeas(db.pool))[0]).toMatchObject({ status: "drafted", seriesId: expect.any(String) });
+  });
+  it("keeps one series when saving the part list fails and it is pressed again", async () => {
+    const a = await addIdea(db.pool, actor, idea("How tunnels stay dry"));
+    if (!a.ok) throw new Error("setup");
+    await saveIdeaProof(db.pool, a.id, { ...proof, format: "series", extra: { episodes: [{ title: null as unknown as string, oneLine: "x" }] } });
+    await expect(seriesFromIdea(db.pool, actor, a.id)).rejects.toThrow();
+    expect((await seriesFromIdea(db.pool, actor, a.id)).ok).toBe(false);
+    expect((await db.ownerPool.query("select count(*)::int as n from series")).rows[0].n).toBe(1);
   });
 });
