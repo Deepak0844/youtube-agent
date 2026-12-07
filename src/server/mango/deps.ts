@@ -330,7 +330,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         blocking: (file) => mangoBlocking(file, { signal: ctx.signal, storageRoot: root, attemptDir: ctx.attemptDir, size: brief.size }, ctx.config.qa, format), ctx, renderer, videoId, filmDir, workDir, outDir, size: brief.size, seconds: lengthAsked(brief), lang: brief.lang, narration: lines.map((l) => l.say ?? l.text).join(" "), transcriber: await transcriber(), ffmpeg });
       // Both go to the film's one fix round.
       const cast = changed ? ["film/cast was changed; the app put the saved cast back. Make the film work with it."]
-        : brief.series?.role === "first" ? await castProblems(filmDir) : [];
+        // A cast that cannot be saved never starts a paid round by itself: it only joins one that is happening anyway.
+        : brief.series?.role === "first" && drawn.failures.length ? await castProblems(filmDir) : [];
       return cast.length ? { ...drawn, failures: [...drawn.failures, ...cast] } : drawn;
     },
     now: () => Date.now(),

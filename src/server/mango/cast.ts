@@ -33,6 +33,8 @@ async function list(dir: string): Promise<string[]> {
   return out.sort();
 }
 
+const IMPORT = /(?:^|[;}])\s*(?:import|export)\b[^'";()=]*?(?:\bfrom\s*)?["']([^"'\n]+)["']|\bimport\s*\(\s*["']([^"'\n]+)["']/gm;
+
 /** Why <filmDir>/cast cannot be saved as a series' cast; empty = it can. Reads files only: nothing is run. */
 export async function castProblems(filmDir: string): Promise<string[]> {
   const dir = path.join(filmDir, "cast");
@@ -48,9 +50,12 @@ export async function castProblems(filmDir: string): Promise<string[]> {
   if (!code.length) out.push("film/cast/ has no drawing code (.js).");
   for (const f of code) {
     const text = await readFile(path.join(dir, f), "utf8");
-    for (const [, from] of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"'\n]+)["']/g)) {
-      const inside = from!.startsWith(".") && !path.posix.join(path.posix.dirname(f), from!).startsWith("..");
-      if (!inside && !/^(?:\/core\/|\/node_modules\/three\/|three(?:\/|$))/.test(from!)) out.push(`film/cast/${f} imports ${from}, which is outside film/cast/.`);
+    // Real import and export statements only: "from" also turns up in comments and in strings like get('from').
+    const bare = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    for (const m of bare.matchAll(IMPORT)) {
+      const from = (m[1] ?? m[2])!;
+      const inside = from.startsWith(".") && !path.posix.join(path.posix.dirname(f), from).startsWith("..");
+      if (!inside && !/^(?:\/core\/|\/node_modules\/three\/|three(?:\/|$))/.test(from)) out.push(`film/cast/${f} imports ${from}, which is outside film/cast/.`);
     }
   }
   return out;

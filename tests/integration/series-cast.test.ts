@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createFilm } from "@/server/db/films";
 import { createSeries, getSeries } from "@/server/db/series";
-import { prepareCast, saveCast, type PreparedCast } from "@/server/db/series-cast";
+import { forgetCast, prepareCast, saveCast, type PreparedCast } from "@/server/db/series-cast";
 import { createVideoRow } from "@/server/db/videos";
 import { castDir } from "@/server/mango/cast";
 import { withTestDb, type TestDb } from "../support/db";
@@ -46,6 +46,13 @@ describe("saving a series cast", () => {
     expect(await getSeries(db.pool, id)).toMatchObject({ castSaved: true, castProblem: null });
     expect((await db.pool.query("select locked from series where id = $1", [id])).rows[0].locked).toEqual({ style: "whiteboard", size: "1080x1920", lang: "en" });
     await rm(root, { recursive: true, force: true });
+  });
+  it("forgets a saved cast when the owner asks", async () => {
+    const id = await series();
+    await save(await prepareCast(db.pool, root, await partOne(id, { "CAST.md": "one", "a.js": "" })));
+    await forgetCast(db.pool, root, id, "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91");
+    expect(await getSeries(db.pool, id)).toMatchObject({ castSaved: false, castProblem: null });
+    await expect(readFile(path.join(castDir(root, id), "CAST.md"))).rejects.toThrow();
   });
   it("does not fail the approval when the files cannot be moved", async () => {
     const id = await series();

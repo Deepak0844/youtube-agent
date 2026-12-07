@@ -26,6 +26,12 @@ describe("castProblems", () => {
     expect(await castProblems(await folder("none", { "index.html": "" }))).toEqual(["film/cast/CAST.md is missing.", "film/cast/ has no drawing code (.js)."]);
     expect(await castProblems(await folder("out", { ...good, "cast/a.js": 'import e from "../engine.js";' }))).toEqual(["film/cast/a.js imports ../engine.js, which is outside film/cast/."]);
   });
+  it("is not fooled by the word from in code, strings or comments", async () => {
+    const code = "const a = QS.get('from') || 0, to = QS.get('to');\n// copied from '../x.js'\n/* from \"../y.js\" */\nexport const b = 1;";
+    expect(await castProblems(await folder("words", { ...good, "cast/q.js": code }))).toEqual([]);
+    expect(await castProblems(await folder("multi", { ...good, "cast/m.js": "import {\n  a,\n} from '../x.js';" }))).toHaveLength(1);
+    expect(await castProblems(await folder("re", { ...good, "cast/r.js": "export * from '../x.js';\nawait import('../y.js');\nimport '../z.js';" }))).toHaveLength(3);
+  });
   it("refuses a link", async () => {
     const dir = await folder("link", good);
     await symlink("/etc/hosts", path.join(dir, "cast/hosts.txt"));

@@ -6,7 +6,7 @@ import { LANGUAGE_WORDS } from "@/server/core/videos-view";
 import { getPool } from "@/server/db/pool";
 import { getSeries } from "@/server/db/series";
 import { loadInrRate } from "@/server/db/system-settings";
-import { CostLine, PartCard, PlanPartsForm } from "../series-parts";
+import { CostLine, ForgetCastForm, PartCard, PlanPartsForm } from "../series-parts";
 
 export const metadata = { title: "Series" };
 
@@ -47,6 +47,7 @@ async function Owned({ params }: { params: PageProps<"/series/[id]">["params"] }
         <p className="m-0 text-small text-muted" data-testid="series-cast">
           {s.castSaved ? "Cast saved from Part 1. Later parts reuse it." : s.castProblem ? `The cast was not saved: ${s.castProblem}` : "Waiting for Part 1: approving it saves the cast."}
         </p>
+        {s.castSaved ? <ForgetCastForm seriesId={s.id} /> : null}
         <CostLine spentMicroUsd={s.spentMicroUsd} capMicroUsd={s.capMicroUsd} state={s.cap.state} pct={s.cap.pct} rate={rate} />
       </header>
       <section aria-labelledby="parts-h" className="flex flex-col gap-3">
