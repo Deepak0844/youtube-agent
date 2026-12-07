@@ -190,4 +190,12 @@ describe("idea formats", () => {
     expect((await db.ownerPool.query("select title, parts_planned from series")).rows).toEqual([{ title: "How bridges stay up", parts_planned: 3 }]);
     expect((await listIdeas(db.pool))[0]).toMatchObject({ status: "drafted", seriesId: expect.any(String) });
   });
+  it("keeps one series when saving the part list fails and it is pressed again", async () => {
+    const a = await addIdea(db.pool, actor, idea("How tunnels stay dry"));
+    if (!a.ok) throw new Error("setup");
+    await saveIdeaProof(db.pool, a.id, { ...proof, format: "series", extra: { episodes: [{ title: null as unknown as string, oneLine: "x" }] } });
+    await expect(seriesFromIdea(db.pool, actor, a.id)).rejects.toThrow();
+    expect((await seriesFromIdea(db.pool, actor, a.id)).ok).toBe(false);
+    expect((await db.ownerPool.query("select count(*)::int as n from series")).rows[0].n).toBe(1);
+  });
 });

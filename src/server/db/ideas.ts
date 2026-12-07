@@ -148,8 +148,9 @@ export async function seriesFromIdea(db: pg.Pool, actor: GateActor, id: string):
       await back();
       return made;
     }
-    const planned = await planParts(db, made.id, i.extra.episodes ?? []);
+    // Tied to the series before the parts are saved: if that fails, a second press must not make a second series.
     await db.query("update ideas set status = 'drafted', series_id = $2, updated_at = now() where id = $1", [id, made.id]);
+    const planned = await planParts(db, made.id, i.extra.episodes ?? []);
     return planned.ok ? made : { ok: false, message: planned.message };
   } catch (e) {
     await back();
