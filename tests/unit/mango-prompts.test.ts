@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FONT_FAMILIES } from "@/server/mango/fonts";
-import { briefText, PROMPTS, SOUND_REFERENCE } from "@/server/mango/prompts";
+import { briefText, PROMPTS, SOUND_REFERENCE, THING_FOCUS } from "@/server/mango/prompts";
 
 // The film works the way the terminal's did (plan 2026-11-30, option A): one director who reads the guide, searches for what
 // the film can show, writes a short treatment and draws the whole film in one go.
@@ -222,11 +222,16 @@ describe("the 3D world's animals in the treatment", () => {
 
 describe("the browser cartoon world", () => {
   const shape = { shape: "ladder" as const, niche: "objects" as const, seconds: [60, 90] as [number, number] };
-  const without = (style: "blender-3d" | "cartoon-world", p: string) => p.replace(PROMPTS.here(style), "");
+  const without = (style: "blender-3d" | "cartoon-world", p: string) => p.replace(PROMPTS.here(style), "").replace(`\n${THING_FOCUS}`, "");
 
   it("researches and writes its script exactly as a Blender film does: only the tool lines differ", () => {
     expect(without("cartoon-world", PROMPTS.treatment("cartoon-world", shape))).toBe(without("blender-3d", PROMPTS.treatment("blender-3d", shape)));
     expect(without("cartoon-world", PROMPTS.treatment("cartoon-world"))).toBe(without("blender-3d", PROMPTS.treatment("blender-3d")));
+  });
+  it("gives only the cartoon world the film-about-a-thing rule, and never to the script or a Blender film", () => {
+    expect(PROMPTS.treatment("cartoon-world", shape)).toContain(THING_FOCUS);
+    expect(PROMPTS.treatment("blender-3d", shape)).not.toContain(THING_FOCUS);
+    expect(THING_FOCUS).toMatch(/never its facts or its lines/);
   });
   it("is asked for a film.js, with no word of Blender, fonts or object checks", () => {
     const all = [PROMPTS.here("cartoon-world"), PROMPTS.look("cartoon-world"), PROMPTS.build(false, "cartoon-world"), PROMPTS.build(true, "cartoon-world")];
