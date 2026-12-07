@@ -34,6 +34,16 @@ describe("listVideos", () => {
     expect((await listVideos(db.pool, parseLibraryQuery({ kind: "mango" }))).rows.map((r) => r.id)).toEqual([c.id, b.id, a.id]);
   });
 
+  it("shows an uploaded video as finished, not as needing you", async () => {
+    const up = await mk("published", { status: "waiting" });
+    const open = await mk("not yet", { status: "waiting" });
+    await db.pool.query("insert into uploads (id, video_id, status) values ($1,$2,'uploaded')", ["0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e21", up.id]);
+    const of = async (status?: string) => (await listVideos(db.pool, parseLibraryQuery(status ? { status } : {}))).rows.map((r) => [r.id, r.status]);
+    expect(await of()).toEqual([[open.id, "waiting"], [up.id, "done"]]);
+    expect(await of("done")).toEqual([[up.id, "done"]]);
+    expect(await of("waiting")).toEqual([[open.id, "waiting"]]);
+  });
+
   it("adds up settled spend per video and reports the latest activity", async () => {
     const v = await mk("costly");
     const other = await mk("free");

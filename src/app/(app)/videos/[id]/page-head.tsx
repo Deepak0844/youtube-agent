@@ -51,7 +51,7 @@ function Cost({ p }: { p: VideoPage }) {
 }
 
 export function PageHead({ p, cancel }: { p: VideoPage; cancel: boolean }) {
-  const status = STATUS_WORDS[p.head.status];
+  const status = STATUS_WORDS[p.head.status === "waiting" && p.uploadStatus === "uploaded" ? "done" : p.head.status];
   const force = forceOffered(p);
   return (
     <header className="vhead relative flex min-w-0 flex-col gap-1">
