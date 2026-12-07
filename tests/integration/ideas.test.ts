@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { proveIdea } from "@/server/db/idea-evidence";
 import { addIdea, dismissIdea, dismissUnproven, ideaForFilm, listIdeas, markIdeaFilmed, saveIdeaProof, setChannelType } from "@/server/db/ideas";
 import { purgeStaleResearch } from "@/server/db/research";
 import { createVideoRow } from "@/server/db/videos";
@@ -126,5 +127,23 @@ describe("idea proof", () => {
     expect(await setChannelType(db.pool, id, "News", "owner", actor.sessionId)).toBe(true);
     expect(await setChannelType(db.pool, id, "Gaming", "auto", null)).toBe(false);
     expect((await db.ownerPool.query("select channel_type from youtube_channels")).rows[0].channel_type).toBe("News");
+  });
+});
+
+describe("proof for a typed idea", () => {
+  const deps = (videos: number) => ({
+    youtube: async () => ({ ok: true as const, videos: Array.from({ length: videos }, (_, i) => ({ videoId: `v${i}`, channelId: "UCx", title: "t", tags: [], publishedAt: new Date(), views: 9000, durationS: 30, subs: 10 })) }),
+    web: async () => { throw new Error("not used"); },
+    quotaLeft: async () => 10_000,
+  });
+  it("saves up to four videos with a middle fit, and nothing when none are found", async () => {
+    const a = await addIdea(db.pool, actor, idea("How a hash map works"));
+    if (!a.ok) throw new Error("setup");
+    expect(await proveIdea(db.pool, deps(0), a.id, "How a hash map works", "")).toBe(false);
+    expect((await listIdeas(db.pool))[0]!.proofScore).toBeNull();
+    expect(await proveIdea(db.pool, deps(6), a.id, "How a hash map works", "")).toBe(true);
+    const [row] = await listIdeas(db.pool);
+    expect(row).toMatchObject({ tag: "search", parts: { fit: 50 } });
+    expect(row!.evidence).toHaveLength(4);
   });
 });

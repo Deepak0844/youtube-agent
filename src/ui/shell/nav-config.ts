@@ -28,7 +28,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
   item("Make", "Series", "/series", 6, "series"),
   item("Make", "Assets", "/assets", 4, "assets"),
   item("Plan", "Calendar", "/calendar", 6, "plan.calendar"),
-  item("Plan", "Research", "/research", 6, "plan.research"),
   item("Plan", "Targets", "/targets", 6, "plan.targets"),
   item("Publish", "Uploads", "/uploads", 5, "publish.uploads"),
   item("Publish", "Engagement", "/engagement", 5, "publish.engagement"),

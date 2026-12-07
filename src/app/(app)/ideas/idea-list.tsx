@@ -1,0 +1,156 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useRef, useState } from "react";
+import { formatIst } from "@/server/core/display-format";
+import type { IdeaRow } from "@/server/db/ideas";
+import { cn, fade, focusRing } from "@/ui/lib/cn";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger } from "@/ui/primitives/alert-dialog";
+import { Button } from "@/ui/primitives/button";
+import { Pill } from "@/ui/primitives/pill";
+import { dismissIdeaAction, dismissUnprovenAction, type IdeaFormState } from "./actions";
+
+// The ranked list and the detail of one idea. Titles and links come from YouTube and the web: shown as text, never acted on.
+
+const TAGS = { feed: ["Shorts feed", "positive"], search: ["Search", "info"], timely: ["Timely", "warning"] } as const;
+const FILTERS = [["all", "All"], ["feed", "Shorts feed"], ["search", "Search"], ["timely", "Timely"]] as const;
+const PARTS = [["demand", "People watching this topic"], ["breakout", "Breakout videos found"], ["room", "Room for one more"], ["fit", "Fits this channel"]] as const;
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+function proofLine(i: IdeaRow): string {
+  if (i.status === "drafted") return "Made into a film";
+  if (i.status !== "proposed") return "Drafting…";
+  if (i.proofExpired) return "Proof expired";
+  const top = i.evidence.find((e) => e.views !== null);
+  if (top) return `Top video ${compact.format(top.views!)} views`;
+  return i.evidence.length ? `${i.evidence.length} web page${i.evidence.length === 1 ? "" : "s"}` : "No proof yet";
+}
+
+function Detail({ idea }: { idea: IdeaRow }) {
+  const [state, dismiss, dismissing] = useActionState<IdeaFormState, FormData>(dismissIdeaAction, {});
+  const links = idea.evidence.length ? idea.evidence.map((e) => ({ url: e.url, text: e.title || e.url, views: e.views })) : idea.sources.map((url) => ({ url, text: url, views: null }));
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          {idea.tag ? <Pill tone={TAGS[idea.tag][1]}>{TAGS[idea.tag][0]}</Pill> : null}
+          <span className="text-small text-muted">{idea.proofScore === null ? proofLine(idea) : `Score ${idea.proofScore} of 100`}</span>
+        </div>
+        <h3 className="mt-2 mb-0 break-words text-title font-semibold">{idea.topic}</h3>
+        <p className="mt-1 mb-0 text-small text-muted">
+          <span data-testid="idea-channel">{idea.channelId ? `Channel: ${idea.channelTitle || idea.channelId}` : "General"}</span> · Added {formatIst(new Date(idea.createdAt))}
+        </p>
+      </div>
+      {idea.hook ? <p className="m-0 break-words text-body"><span className="font-medium">Opening line:</span> {idea.hook}</p> : null}
+      {idea.why ? <p className="m-0 break-words text-body text-muted"><span className="font-medium">Why:</span> {idea.why}</p> : null}
+      {idea.parts ? (
+        <dl className="m-0 flex flex-col gap-2">
+          {PARTS.map(([key, label]) => (
+            <div key={key}>
+              <div className="flex justify-between gap-2 text-small"><dt>{label}</dt><dd className="m-0 text-muted tabular-nums">{idea.parts![key]}</dd></div>
+              <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-raised"><div className="h-full bg-accent" style={{ width: `${idea.parts![key]}%` }} /></div>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {links.length ? (
+        <div className="min-w-0">
+          <h4 className="m-0 text-body font-semibold">{idea.evidence.length ? "Proof" : "Sources"}</h4>
+          <ul className="m-0 mt-1 list-none p-0">
+            {links.map((l) => (
+              <li key={l.url} className="flex min-w-0 justify-between gap-3 border-b border-rule py-1.5 text-small last:border-0">
+                <a href={l.url} target="_blank" rel="noopener noreferrer" className="min-w-0 break-words underline [overflow-wrap:anywhere]">{l.text}</a>
+                {l.views === null ? null : <span className="whitespace-nowrap font-medium tabular-nums">{compact.format(l.views)} views</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {idea.status === "proposed" ? (
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Opens the New video form filled in. Only that form starts a film, because starting one spends money. */}
+          <Button asChild><Link href={`/videos/new?idea=${idea.id}`}>Make a film</Link></Button>
+          <form action={dismiss}>
+            <input type="hidden" name="id" value={idea.id} />
+            <Button type="submit" variant="secondary" loading={dismissing}>Not this one</Button>
+          </form>
+        </div>
+      ) : idea.status === "drafted" && idea.videoId ? (
+        <p className="m-0 text-body"><Link className="underline" href={`/videos/${idea.videoId}`}>Open the video</Link></p>
+      ) : null}
+      {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink">{state.error}</p> : null}
+      {idea.proofScore === null ? null : <p className="m-0 text-small text-muted">The score compares ideas. It does not promise views.</p>}
+    </div>
+  );
+}
+
+function ClearUnproven({ count }: { count: number }) {
+  const [state, run] = useActionState<IdeaFormState, FormData>(dismissUnprovenAction, {});
+  return (
+    <>
+      <AlertDialog>
+        <AlertDialogTrigger asChild><Button variant="ghost">Clear {count} without proof</Button></AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogTitle>Clear ideas without proof?</AlertDialogTitle>
+          <AlertDialogDescription>This dismisses every waiting idea that has no proof, on all channels ({count} shown here). It cannot be undone.</AlertDialogDescription>
+          <div className="flex flex-wrap justify-end gap-3">
+            <AlertDialogCancel>Keep them</AlertDialogCancel>
+            <form action={run}><AlertDialogAction type="submit">Clear them</AlertDialogAction></form>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+      {state.error ? <span role="alert" className="text-small text-pill-negative-ink">{state.error}</span> : null}
+    </>
+  );
+}
+
+export function IdeaList({ ideas, showChannel }: { ideas: IdeaRow[]; showChannel: boolean }) {
+  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
+  const [selected, setSelected] = useState("");
+  const panel = useRef<HTMLElement>(null);
+  const rows = ideas.filter((i) => filter === "all" || i.tag === filter);
+  const current = rows.find((i) => i.id === selected) ?? rows[0];
+  const unproven = ideas.filter((i) => i.status === "proposed" && i.proofScore === null).length;
+  const pick = (id: string) => {
+    setSelected(id);
+    // Narrow screens put the detail under the list, so bring it into view.
+    if (!window.matchMedia("(min-width: 1280px)").matches) panel.current?.scrollIntoView({ block: "start" });
+  };
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {FILTERS.map(([key, label]) => (
+          <Button key={key} variant={filter === key ? "secondary" : "ghost"} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</Button>
+        ))}
+        <span className="flex-1" />
+        {unproven ? <ClearUnproven count={unproven} /> : null}
+      </div>
+      {rows.length === 0 ? (
+        <p className="m-0 text-body text-muted">No ideas of this kind yet. Press Find new ideas.</p>
+      ) : (
+        <div className="grid min-w-0 gap-layout xl:grid-cols-[minmax(0,1fr)_400px] xl:items-start">
+          <ul aria-label="Ideas, best first" className="m-0 list-none overflow-hidden rounded-card border border-border bg-surface p-0">
+            {rows.map((i) => (
+              <li key={i.id} className="border-b border-rule last:border-0">
+                <button type="button" aria-current={current?.id === i.id} onClick={() => pick(i.id)} className={cn("flex w-full min-w-0 gap-3 p-3 text-left hover:bg-raised aria-[current=true]:bg-raised", fade, focusRing)}>
+                  <span className="w-9 shrink-0 text-center text-kpi font-semibold tabular-nums">{i.proofScore ?? "–"}</span>
+                  <span className="flex min-w-0 flex-col gap-1">
+                    <span className="break-words text-body font-semibold">{i.topic}</span>
+                    <span className="flex flex-wrap items-center gap-2 text-small text-muted">
+                      {i.tag ? <Pill tone={TAGS[i.tag][1]}>{TAGS[i.tag][0]}</Pill> : null}
+                      <span>{proofLine(i)}</span>
+                      {showChannel ? <span>· {i.channelId ? i.channelTitle || i.channelId : "General"}</span> : null}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <aside ref={panel} aria-label="Selected idea" className="min-w-0 scroll-mt-4 rounded-card border border-border bg-surface p-pad xl:sticky xl:top-4">
+            {current ? <Detail key={current.id} idea={current} /> : null}
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}

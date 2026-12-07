@@ -5,7 +5,7 @@ import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
 import { SUBS_CEILINGS, WINNER_LANGS } from "@/server/core/winners";
-import { addChannelAction, decideAction, findCompetitorsAction, findWinnersAction, refreshTrendsAction, refreshWatchedAction, useTrendsAction, type ResearchState, type WinnersState } from "./actions";
+import { addChannelAction, decideAction, findCompetitorsAction, findWinnersAction, refreshWatchedAction, type ResearchState, type WinnersState } from "./channel-actions";
 
 const field = cn("w-full min-w-0 rounded-control border border-control bg-surface px-3 text-body text-text placeholder:text-faint", control, fade, focusRing);
 
@@ -15,20 +15,6 @@ function Msg({ s, id }: { s: ResearchState; id: string }) {
     <p role={s.ok ? "status" : "alert"} data-testid={id} className={s.ok ? "text-body text-pill-positive-ink" : "text-body text-pill-negative-ink"}>
       {s.message}
     </p>
-  );
-}
-
-export function ChannelPicker({ channels, selected }: { channels: Array<{ channelId: string; title: string }>; selected: string }) {
-  return (
-    <form method="get" className="flex flex-wrap items-end gap-4">
-      <div className="flex min-w-0 flex-col gap-2">
-        <Label htmlFor="r-channel">Channel</Label>
-        <select id="r-channel" name="c" defaultValue={selected} className={field}>
-          {channels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title}</option>)}
-        </select>
-      </div>
-      <Button type="submit" variant="secondary">Show</Button>
-    </form>
   );
 }
 
@@ -50,28 +36,6 @@ export function FindButtons({ row }: { row: string }) {
       <Msg s={found} id="find-msg" />
       <Msg s={mined} id="mine-msg" />
     </div>
-  );
-}
-
-export function TrendsButton() {
-  const [state, action, pending] = useActionState<ResearchState, FormData>(() => refreshTrendsAction(), {});
-  return (
-    <form action={action} className="flex flex-wrap items-center gap-3">
-      <Button type="submit" variant="secondary" loading={pending}>{pending ? "Reading…" : "Refresh trends"}</Button>
-      <Msg s={state} id="trends-msg" />
-    </form>
-  );
-}
-
-export function TrendsSwitch({ row, on }: { row: string; on: boolean }) {
-  const [state, action, pending] = useActionState<ResearchState, FormData>(useTrendsAction, {});
-  return (
-    <form action={action} className="flex flex-wrap items-center gap-3">
-      <input type="hidden" name="row" value={row} />
-      <input type="hidden" name="on" value={String(!on)} />
-      <Button type="submit" variant="secondary" loading={pending}>{on ? "Stop using general trends" : "Use general trends"}</Button>
-      <Msg s={state} id="use-trends-msg" />
-    </form>
   );
 }
 

@@ -1,9 +1,10 @@
 import type pg from "pg";
 import { MAX_EVIDENCE, MAX_PHRASES, typeRules } from "@/server/core/idea-research";
-import type { Evidence } from "@/server/core/idea-score";
+import { scoreParts, totalScore, type Evidence } from "@/server/core/idea-score";
 import { cleanText } from "@/server/core/research";
 import type { Keyring } from "@/server/core/vault-crypto";
 import { searxSearch, type SearxResult } from "@/server/llm/searxng-client";
+import { saveIdeaProof } from "./ideas";
 import { searchShorts, type SearchShortsResult } from "./research";
 import { quotaLeft, type GoogleHttp } from "./youtube-channels";
 
@@ -72,6 +73,16 @@ export async function collectEvidence(deps: EvidenceDeps, phrases: readonly stri
   const rest = [...pages.values()].slice(0, space - top.length);
   const ordered: Array<NoNumber<Evidence>> = news ? [...rest, ...first, ...top] : [...first, ...top, ...rest];
   return { evidence: ordered.map((e, i) => ({ ...e, n: i + 1 }) as Evidence), problems };
+}
+
+/** Proof for an idea the owner typed: one search on its topic. No model call, so "fits this channel" sits in the middle. */
+export async function proveIdea(db: pg.Pool, deps: EvidenceDeps, ideaId: string, topic: string, type: string, now: Date = new Date()): Promise<boolean> {
+  const { evidence } = await collectEvidence({ ...deps, web: async () => [] }, [topic.slice(0, 80)], [], now, type);
+  if (evidence.length === 0) return false;
+  const cited = evidence.slice(0, 4);
+  const parts = scoreParts(cited, evidence, 50);
+  await saveIdeaProof(db, ideaId, { tag: "search", parts, proofScore: totalScore(parts), evidence: cited });
+  return true;
 }
 
 /** The real sources for one channel. */

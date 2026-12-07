@@ -6,7 +6,7 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { loadKeyring } from "@/server/db/master-key";
 import { getPool } from "@/server/db/pool";
 import { SUBS_CEILINGS, WINNER_LANGS, winnerKeyword, type Winner } from "@/server/core/winners";
-import { addByHandle, decideCandidate, discoverCompetitors, findWinners, refreshTrends, refreshWatched, setUseTrends } from "@/server/db/research";
+import { addByHandle, decideCandidate, discoverCompetitors, findWinners, refreshWatched } from "@/server/db/research";
 import { defaultGoogleHttp } from "@/server/db/youtube-channels";
 
 export interface ResearchState {
@@ -14,8 +14,8 @@ export interface ResearchState {
   message?: string;
 }
 
-// Every action: requireOwner first, then the same-origin check, then the form. All of them only READ from YouTube / Hacker News /
-// Wikimedia and write research rows here; nothing is posted, uploaded or sent to the ideas list.
+// Every action: requireOwner first, then the same-origin check, then the form. All of them only READ from YouTube
+// and write research rows here; nothing is posted, uploaded or sent to the ideas list.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHANNEL = /^[A-Za-z0-9_-]{1,64}$/;
 const pick = (f: FormData, k: string, re: RegExp): string | null => {
@@ -55,31 +55,6 @@ export async function refreshWatchedAction(_prev: ResearchState, form: FormData)
   } catch {
     return { message: BUSY };
   }
-}
-
-export async function refreshTrendsAction(): Promise<ResearchState> {
-  const owner = await requireOwner();
-  const origin = await assertActionOrigin();
-  if (origin) return { message: origin };
-  try {
-    const r = await refreshTrends(getPool(), defaultGoogleHttp, { kind: "session", sessionId: owner.sessionId });
-    refresh();
-    const warn = r.failed.length ? ` Could not read: ${r.failed.join(", ")}.` : "";
-    return { ok: r.failed.length === 0, message: `Hacker News ${r.hackernews}, Wikimedia ${r.wikimedia}.${warn}` };
-  } catch {
-    return { message: BUSY };
-  }
-}
-
-export async function useTrendsAction(_prev: ResearchState, form: FormData): Promise<ResearchState> {
-  const owner = await requireOwner();
-  const origin = await assertActionOrigin();
-  if (origin) return { message: origin };
-  const row = pick(form, "row", UUID);
-  if (!row) return { message: "Pick a channel first." };
-  const done = await setUseTrends(getPool(), row, form.get("on") === "true", owner.sessionId);
-  refresh();
-  return done ? { ok: true } : { message: "That channel is not connected." };
 }
 
 export async function decideAction(_prev: ResearchState, form: FormData): Promise<ResearchState> {
