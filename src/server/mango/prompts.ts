@@ -67,6 +67,9 @@ const names = (o: object): string => Object.keys(o).join(", ");
 /** What the treatment step may put in a 3D film: names only, so research and script are not changed. */
 const WORLD_NAMES = `The 3D world's places (pick one main place; a second only if the story goes there), each with its lights: ${world.places.map((p) => `${p} (${world.placeLights[p as keyof typeof world.placeLights].join(", ")})`).join("; ")}. Its people: ${names(world.people)} (the hero is in a story or people film; a film about a thing needs no hero). Its objects: ${names(world.objects)}. Its animals: ${names(world.animals)} (ready made; never draw an animal yourself). Other things the film needs are drawn in code. Ready cut-open pieces: ${Object.entries(world.pieces).map(([n, p]) => `${n} (${p.what})`).join("; ")}. When the topic is one of these, plan to show it with that piece, never with your own drawing of it.`;
 
+/** Every Cartoon world film, whatever the topic: what the drawing code builds looks slightly real. */
+const REAL_LOOK = "Whatever the topic, make everything you build in code slightly real, in the cartoon world's rounded look: real proportions, real materials (metal, copper, rubber, glass, rough clay, cotton cloth), small details (screws, seams, rims, stalks), recognisable props, soft drifting vapour, and never plain toy blocks or bright primary-colour primitives; ref/guides/TECHNIQUE.md, \"Slightly real, in every film\", says how.";
+
 /** A film about a thing (fridge, clock, pump): the thing and its parts are the picture, not a person in a room. */
 const THING_FOCUS = "If the topic is a thing or a machine (a fridge, a clock, a pump), the thing is the star: it fills the frame in every shot, large, cut open or opened out to show its real inner parts (a fridge: compressor, condenser coils, evaporator, thermostat, door seal, refrigerant pipes), each part built with real detail and slightly real (real proportions, metal, copper, rubber and glass materials, screws and fixings, soft shadows, drifting vapour and frost), still in the cartoon world's rounded look, and shown as itself, not a plain box. Name each part on screen with a short label as the narration says it, and show what moves or flows through it (arrows, a colour change, glowing pipes). Use the simplest backdrop, with no hero, no other people and no props that do not explain it; a person only if one shot truly needs scale. Show the parts in the order of the chain, one at a time, then pull back to the whole thing working.";
 
@@ -166,7 +169,7 @@ const WRITE_3D = {
 const write3d = (style: FilmStyle | undefined) => WRITE_3D[isCartoonWorld(style) ? "cartoon" : "blender"];
 const firstDrawing3d = (style?: FilmStyle) => `Read in full: ref/guides/TECHNIQUE.md, ref/world/catalog.json, ref/world/sheets/places.jpg,${write3d(style).skills} input/durations.json and input/words.json (the real voice: time the film to it).${write3d(style).more} Read film/TREATMENT.md and film/FACTS.md only if they are not already in this conversation. You have read DIRECTOR.md and STYLE.md; do not read them again. Now you may read ref/style/DEMO.md and ref/style/demo/ to learn technique, never its story, shots or timings. ref/kit is the code behind the guide, and the guide is how you use it. Never read a file of ref/kit whole: where the guide leaves a question, Grep ref/kit for that one name and Read only those lines.
 ${SOUND_REFERENCE}
-${TIMING_3D}`;
+${TIMING_3D}${isCartoonWorld(style) ? `\n${REAL_LOOK}` : ""}`;
 
 const look3d = (style?: FilmStyle) => `Your task now: prove the look (DIRECTOR.md section 5). Web search is over.
 ${firstDrawing3d(style)}
