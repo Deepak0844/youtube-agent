@@ -28,3 +28,10 @@ export function voiceFits(profileLanguage: string, narration: "en" | "ta"): bool
   if (l === "" || l === "auto") return true;
   return narration === "en" ? l === "english" || l === "en" : l === "tamil" || l === "ta";
 }
+
+/** The profile to preselect for a narration language: "" (the default voice) when that fits it or nothing else does. */
+export function autoVoice(choices: { defaultName: string | null; profiles: readonly VoiceProfile[] }, narration: "en" | "ta"): string {
+  const fallback = choices.profiles.find((p) => p.name === choices.defaultName);
+  if (!fallback || voiceFits(fallback.language, narration)) return "";
+  return choices.profiles.find((p) => voiceFits(p.language, narration))?.name ?? "";
+}
