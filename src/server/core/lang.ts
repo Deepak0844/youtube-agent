@@ -46,6 +46,7 @@ export const SPOKEN_TAMIL =
 export const SPOKEN_ENGLISH =
   "Write English as a person tells it aloud to a friend, never as an essay. " +
   "Use contractions (it's, don't, they'd) and short everyday words (so, not therefore; use, not utilize). " +
+  "Write for anyone, including a child or a person who speaks English as a second language: plain words a 12-year-old knows, no jargon or textbook terms (if a real part name is needed, say it once with what it does, like \"a pump, it pushes the water up\"). " +
   "Keep sentences short and mix their lengths, with one idea in each. " +
   "Put a comma or a full stop where a speaker would breathe, and \"...\" only for a real pause before a turn. " +
   "In a story, let the characters speak a short line or two in quotes. " +
