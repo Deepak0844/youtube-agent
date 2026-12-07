@@ -35,7 +35,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/videos/new">[
         <p className="m-0 max-w-prose text-body text-muted">Say what the film is about. The studio researches it, then stops for you to approve the plan before it makes anything. Nothing is published without your approval.</p>
       </header>
       {blocker ? <p role="status" data-testid="film-blocker" className="m-0 max-w-prose rounded-card bg-pill-warning-bg p-pad text-body text-pill-warning-ink">{blocker}</p> : null}
-      <NewFilmForm voices={voices} threeDProblem={threeDProblem} key={Object.values(from).join("-") || "blank"} requestId={crypto.randomUUID()} limitInr={limitInr} channels={channels} prefill={idea ?? part} from={from} />
+      <NewFilmForm voices={voices} threeDProblem={threeDProblem} key={Object.values(from).join("-") || "blank"} requestId={crypto.randomUUID()} limitInr={limitInr} channels={channels} prefill={idea ?? part} series={!idea && part ? { genre: part.genre, locked: part.locked } : null} from={from} />
     </div>
   );
 }

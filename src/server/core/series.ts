@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { cleanText } from "@/server/core/ideas";
+import { GENRES, type GenreId } from "@/server/core/film-form";
 import { LANGS } from "@/server/core/lang";
 
 // Series rules. Pure: no IO. Everything typed or pasted is untrusted text: cleaned and length-limited here.
@@ -23,6 +24,8 @@ const newSeriesSchema = z.object({
   formats: z.enum(SERIES_FORMATS, "Pick the formats the series allows."),
   capMicroUsd: z.number().int().min(0).max(SERIES_LIMITS.capUsdMax * 1_000_000).nullable(),
   settings: seriesSettingsSchema,
+  /** Null or absent: not a story series. */
+  genre: z.enum(GENRES.map((g) => g.id) as [GenreId, ...GenreId[]], "Pick a genre from the list.").nullable().optional(),
 });
 export type NewSeriesInput = z.infer<typeof newSeriesSchema>;
 
@@ -37,16 +40,15 @@ export function parseSeriesForm(form: FormData): Parsed<NewSeriesInput> {
     if (!Number.isFinite(usd) || usd < 0 || usd > SERIES_LIMITS.capUsdMax) return { ok: false, message: "The spend cap must be a dollar amount of 0 or more, or empty for no limit." };
     cap = Math.round(usd * 1_000_000);
   }
-  const settings: Record<string, string> = {};
-  if (g("voice").trim()) settings.voice = g("voice").trim();
   const r = newSeriesSchema.safeParse({
     title: cleanText(g("title"), 1000),
     premise: cleanText(g("premise"), SERIES_LIMITS.premise),
     channelId: g("channel").trim() || null,
     language: g("language") || "en",
-    formats: g("formats") || "short",
+    formats: "short", // a series is made of 2D Shorts
     capMicroUsd: cap,
-    settings,
+    settings: {},
+    genre: g("genre") || null,
   });
   return r.success ? { ok: true, value: r.data } : { ok: false, message: r.error.issues[0]?.message ?? "Check the series details." };
 }

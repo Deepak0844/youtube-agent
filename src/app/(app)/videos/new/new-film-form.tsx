@@ -15,6 +15,7 @@ import type { VoiceChoices } from "@/server/db/voice-profiles";
 import { startFilmAction, suggestHooksAction, suggestStoryIdeasAction, type NewFilmState } from "./actions";
 
 const MAX_ATTEMPTS = 10;
+import type { Locked } from "@/server/db/series-context";
 type Shape = ScriptShape;
 const SHAPES: ReadonlyArray<{ id: Shape; title: string; line: string; best: string }> = [
   { id: "explain", title: "Explainer", line: "Explains how a thing works, in order.", best: "The default, as before." },
@@ -49,9 +50,10 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 );
 
 /** `prefill` fills the form in when it was opened from Ideas or a series (`from` says which); nothing starts until Start film is pressed. */
-export function NewFilmForm({ requestId, limitInr, channels, prefill = null, from = {}, threeDProblem = null, voices }: { /** Why 3D cannot be chosen now, or null. */ threeDProblem?: string | null; /** The voice profiles on offer (empty when narration does not come from VoiceStudio or it did not answer). */ voices: VoiceChoices; requestId: string; limitInr: number; channels: ReadonlyArray<{ channelId: string; title: string; language?: string }>; prefill?: FilmPrefill | null; from?: Record<string, string> }) {
+export function NewFilmForm({ requestId, limitInr, channels, prefill = null, from = {}, threeDProblem = null, voices, series = null }: { /** Opened from a series part: 2D tall only, with the series' genre and Part 1's settings. */ series?: { genre: string | null; locked: Locked | null } | null; /** Why 3D cannot be chosen now, or null. */ threeDProblem?: string | null; /** The voice profiles on offer (empty when narration does not come from VoiceStudio or it did not answer). */ voices: VoiceChoices; requestId: string; limitInr: number; channels: ReadonlyArray<{ channelId: string; title: string; language?: string }>; prefill?: FilmPrefill | null; from?: Record<string, string> }) {
   const [state, run, pending] = useActionState<NewFilmState, FormData>(startFilmAction, {});
-  const [style, setStyle] = useState<string>(FILM_STYLES[0].id);
+  const lock = series?.locked ?? null;
+  const [style, setStyle] = useState<string>(lock?.style ?? FILM_STYLES[0].id);
   const [search, setSearch] = useState("");
   const three = is3d(style);
   const [checkPictures, setCheckPictures] = useState(false);
@@ -59,11 +61,11 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const stopMotion = isAnimiStyle(style);
   const styleNote = threeDProblem !== null || three;
   const formRef = useRef<HTMLFormElement>(null);
-  const [shape, setShape] = useState<Shape>("explain");
+  const [shape, setShape] = useState<Shape>(lock?.shape ?? (series?.genre ? "tale" : "explain"));
   const [niche, setNiche] = useState<string>("objects");
   const [length, setLength] = useState<string>(FILM_LENGTHS[0].id);
   const [orient, setOrient] = useState<"tall" | "wide">("tall");
-  const [quality, setQuality] = useState<"1080" | "720">("1080");
+  const [quality, setQuality] = useState<"1080" | "720">(lock?.size?.startsWith("720") ? "720" : "1080");
   const [hooks, setHooks] = useState<HookChoice[]>([]);
   const [hookText, setHookText] = useState("");
   const [hookEn, setHookEn] = useState("");
@@ -71,7 +73,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const [hookNote, setHookNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [lang, setLang] = useState<string>(prefill?.lang ?? "en");
+  const [lang, setLang] = useState<string>(lock?.lang ?? prefill?.lang ?? "en");
   // The same film in the other language, made when this film is approved (3D Cartoon World only). null: the first channel of that language.
   const [alsoOn, setAlsoOn] = useState(false);
   const [alsoChannel, setAlsoChannel] = useState<string | null>(null);
@@ -81,14 +83,14 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const alsoChannelNow = alsoChannel !== null && (alsoChannel === "" || alsoChannels.some((c) => c.channelId === alsoChannel)) ? alsoChannel : (alsoChannels[0]?.channelId ?? "");
   const alsoNow = alsoOn && isCartoonWorld(style);
   // null: not picked, so the voice follows the language.
-  const [voicePick, setVoice] = useState<string | null>(null);
+  const [voicePick, setVoice] = useState<string | null>(lock ? (lock.voice ?? "") : null);
   const [alsoVoicePick, setAlsoVoice] = useState<string | null>(null);
   const voice = voicePick ?? autoVoice(voices, lang === "ta" ? "ta" : "en");
   const alsoVoice = alsoVoicePick ?? autoVoice(voices, otherLang);
   const [topic, setTopic] = useState(prefill?.topic ?? "");
   const [notes, setNotes] = useState(prefill?.notes ?? "");
   const [theme, setTheme] = useState<string>(STORY_THEMES[0].id);
-  const [genre, setGenre] = useState<string>(GENRES[0].id);
+  const [genre, setGenre] = useState<string>(series?.genre ?? GENRES[0].id);
   const [ideas, setIdeas] = useState<StoryIdea[]>([]);
   const [ideaTitle, setIdeaTitle] = useState("");
   const [ideaNote, setIdeaNote] = useState<string | null>(null);
@@ -142,7 +144,8 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const orientNow = three ? "tall" : orient; // 3D is tall only
   const sizeNow = (orientNow === "tall" ? (quality === "720" ? "720x1280" : "1080x1920") : quality === "720" ? "1280x720" : "1920x1080") as FilmSize;
   const lengthNow = lengths.some((l) => l.id === length) ? length : FILM_LENGTHS[0].id;
-  const ordered = stylesFor(shape).filter((s) => shape !== "tale" || longLook(s.id)); // a story needs a 2D look
+  // A story and a series need a 2D look; a later part keeps Part 1's.
+  const ordered = stylesFor(shape).filter((s) => (lock ? s.id === lock.style : (shape !== "tale" && !series) || longLook(s.id)));
   const shown = ordered.filter((s) => matchesLook(s, search)).length;
   const current = FILM_STYLES.find((s) => s.id === style)!;
   const shapeNow = SHAPES.find((s) => s.id === shape)!;
@@ -173,7 +176,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
 
         <Section title="How should the script go?" hint="The script type decides how the narration is built and checked.">
           <div role="radiogroup" aria-label="Script type" className="grid gap-3 sm:grid-cols-3">
-            {SHAPES.map((s) => (
+            {SHAPES.filter((s) => !series || (lock ? s.id === (lock.shape ?? "explain") : series.genre ? s.id === "tale" : s.id !== "tale")).map((s) => (
               <Choice key={s.id} name="shape" value={s.id} checked={shape === s.id} onChange={() => { setShape(s.id); if (s.id === "tale" && !longLook(style)) setStyle(FILM_STYLES[0].id); }} className="flex-col items-start gap-1 p-3 text-left">
                 <span className="font-semibold">{s.title}</span>
                 <span className="text-small text-muted">{s.line}</span>
@@ -185,7 +188,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             <div className="flex flex-col gap-2">
               <span id="film-genre-label" className="text-small font-medium">Genre</span>
               <div role="radiogroup" aria-labelledby="film-genre-label" className="flex flex-wrap gap-2">
-                {GENRES.map((g) => <Choice key={g.id} name="genre" value={g.id} checked={genre === g.id} onChange={() => setGenre(g.id)} className="items-center rounded-full px-4">{g.label}</Choice>)}
+                {GENRES.filter((g) => !series?.genre || g.id === series.genre).map((g) => <Choice key={g.id} name="genre" value={g.id} checked={genre === g.id} onChange={() => setGenre(g.id)} className="items-center rounded-full px-4">{g.label}</Choice>)}
               </div>
             </div>
           ) : null}
@@ -334,7 +337,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           <div className="flex flex-col gap-2">
             <span id="film-lang-label" className="text-small font-medium">Narration language</span>
             <div role="radiogroup" aria-labelledby="film-lang-label" className="flex flex-wrap gap-2">
-              {FILM_LANGUAGES.map((l) => <Choice key={l.id} name="lang" value={l.id} checked={lang === l.id} disabled={stopMotion && l.id !== "en"} onChange={() => { setLang(l.id); setAlsoChannel(null); setVoice(null); setAlsoVoice(null); clearHooks(); clearIdeas(); }} className="items-center px-3">{l.label}</Choice>)}
+              {FILM_LANGUAGES.filter((l) => !lock || l.id === lock.lang).map((l) => <Choice key={l.id} name="lang" value={l.id} checked={lang === l.id} disabled={stopMotion && l.id !== "en"} onChange={() => { setLang(l.id); setAlsoChannel(null); setVoice(null); setAlsoVoice(null); clearHooks(); clearIdeas(); }} className="items-center px-3">{l.label}</Choice>)}
             </div>
             {isCartoonWorld(style) ? (
               <div className="flex flex-col gap-2">
@@ -383,14 +386,14 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
               <Label htmlFor="film-orient">Video type</Label>
               <select id="film-orient" value={orientNow} onChange={(e) => setOrient(e.target.value as "tall" | "wide")} className={selectClass}>
                 <option value="tall">Short (tall)</option>
-                <option value="wide" disabled={three}>Long video (wide)</option>
+                <option value="wide" disabled={three || !!series}>Long video (wide)</option>
               </select>
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="film-quality">Quality</Label>
               <select id="film-quality" value={quality} onChange={(e) => setQuality(e.target.value as "1080" | "720")} className={selectClass}>
-                <option value="1080">1080p</option>
-                <option value="720">720p</option>
+                <option value="1080" disabled={!!lock && quality !== "1080"}>1080p</option>
+                <option value="720" disabled={!!lock && quality !== "720"}>720p</option>
               </select>
             </div>
             <input type="hidden" name="size" value={sizeNow} />
@@ -401,9 +404,9 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             <div className="flex flex-col gap-3 pt-3">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="film-pace">Voice pace</Label>
-                <select id="film-pace" name="pace" defaultValue="" className={selectClass}>
-                  <option value="">Normal</option>
-                  {FILM_PACES.map((p) => <option key={p} value={p}>{p}% slower</option>)}
+                <select id="film-pace" name="pace" defaultValue={lock?.slowerPct ?? ""} className={selectClass}>
+                  {!lock?.slowerPct ? <option value="">Normal</option> : null}
+                  {FILM_PACES.filter((p) => !lock || p === lock.slowerPct).map((p) => <option key={p} value={p}>{p}% slower</option>)}
                 </select>
               </div>
               <div className="flex flex-col gap-2">
@@ -417,6 +420,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           </details>
 
           <div className="flex flex-col gap-3 border-t border-rule pt-4">
+            {lock ? <p data-testid="film-series-lock" className="m-0 text-small text-muted">This series keeps Part 1&apos;s look, language, voice and shape.</p> : null}
             <Button type="submit" loading={pending}>Start film</Button>
             {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{state.error}</p> : null}
             <p data-testid="film-cost" className="m-0 text-small text-muted">

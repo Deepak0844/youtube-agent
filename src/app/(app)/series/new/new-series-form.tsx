@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { GENRES } from "@/server/core/film-form";
 import { LANGUAGE_ORDER, LANGUAGE_WORDS } from "@/server/core/videos-view";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
@@ -41,16 +42,13 @@ export function NewSeriesForm({ channels }: { channels: ReadonlyArray<{ channelI
         </select>
       </div>
       <div className="flex flex-col gap-2">
-        <Label htmlFor="series-formats">Formats allowed</Label>
-        <select id="series-formats" name="formats" defaultValue="short" className={selectClass}>
-          <option value="short">Shorts only</option>
-          <option value="long">Long videos only (starting them comes later)</option>
-          <option value="mixed">Mixed</option>
+        <Label htmlFor="series-genre">Story genre</Label>
+        <select id="series-genre" name="genre" defaultValue="" className={selectClass}>
+          <option value="">No story (explainer)</option>
+          {GENRES.map((g) => (
+            <option key={g.id} value={g.id}>{g.label}</option>
+          ))}
         </select>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="series-voice">Voice id (optional)</Label>
-        <Input id="series-voice" name="voice" maxLength={64} autoComplete="off" />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="series-cap">Spend cap in dollars (empty = no limit)</Label>

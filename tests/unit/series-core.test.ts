@@ -10,7 +10,7 @@ const form = (o: Record<string, string>) => {
 describe("parseSeriesForm", () => {
   it("cleans text and turns dollars into micro-USD", () => {
     const r = parseSeriesForm(form({ title: "  Data​ structures \n 101 ", premise: "Short\tlessons", language: "en", formats: "short", capUsd: "2.50" }));
-    expect(r).toEqual({ ok: true, value: { title: "Data structures 101", premise: "Short lessons", channelId: null, language: "en", formats: "short", capMicroUsd: 2_500_000, settings: {} } });
+    expect(r).toEqual({ ok: true, value: { title: "Data structures 101", premise: "Short lessons", channelId: null, language: "en", formats: "short", capMicroUsd: 2_500_000, settings: {}, genre: null } });
   });
   it("blank cap means no limit; zero is a real cap", () => {
     expect(parseSeriesForm(form({ title: "Series one", capUsd: "" }))).toMatchObject({ ok: true, value: { capMicroUsd: null } });
@@ -22,11 +22,10 @@ describe("parseSeriesForm", () => {
     expect(parseSeriesForm(form({ title: "Series one", capUsd: "abc" }))).toMatchObject({ ok: false });
     expect(parseSeriesForm(form({ title: "Series one", language: "xx" }))).toMatchObject({ ok: false });
   });
-  it("keeps only known settings: the voice; old style fields are dropped", () => {
-    const r = parseSeriesForm(form({ title: "Series one", style: "flat_motion", captionStyle: "punchy_captions", voice: "abc_123" }));
-    expect(r).toMatchObject({ ok: true, value: { settings: { voice: "abc_123" } } });
-    expect((r as { value: { settings: object } }).value.settings).toEqual({ voice: "abc_123" });
-    expect(parseSeriesForm(form({ title: "Series one", voice: "bad voice!" }))).toMatchObject({ ok: false });
+  it("saves no settings, only Shorts, and the genre picked", () => {
+    const r = parseSeriesForm(form({ title: "Series one", voice: "abc_123", formats: "long", genre: "horror" }));
+    expect(r).toMatchObject({ ok: true, value: { settings: {}, formats: "short", genre: "horror" } });
+    expect(parseSeriesForm(form({ title: "Series one", genre: "romance" }))).toMatchObject({ ok: false });
   });
   it("rejects a channel id with odd characters", () => {
     expect(parseSeriesForm(form({ title: "Series one", channel: "a b;" }))).toMatchObject({ ok: false });

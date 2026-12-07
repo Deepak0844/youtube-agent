@@ -1,6 +1,8 @@
 import type pg from "pg";
 import { actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
+import type { GenreId } from "@/server/core/film-form";
 import type { Lang } from "@/server/core/lang";
+import type { Locked } from "@/server/db/series-context";
 import { capStatus, nextPartNo, seriesSettingsSchema, swapTarget, type CapState, type EpisodeInput, type NewSeriesInput, type SeriesSettings } from "@/server/core/series";
 import { recordAudit } from "@/server/db/audit";
 import type { FilmPrefill } from "@/server/db/ideas";
@@ -94,8 +96,8 @@ export async function createSeries(db: pg.Pool, actor: GateActor, i: NewSeriesIn
   if (actorProblem(actor)) return { ok: false, message: ACTOR_REASON };
   if (i.channelId && !(await db.query("select 1 from youtube_channels where channel_id = $1", [i.channelId])).rowCount) return { ok: false, message: "That channel is not connected." };
   const { rows } = await db.query<{ id: string }>(
-    "insert into series (title, premise, channel_id, language, formats, settings, cap_micro_usd) values ($1, $2, $3, $4, $5, $6::jsonb, $7) returning id",
-    [i.title, i.premise, i.channelId, i.language, i.formats, JSON.stringify(i.settings), i.capMicroUsd],
+    "insert into series (title, premise, channel_id, language, formats, settings, cap_micro_usd, genre) values ($1, $2, $3, $4, $5, $6::jsonb, $7, $8) returning id",
+    [i.title, i.premise, i.channelId, i.language, i.formats, JSON.stringify(i.settings), i.capMicroUsd, i.genre ?? null],
   );
   const id = rows[0]!.id;
   await recordAudit(db, "series.created", { seriesId: id, channelId: i.channelId, formats: i.formats, hasCap: i.capMicroUsd !== null, sessionId: actor.sessionId });
@@ -149,13 +151,16 @@ const partRef = (seriesId: unknown, partNo: unknown): { id: string; no: number }
 };
 
 /** What "Start this part" fills the New video form with, or null (not a planned short part, or the series is at its cap). It starts nothing. */
-export async function partForFilm(db: pg.Pool, seriesId: unknown, partNo: unknown): Promise<(FilmPrefill & { part: PartText }) | null> {
+export async function partForFilm(db: pg.Pool, seriesId: unknown, partNo: unknown): Promise<(FilmPrefill & { part: PartText; genre: GenreId | null; locked: Locked | null }) | null> {
   const ref = partRef(seriesId, partNo);
   const s = ref ? await getSeries(db, ref.id) : null;
   const part = s?.parts.find((p) => p.partNo === ref!.no);
   if (!s || !part || part.status !== "planned" || part.format !== "short" || s.cap.state === "over") return null;
-  const notes = [`Part ${part.partNo} of ${s.partsPlanned} of the series "${s.title}".`, s.premise && `Series idea: ${s.premise}`, part.oneLine && `This part: ${part.oneLine}`].filter(Boolean).join("\n");
-  return { topic: part.title, notes, channelId: s.channelId, lang: s.language === "ta" ? "ta" : "en", part: { title: part.title, oneLine: part.oneLine } };
+  // The position among the parts still in the plan: dropped parts keep their numbers, so the number alone can pass the count.
+  const at = s.parts.filter((p) => p.status !== "dropped").indexOf(part) + 1;
+  const row = (await db.query<{ genre: GenreId | null; locked: Locked | null }>("select genre, locked from series where id = $1", [ref!.id])).rows[0]!;
+  const notes = [`Part ${at} of ${s.partsPlanned} of the series "${s.title}".`, s.premise && `Series idea: ${s.premise}`, part.oneLine && `This part: ${part.oneLine}`].filter(Boolean).join("\n");
+  return { topic: part.title, notes, channelId: s.channelId, lang: s.language === "ta" ? "ta" : "en", part: { title: part.title, oneLine: part.oneLine }, genre: row.genre, locked: row.locked };
 }
 
 /**

@@ -112,6 +112,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     "brief.md": briefText(s.brief),
     ...(s.voice ? { "durations.json": JSON.stringify(s.voice.durations), "words.json": JSON.stringify(s.voice.words) } : {}),
     ...(s.brief.source && deps.seed ? { "source-lines.json": JSON.stringify(deps.seed.lines), "source-texts.json": JSON.stringify(deps.seed.texts), "source-treatment.md": deps.seed.treatment } : {}),
+    ...(s.brief.series ? { "series.md": s.brief.series.story } : {}),
     ...(s.notes ? { "notes.md": s.notes } : {}),
     ...(s.checks?.length ? { "checks.md": s.checks.map((c) => `- ${c}`).join("\n") } : {}),
   });

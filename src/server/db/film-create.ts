@@ -18,6 +18,7 @@ import { film3dProblem } from "@/server/db/worker-film3d";
 import { approvedScript } from "@/server/db/stage-content";
 import { loadEngineSwitch, loadFilmStopInr } from "@/server/db/system-settings";
 import { createVideoRow, type VideoFormat, type VideoLanguage } from "@/server/db/videos";
+import { partFilmProblem, seriesContext, type PartRef } from "@/server/db/series-context";
 import { loadVoiceChoices } from "@/server/db/voice-profiles";
 import { SIDECAR } from "@/server/mango/shape-check";
 import { createVoiceFor } from "@/worker/stages/voice-for";
@@ -85,13 +86,21 @@ async function existing(db: pg.Pool, requestId: string, brief: FilmBrief, also: 
   return asked(row.brief) === asked(brief) ? { ok: true, videoId: row.video_id } : { ok: false, message: "This form was already used for another film. Reload the page to start a new one." };
 }
 
-export async function startFilm(db: pg.Pool, queue: EnqueueOnly, actor: GateActor, input: FilmRequest, checks: FilmChecks = realChecks(db)): Promise<{ ok: true; videoId: string } | { ok: false; message: string }> {
+export async function startFilm(db: pg.Pool, queue: EnqueueOnly, actor: GateActor, input: FilmRequest, checks: FilmChecks = realChecks(db), part?: PartRef): Promise<{ ok: true; videoId: string } | { ok: false; message: string }> {
   if (actorProblem(actor)) return { ok: false, message: ACTOR_REASON };
   const parsed = parseFilmRequest(input);
   if (!parsed.ok) return parsed;
   const { channelId, requestId, also = [], ...brief } = parsed.value;
   const made = await existing(db, requestId, brief, also);
   if (made) return made;
+  // A series part: what it is told and what it may not change are read here, never taken from the form.
+  if (part) {
+    const context = await seriesContext(db, part);
+    if (!context.ok) return context;
+    const problem = partFilmProblem(brief, context.genre, context.locked);
+    if (problem) return { ok: false, message: problem };
+    Object.assign(brief, { series: context.series });
+  }
   const format: VideoFormat = isWide(brief.size) ? "long" : "short";
   // A Blender film is refused before anything is made or spent when this computer cannot draw it. A browser cartoon film
   // is asked of its drawer as it starts, before anything is spent.
