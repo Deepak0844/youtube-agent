@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { assertActionOrigin } from "@/lib/auth/action-origin";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { refreshChannelDescription } from "@/server/db/channel-description";
+import { evidenceDeps } from "@/server/db/idea-evidence";
 import { runIdeaResearch } from "@/server/db/idea-research";
 import { createInsightsModel } from "@/server/db/insights-model";
 import { loadKeyring } from "@/server/db/master-key";
@@ -18,7 +19,7 @@ export interface ResearchNowState {
 
 const CHANNEL = /^[A-Za-z0-9_-]{1,64}$/;
 
-// Owner session only, Origin checked. At most one run at a time (database lock), at most $0.30 per channel. Adds proposed ideas only.
+// Owner session only, Origin checked. At most one run at a time (database lock), at most $0.40 per channel. Adds proposed ideas only.
 // "channel" empty = every channel that needs ideas (backlog under 5, not researched in 20 hours); a channel id = just that one.
 export async function researchNowAction(form: FormData): Promise<ResearchNowState> {
   const owner = await requireOwner();
@@ -30,6 +31,7 @@ export async function researchNowAction(form: FormData): Promise<ResearchNowStat
     const db = getPool();
     const r = await runIdeaResearch(db, createInsightsModel(db, () => defaultModelDeps(db, loadKeyring)), { kind: "session", sessionId: owner.sessionId }, {
       channelId: c || undefined,
+      evidence: (ch) => evidenceDeps(db, loadKeyring, defaultGoogleHttp, ch),
       refreshDescription: (id) => refreshChannelDescription(db, loadKeyring, defaultGoogleHttp, id, { sessionId: owner.sessionId }),
     });
     refresh();

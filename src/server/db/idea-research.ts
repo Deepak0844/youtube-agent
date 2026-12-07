@@ -1,15 +1,16 @@
 import type pg from "pg";
-import { channelDue, channelLang, IDEA_FRESH_DAYS, MAX_IDEAS_PER_RUN, RESEARCH_CAP_USD, parseResearchIdeas, researchPrompt, type ChannelResearchState } from "@/server/core/idea-research";
+import { channelDue, channelLang, IDEA_FRESH_DAYS, RESEARCH_CAP_USD, SEEDS_CAP_USD, parseResearchIdeas, parseSeeds, researchPrompt, seedsPrompt, type ChannelResearchState } from "@/server/core/idea-research";
+import type { Evidence } from "@/server/core/idea-score";
 import { learningNotes } from "@/server/core/insights";
 import { outliers as findOutliers } from "@/server/core/research";
 import { recordAudit } from "./audit";
-import { addResearchIdea } from "./ideas";
+import { collectEvidence, type EvidenceDeps } from "./idea-evidence";
+import { addResearchIdea, saveIdeaProof, setChannelType } from "./ideas";
 import { loadInsightShorts, ModelUnavailable, type By, type InsightsModel } from "./insights";
 
-// The idea researcher (Phase 6.4), once per CONNECTED channel: one capped text-model call per channel over data we already hold (that
-// channel's title, language, description and recent videos, its own watched competitors' outliers, shared trend titles, our learning
-// notes). It browses nothing and fetches nothing except, at most, the channel's description (read only, quota guarded, failure is
-// not fatal). The reply is parsed as data and each idea goes through the normal ideas door as 'proposed' for that channel. Nothing
+// The idea researcher (Phase 6.4), once per CONNECTED channel: a small capped model call picks search phrases (and, the first time, the
+// channel's type), the app gathers YouTube and web evidence for them, and a second capped call writes ideas that cite it. The model has
+// no tools. Its replies are parsed as data and each idea goes through the normal ideas door as 'proposed' for that channel. Nothing
 // here drafts, approves or uploads. One run at a time across the web app and the worker: a database advisory lock.
 
 const LOCK_KEY = 6_040_001; // arbitrary fixed id for "idea research is running"
@@ -24,20 +25,21 @@ interface ChannelRow extends ChannelResearchState {
   language: string;
   description: string;
   descriptionStale: boolean;
-  useTrends: boolean;
+  type: string;
+  ytTopics: string[];
 }
 
 /** The connected channels with their own backlog and hours since their last research, by the database clock. */
 async function connectedChannels(db: Pick<pg.Pool, "query">): Promise<ChannelRow[]> {
-  const { rows } = await db.query<{ id: string; channel_id: string; title: string; default_language: string; description: string; stale: boolean; use_trends: boolean; backlog: string; hours: string | null }>(
-    `select c.id, c.channel_id, c.title, c.default_language, c.description, c.use_trends,
+  const { rows } = await db.query<{ id: string; channel_id: string; title: string; default_language: string; description: string; stale: boolean; channel_type: string; yt_topics: string[]; backlog: string; hours: string | null }>(
+    `select c.id, c.channel_id, c.title, c.default_language, c.description, c.channel_type, c.yt_topics,
             (c.description = '' or c.description_fetched_at is null or c.description_fetched_at < now() - interval '7 days') as stale,
             (select count(*) from ideas i where (i.channel_id = c.channel_id or (i.channel_id is null and i.origin = 'research')) and i.status = 'proposed' and i.created_at > now() - interval '${IDEA_FRESH_DAYS} days')::text as backlog,
             (select (extract(epoch from now() - max(a.at)) / 3600)::text from audit_log a where a.event = 'ideas.researched' and a.detail->>'channelId' = c.channel_id) as hours
        from youtube_channels c where c.status = 'connected' order by c.created_at, c.id`,
   );
   return rows.map((r) => ({
-    id: r.id, channelId: r.channel_id, title: r.title, language: r.default_language, description: r.description, descriptionStale: r.stale, useTrends: r.use_trends,
+    id: r.id, channelId: r.channel_id, title: r.title, language: r.default_language, description: r.description, descriptionStale: r.stale, type: r.channel_type, ytTopics: r.yt_topics,
     backlog: Number(r.backlog), hoursSinceResearch: r.hours === null ? null : Number(r.hours),
   }));
 }
@@ -54,18 +56,18 @@ export async function researchState(db: Pick<pg.Pool, "query">, istDate: string)
 }
 
 async function context(db: pg.Pool, now: Date, ch: ChannelRow) {
-  const [known, own, recent, vids, trends, shorts] = await Promise.all([
+  const [known, own, recent, vids, shorts] = await Promise.all([
     db.query<{ topic: string }>("select topic from (select topic, created_at from ideas union all select topic, created_at from videos) t order by created_at desc"),
     db.query<{ topic: string }>("select topic from (select topic, created_at from ideas where channel_id = $1 union all select topic, created_at from videos where channel_id = $1) t order by created_at desc", [ch.channelId]),
     db.query<{ topic: string }>("select topic from videos where channel_id = $1 order by created_at desc limit 20", [ch.channelId]),
     db.query<{ video_id: string; competitor_id: string; title: string; published_at: Date | null; views: string }>("select video_id, competitor_id, title, published_at, views::text from research_videos where owner_channel_id = $1", [ch.channelId]),
-    db.query<{ topic: string; url: string }>("select topic, url from research_trends where $1 order by signal desc limit 15", [ch.useTrends]),
     loadInsightShorts(db),
   ]);
   const seen = new Set<string>();
-  const outliers = findOutliers(vids.rows.map((r) => ({ videoId: r.video_id, competitorId: r.competitor_id, title: r.title, publishedAt: r.published_at, views: Number(r.views) })), now)
-    .filter((o) => !seen.has(o.title) && !!seen.add(o.title));
-  return { known: known.rows.map((r) => r.topic), own: own.rows.map((r) => r.topic), recent: recent.rows.map((r) => r.topic), outliers, trends: trends.rows, notes: learningNotes(shorts) };
+  const breakouts: Evidence[] = findOutliers(vids.rows.map((r) => ({ videoId: r.video_id, competitorId: r.competitor_id, title: r.title, publishedAt: r.published_at, views: Number(r.views) })), now)
+    .filter((o) => !seen.has(o.title) && !!seen.add(o.title))
+    .map((o, i) => ({ n: i + 1, kind: "video", phrase: "watched channel", url: `https://www.youtube.com/shorts/${o.videoId}`, title: o.title, views: o.views, subs: null, xMedian: o.xMedian, ageDays: o.ageDays }));
+  return { known: known.rows.map((r) => r.topic), own: own.rows.map((r) => r.topic), recent: recent.rows.map((r) => r.topic), breakouts, notes: learningNotes(shorts) };
 }
 
 export interface ResearchOptions {
@@ -74,7 +76,11 @@ export interface ResearchOptions {
   channelId?: string;
   /** Reads a stale or empty channel description (by channel row id). Failures are ignored: research goes on without it. */
   refreshDescription?: (rowId: string) => Promise<unknown>;
+  /** The YouTube and web sources for one channel. Without it only watched channels' breakout videos are evidence. */
+  evidence?: (ch: { id: string; language: string; type: string }) => EvidenceDeps;
 }
+
+const NO_SOURCES: EvidenceDeps = { youtube: async () => ({ ok: true, videos: [] }), web: async () => [], quotaLeft: async () => Number.MAX_SAFE_INTEGER };
 
 /**
  * Never throws for "no model", "unpriced", "spend limit" or "already running": it returns a message with added = 0 (the scheduler logs it as ok).
@@ -82,6 +88,7 @@ export interface ResearchOptions {
  */
 export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By, opts: ResearchOptions = {}): Promise<ResearchResult> {
   const now = opts.now ?? new Date();
+  const sessionId = by.kind === "session" ? by.sessionId : null;
   const none = (message: string): ResearchResult => ({ added: 0, costMicroUsd: 0, message });
   const lock = await db.connect();
   let unlocked = false;
@@ -96,7 +103,22 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
     let done = 0;
     let stopped = "";
     let capHit = false;
+    const problems = new Set<string>();
+    /** null: this channel's period was already started. A refusal ends the run. */
+    const ask = async (prompt: string, period: string, maxUsd: number): Promise<{ text: string; spent: number; overCap: boolean } | null> => {
+      try {
+        const out = await model.run({ kind: "research", period, maxUsd, prompt });
+        const spent = micro(Number.isFinite(out.costUsd) && out.costUsd > 0 ? out.costUsd : 0);
+        const overCap = spent > micro(maxUsd);
+        return { text: overCap ? "" : out.text, spent, overCap };
+      } catch (e) {
+        if (!(e instanceof ModelUnavailable)) throw e;
+        if (!/already started/.test(e.message)) stopped = e.message;
+        return null;
+      }
+    };
     for (let ch of picked) {
+      if (stopped) break;
       if (opts.refreshDescription && ch.descriptionStale) {
         try {
           await opts.refreshDescription(ch.id);
@@ -106,29 +128,44 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
         }
       }
       const c = await context(db, now, ch);
+      if (!ch.type && !ch.description && ch.ytTopics.length === 0 && c.recent.length === 0) {
+        problems.add(`set the channel type for ${ch.title || ch.channelId}: there is nothing to learn it from`);
+        continue;
+      }
       const others = all.filter((o) => o.id !== ch.id);
       // One attempt per channel and period: the counter makes the period new after each audited run, so a second run the same day pays
       // again, but a run that started and never finished is not repeated (the model door refuses the same period).
       const { rows } = await db.query<{ n: string }>("select count(*)::text as n from audit_log where event = 'ideas.researched' and detail->>'channelId' = $1 and at >= $2::date", [ch.channelId, day]);
       const period = `${day}.${Number(rows[0]!.n) + 1}.${ch.channelId}`;
-      let out: { text: string; costUsd: number };
-      try {
-        out = await model.run({
-          kind: "research", period, maxUsd: RESEARCH_CAP_USD,
-          prompt: researchPrompt({ channel: { title: ch.title, language: channelLang(ch.language), description: ch.description }, existing: [...new Set([...c.own, ...c.known])], others, recentTitles: c.recent, notes: c.notes, outliers: c.outliers, trends: c.trends }),
-        });
-      } catch (e) {
-        if (!(e instanceof ModelUnavailable)) throw e;
-        if (/already started/.test(e.message)) continue; // this channel and period only
-        stopped = e.message;
-        break;
-      }
-      const spent = micro(Number.isFinite(out.costUsd) && out.costUsd > 0 ? out.costUsd : 0);
-      const overCap = spent > micro(RESEARCH_CAP_USD);
-      const ideas = overCap ? [] : parseResearchIdeas(out.text, c.known, c.trends.map((t) => t.url));
+      const language = channelLang(ch.language);
+      const seeds = await ask(seedsPrompt({ title: ch.title, description: ch.description, language, recentTitles: c.recent, ytTopics: ch.ytTopics, breakoutTitles: c.breakouts.map((b) => b.title), knownType: ch.type }), `${period}.seeds`, SEEDS_CAP_USD);
+      if (!seeds) continue;
+      const { type: found, phrases } = parseSeeds(seeds.text);
+      const type = ch.type || found;
+      if (!ch.type && found) await setChannelType(db, ch.id, found, "auto", sessionId);
+      const gathered = await collectEvidence(opts.evidence?.({ id: ch.id, language: ch.language, type }) ?? NO_SOURCES, phrases, c.breakouts, now, type);
+      for (const p of gathered.problems) problems.add(p);
+      let spent = seeds.spent;
+      let overCap = seeds.overCap;
       let n = 0;
-      for (const i of ideas.slice(0, MAX_IDEAS_PER_RUN)) if ((await addResearchIdea(db, i, by.kind === "session" ? by.sessionId : null, i.general && others.length ? null : ch.channelId)).ok) n++;
-      await recordAudit(db, "ideas.researched", { by: by.kind, sessionId: by.kind === "session" ? by.sessionId : null, channelId: ch.channelId, added: n, costMicroUsd: spent, overCap });
+      if (gathered.evidence.length === 0) problems.add("found no videos or pages to work from, so no ideas were written");
+      else {
+        const out = await ask(
+          researchPrompt({ channel: { title: ch.title, language, description: ch.description, type }, existing: [...new Set([...c.own, ...c.known])], others, recentTitles: c.recent, notes: c.notes, evidence: gathered.evidence }),
+          period, RESEARCH_CAP_USD,
+        );
+        if (out) {
+          spent += out.spent;
+          overCap ||= out.overCap;
+          for (const i of parseResearchIdeas(out.text, c.known, gathered.evidence, type)) {
+            const r = await addResearchIdea(db, i, sessionId, i.general && others.length ? null : ch.channelId);
+            if (!r.ok) continue;
+            await saveIdeaProof(db, r.id, i);
+            n++;
+          }
+        }
+      }
+      await recordAudit(db, "ideas.researched", { by: by.kind, sessionId, channelId: ch.channelId, added: n, costMicroUsd: spent, overCap });
       capHit ||= overCap;
       added += n;
       cost += spent;
@@ -136,7 +173,7 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
     }
     if (done === 0 && stopped) return none(`skipped: ${stopped}`);
     const base = `${added} idea${added === 1 ? "" : "s"} added across ${done} channel${done === 1 ? "" : "s"}`;
-    const notes = [capHit && "a model call cost more than the cap, so its ideas were dropped", stopped && `stopped: ${stopped}`].filter(Boolean);
+    const notes = [capHit && "a model call cost more than the cap, so its reply was dropped", stopped && `stopped: ${stopped}`, ...problems].filter(Boolean);
     return { added, costMicroUsd: cost, message: notes.length ? `${base}; ${notes.join("; ")}` : base };
   } finally {
     unlocked = await lock.query("select pg_advisory_unlock($1)", [LOCK_KEY]).then(() => true, () => false);
