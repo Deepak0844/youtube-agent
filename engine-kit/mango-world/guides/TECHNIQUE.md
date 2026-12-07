@@ -99,6 +99,7 @@ When the topic is one of these, show it with the ready piece, never with your ow
 ## Before the owner sees it
 
 Check every item on your stills and contact sheets; fix before you stop:
+- Realism check ("Slightly real, in every film"), on a still of each shot: no faceted blobs where grass, cloth, fruit or smoke should be; no pipe, wire or rail ends in mid-air; no flat strip for water and no thick rain sticks; at least 5 small details you can see; no hero in a film about a thing (a person only where "A film about a thing" allows one); every repeated part has its real count; drops cling to surfaces. Fix each failure, then look again once.
 - A ready cut-open piece is used where one fits; none of its parts is drawn again.
 - The first shot shows the simplest, smallest version, so that each later fix visibly changes it.
 - The picture shows what the words say at that moment. When the words say water is gone, a tap is dry or something broke, that is what is seen: nothing on screen still shows it working.
@@ -109,7 +110,7 @@ Check every item on your stills and contact sheets; fix before you stop:
 - No vehicle or large thing stands in front of a person: move the person aside before it arrives.
 - An animal stays off roads where vehicles run and never walks through walls or people.
 - Water, soil and rock are not shown as beads, balls or marbles.
-- No stretch longer than about 6 seconds shows only pipe or machine.
+- No stretch longer than about 6 seconds shows only pipe or machine (a film about a thing is the exception: its parts are the picture, but change the camera or the part shown at least every 3 seconds).
 
 ## 3. One timeline drives everything
 
@@ -151,7 +152,7 @@ Write an original score from the cue map in `mix.py` with numpy and `core.audio.
 - Fill the tall frame: the subject large, in the middle band; captions above, never over a face or the subject.
 - Never leave seconds where nothing happens. Show a thing when the narration names it, not later.
 - When a cover closes, hide the inside parts, so nothing shows through it.
-- Every part on screen is named by the narration or a label, or explained by what it does. Otherwise remove it.
+- Every part on screen is named by the narration or a label, or explained by what it does. Otherwise remove it. (Seams, bolts, scuffs, rims and clamps are texture on a named part, not extra parts.)
 - A close view keeps whole parts and people in frame.
 - Look for parts or feet that float, sink or pass through each other, and for flickering faces in the same place.
 - Speed: every frame is drawn once. A place takes about a third of a second a frame and a 60 s film has 1440 frames. A film predicted to take over 40 minutes is stopped. Make everything in `build`, never new shapes or materials in `update`; reuse a geometry and a material for repeated parts (`new THREE.Mesh(first.geometry, first.material)`), keep counts low where no one looks, and avoid very many see-through layers.
@@ -190,14 +191,58 @@ Ready made: never shape an animal yourself; use these. `a = await kit.animal(nam
 - Moods: `calm` (ears relaxed, tail hangs), `happy` (ears up, tail wags), `alarmed` (head up, ears forward, eyes wide).
 - No milking, patting, riding or rope.
 
+### Slightly real, in every film
+
+Whatever the topic (a machine, a street, a river, a kitchen, a story), keep the library's rounded world but make what you build in code slightly real, never toy blocks. Apply it to every part, prop, place feature and effect you draw yourself; a library object stays as it is.
+
+**Shapes and parts**
+- Real proportions and real parts, built from several shapes: a motor is a casing with fins, a terminal box and a cable; a pipe has collars, clamps and bends; a window has a frame, a sill and a latch. Never a plain box with a name.
+- Every part has a visible function and sits where a maker would put it. Round bodies take a profile (a lip, a ring, a slightly uneven wall): `kit.cyl` with `r2` for a taper, or `new THREE.LatheGeometry(points)` added with `kit.link`; organic things are slightly uneven, not perfect spheres.
+- Real counts, never a token few: a coil, radiator, winding, fence, stair, roof tile, wheel spoke, cable bundle or fin stack has the number of turns, rungs or strands the real one has. Build them from one reused shape in a loop (the speed rule) and show the whole set.
+
+**Materials and colour**
+- Real materials from `kit.mat`: painted steel `{ rough: 0.35, metal: 0.4 }`, bare metal and copper `{ rough: 0.25, metal: 0.8 }`, rubber `{ rough: 0.9 }`, plastic `{ rough: 0.5 }`, glass with `alpha` about 0.35, rough clay or stone, cotton and wood `{ rough: 0.8 to 0.95 }`.
+- Never one flat colour on a whole part: use two or three materials (body, trim, fixings). Colours are a touch less saturated, slightly varied between neighbouring parts, and never bright primary colours on props; the cartoon colours stay for the backdrop. Surfaces are never perfectly smooth (`rough` 0.3 to 0.9, below 0.1 only for water and glass).
+
+**Detail**
+- Every shot shows at least 5 small details you can see on a phone (each at least 1.5% of the frame height): seams, bolt heads, label plates with ruled lines, clamps, cable clips, hinges, rims, chips, scuffs, vents, rails, stalks, hems. Edges get a small bevel. Objects show a little wear. One thing in each shot is slightly out of line (a tilted label, a half-open lid) so it does not look placed by a ruler. Keep the picture readable: 5 to 12 small details in a shot (at least 5; more than 12 starts to compete with the subject).
+- Props are recognisable: a bottle has a shoulder, a neck ring and a label; fruit has a stalk and is slightly uneven; a container has rims, a handle and a lid knob. Real sizes: a bottle is 25 cm, a tomato 7 cm, a door 2 m.
+
+**Light and effects**
+- Use the place's own light (`kit.place` brings it; make no main lights of your own). Put a soft dark contact disc under everything that stands on a surface. A small light only where something really glows (a fridge's inside light).
+- Water drops cling to a surface or fall in a line, never hang in the air. A steady plume of steam, smoke or cloud uses `kit.smoke`; a few drifting puffs of vapour, dust and heat are small, soft, smooth balls (`kit.ball(..., { sub: 3 })` or smoother, `alpha` 0.2 to 0.3, about 12 on screen at most) that drift off the source and never cover the part being named.
+- Glow and see-through are allowed for these only: glass (`alpha` about 0.35), vapour puffs, a thin heat or cold layer with a little `glow`, and a small light where something really glows.
+- Heat and cold on a surface is a thin tinted layer just wider than it with round ends, or a colour change of its own material, never a square glassy sleeve or a rainbow gradient. Flow arrows are thin flat chevrons lying on the path and following its bends, never cones.
+- Cords and ropes are smooth tubes along a gentle curve or helix of points (a twist shows as the path, not as the tube's sides), never spiky; wires bend in curves, are held by clips and run into something. Cloth and soft things use a smooth surface (`sub` 3 or more) with a few long folds, never flat facets or one blob.
+
+**Nature, ground and water**
+- A ground edge is turf: thin grass blades over a dark root-bound topsoil layer with fine branching roots, never a row of faceted green blobs. Grass, bushes and crops are many thin blades or small leaves in clumps, built as one `THREE.InstancedMesh` (or a few merged meshes), never one mesh per blade, and kept under about 2,000 blades and 200 roots in all, fewer where far from the camera (the speed rule); use the library's trees and plants (`neem`, `bush`, `coconut`, `banana`, `palm-small`, `grass-patch`) and build in code only what it lacks (blades on a ground edge, roots, small props); a tree you must build has a tapering trunk and layered leaf clusters; rocks and pebbles are uneven and different sizes.
+- A cut-open soil or rock face has texture, stones of several sizes and layers; water in soil only darkens it as one soft irregular stain, never drops floating inside, discs or rods (water held in rock still uses `kit.cracks`, as above).
+- Rain is many fine thin streaks, never thick sticks. Falling water is round drops that splash where they land and leave a wet sheen.
+- A river, stream or puddle has a rippled surface with a darker centre, white foam along the edges, pebbles on the banks and a visible width (at least a third of the frame height when it is the subject); never a flat strip. Waves, steam, smoke and clouds are soft layered shapes, never flat discs.
+
+**Connected, never loose**
+- Anything that is one path (pipes, wires, rails, a road, a river, a belt, a rope) is unbroken: every end meets a fitting, a part's inlet or outlet, a wall with a collar, or a clear edge. Nothing ends in mid-air. Draw each segment between two points with the end of one equal to the start of the next, and check the whole path in one still before you stop.
+
+*Examples of the rules:* a fridge's evaporator is 8 to 12 stacked runs on a plate and its condenser 12 to 16 turns with cross wires, joined compressor, condenser, drier, capillary, evaporator, back to the compressor; a clay pot is terracotta with a throwing ring and a chipped rim; a wet cloth is muted blue-grey cotton, darker where wet; a back panel is ribbed grey steel with a seam and screws, not a flat rectangle.
+
+### A film about a thing
+
+When the topic is a thing or machine (fridge, clock, pump), the thing and its parts are the picture. No hero. A person only where the story needs one (a hand pump needs a person to work its handle) or one shot needs scale. A plain `place` round it; a cut-open engine still stands on the library's `workshop`.
+- The thing fills at least two thirds of the frame height in every shot. Open it out or cut it open so the real inner parts show; a library `fridge` or other object is only the outside.
+- A ready cut-open piece (`kit.waterHome`, `kit.computer`, `kit.engine`, above) is still used for its topic and none of its parts is redrawn. For a thing the library has no piece for, build each part as itself, from several shapes, as the section above says, and show the biggest or most important part (for a fridge, the compressor) large in at least one sample frame.
+- Give each part its own colour from `kit.mat`, so neighbours never merge. Label each part with a short `TEXTS` label as the narration names it, and show what moves or flows (a heat colour on the pipe, moving dots or arrows along it).
+- Show the parts one at a time in the order of the chain, then pull back to the whole thing working. Use `kit.look` close-ups on a part while it is explained.
+- The "at most 2" below counts separate machines or tools you add to a story; it does not limit the parts of the thing the film is about.
+
 ### A thing we do not have
 
 Only when the story needs it and `ref/world/catalog.json` has nothing close, and only for a machine or a tool. Never an animal, a person or a whole place this way. At most 2 in a film. Objects of group `mine` in the catalogue are the owner's own: `kit.add` them like any other.
 
-Build it in your film from the kit's shapes, in `build`: put its parts in one `kit.link(new THREE.Group())`, standing on z = 0, facing -Y, in metres, and move the group in `update`.
+Build it in your film from the kit's shapes (or plain three.js geometry added with `kit.link`), in `build`: put its parts in one `kit.link(new THREE.Group())`, standing on z = 0, facing -Y, in metres, and move the group in `update`.
 
-- Colours from `kit.mat` only: no glow, nothing see-through, no pictures or patterns.
-- Solid, rounded, chunky and colourful, like the library.
+- Colours from `kit.mat` only, no pictures or patterns. No glow and nothing see-through, except where "Slightly real, in every film" allows it (glass, vapour, a thin heat or cold layer, a small light).
+- Solid and rounded like the library; slightly real as "Slightly real, in every film" says (muted, with real materials), not bright toy blocks.
 - Look at it beside a person in a still before you use it in the film. Fix what is wrong once.
 
 ## 11. Assets, credits and fonts
