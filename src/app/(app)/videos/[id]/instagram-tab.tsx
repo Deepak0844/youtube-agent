@@ -8,6 +8,7 @@ import { getPool } from "@/server/db/pool";
 import { loadSeoTab } from "@/server/db/seo";
 import type { VideoPage } from "@/server/db/video-page";
 import { InstagramPostPanel } from "./instagram-post-panel";
+import { InstagramTextForm } from "./instagram-text-form";
 import { ReelCover } from "./reel-cover";
 import { CopyField, WriteTitlesForm } from "./titles-forms";
 
@@ -46,6 +47,8 @@ export async function InstagramTabPanel({ p }: { p: VideoPage }) {
           <H>Caption</H>
           <p data-testid="instagram-caption" lang={lang} className="m-0 max-w-[68ch] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{instagramFull(ig)}</p>
           <div><CopyField value={instagramFull(ig)} label="Copy Instagram caption" text="Copy all" /></div>
+          {/* keyed by the text, so a Regenerate refills the boxes */}
+          <InstagramTextForm key={instagramFull(ig)} videoId={p.head.id} title={ig.title} caption={ig.caption} hashtags={ig.hashtags.join(" ")} lang={lang} />
 
           {ig.altText ? (
             <>

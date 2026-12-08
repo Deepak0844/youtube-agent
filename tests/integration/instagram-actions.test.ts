@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sha256Hex } from "@/server/core/content-hash";
-import { listPostsForVideo, queueInstagramPost, saveReelCover, REEL_COVER_PATH } from "@/server/db/instagram-posts";
+import { listPostsForVideo, claimPost, queueInstagramPost, saveInstagramText, saveReelCover, REEL_COVER_PATH } from "@/server/db/instagram-posts";
 import { addContent } from "@/server/db/videos";
 import { withTestDb, type TestDb } from "../support/db";
 
@@ -101,5 +101,39 @@ describe("queueing an Instagram post from the tab", () => {
     await q(v, await account());
     const list = await listPostsForVideo(db.pool, v);
     expect(list).toEqual([expect.objectContaining({ username: "abc", state: "scheduled", kind: "now", permalink: null, reason: null })]);
+  });
+});
+
+describe("saveInstagramText", () => {
+  const edit = { title: " My title ", caption: "Line one\r\nLine two", hashtags: "sea, #tunnel  roads" };
+  const stored = "My title\n\nLine one\nLine two\n\n#sea #tunnel #roads";
+  const captions = async () => (await db.pool.query("select caption from instagram_posts")).rows.map((r) => r.caption);
+
+  it("saves a new text version and gives the waiting post the new caption", async () => {
+    const v = await short();
+    await q(v, await account(), { when: "2026-12-05T18:00" });
+    expect(await saveInstagramText(db.pool, v, edit)).toEqual({ ok: true, waiting: 1 });
+    expect(await captions()).toEqual([stored]);
+    const rows = (await db.pool.query("select body from video_content where video_id = $1 and kind = 'titles' order by version", [v])).rows;
+    expect(rows).toHaveLength(2);
+    expect(rows[1].body).toMatchObject({ description: "d", instagram: { title: "My title", hashtags: ["#sea", "#tunnel", "#roads"] } });
+  });
+  it("a post that already started keeps its caption, and a claim returns the caption as it is then", async () => {
+    const v = await short();
+    await q(v, await account());
+    const id = (await db.pool.query("select id from instagram_posts")).rows[0].id as string;
+    await db.pool.query("update instagram_posts set caption = 'newest' where id = $1", [id]);
+    expect(await claimPost(db.pool, id)).toMatchObject({ caption: "newest" });
+    expect(await saveInstagramText(db.pool, v, edit)).toEqual({ ok: true, waiting: 0 });
+    expect(await captions()).toEqual(["newest"]);
+  });
+  it("refuses an empty or too long text and writes nothing", async () => {
+    const v = await short();
+    expect(await saveInstagramText(db.pool, v, { ...edit, title: " " })).toMatchObject({ ok: false });
+    expect(await saveInstagramText(db.pool, v, { ...edit, title: "a\nb" })).toMatchObject({ ok: false });
+    expect(await saveInstagramText(db.pool, v, { ...edit, caption: "x".repeat(2200) })).toMatchObject({ ok: false });
+    expect(await saveInstagramText(db.pool, v, { ...edit, hashtags: Array.from({ length: 31 }, (_, i) => `t${i}`).join(" ") })).toMatchObject({ ok: false });
+    expect(await saveInstagramText(db.pool, await short({ ig: false }), edit)).toEqual({ ok: false, error: "Write the Instagram text first." });
+    expect((await db.pool.query("select count(*)::int as n from video_content where video_id = $1 and kind = 'titles'", [v])).rows[0].n).toBe(1);
   });
 });

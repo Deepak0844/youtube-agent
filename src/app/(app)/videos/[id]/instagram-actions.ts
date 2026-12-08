@@ -5,7 +5,7 @@ import { assertActionOrigin } from "@/lib/auth/action-origin";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { istInputToDate, scheduleProblem } from "@/server/core/instagram-rules";
 import { BAD_FORM, parseIdForm } from "@/server/core/queue-input";
-import { cancelPost, queueInstagramPost, reschedulePost, saveReelCover } from "@/server/db/instagram-posts";
+import { cancelPost, queueInstagramPost, reschedulePost, saveInstagramText, saveReelCover } from "@/server/db/instagram-posts";
 import { getPool } from "@/server/db/pool";
 import { storageRoot } from "@/server/storage/paths";
 
@@ -74,4 +74,17 @@ export async function saveReelCoverAction(_prev: IgState, form: FormData): Promi
   const r = await saveReelCover(storageRoot(), id.value, Buffer.from(await file.arrayBuffer()));
   refresh();
   return r.ok ? { ok: true, message: "Cover saved. Posts from now on use it." } : { ok: false, message: r.error };
+}
+
+export async function saveInstagramTextAction(_prev: IgState, form: FormData): Promise<IgState> {
+  await requireOwner();
+  const bad = await assertActionOrigin();
+  if (bad) return { ok: false, message: bad };
+  const id = parseIdForm(form, "videoId");
+  const [title, caption, hashtags] = ["title", "caption", "hashtags"].map((k) => form.get(k));
+  if (!id.ok || typeof title !== "string" || typeof caption !== "string" || typeof hashtags !== "string") return { ok: false, message: BAD_FORM };
+  const r = await saveInstagramText(getPool(), id.value, { title, caption, hashtags });
+  refresh();
+  if (!r.ok) return { ok: false, message: r.error };
+  return { ok: true, message: r.waiting ? "Saved. The waiting post uses the new text." : "Saved." };
 }

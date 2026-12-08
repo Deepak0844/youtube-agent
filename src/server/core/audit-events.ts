@@ -25,6 +25,7 @@ export const AUDIT_EVENTS = {
   "instagram.confirmed": "The owner confirmed an Instagram account for posting",
   "instagram.disconnected": "An Instagram account was disconnected",
   "instagram.post_queued": "An Instagram post was queued",
+  "instagram.text_edited": "The owner edited a Reel's Instagram text",
   "instagram.post_cancelled": "An Instagram post was cancelled",
   "youtube.channel_connected": "A YouTube channel was connected (detail: channel id, status, old and new Google account ids; never a token or code)",
   "youtube.channel_confirmed": "The owner confirmed a connected channel is theirs (detail: channel id, session id)",
