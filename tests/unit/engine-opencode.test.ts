@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findOpenCode, openCodeArgs, openCodeConfig, openCodeEnv, type OpenCodeProgram } from "@/server/engine/opencode";
+import { findOpenCode, listOpenCodeModels, openCodeArgs, openCodeConfig, openCodeEnv, sawColours, twoColourPng, type OpenCodeProgram } from "@/server/engine/opencode";
 
 // The locked OpenCode setup (ADR 0016): every rule here was probed on OpenCode 2.4.1 (2026-12-08).
 
@@ -74,5 +74,22 @@ describe("findOpenCode", () => {
     await place(path.join(home, "old", "opencode"));
     expect(await find({ platform: "linux", pathEnv: path.join(home, "old") })).toBeNull();
     expect(await find({ platform: "linux", pathEnv: path.join(home, "nothing") })).toBeNull();
+  });
+});
+
+describe("picture check", () => {
+  it("passes only the answer that names both halves", () => {
+    expect(sawColours("LEFT=green RIGHT=yellow", "green", "yellow")).toBe(true);
+    expect(sawColours("Sure. left = Green, right = YELLOW.", "green", "yellow")).toBe(true);
+    for (const wrong of ["CANNOT SEE", "LEFT=yellow RIGHT=green", "LEFT=green RIGHT=blue", ""]) expect(sawColours(wrong, "green", "yellow"), wrong).toBe(false);
+  });
+  it("draws a PNG", () => {
+    expect(twoColourPng("red", "blue").subarray(1, 4).toString()).toBe("PNG");
+  });
+});
+
+describe("listOpenCodeModels", () => {
+  it("keeps only model ids", async () => {
+    expect(await listOpenCodeModels(program, async () => "opencode/big-pickle\n\nError: nope\nopencode/mimo-v2.6-flash-free\n")).toEqual(["opencode/big-pickle", "opencode/mimo-v2.6-flash-free"]);
   });
 });

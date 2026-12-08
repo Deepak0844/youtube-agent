@@ -5,7 +5,9 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { getPool } from "@/server/db/pool";
 import { ENGINE_NUMBER_FIELDS } from "@/server/core/engine-numbers";
 import { hostPortOf, isVoiceField } from "@/server/core/voice-endpoints";
-import { loadLocalServices, loadVoiceServers, saveEngineNumbers, saveEngineSwitch, saveLocalServices, saveSystemSettings, saveUploadSwitches } from "@/server/db/system-settings";
+import { homedir } from "node:os";
+import { checkPictures, findOpenCode } from "@/server/engine/opencode";
+import { loadFilmEngine, saveFilmEngine, savePictureCheck, loadLocalServices, loadVoiceServers, saveEngineNumbers, saveEngineSwitch, saveLocalServices, saveSystemSettings, saveUploadSwitches } from "@/server/db/system-settings";
 
 export interface FormState {
   ok?: boolean;
@@ -45,6 +47,35 @@ export async function saveEngineSwitchAction(_prev: FormState, form: FormData): 
   const r = await saveEngineSwitch(getPool(), form.get("engine") === "on", model === "opus" ? "opus" : "sonnet", typeof limit === "string" && /^\d{1,5}$/.test(limit.trim()) ? Number(limit) : Number.NaN);
   if (r.ok) revalidatePath("/settings/system");
   return r.ok ? { ok: true } : { error: r.error };
+}
+
+// Owner session only. Which engine and model each film step uses.
+export async function saveFilmEngineAction(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireOwner();
+  const get = (k: string) => text(form.get(k), 500)?.trim() ?? "";
+  const r = await saveFilmEngine(getPool(), { researchRunner: get("research_runner") as "opencode", buildRunner: get("build_runner") as "opencode", researchModel: get("research_model"), buildModel: get("build_model"), path: get("path") });
+  if (r.ok) revalidatePath("/settings/system");
+  return r.ok ? { ok: true } : { error: r.error };
+}
+
+// Owner session only. One short free run that shows a model a two-colour picture.
+export async function checkPicturesAction(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireOwner();
+  const model = text(form.get("model"), 130) ?? "";
+  const { path } = await loadFilmEngine(getPool());
+  const program = await findOpenCode({ override: path, platform: process.platform, home: homedir(), pathEnv: process.env.PATH ?? "" });
+  if (!program) return { error: "OpenCode was not found." };
+  let sees: boolean | null;
+  try {
+    sees = await checkPictures(program, model);
+  } catch {
+    return { error: "The check could not run." };
+  }
+  if (sees === null) return { error: `${model} gave no answer (busy, over its free limit or unavailable). Try again later.` };
+  const r = await savePictureCheck(getPool(), model, sees);
+  if (!r.ok) return { error: r.error };
+  revalidatePath("/settings/system");
+  return sees ? { ok: true } : { error: `${model} cannot see pictures, so it cannot draw a film.` };
 }
 
 export async function saveCutoverAction(_prev: FormState, form: FormData): Promise<FormState> {

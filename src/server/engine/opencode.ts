@@ -1,9 +1,12 @@
-import { execFile } from "node:child_process";
-import { access, readdir } from "node:fs/promises";
+import { execFile, spawn } from "node:child_process";
+import { access, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { OC_MODEL } from "@/server/core/settings-registry";
 import type { McpServerSpec } from "./mcp/host";
+import { createOpenCodeReader } from "./opencode-stream";
 
 // OpenCode as the second film engine (ADR 0016). The lock is the same as Claude Code's: only the run's work folder, no shell,
 // no web, only the app's tools. All of it was probed on 2.4.1 (2026-12-08):
@@ -20,7 +23,7 @@ const exec: Runner = (bin, args) =>
 
 const rule = (effect: "allow" | "deny", action: string, resource = "*") => ({ action, resource, effect });
 
-export function openCodeConfig(o: { maxTurns: number; server: McpServerSpec }): Record<string, unknown> {
+export function openCodeConfig(o: { maxTurns: number; server?: McpServerSpec }): Record<string, unknown> {
   // The last matching rule wins. Inside paths are matched relative to work/, so the `/*` and `?:*` denies only reach outside.
   const permissions = [
     rule("deny", "*"),
@@ -31,7 +34,7 @@ export function openCodeConfig(o: { maxTurns: number; server: McpServerSpec }): 
   ];
   return {
     agents: { film: { description: "Locked film run", mode: "primary", steps: o.maxTurns, permissions } },
-    mcp: { servers: { engine: { type: "local", command: [o.server.command, ...o.server.args], environment: o.server.env, codemode: false } } },
+    ...(o.server && { mcp: { servers: { engine: { type: "local", command: [o.server.command, ...o.server.args], environment: o.server.env, codemode: false } } } }),
   };
 }
 
@@ -90,4 +93,74 @@ export async function findOpenCode(o: { override: string; platform: NodeJS.Platf
     } catch { /* not there, or not runnable */ }
   }
   return null;
+}
+
+/** The models OpenCode offers right now (free ones, and those of any account it is signed in to). */
+export async function listOpenCodeModels(program: OpenCodeProgram, run: Runner = exec): Promise<string[]> {
+  return (await run(program.bin, ["--standalone", "models"])).split("\n").map((l) => l.trim()).filter((l) => OC_MODEL.test(l));
+}
+
+const COLOURS = { red: [255, 0, 0], green: [0, 160, 0], blue: [0, 0, 255], yellow: [255, 230, 0] } as const;
+export type Colour = keyof typeof COLOURS;
+
+export function twoColourPng(left: Colour, right: Colour): Buffer {
+  const side = 128;
+  const row = Buffer.from([0, ...Array.from({ length: side }, (_, x) => COLOURS[x < side / 2 ? left : right]).flat()]);
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(side, 0);
+  head.writeUInt32BE(side, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: side }, () => row)))), chunk("IEND", Buffer.alloc(0))]);
+}
+
+export const sawColours = (answer: string, left: Colour, right: Colour): boolean =>
+  new RegExp(`LEFT\\s*=\\s*${left}\\b`, "i").test(answer) && new RegExp(`RIGHT\\s*=\\s*${right}\\b`, "i").test(answer);
+
+/**
+ * Whether a model can see a picture it opens: one locked run on a two-colour picture, with colours picked afresh so a guess
+ * does not pass. null: no answer came (limit, unavailable model, no network), so nothing is known.
+ */
+export async function checkPictures(program: OpenCodeProgram, model: string, base: Record<string, string | undefined> = process.env): Promise<boolean | null> {
+  const names = Object.keys(COLOURS) as Colour[];
+  const left = names[Math.floor(Math.random() * names.length)]!;
+  const others = names.filter((c) => c !== left);
+  const right = others[Math.floor(Math.random() * others.length)]!;
+  const dir = await mkdtemp(path.join(tmpdir(), "eng-oc-check-"));
+  try {
+    const [workDir, homeDir, configDir] = ["work", "home", "config"].map((d) => path.join(dir, d)) as [string, string, string];
+    for (const d of [workDir, homeDir, configDir]) await mkdir(d);
+    await writeFile(path.join(workDir, "picture.png"), twoColourPng(left, right));
+    const env = openCodeEnv({ base, program, homeDir, configDir, config: openCodeConfig({ maxTurns: 4 }) });
+    const reader = createOpenCodeReader();
+    await new Promise<void>((resolve) => {
+      const child = spawn(program.bin, openCodeArgs({ model, sessionId: null }), { cwd: workDir, env: env as NodeJS.ProcessEnv, shell: false, stdio: ["pipe", "pipe", "ignore"] });
+      let buf = "";
+      const timer = setTimeout(() => child.kill("SIGKILL"), 90_000);
+      child.stdout.on("data", (c: Buffer) => {
+        buf += c.toString("utf8");
+        const lines = buf.split("\n");
+        buf = lines.pop()!;
+        for (const l of lines) reader.push(l);
+      });
+      child.on("error", () => undefined);
+      child.on("close", () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      child.stdin.on("error", () => undefined);
+      child.stdin.end("Open picture.png with the read tool. It has two halves of one colour each (red, green, blue or yellow). Answer exactly: LEFT=<colour> RIGHT=<colour>. If you cannot see the picture, answer CANNOT SEE.");
+    });
+    const { text, error } = reader.state();
+    return error || !text ? null : sawColours(text, left, right);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }

@@ -1,10 +1,12 @@
+import { homedir } from "node:os";
 import { Suspense } from "react";
+import { findOpenCode, listOpenCodeModels } from "@/server/engine/opencode";
 import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { localServiceBlockers, MAX_LOCAL_SERVICES, ownServiceConfigProblem } from "@/server/core/local-services";
 import { getPool } from "@/server/db/pool";
 import { FX_SOURCES, fxNote } from "@/server/core/fx-rate";
-import { loadEngineModel, loadEngineSwitch, loadFilmStopInr, loadInrAuto, loadInrRate, loadSystemSettings } from "@/server/db/system-settings";
+import { loadEngineModel, loadEngineSwitch, loadFilmEngine, loadFilmStopInr, loadInrAuto, loadInrRate, loadSystemSettings } from "@/server/db/system-settings";
 import { getSystemStatus, type SystemStatus } from "@/server/db/system-status";
 import { engineUsageSummary } from "@/server/db/engine-runs";
 import { Pill } from "@/ui/primitives/pill";
@@ -12,6 +14,7 @@ import { EngineNumbersSection } from "./engine-numbers-section";
 import { RateForm } from "./rate-form";
 import { RunNowForms } from "./run-now";
 import { BackupSection } from "./backup-section";
+import { FilmEngineForm } from "./film-engine-form";
 import { CutoverForm, EngineSwitchForm, KillSwitchForm, LimitsForm, LocalServicesForm } from "./forms";
 
 export const metadata = { title: "System" };
@@ -29,6 +32,14 @@ export default function SystemSettings() {
 async function rateCard(db: ReturnType<typeof getPool>) {
   const { auto, meta } = await loadInrAuto(db);
   return { auto, note: meta ? fxNote(meta) : null, credits: FX_SOURCES.map((s) => s.credit).join("; ") };
+}
+
+/** The saved choice, and what OpenCode itself offers right now. A missing or silent OpenCode never breaks the page. */
+async function openCodeCard(db: ReturnType<typeof getPool>) {
+  const choice = await loadFilmEngine(db);
+  const program = await findOpenCode({ override: choice.path, platform: process.platform, home: homedir(), pathEnv: process.env.PATH ?? "" });
+  const models = program ? await listOpenCodeModels(program).catch(() => []) : [];
+  return { ...choice, program: program && { version: program.version, bin: program.bin }, models };
 }
 
 async function Owned() {
@@ -64,6 +75,11 @@ async function Owned() {
           Off: no new film can start and no film step runs. Nothing is billed by Claude; the limit is counted at list price.
         </p>
         <EngineSwitchForm on={engineOn} model={engineModel} filmLimitInr={filmLimitInr} />
+      </section>
+      <section aria-labelledby="engines-h" className="rounded-card border border-border bg-surface p-pad">
+        <h2 id="engines-h" className="text-title font-semibold">Engine for each step</h2>
+        <p className="mt-1 mb-5 max-w-[60ch] text-body text-muted">Claude Code, or OpenCode with a model you pick. Both run in the same locked film folder.</p>
+        <FilmEngineForm {...await openCodeCard(db)} />
       </section>
       <section aria-labelledby="uploads-h" className="rounded-card border border-border bg-surface p-pad">
         <h2 id="uploads-h" className="text-title font-semibold">Uploads to YouTube</h2>
