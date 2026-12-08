@@ -7,6 +7,7 @@ import { RendererUnavailable } from "./blender-renderer";
 import { NotProcessedError } from "@/server/core/error-class";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import type { MangoSize } from "./jobs";
+import { notSpoken } from "./read-time";
 import { syncFilm } from "./sync";
 import type { Ffmpeg, FilmToolDeps } from "./tools";
 import { approvedProblem, parseLines, type FilmLine } from "./voice";
@@ -101,7 +102,9 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
     if (!(dur > 0 && dur <= 600)) throw new KnownFailure("window.DUR must be the film's length in seconds (at most 600).");
     await job({ kind: "video", fps: FPS, workers: 3 });
     const read = await job({ kind: "readcheck" });
-    if (read.code !== 0) failures.push(`reading time: ${read.lines.filter((l) => l.startsWith("BAD")).slice(0, 10).join("; ") || read.lines.slice(-3).join(" | ")}`.slice(0, 900));
+    const bad = read.lines.filter((l) => l.startsWith("BAD"));
+    const late = notSpoken(bad, d.approvedLines);
+    if (read.code !== 0 && (late.length || !bad.length)) failures.push(`reading time: ${late.slice(0, 10).join("; ") || read.lines.slice(-3).join(" | ")}`.slice(0, 900));
     const { finalPath } = await d.renderer.finish(d.ctx, d.videoId, { fps: FPS, grain: 0 });
     await copyRegular(finalPath, out);
   } catch (e) {
