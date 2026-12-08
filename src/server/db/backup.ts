@@ -155,10 +155,10 @@ export async function backupNow(root: string, now: Date, deps: BackupDeps, opts:
   try {
     const dump = path.join(target, "db.dump");
     await dumpDatabase(dump, deps, exec);
-    // Everything in the storage folder except the backups folder itself.
+    // Everything in the storage folder except the backups folder itself and the film boxes (scratch space of up to 2 GB each).
     const members = (await readdir(root)).filter((n) => n !== BACKUPS_DIR);
     const archive = path.join(target, "storage.tar.gz");
-    if (members.length > 0) await exec("tar", ["-czf", archive, "-C", root, "--", ...members], { PATH: process.env.PATH });
+    if (members.length > 0) await exec("tar", ["-czf", archive, "--exclude=videos/*/box", "-C", root, "--", ...members], { PATH: process.env.PATH });
     const bytes = (await sizeOf(dump)) + (await sizeOf(archive));
     const old = opts.prune === false ? [] : backupsToDelete(await readdir(dir));
     for (const n of old) await rm(path.join(dir, n), { recursive: true, force: true });

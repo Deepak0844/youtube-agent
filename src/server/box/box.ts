@@ -33,8 +33,14 @@ export function createBox(deps: { exec: BoxExec; root: string; mountRoot: string
     return Number(/^(\d+)\s/m.exec(r.output)?.[1] ?? 0) > BOX_LIMITS.folderBytes;
   };
 
+  const onBox = async (args: string[]) => {
+    if ((await docker(args)).code !== 0) throw new Error("The box is not running.");
+  };
+
   return {
     stop,
+    pause: (videoId) => onBox(["pause", boxName(videoId)]),
+    resume: (videoId) => onBox(["unpause", boxName(videoId)]),
     async start(videoId, signal) {
       const name = boxName(videoId);
       const version = (await must(["version", "--format", "{{.Server.Version}}"], signal)).output.trim();

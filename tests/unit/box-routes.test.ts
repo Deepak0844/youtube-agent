@@ -16,6 +16,8 @@ const box: Box = {
   hosts: async () => ["pypi.org"],
   stop: async (id) => { calls.push(`stop ${id}`); },
   sweep: async () => { calls.push("sweep"); },
+  pause: async () => { calls.push("pause"); },
+  resume: async () => { calls.push("resume"); },
 };
 
 let server: Server;
@@ -36,9 +38,11 @@ describe("the render service's box routes", () => {
     await client.start(ID, signal);
     expect(await client.run(ID, "ls", signal)).toEqual({ code: 0, output: "out\n", timedOut: false });
     expect(await client.hosts(ID)).toEqual(["pypi.org"]);
+    await client.pause(ID);
+    await client.resume(ID);
     await client.stop(ID);
     await client.sweep();
-    expect(calls).toEqual([`start ${ID}`, "run ls", `stop ${ID}`, "sweep"]);
+    expect(calls).toEqual([`start ${ID}`, "run ls", "pause", "resume", `stop ${ID}`, "sweep"]);
   });
 
   it("passes the reason a box could not start", async () => {

@@ -61,3 +61,29 @@ describe("the film box on real Docker", () => {
     expect((await docker(["network", "ls", "-q", "--filter", `name=${boxName(ID)}`])).stdout.trim()).toBe("");
   });
 });
+
+describe("freezing the box", () => {
+  const id = "01890000-0000-7000-8000-00000000b0c7";
+  let root = "";
+  afterAll(async () => {
+    await selectBox({}, root).stop(id);
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("stops a background program from changing files until resumed", async () => {
+    root = await realpath(await mkdtemp(path.join(tmpdir(), "boxfz-")));
+    await mkdir(boxDir(root, id), { recursive: true });
+    const box = selectBox({}, root);
+    await box.start(id, signal);
+    await box.run(id, "nohup sh -c 'while :; do date +%N >> tick; sleep 0.05; done' >/dev/null 2>&1 &", signal);
+    await new Promise((r) => setTimeout(r, 500));
+    const size = async () => (await readFile(path.join(boxDir(root, id), "tick"), "utf8")).length;
+    await box.pause(id);
+    const frozen = await size();
+    await new Promise((r) => setTimeout(r, 500));
+    expect(await size()).toBe(frozen);
+    await box.resume(id);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(await size()).toBeGreaterThan(frozen);
+  });
+});

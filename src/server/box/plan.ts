@@ -18,6 +18,9 @@ export interface Box {
   /** The hosts the gatekeeper let the box reach. */
   hosts(videoId: string): Promise<string[]>;
   stop(videoId: string): Promise<void>;
+  /** Freezes everything in the box: nothing in it can change a file while the app copies one. */
+  pause(videoId: string): Promise<void>;
+  resume(videoId: string): Promise<void>;
   /** Removes every box left behind. */
   sweep(): Promise<void>;
 }
