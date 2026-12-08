@@ -71,7 +71,7 @@ This app runs the guides' commands for you. Where a guide tells you to run somet
 - The project folder is film/. The app makes film/events.json, film/voice/, film/fonts/, the stills and the video: never write those yourself.
 - The page imports library files as /core/lib.js and /node_modules/three/build/three.module.js. The library's code is in ref/core/.
 - mix.py starts with sys.path.insert(0, os.environ["LIB"]), reads events.json and voice/<id>.wav beside itself, and writes out/mix.wav (48 kHz stereo).
-- film/cues.json is [{"t0", "t1", "text"}]: the same captions the page shows, for the subtitle file. Captions are the lines.json text word for word: copy it, never shorten or reword it.
+- film/cues.json is [{"t0", "t1", "text"}]: the same captions the page shows, for the subtitle file. Captions are the lines.json text word for word: copy it, never shorten or reword it. Give a narration caption its line's id in TEXTS: the voice sets how long it stays, so never stretch the film for its reading time.
 - Write each file whole, in one go. Every reply re-reads everything so far, so use few replies.`;
 
 export { isBlender };

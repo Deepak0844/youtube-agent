@@ -4,6 +4,7 @@ import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import { ToolMessage, type McpContent, type McpTool } from "@/server/engine/mcp/protocol";
+import { notSpoken } from "./read-time";
 import { RendererUnavailable } from "./blender-renderer";
 import { runChild, type ChildRegistry } from "@/server/render/child";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
@@ -267,7 +268,8 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
         const r = await draw({ kind: "readcheck" });
         if (r.code === 0) return say("readcheck: all texts pass");
         const bad = r.lines.filter((l) => l.startsWith("BAD"));
-        if (r.code === 1 && bad.length > 0) return say(`${bad.length} texts do not stay long enough:\n${bad.slice(0, 20).join("\n")}`);
+        const late = notSpoken(bad, d.approvedLines);
+        if (r.code === 1 && bad.length > 0) return say(late.length ? `${late.length} texts do not stay long enough:\n${late.slice(0, 20).join("\n")}` : "readcheck: all texts pass");
         return say(`readcheck could not check: ${r.lines.slice(-3).join(" | ")}`.slice(0, 600));
       }),
     },
