@@ -1,3 +1,4 @@
+import { formatIst } from "@/server/core/display-format";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { requireOwner } from "@/lib/auth/require-owner";
@@ -135,7 +136,7 @@ function Breakers() {
         {rows.map((b) => (
           <div key={b.stage} role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-pill-warning-bg p-pad text-pill-warning-ink">
             <p className="m-0 min-w-0 text-body">
-              &quot;{stageLabel(b.stage)}&quot; is paused after repeated failures{b.until ? ` until ${b.until.toISOString().slice(11, 16)} UTC` : ""}. New videos wait.
+              &quot;{stageLabel(b.stage)}&quot; is paused after repeated failures. New videos wait.{b.until ? ` Try again after ${formatIst(b.until)}.` : ""}
             </p>
             <BreakerForm stage={b.stage} />
           </div>
