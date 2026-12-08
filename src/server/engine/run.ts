@@ -221,7 +221,7 @@ const savedSessions = async (ws: Workspace): Promise<Record<string, string>> => 
 };
 
 const NOT_FOUND = "OpenCode was not found. Install the OpenCode desktop app or set its path in Settings.";
-const OTHER_ENGINE = "This film's AI conversation belongs to the other engine. Press Run again to start a new one.";
+const OTHER_ENGINE = "This film's AI conversation cannot be continued (it began on the other engine, or the app stopped early). Press Run again to start a new one.";
 
 async function finishOpenCode(d: EngineDeps, req: EngineRequest, runId: string, ws: Workspace, exit: Exit, state: OcState | null, problems: string[], startedAt: number, limitS: number): Promise<EngineResult> {
   const usage: EngineUsage = state?.usage ?? { inputTokens: 0, outputTokens: 0, costUsdEquiv: 0 };

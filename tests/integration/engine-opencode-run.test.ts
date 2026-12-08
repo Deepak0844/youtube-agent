@@ -96,7 +96,7 @@ describe("runEngine on OpenCode", () => {
   it("a session it never had (started on Claude) asks for a new one, without starting", async () => {
     const v = await video();
     const r = await runEngine(deps({ command: { cmd: "/nonexistent-cli", prefix: [] } }), req(v, { fixture: "tool-and-text" }, { session: { id: SESSION, resume: true }, keepWork: true }));
-    expect(r).toMatchObject({ ok: false, limit: false, noSession: true, message: "This film's AI conversation belongs to the other engine. Press Run again to start a new one." });
+    expect(r).toMatchObject({ ok: false, limit: false, noSession: true, message: "This film's AI conversation cannot be continued (it began on the other engine, or the app stopped early). Press Run again to start a new one." });
   });
 
   it("no program gives a plain sentence", async () => {
