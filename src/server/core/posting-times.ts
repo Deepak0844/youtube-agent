@@ -6,11 +6,13 @@ import { z } from "zod";
 export const postingTimesSchema = z.object({
   refreshedAt: z.string(),
   checked: z.number().int().nonnegative(),
+  /** The search words used, shown on the Settings card. */
+  words: z.array(z.string()).default([]),
   blocks: z.array(z.object({ hour: z.number().int().min(0).max(22), count: z.number().int().positive(), median: z.number().nonnegative() })),
 });
 
 export interface TimeBlock { /** Block start, IST: 0, 2 … 22. */ hour: number; count: number; /** Median views per subscriber, 1 decimal. */ median: number }
-export interface PostingTimes { refreshedAt: string; checked: number; blocks: TimeBlock[] }
+export interface PostingTimes { refreshedAt: string; checked: number; words: string[]; blocks: TimeBlock[] }
 
 const IST_MS = 5.5 * 3600_000;
 const DAY_MS = 86_400_000;
@@ -21,17 +23,27 @@ const SUBS = { min: 50, max: 100_000 } as const;
 /** YouTube needs a scheduled time at least 60 minutes ahead; the extra is for the clicks in between. */
 const LEAD_MS = 75 * 60_000;
 
-type Seen = { videoId: string; publishedAt: Date | null; views: number; durationS: number; subs: number | null };
+/** One channel counts this often in one block, so a channel with a fixed hour cannot decide it alone. */
+const PER_CHANNEL = 3;
+
+type Seen = { channelId?: string; watched?: boolean; videoId: string; publishedAt: Date | null; views: number; durationS: number; subs: number | null };
 
 export function rankBlocks(videos: readonly Seen[], now: Date): { checked: number; blocks: TimeBlock[] } {
   const byBlock = new Map<number, number[]>();
   const seen = new Set<string>();
+  const used = new Map<string, number>();
   for (const v of videos) {
-    if (seen.has(v.videoId) || !v.publishedAt || v.subs === null || v.subs < SUBS.min || v.subs > SUBS.max || v.durationS <= 0 || v.durationS > 180) continue;
+    if (seen.has(v.videoId) || !v.publishedAt || v.subs === null || v.subs <= 0 || (!v.watched && (v.subs < SUBS.min || v.subs > SUBS.max)) || v.durationS <= 0 || v.durationS > 180) continue;
     const age = (now.getTime() - v.publishedAt.getTime()) / DAY_MS;
     if (age < AGE_DAYS.min || age > AGE_DAYS.max) continue;
     seen.add(v.videoId);
     const hour = Math.floor(new Date(v.publishedAt.getTime() + IST_MS).getUTCHours() / 2) * 2;
+    if (v.channelId) {
+      const key = `${hour} ${v.channelId}`;
+      const n = used.get(key) ?? 0;
+      if (n >= PER_CHANNEL) continue;
+      used.set(key, n + 1);
+    }
     byBlock.set(hour, [...(byBlock.get(hour) ?? []), v.views / v.subs]);
   }
   const blocks: TimeBlock[] = [];

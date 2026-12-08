@@ -27,8 +27,14 @@ const http: GoogleHttp = async (url) => {
     if (u.searchParams.get("mine")) return reply({ items: [{ id: "UCchan1", snippet: { title: "Mine" } }] });
     return reply({ items: [{ id: "UCother1", snippet: { title: "Other" }, statistics: { subscriberCount: "1000" } }] });
   }
+  if (u.pathname.endsWith("/playlistItems")) {
+    const ids = u.searchParams.get("playlistId") === "UUother1" ? IDS : ["mine1"];
+    return reply({ items: ids.map((videoId) => ({ contentDetails: { videoId } })) });
+  }
   if (u.pathname.endsWith("/search")) return u.searchParams.get("q") === "broken" ? reply({}, 500) : reply({ items: IDS.map((videoId) => ({ id: { videoId } })) });
   if (u.pathname.endsWith("/videos")) {
+    const asked = u.searchParams.get("id")!.split(",");
+    if (asked[0] === "mine1") return reply({ items: [{ id: "mine1", snippet: { channelId: "UCchan1", title: "Inside elevators", publishedAt: "2026-11-20T13:00:00Z" }, statistics: { viewCount: "1" }, contentDetails: { duration: "PT40S" } }] });
     return reply({ items: IDS.map((id) => ({ id, snippet: { channelId: "UCother1", title: id, publishedAt: "2026-11-20T13:00:00Z" }, statistics: { viewCount: "2000" }, contentDetails: { duration: "PT40S" } })) });
   }
   return reply({}, 500);
@@ -56,7 +62,7 @@ describe("posting times", () => {
     await words(["how things work"]);
     expect((await refresh()).ok).toBe(true);
     const t = (await loadPostingTimes(db.pool))!;
-    expect(t).toEqual({ refreshedAt: NOW.toISOString(), checked: 5, blocks: [{ hour: 18, count: 5, median: 2 }] });
+    expect(t).toEqual({ refreshedAt: NOW.toISOString(), checked: 5, blocks: [], words: ["how things work"] }); // one channel counts 3 times at most
   });
   it("a failed second search keeps the old times", async () => {
     await words(["how things work"]);
@@ -71,8 +77,11 @@ describe("posting times", () => {
     await refresh();
     expect(await searchesToday(db.pool, NOW)).toBe(2);
   });
-  it("asks for words first", async () => {
-    expect(await refresh()).toEqual({ ok: false, reason: "Save at least one search word first." });
-    expect(await searchesToday(db.pool, NOW)).toBe(0);
+  it("makes its own words from your channel and the watched ones", async () => {
+    await db.ownerPool.query("insert into research_watch (owner_channel_id, competitor_id, title) values ('UCchan1', 'UCother1', 'Other')");
+    const r = await refresh();
+    expect(r.ok && r.times.words.join(" ")).toContain("elevators");
+    expect(r.ok && r.times.checked).toBe(5);
+    expect(await searchesToday(db.pool, NOW)).toBeGreaterThan(0);
   });
 });

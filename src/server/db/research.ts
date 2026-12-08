@@ -107,6 +107,31 @@ export async function searchShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, ro
   }
 }
 
+// ---- what posting times learns from ----
+export type NicheResult = { ok: true; videos: Array<VideoInfo & { subs: number | null; watched: true }>; words: string[]; language: string } | Failure;
+
+/** The watched channels' recent uploads, and search words made from their titles and the owner's own. Read only. */
+export async function nicheShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, now: Date = new Date()): Promise<NicheResult> {
+  const opened = await openApi(db, ring, http, rowId, now);
+  if ("ok" in opened) return opened;
+  const { api, owner } = opened;
+  const { rows } = await db.query<{ competitor_id: string }>("select competitor_id from research_watch where owner_channel_id = $1 order by added_at limit 10", [owner.channelId]);
+  try {
+    const theirs: VideoInfo[] = [];
+    for (const w of rows) theirs.push(...(await recentUploads(api, w.competitor_id, BATCH)));
+    const mine = await recentUploads(api, owner.channelId, 15);
+    const subs = new Map((rows.length ? await subsByIds(api, rows.map((r) => r.competitor_id)) : []).map((c) => [c.id, c.subs]));
+    return {
+      ok: true,
+      videos: theirs.map((v) => ({ ...v, subs: subs.get(v.channelId) ?? null, watched: true as const })),
+      words: queriesFrom(profileFrom([...mine, ...theirs], owner.language)).slice(0, 3),
+      language: owner.language,
+    };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
 // ---- find winners ----
 export type WinnersResult = { ok: true; winners: Winner[]; searchesToday: number; checked: number } | Failure;
 

@@ -20,6 +20,15 @@ describe("posting times", () => {
     const bad = [v("h", at, 1, null), v("t", at, 1, 10), v("g", at, 1, 200_000), v("n", "2026-12-07T13:00:00Z", 1), v("o", "2026-08-01T13:00:00Z", 1)];
     expect(rankBlocks(bad, NOW).checked).toBe(0);
   });
+  it("lets one channel count at most 3 times in a block", () => {
+    const one = five("a", "2026-11-20T13:00:00Z", [9, 9, 9, 9, 9]).map((x) => ({ ...x, channelId: "c1" }));
+    expect(rankBlocks(one, NOW).blocks).toEqual([]);
+    const two = five("b", "2026-11-20T13:00:00Z", [9, 9]).map((x) => ({ ...x, channelId: "c2" }));
+    expect(rankBlocks([...one, ...two], NOW).blocks[0]!.count).toBe(5);
+  });
+  it("keeps a watched channel of any size", () => {
+    expect(rankBlocks([{ ...v("w", "2026-11-20T13:00:00Z", 1, 900_000), watched: true }], NOW).checked).toBe(1);
+  });
   it("fills today when far enough, else tomorrow", () => {
     expect(nextSlot(18, NOW)).toBe("2026-12-08T19:00");
     expect(nextSlot(12, NOW)).toBe("2026-12-08T13:00"); // 90 min ahead
