@@ -1,5 +1,5 @@
 # The studio app: web and worker run from this one image (different commands, see docker-compose.yml).
-# Contains what the app starts as child programs: ffmpeg/ffprobe, pg_dump 17 (backups), cloudflared (Instagram link), and Claude Code (pinned to the version the
+# Contains what the app starts as child programs: ffmpeg/ffprobe, pg_dump 17 (backups), cloudflared (Instagram link), OpenCode, and Claude Code (pinned to the version the
 # login flow was tested with). No Docker CLI: renders go through the render service (infra/Dockerfile.render-runner), the only
 # container with the socket.
 FROM node:22-bookworm-slim
@@ -13,6 +13,8 @@ RUN --mount=type=cache,id=apt-bookworm,target=/aptcache,sharing=locked apt-get u
 # cloudflared: the Instagram tunnel (a short-lived public link Instagram fetches a Reel from). Pinned version, checked hash.
 ARG TARGETARCH
 ARG CLOUDFLARED_VERSION=2026.12.0
+# OpenCode: the second film engine (ADR 0016). The version whose folder lock was probed; a new one needs the probes again.
+ARG OPENCODE_VERSION=2.4.1
 # PGDG's client, because Debian's own pg_dump is 15 and refuses to dump a Postgres 17 server. Own layer, with retries: the key
 # download is the one step here that depends on a third-party host.
 RUN --mount=type=cache,id=apt-bookworm,target=/aptcache,sharing=locked install -d /usr/share/keyrings \
@@ -23,6 +25,9 @@ RUN --mount=type=cache,id=apt-bookworm,target=/aptcache,sharing=locked install -
  && case "$TARGETARCH" in amd64) CF_SHA=55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef;; arm64) CF_SHA=113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b59c424bf2d373;; *) echo "no cloudflared for $TARGETARCH"; exit 1;; esac \
  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /usr/local/bin/cloudflared "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-${TARGETARCH}" \
  && echo "${CF_SHA}  /usr/local/bin/cloudflared" | sha256sum -c - && chmod 755 /usr/local/bin/cloudflared \
+ && case "$TARGETARCH" in amd64) OC_ARCH=x64; OC_SHA=9ddd18e3faf64eaeccf6a0fcbc96a5c7a14520ae5fd5b61e5be51d894f478b47;; arm64) OC_ARCH=arm64; OC_SHA=cb28cf94541aeb62a4b2ea5997a99b5dd6bae595a772f36fbe279299f2032a4f;; esac \
+ && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o /tmp/opencode.tar.gz "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/opencode-linux-${OC_ARCH}.tar.gz" \
+ && echo "${OC_SHA}  /tmp/opencode.tar.gz" | sha256sum -c - && tar -xzf /tmp/opencode.tar.gz -C /usr/local/bin opencode && rm /tmp/opencode.tar.gz && chmod 755 /usr/local/bin/opencode && opencode --version \
  && apt-get purge -y curl gnupg && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/*
 
