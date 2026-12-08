@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { backupResultSchema } from "@/server/core/backup";
+import { postingTimesSchema } from "@/server/core/posting-times";
 import { checkWebhookUrl } from "@/server/core/notify-send";
 import { SCHEDULER_DEFAULTS, schedulerSchema } from "@/server/core/scheduler";
 import { DEFAULT_EVENT_SWITCHES, NOTIFY_EVENT_IDS, isHhmm, isTimeZone } from "@/server/core/notify";
@@ -38,6 +39,9 @@ export const SETTINGS = {
   "backup.last_run": { schema: backupResultSchema, default: null, safety: false, label: "Last backup result" },
   // Scheduler (Phase 6). Safety: it decides whether the app drafts videos and spends money while the owner is away.
   scheduler: { schema: schedulerSchema, default: SCHEDULER_DEFAULTS, safety: true, label: "Scheduler" },
+  // Posting times: suggestions only, nothing is scheduled by them.
+  "posting.search_words": { schema: z.array(z.string().trim().min(3).max(80)).max(3), default: [], safety: false, label: "Niche search words for posting times" },
+  "posting.times": { schema: postingTimesSchema.nullable(), default: null, safety: false, label: "Last posting times" },
   // Targets (Phase 6.2).
   "targets.rpm_usd": { schema: z.number().finite().min(0).max(1000), default: 0, safety: false, label: "Revenue per 1,000 views, dollars (estimate only)" },
   "jobs.concurrent_renders": { schema: posInt, default: 1, safety: false, label: "Concurrent renders" },

@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { SuggestedTimes } from "@/app/(app)/_shell/suggested-times";
+import type { PostingTimes } from "@/server/core/posting-times";
 import { confirmText } from "@/server/core/instagram-rules";
 import type { IgAccountView } from "@/server/db/instagram-accounts";
 import type { PostView } from "@/server/db/instagram-posts";
@@ -76,7 +78,7 @@ function PostRow({ p, posts }: { p: PostView; posts: PostView[] }) {
   );
 }
 
-export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText, hasCover }: { videoId: string; accounts: IgAccountView[]; posts: PostView[]; hasVideo: boolean; hasText: boolean; hasCover: boolean }) {
+export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText, hasCover, times }: { times: PostingTimes | null; videoId: string; accounts: IgAccountView[]; posts: PostView[]; hasVideo: boolean; hasText: boolean; hasCover: boolean }) {
   const usable = accounts.filter((a) => a.status === "ok");
   const [pickedId, setAccountId] = useState(usable[0]?.id ?? "");
   // If the picked account is no longer usable (list changed after a refresh), the first one is shown AND used: the box and the post always agree.
@@ -133,6 +135,7 @@ export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText
           </div>
         ) : null}
       </form>
+      <SuggestedTimes times={times} borrowed onPick={(v) => { if (atBox.current) atBox.current.value = v; setAt(v); setAsking(null); }} />
       <p className="m-0 text-small text-muted">{hasCover ? "Uses the cover you saved below." : "Uses the first frame as the cover, unless you save one below."} A scheduled post needs the app running at that time; if it is not, the post waits for you.</p>
       <Msg s={state} />
       {posts.length > 0 ? <ul className="m-0 flex list-none flex-col divide-y divide-border p-0">{posts.map((p) => <PostRow key={p.id} p={p} posts={posts} />)}</ul> : null}

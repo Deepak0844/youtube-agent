@@ -1,5 +1,7 @@
 "use client";
 
+import { SuggestedTimes } from "@/app/(app)/_shell/suggested-times";
+import type { PostingTimes } from "@/server/core/posting-times";
 import { useActionState, useRef, useState } from "react";
 import { Button, type ButtonProps } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
@@ -165,15 +167,16 @@ const FIELD = "rounded-control border border-control bg-ground px-3 py-2 text-bo
  * counts. Times are typed in India time (IST). Public is greyed out unless the channel and the global switches allow it, and
  * needs the word "public" typed.
  */
-export function PublishChoiceForm({ videoId, visibility, publishAtIst, channelId, channels, publicOpen }: {
+export function PublishChoiceForm({ videoId, visibility, publishAtIst, channelId, channels, publicOpen, times }: {
   videoId: string; visibility: string; publishAtIst: string; channelId: string;
-  channels: Array<{ channelId: string; title: string; allowPublic: boolean }>; publicOpen: boolean;
+  channels: Array<{ channelId: string; title: string; allowPublic: boolean }>; publicOpen: boolean; times: PostingTimes | null;
 }) {
   const [state, run, pending] = useActionState<QueueState, FormData>(savePublishChoiceAction, {});
   const normal = (v: string) => (v === "unlisted" || v === "public" ? v : "private");
   const [vis, setVis] = useState(normal(visibility));
   const [ch, setCh] = useState(channelId);
   const form = useRef<HTMLFormElement>(null);
+  const goLive = useRef<HTMLInputElement>(null);
   // What is shown is what is saved: when the saved choice changes (this save, or another tab) the boxes follow it.
   const [seen, setSeen] = useState({ channelId, visibility });
   if (seen.channelId !== channelId || seen.visibility !== visibility) {
@@ -207,8 +210,9 @@ export function PublishChoiceForm({ videoId, visibility, publishAtIst, channelId
         </label>
       ) : null}
       <label className="flex flex-col gap-1 text-body">Go live at (India time, IST; private only; at least 60 minutes from now; leave empty for right after the upload)
-        <input name="publishAtIst" type="datetime-local" defaultValue={publishAtIst} disabled={vis !== "private"} onChange={() => autosave(vis)} className={FIELD} />
+        <input ref={goLive} name="publishAtIst" type="datetime-local" defaultValue={publishAtIst} disabled={vis !== "private"} onChange={() => autosave(vis)} className={FIELD} />
       </label>
+      <SuggestedTimes times={times} disabled={vis !== "private"} onPick={(v) => { if (goLive.current) { goLive.current.value = v; autosave(vis); } }} />
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" variant="secondary" loading={pending}>Save these choices</Button>
         <span className="text-small text-muted">Changes are saved as you pick.</span>

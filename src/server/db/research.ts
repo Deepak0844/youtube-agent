@@ -4,6 +4,7 @@ import {
   parsePlaylistVideoIds, parseSearchChannelIds, parseVideos, parseWikimediaTop, profileFrom, queriesFrom, scoreCandidate, uploadsPlaylistId, wikimediaUrl, words,
   type ChannelInfo, type Outlier, type TrendItem, type VideoInfo,
 } from "@/server/core/research";
+import { nicheWords } from "@/server/core/posting-times";
 import { safeReason } from "@/server/core/paid-call";
 import { parseChannelSubs, parseSearchVideoIds, rankWinners, winnerKeyword, winnerSearchParams, type ChannelSubs, type Winner } from "@/server/core/winners";
 import type { Keyring } from "@/server/core/vault-crypto";
@@ -91,17 +92,42 @@ const failure = (e: unknown): Failure => ({ ok: false, reason: e instanceof Stop
 export type SearchShortsResult = { ok: true; videos: Array<VideoInfo & { subs: number | null }> } | Failure;
 
 /** One counted search for recent Shorts on a phrase, with each channel's size. Read only; the caller decides what is kept. */
-export async function searchShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, phrase: string, lang: string, safe: boolean, now: Date = new Date()): Promise<SearchShortsResult> {
+export async function searchShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, phrase: string, lang: string, safe: boolean, now: Date = new Date(), max = 25): Promise<SearchShortsResult> {
   const opened = await openApi(db, ring, http, rowId, now);
   if ("ok" in opened) return opened;
   const { api } = opened;
   try {
     if (!(await reserveSearch(db, now))) return { ok: false, reason: "The daily search limit is reached." };
-    const params = { ...winnerSearchParams(phrase, lang, now), maxResults: "25", ...(safe ? { safeSearch: "strict" } : {}) };
+    const params = { ...winnerSearchParams(phrase, lang, now), maxResults: String(max), ...(safe ? { safeSearch: "strict" } : {}) };
     const ids = parseSearchVideoIds(await yt(api, "search.list", "search", params));
     const videos = ids.length ? await videosByIds(api, ids) : [];
     const subs = new Map((videos.length ? await subsByIds(api, [...new Set(videos.map((v) => v.channelId))]) : []).map((c) => [c.id, c.subs]));
     return { ok: true, videos: videos.map((v) => ({ ...v, subs: subs.get(v.channelId) ?? null })) };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+// ---- what posting times learns from ----
+export type NicheResult = { ok: true; videos: Array<VideoInfo & { subs: number | null; watched: true }>; words: string[]; language: string } | Failure;
+
+/** The watched channels' recent uploads, and search words made from their titles and the owner's own. Read only. */
+export async function nicheShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, now: Date = new Date()): Promise<NicheResult> {
+  const opened = await openApi(db, ring, http, rowId, now);
+  if ("ok" in opened) return opened;
+  const { api, owner } = opened;
+  const { rows } = await db.query<{ competitor_id: string; title: string }>("select competitor_id, title from research_watch where owner_channel_id = $1 order by added_at limit 10", [owner.channelId]);
+  try {
+    const theirs: VideoInfo[] = [];
+    for (const w of rows) theirs.push(...(await recentUploads(api, w.competitor_id, BATCH)));
+    const mine = await recentUploads(api, owner.channelId, 15);
+    const subs = new Map((rows.length ? await subsByIds(api, rows.map((r) => r.competitor_id)) : []).map((c) => [c.id, c.subs]));
+    return {
+      ok: true,
+      videos: theirs.map((v) => ({ ...v, subs: subs.get(v.channelId) ?? null, watched: true as const })),
+      words: nicheWords(profileFrom([...mine, ...theirs], owner.language).keywords, [owner.title, ...rows.map((r) => r.title)]),
+      language: owner.language,
+    };
   } catch (e) {
     return failure(e);
   }

@@ -179,7 +179,7 @@ export function GateContentView({ c, lang, videoId, rate, long, fields, bare = f
           {c.description ? <p className="m-0 max-w-[68ch] text-body text-muted [overflow-wrap:anywhere]">{c.description}</p> : null}
           {bare ? null : (
             <>
-              <PublishChoiceForm videoId={videoId} visibility={c.visibility} publishAtIst={istInput(c.publishAt)} channelId={c.channel} channels={c.channels} publicOpen={c.publicOpen} />
+              <PublishChoiceForm videoId={videoId} visibility={c.visibility} publishAtIst={istInput(c.publishAt)} channelId={c.channel} channels={c.channels} publicOpen={c.publicOpen} times={c.times} />
               <Player src={c.videoSrc} label="Video to publish" long={long} />
             </>
           )}

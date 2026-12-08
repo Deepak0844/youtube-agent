@@ -1,3 +1,4 @@
+import type { PostingTimes } from "@/server/core/posting-times";
 import { objectNames } from "@/server/core/film-view";
 import { takesSendBack } from "@/server/core/approvals";
 import { changeableFilm } from "@/server/db/approvals";
@@ -76,6 +77,8 @@ export type GateContent =
       channels: Array<{ channelId: string; title: string; allowPublic: boolean }>;
       /** public is open only when the global allow-public switch is on and the kill switch is off */
       publicOpen: boolean;
+      /** suggested posting times, or null before the first refresh */
+      times: PostingTimes | null;
       videoSrc: string | null; evidenceShaPrefix: string;
     };
 
@@ -254,6 +257,7 @@ async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<Re
     madeForKids: typeof meta.made_for_kids === "boolean" ? meta.made_for_kids : null,
     channels: chans.map((r) => ({ channelId: r.channel_id, title: r.title, allowPublic: r.allow_public })),
     publicOpen,
+    times: (await getSetting(db, "posting.times")) as PostingTimes | null,
     title: str(meta.title) || "(no title)",
     description: typeof meta.description === "string" ? meta.description : null,
     visibility: str(meta.visibility),
