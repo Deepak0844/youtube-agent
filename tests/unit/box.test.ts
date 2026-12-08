@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createBox } from "@/server/box/box";
-import { BOX_LIMITS, boxRunArgs, type BoxExec } from "@/server/box/plan";
+import { BOX_LIMITS, boxRunArgs, gateArgs, type BoxExec } from "@/server/box/plan";
 
 const ID = "01890000-0000-7000-8000-000000000001";
 const signal = new AbortController().signal;
@@ -45,17 +45,20 @@ describe("the box's docker arguments", () => {
 });
 
 type Answer = { code?: number; lines?: string[] };
-function fake(answer: (args: string[]) => Answer = () => ({})) {
+function fake(answer: (args: string[]) => Answer = () => ({}), free = () => 100 * 1024 ** 3) {
   const calls: string[][] = [];
   const exec: BoxExec = async (a, o) => {
     calls.push(a);
+    if (a.includes("bash")) await new Promise((r) => setTimeout(r, 30));
     const r = answer(a);
     for (const l of r.lines ?? (a[0] === "version" ? ["29.4.0"] : [])) o.onLine?.(l);
     return { code: r.code ?? 0, signal: null, timedOut: false, truncated: false };
   };
-  return { calls, box: createBox({ exec, root, mountRoot: "/host/data" }) };
+  return { calls, box: createBox({ exec, root, mountRoot: "/host/data", freeBytes: async () => free(), checkMs: 5 }) };
 }
 const isCommand = (a: string[]) => a[0] === "exec" && a.includes("bash");
+const isMeasure = (a: string[]) => a.join(" ").includes("/usr/bin/du -sb /box");
+const verbs = (calls: string[][]) => calls.map((a) => (isCommand(a) ? "command" : a[0])).filter((v) => ["pause", "unpause", "command"].includes(v!));
 const removed = (calls: string[][]) => calls.some((a) => a[0] === "rm" && a.includes(`ytstudio-box-${ID}`));
 
 describe("createBox", () => {
@@ -101,9 +104,50 @@ describe("createBox", () => {
   });
 
   it("removes the box when its folder grows past the limit", async () => {
-    const { calls, box } = fake((a) => (a.includes("/usr/bin/du") ? { lines: [`${BOX_LIMITS.folderBytes + 1}\t/box`] } : {}));
+    const { calls, box } = fake((a) => (isMeasure(a) ? { lines: [`${BOX_LIMITS.folderBytes + 1}\t/box`] } : {}));
     expect(await box.run(ID, "dd if=/dev/zero of=big", signal)).toMatchObject({ killed: "disk" });
     expect(removed(calls)).toBe(true);
+  });
+
+  it("keeps the box frozen except while a command runs", async () => {
+    const { calls, box } = fake();
+    await box.run(ID, "ls", signal);
+    expect(verbs(calls)).toEqual(["unpause", "command", "pause"]);
+  });
+
+  it("removes a box it cannot freeze", async () => {
+    const { calls, box } = fake((a) => (a[0] === "pause" || a[0] === "inspect" ? { code: 1 } : {}));
+    await box.run(ID, "ls", signal);
+    expect(removed(calls)).toBe(true);
+  });
+
+  it("counts a box that is already frozen as frozen", async () => {
+    const { box } = fake((a) => (a[0] === "pause" ? { code: 1 } : a[0] === "inspect" ? { lines: ["true"] } : {}));
+    await expect(box.pause(ID)).resolves.toBeUndefined();
+  });
+
+  it("opens hidden folders before measuring, and measures while the command is still running", async () => {
+    const { calls, box } = fake();
+    await box.run(ID, "ls", signal);
+    expect(calls.find(isMeasure)!.join(" ")).toContain("chmod -R u+rwX /box");
+    expect(calls.findIndex(isMeasure)).toBeGreaterThan(calls.findIndex(isCommand));
+    expect(calls.filter(isMeasure).length).toBeGreaterThan(1);
+  });
+
+  it("removes the box when the computer is nearly out of disk, and will not start one then", async () => {
+    let free = 100 * 1024 ** 3;
+    const { calls, box } = fake(undefined, () => free);
+    await box.start(ID, signal);
+    free = BOX_LIMITS.freeBytes - 1;
+    expect(await box.run(ID, "ls", signal)).toMatchObject({ killed: "disk" });
+    expect(removed(calls)).toBe(true);
+    await expect(box.start(ID, signal)).rejects.toThrow(/disk space/);
+  });
+
+  it("caps both logs, and the box ends by itself", () => {
+    for (const a of [args(), gateArgs(ID)]) expect(after(a, "--log-opt")).toEqual(["max-size=10m", "max-file=2"]);
+    expect(args()).toContain("--rm");
+    expect(args().slice(-2)).toEqual(["sleep", String(BOX_LIMITS.lifeSeconds)]);
   });
 
   it("lists the hosts the gatekeeper allowed, once each", async () => {

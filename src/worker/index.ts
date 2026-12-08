@@ -100,7 +100,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       // runtime directly never do, so their stage counts stay as they are.
       if (process.env.ENGINE_DRY_RUN !== "1") {
         // A film box a stopped worker left behind would run on: removed before any film starts.
-        void selectBox(process.env, storageRoot()).sweep().catch(() => undefined);
+        await selectBox(process.env, storageRoot()).sweep().catch(() => undefined);
         // Asset retention: at most once every 6 h, in the background (it never throws and never blocks the loop).
         const retentionTick = throttledRetention(pool, storageRoot());
         // Comment sync: read only, at most once every 6 h; drafts it queues wait held for the owner. Posting is never done here.

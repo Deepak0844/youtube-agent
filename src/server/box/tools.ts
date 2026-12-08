@@ -12,6 +12,8 @@ import { BOX_LIMITS, type Box } from "./plan";
 // box frozen, so a program still running in it cannot swap a folder for a link while the app reads or writes.
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*){0,2}$/;
+// One at a time per film, whoever asks: a command thaws the box, so no copy may run beside it.
+const turns = new Map<string, Promise<unknown>>();
 const say = (text: string): McpContent[] => [{ type: "text", text }];
 const schema = (keys: string[]) => ({ type: "object", properties: Object.fromEntries(keys.map((k) => [k, { type: "string" }])), required: keys, additionalProperties: false });
 const text = (args: unknown, key: string): string => {
@@ -38,7 +40,8 @@ async function sizeOfFolder(dir: string): Promise<number> {
 
 async function copy(from: string, to: string, name: string): Promise<void> {
   const st = await lstat(from).catch(() => null);
-  if (!st?.isFile()) throw new ToolMessage(`${name} is not there, or is not a plain file.`);
+  // A second name for a file (hard link) could be a file from outside the folder.
+  if (!st?.isFile() || st.nlink !== 1) throw new ToolMessage(`${name} is not there, or is not a plain file.`);
   if (st.size > MAX_ASSET_BYTES) throw new ToolMessage(`${name} is over ${MAX_ASSET_BYTES / 1024 / 1024} MB. Use a smaller one.`);
   await mkdir(path.dirname(to), { recursive: true });
   await rm(to, { force: true });
@@ -49,19 +52,14 @@ export function boxTools(d: { box: Box; videoId: string; root: string; workDir: 
   const inBox = boxDir(d.root, d.videoId);
   const film = path.join(d.workDir, "film");
   const assets = path.join(film, "assets");
-  let tail: Promise<unknown> = Promise.resolve(); // one at a time: a copy freezes the box
   const queued = (fn: (a: unknown) => Promise<McpContent[]>) => (args: unknown) => {
-    const turn = tail.then(() => fn(args));
-    tail = turn.catch(() => undefined);
+    const turn = (turns.get(d.videoId) ?? Promise.resolve()).then(() => fn(args));
+    turns.set(d.videoId, turn.catch(() => undefined));
     return turn;
   };
   const frozen = async <T>(fn: () => Promise<T>): Promise<T> => {
     await d.box.pause(d.videoId).catch(() => { throw new ToolMessage("The box is not running, so no file can be copied."); });
-    try {
-      return await fn();
-    } finally {
-      await d.box.resume(d.videoId).catch(() => undefined);
-    }
+    return fn();
   };
 
   return [
@@ -73,7 +71,7 @@ export function boxTools(d: { box: Box; videoId: string; root: string; workDir: 
         const command = text(a, "command");
         if (!command || command.length > 20_000 || command.includes("\0")) throw new ToolMessage("command must be 1 to 20000 characters.");
         const r = await d.box.run(d.videoId, command, d.signal).catch(() => { throw new ToolMessage("The box could not run the command."); });
-        if (r.killed === "disk") return say(`The box was removed: its folder grew to more than ${BOX_LIMITS.folderBytes / 1024 ** 3} GB. No more commands can run in this session.\n${r.output}`);
+        if (r.killed === "disk") return say(`The box was removed: its folder grew to more than ${BOX_LIMITS.folderBytes / 1024 ** 3} GB, or the computer is nearly out of disk space. No more commands can run in this session.\n${r.output}`);
         if (r.timedOut) return say(`The command was stopped after ${BOX_LIMITS.commandMs / 1000} seconds.\n${r.output}`);
         return say(`exit code ${r.code}\n${r.output}`);
       }),

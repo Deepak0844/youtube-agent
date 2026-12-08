@@ -70,7 +70,7 @@ describe("freezing the box", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it("stops a background program from changing files until resumed", async () => {
+  it("a background program only runs while a command does", async () => {
     root = await realpath(await mkdtemp(path.join(tmpdir(), "boxfz-")));
     await mkdir(boxDir(root, id), { recursive: true });
     const box = selectBox({}, root);
@@ -78,12 +78,11 @@ describe("freezing the box", () => {
     await box.run(id, "nohup sh -c 'while :; do date +%N >> tick; sleep 0.05; done' >/dev/null 2>&1 &", signal);
     await new Promise((r) => setTimeout(r, 500));
     const size = async () => (await readFile(path.join(boxDir(root, id), "tick"), "utf8")).length;
-    await box.pause(id);
     const frozen = await size();
     await new Promise((r) => setTimeout(r, 500));
     expect(await size()).toBe(frozen);
-    await box.resume(id);
-    await new Promise((r) => setTimeout(r, 500));
+    await box.pause(id); // already frozen: still fine
+    await box.run(id, "sleep 0.5", signal);
     expect(await size()).toBeGreaterThan(frozen);
   });
 });

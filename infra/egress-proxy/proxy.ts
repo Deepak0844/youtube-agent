@@ -54,9 +54,20 @@ function meter(socket: net.Socket): void {
   socket.write = ((...args: unknown[]) => (add(args[0]), write(...args))) as typeof socket.write;
 }
 
+// The box's gatekeeper only: each host is logged once per outcome, so a loop cannot push the allowed hosts (the film's
+// credits are read from them) out of the capped log.
+const logged = MAX_BYTES === Infinity ? null : new Set<string>();
+function seenBefore(host: string, decision: Decision): boolean {
+  if (!logged) return false;
+  const key = `${decision} ${host}`;
+  if (logged.has(key) || (decision !== "allow" && logged.size >= 5000)) return true;
+  logged.add(key);
+  return false;
+}
+
 function audit(kind: Kind, host: string, port: number, decision: Decision, reason?: string, address?: string): void {
   const entry = { kind, host, port, decision, ...(reason ? { reason } : {}), ...(address ? { address } : {}) };
-  console.log(JSON.stringify({ t: new Date().toISOString(), ...entry }));
+  if (!seenBefore(host, decision)) console.log(JSON.stringify({ t: new Date().toISOString(), ...entry }));
   hooks?.record(entry);
 }
 

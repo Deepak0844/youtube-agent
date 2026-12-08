@@ -78,4 +78,11 @@ describe("the egress proxy's box switches", () => {
     expect(big.bytes ?? 0).toBeLessThan(BIG);
     expect(await get("capped", "site.test")).toMatchObject({ status: 403, body: "blocked: traffic limit" });
   });
+
+  it("logs a host once per outcome, so a loop cannot fill the log", async () => {
+    await get("capped", "site.test");
+    await get("capped", "site.test");
+    const lines = (await docker(["logs", `yt-boxp-capped-${RUN}`])).stdout.split("\n").filter((l) => l.includes('"decision":"block"'));
+    expect(lines).toHaveLength(1);
+  });
 });

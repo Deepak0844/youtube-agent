@@ -3,7 +3,7 @@
 // SECURITY CONTROL: the box has one folder, one network with no host address on it, and a fixed environment. Nothing of the
 // worker's environment ever reaches it.
 
-export const BOX_LIMITS = { cpus: 4, memoryMb: 4096, pids: 512, commandMs: 600_000, folderBytes: 2 * 1024 ** 3, netBytes: 1024 ** 3, outputChars: 8000 } as const;
+export const BOX_LIMITS = { cpus: 4, memoryMb: 4096, pids: 512, commandMs: 600_000, folderBytes: 2 * 1024 ** 3, fileBytes: 512 * 1024 ** 2, freeBytes: 5 * 1024 ** 3, lifeSeconds: 6 * 3600, netBytes: 1024 ** 3, outputChars: 8000 } as const;
 export const BOX_IMAGE = "ytstudio-box:dev";
 export const GATE_IMAGE = "ytstudio-egress-proxy:dev";
 export const BOX_LABEL = "ytstudio.box";
@@ -18,9 +18,8 @@ export interface Box {
   /** The hosts the gatekeeper let the box reach. */
   hosts(videoId: string): Promise<string[]>;
   stop(videoId: string): Promise<void>;
-  /** Freezes everything in the box: nothing in it can change a file while the app copies one. */
+  /** Makes sure everything in the box is frozen (it is between commands): nothing in it can change a file while the app copies one. */
   pause(videoId: string): Promise<void>;
-  resume(videoId: string): Promise<void>;
   /** Removes every box left behind. */
   sweep(): Promise<void>;
 }
@@ -31,7 +30,9 @@ export function boxName(videoId: string): string {
   return `ytstudio-box-${videoId}`;
 }
 
-const LOCK = ["--pull=never", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only"];
+const LOCK = ["--pull=never", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
+  // Without a cap a loop of requests fills the disk through Docker's own log.
+  "--log-driver", "json-file", "--log-opt", "max-size=10m", "--log-opt", "max-file=2"];
 
 // Isolated gateway mode: --internal alone still gives the Docker host an address on the network.
 export const networkArgs = (videoId: string): string[] => [
@@ -55,12 +56,13 @@ export function boxRunArgs(o: { videoId: string; mountRoot: string; user: string
     PIP_USER: "1", PIP_BREAK_SYSTEM_PACKAGES: "1", npm_config_prefix: "/box/.home/.npm-global",
   };
   return [
-    "run", "-d", "--init", "--name", name, "--label", `${BOX_LABEL}=${o.videoId}`, "--network", name, ...LOCK,
+    // A box nobody stops (the app crashed) ends and removes itself.
+    "run", "-d", "--rm", "--init", "--name", name, "--label", `${BOX_LABEL}=${o.videoId}`, "--network", name, ...LOCK,
     "--user", o.user, "--tmpfs", "/tmp:rw,nosuid,nodev,size=1g,mode=1777",
     "--pids-limit", String(BOX_LIMITS.pids), "--memory", `${BOX_LIMITS.memoryMb}m`, "--memory-swap", `${BOX_LIMITS.memoryMb}m`, "--cpus", String(BOX_LIMITS.cpus),
-    "--ulimit", `fsize=${BOX_LIMITS.folderBytes}`,
+    "--ulimit", `fsize=${BOX_LIMITS.fileBytes}`,
     "--mount", `type=bind,source=${o.mountRoot}/videos/${o.videoId}/box,target=/box`, "--workdir", "/box",
     ...Object.entries(env).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
-    BOX_IMAGE,
+    BOX_IMAGE, "sleep", String(BOX_LIMITS.lifeSeconds),
   ];
 }

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, truncate, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -17,7 +17,6 @@ const fake: Box = {
   start: async () => {}, stop: async () => {}, sweep: async () => {}, hosts: async () => [],
   run: async (_id, command) => { log.push(`run ${command}`); return result; },
   pause: async () => { log.push("pause"); },
-  resume: async () => { log.push("resume"); },
 };
 
 beforeEach(async () => {
@@ -62,17 +61,17 @@ describe("box_get", () => {
     await writeFile(path.join(box, "car.glb"), "model");
     expect(await get("car.glb")).toMatch(/film\/assets\/car\.glb/);
     expect(await readFile(path.join(workDir, "film", "assets", "car.glb"), "utf8")).toBe("model");
-    expect(log).toEqual(["pause", "resume"]);
+    expect(log).toEqual(["pause"]);
   });
 
-  it("refuses links, the file itself or a folder on the way, and resumes the box", async () => {
+  it("refuses links, the file itself or a folder on the way, with the box paused", async () => {
     await writeFile(path.join(root, "secret.glb"), "key");
     await symlink(path.join(root, "secret.glb"), path.join(box, "a.glb"));
     await symlink(root, path.join(box, "dir"));
     await expect(get("a.glb")).rejects.toThrow(/a\.glb/);
     await expect(get("dir/secret.glb")).rejects.toThrow(/dir\/secret\.glb/);
     expect(await assets()).toEqual([]);
-    expect(log).toEqual(["pause", "resume", "pause", "resume"]);
+    expect(log).toEqual(["pause", "pause"]);
   });
 
   it("refuses a path out of the box or out of assets, and a type not allowed", async () => {
@@ -94,6 +93,20 @@ describe("box_get", () => {
     await expect(get("last.glb", "last.glb")).rejects.toThrow(/150 MB/);
     expect(await assets()).toHaveLength(3);
   });
+});
+
+it("refuses a hard link, which could point at a file outside the box", async () => {
+  await writeFile(path.join(root, "secret.glb"), "key");
+  await link(path.join(root, "secret.glb"), path.join(box, "a.glb"));
+  await expect(call("box_get", { from: "a.glb", to: "a.glb" })).rejects.toThrow(/a\.glb/);
+});
+
+it("two tool sets for one film take turns", async () => {
+  const order: string[] = [];
+  const slow: Box = { ...fake, run: async (_id, c) => { order.push(`start ${c}`); await new Promise((r) => setTimeout(r, 20)); order.push(`end ${c}`); return result; } };
+  const run = (command: string) => boxTools({ box: slow, videoId: ID, root, workDir, signal: new AbortController().signal }).find((t) => t.name === "run")!.run({ command });
+  await Promise.all([run("a"), run("b")]);
+  expect(order).toEqual(["start a", "end a", "start b", "end b"]);
 });
 
 describe("box_put", () => {

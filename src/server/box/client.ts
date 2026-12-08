@@ -26,7 +26,6 @@ export function boxClient(url: string, token: string): Box {
     },
     async hosts(videoId) { return (await (await call("GET", `/${videoId}/hosts`)).json()) as string[]; },
     async pause(videoId) { await call("POST", `/${videoId}/pause`); },
-    async resume(videoId) { await call("POST", `/${videoId}/resume`); },
     async stop(videoId) { await call("DELETE", `/${videoId}`); },
     async sweep() { await call("DELETE", ""); },
   };

@@ -1,13 +1,16 @@
-import { lstat } from "node:fs/promises";
+import { lstat, statfs } from "node:fs/promises";
 import path from "node:path";
 import { BOX_LABEL, BOX_LIMITS, boxName, boxRunArgs, gateArgs, networkArgs, type Box, type BoxExec } from "./plan";
 
 export const boxDir = (root: string, videoId: string): string => path.join(root, "videos", videoId, "box");
 
-const DISK_CHECK_MS = 15_000;
+const DISK_CHECK_MS = 3_000;
 const MAX_OUTPUT = 32 * 1024 * 1024;
 
-export function createBox(deps: { exec: BoxExec; root: string; mountRoot: string; cpus?: () => Promise<number> }): Box {
+export function createBox(deps: { exec: BoxExec; root: string; mountRoot: string; cpus?: () => Promise<number>; freeBytes?: (dir: string) => Promise<number>; checkMs?: number }): Box {
+  const freeBytes = deps.freeBytes ?? (async (dir: string) => { const s = await statfs(dir); return s.bavail * s.bsize; });
+  /** Asked of this computer, not of the box: nothing in the box can hide from it. */
+  const nearlyFull = async (videoId: string) => (await freeBytes(boxDir(deps.root, videoId)).catch(() => Infinity)) < BOX_LIMITS.freeBytes;
   /** `docker <args>`, keeping only the end of what it prints. */
   async function docker(args: string[], o: { signal?: AbortSignal; timeoutMs?: number; keep?: number } = {}) {
     let output = "";
@@ -27,20 +30,21 @@ export function createBox(deps: { exec: BoxExec; root: string; mountRoot: string
     await docker(["network", "rm", name]);
   };
 
-  /** Measured inside the box: the same on every computer. Not readable (the box is gone) counts as nothing. */
+  /** Measured inside the box: the same on every computer. Folders the box closed to itself are opened first. Not readable (the box is gone) counts as nothing. */
   const tooBig = async (name: string): Promise<boolean> => {
-    const r = await docker(["exec", name, "/usr/bin/du", "-sb", "/box"]);
-    return Number(/^(\d+)\s/m.exec(r.output)?.[1] ?? 0) > BOX_LIMITS.folderBytes;
+    const r = await docker(["exec", name, "/bin/sh", "-c", "/bin/chmod -R u+rwX /box 2>/dev/null; /usr/bin/du -sb /box"]);
+    return r.timedOut || Number(/^(\d+)\s/m.exec(r.output)?.[1] ?? 0) > BOX_LIMITS.folderBytes;
   };
 
-  const onBox = async (args: string[]) => {
-    if ((await docker(args)).code !== 0) throw new Error("The box is not running.");
+  const pause = async (videoId: string): Promise<void> => {
+    const name = boxName(videoId);
+    if ((await docker(["pause", name])).code === 0) return;
+    if ((await docker(["inspect", "-f", "{{.State.Paused}}", name])).output.trim() !== "true") throw new Error("The box is not running.");
   };
 
   return {
     stop,
-    pause: (videoId) => onBox(["pause", boxName(videoId)]),
-    resume: (videoId) => onBox(["unpause", boxName(videoId)]),
+    pause,
     async start(videoId, signal) {
       const name = boxName(videoId);
       const version = (await must(["version", "--format", "{{.Server.Version}}"], signal)).output.trim();
@@ -49,6 +53,7 @@ export function createBox(deps: { exec: BoxExec; root: string; mountRoot: string
       if (!folder?.isDirectory()) throw new Error("The box could not start: the film has no box folder.");
       // Windows and some Docker setups report root as the owner: the box never runs as root.
       const user = folder.uid > 0 ? `${folder.uid}:${folder.gid}` : "10001:10001";
+      if (await nearlyFull(videoId)) throw new Error(`The box could not start: this computer has less than ${BOX_LIMITS.freeBytes / 1024 ** 3} GB of free disk space.`);
       await stop(videoId); // a leftover of a run that never ended
       try {
         await must(networkArgs(videoId), signal);
@@ -67,18 +72,24 @@ export function createBox(deps: { exec: BoxExec; root: string; mountRoot: string
       const name = boxName(videoId);
       let full = false;
       const check = async () => {
-        if (full || !(await tooBig(name))) return;
+        if (full || !((await nearlyFull(videoId)) || (await tooBig(name)))) return;
         full = true;
         await stop(videoId);
       };
-      const poll = setInterval(() => void check().catch(() => undefined), DISK_CHECK_MS);
+      let checking: Promise<void> | undefined; // one measurement at a time
+      await docker(["unpause", name]); // fails harmlessly on a box that was never frozen
+      const poll = setInterval(() => { checking ??= check().catch(() => undefined).finally(() => { checking = undefined; }); }, deps.checkMs ?? DISK_CHECK_MS);
       try {
         // `timeout` inside the box: killing the docker client does not stop the command.
         const r = await docker(["exec", name, "/usr/bin/timeout", "-k", "5", String(BOX_LIMITS.commandMs / 1000), "bash", "-lc", command], { signal, timeoutMs: BOX_LIMITS.commandMs + 30_000, keep: BOX_LIMITS.outputChars });
+        await checking;
         await check();
         return { code: r.code, output: r.output, timedOut: r.timedOut || r.code === 124, ...(full ? { killed: "disk" as const } : {}) };
       } finally {
         clearInterval(poll);
+        await checking;
+        // Frozen until the next command, so a program left running cannot write meanwhile. One that cannot be frozen is removed.
+        if (!full) await pause(videoId).catch(() => stop(videoId));
       }
     },
     async hosts(videoId) {

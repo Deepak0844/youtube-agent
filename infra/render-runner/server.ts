@@ -122,9 +122,9 @@ export function createRunnerServer(deps: RunnerDeps): http.Server {
     }
     if (!UUID.test(videoId)) return send(res, 400, { error: "not a video" });
     if (part === "hosts") return method === "GET" ? send(res, 200, await box.hosts(videoId)) : send(res, 405, { error: "method not allowed" });
-    if (part === "pause" || part === "resume") {
+    if (part === "pause") {
       if (method !== "POST") return send(res, 405, { error: "method not allowed" });
-      await box[part](videoId);
+      await box.pause(videoId);
       return send(res, 204);
     }
     const ac = new AbortController();
@@ -166,7 +166,7 @@ export function createRunnerServer(deps: RunnerDeps): http.Server {
         const url = new URL(req.url ?? "/", "http://service");
         const method = req.method ?? "GET";
         const del = /^\/v1\/render\/([^/]+)$/.exec(url.pathname);
-        const forBox = /^\/v1\/box(?:\/([^/]+)(?:\/(exec|hosts|pause|resume))?)?$/.exec(url.pathname);
+        const forBox = /^\/v1\/box(?:\/([^/]+)(?:\/(exec|hosts|pause))?)?$/.exec(url.pathname);
         if (forBox) return await boxRoute(req, res, method, forBox[1], forBox[2]);
         if (url.pathname === "/v1/info") {
           if (method !== "GET") return send(res, 405, { error: "method not allowed" });
