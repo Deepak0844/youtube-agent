@@ -4,6 +4,7 @@ import {
   parsePlaylistVideoIds, parseSearchChannelIds, parseVideos, parseWikimediaTop, profileFrom, queriesFrom, scoreCandidate, uploadsPlaylistId, wikimediaUrl, words,
   type ChannelInfo, type Outlier, type TrendItem, type VideoInfo,
 } from "@/server/core/research";
+import { nicheWords } from "@/server/core/posting-times";
 import { safeReason } from "@/server/core/paid-call";
 import { parseChannelSubs, parseSearchVideoIds, rankWinners, winnerKeyword, winnerSearchParams, type ChannelSubs, type Winner } from "@/server/core/winners";
 import type { Keyring } from "@/server/core/vault-crypto";
@@ -115,7 +116,7 @@ export async function nicheShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, row
   const opened = await openApi(db, ring, http, rowId, now);
   if ("ok" in opened) return opened;
   const { api, owner } = opened;
-  const { rows } = await db.query<{ competitor_id: string }>("select competitor_id from research_watch where owner_channel_id = $1 order by added_at limit 10", [owner.channelId]);
+  const { rows } = await db.query<{ competitor_id: string; title: string }>("select competitor_id, title from research_watch where owner_channel_id = $1 order by added_at limit 10", [owner.channelId]);
   try {
     const theirs: VideoInfo[] = [];
     for (const w of rows) theirs.push(...(await recentUploads(api, w.competitor_id, BATCH)));
@@ -124,7 +125,7 @@ export async function nicheShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, row
     return {
       ok: true,
       videos: theirs.map((v) => ({ ...v, subs: subs.get(v.channelId) ?? null, watched: true as const })),
-      words: queriesFrom(profileFrom([...mine, ...theirs], owner.language)).slice(0, 3),
+      words: nicheWords(profileFrom([...mine, ...theirs], owner.language).keywords, [owner.title, ...rows.map((r) => r.title)]),
       language: owner.language,
     };
   } catch (e) {

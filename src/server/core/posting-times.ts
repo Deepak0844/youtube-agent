@@ -56,6 +56,19 @@ export function rankBlocks(videos: readonly Seen[], now: Date): { checked: numbe
   return { checked: seen.size, blocks: blocks.sort((a, b) => b.median - a.median || b.count - a.count) };
 }
 
+const squash = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Up to 3 search phrases from the most used title words and tags (best first). A channel's own name would only find that channel again. */
+export function nicheWords(keywords: readonly string[], channelNames: readonly string[]): string[] {
+  const names = channelNames.map(squash).filter(Boolean);
+  const kept = keywords.filter((k) => !names.some((n) => squash(k).includes(n)));
+  const phrases = kept.filter((k) => k.includes(" "));
+  if (phrases.length) return phrases.slice(0, 3);
+  const out: string[] = [];
+  for (let i = 0; i < Math.min(6, kept.length); i += 2) out.push(kept.slice(i, i + 2).join(" "));
+  return out;
+}
+
 /** The middle of the block as a datetime-local value in IST: today when far enough ahead, else tomorrow. */
 export function nextSlot(hour: number, now: Date): string {
   const ist = now.getTime() + IST_MS; // read with getUTC*, this is India's wall clock

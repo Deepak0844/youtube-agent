@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextSlot, rankBlocks, slotLabel } from "@/server/core/posting-times";
+import { nextSlot, nicheWords, rankBlocks, slotLabel } from "@/server/core/posting-times";
 
 const NOW = new Date("2026-12-08T06:00:00Z"); // 11:30 IST
 const v = (id: string, iso: string, views: number, subs: number | null = 1000) => ({ videoId: id, publishedAt: new Date(iso), views, durationS: 40, subs });
@@ -28,6 +28,14 @@ describe("posting times", () => {
   });
   it("keeps a watched channel of any size", () => {
     expect(rankBlocks([{ ...v("w", "2026-11-20T13:00:00Z", 1, 900_000), watched: true }], NOW).checked).toBe(1);
+  });
+  it("searches topic phrases, never channel names or repeats", () => {
+    const names = ["Things Opened", "Myth vs Physics"];
+    const keywords = ["3d animation", "things opened", "how it works", "becomes", "myth vs physics", "physics", "#thingsopened", "animation", "engineering facts", "aviation history"];
+    expect(nicheWords(keywords, names)).toEqual(["3d animation", "how it works", "engineering facts"]);
+  });
+  it("pairs single words when there are no phrases", () => {
+    expect(nicheWords(["elevators", "inside", "physics", "escalator"], ["Myth vs Physics"])).toEqual(["elevators inside", "physics escalator"]);
   });
   it("fills today when far enough, else tomorrow", () => {
     expect(nextSlot(18, NOW)).toBe("2026-12-08T19:00");
