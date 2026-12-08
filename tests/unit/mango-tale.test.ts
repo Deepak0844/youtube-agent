@@ -47,6 +47,7 @@ describe("a series part's brief", () => {
     expect(briefText({ ...brief, series })).toContain('Part 2 of 3 of a series');
     expect(briefText({ ...brief, series })).toContain('"Part 3 next" card');
     expect(briefText({ ...brief, series: { ...series, partNo: 3, last: true } })).toContain("resolve the story");
+    expect(briefText({ ...brief, series: { ...series, partNo: 3, last: true } })).toContain("as tense as Part 1");
     expect(briefText({ ...brief, shape: "ladder", series })).not.toContain("cliffhanger");
   });
 });
