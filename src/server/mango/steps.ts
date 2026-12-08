@@ -18,7 +18,7 @@ import { parseLines, type FilmLine, type Voiced } from "./voice";
 // touches is handed in, and its whole progress is one plain record that is saved after every change, so a film continues
 // where it stopped.
 
-export type AiStep = "treatment" | "look" | "build" | "review" | "fix";
+export type AiStep = "treatment" | "look" | "build" | "review" | "fix" | "change";
 export interface AiRequest {
   step: AiStep;
   prompt: string;
@@ -81,6 +81,10 @@ export interface FilmState {
   voice: { durations: Record<string, number>; words: Voiced["words"] } | null;
   checks: string[] | null;
   fixed: boolean;
+  /** A finished film sent back: the note is still to be applied, or applied and waiting for its render. */
+  changing?: "drawing" | "rendering";
+  /** The id of the last such send-back, so each one is applied once. */
+  appliedVideoSendBack?: string;
   /** The director check: done once a film. `open` is what it still found wrong. */
   review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[] };
   finalPath: string | null;
@@ -99,9 +103,18 @@ class Stop extends Error {
   constructor(readonly outcome: FilmOutcome) { super("stop"); }
 }
 
-export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve: true } | { notes: string }): Promise<FilmOutcome> {
+export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve: true } | { notes: string } | { change: string }): Promise<FilmOutcome> {
   if ("sessions" in s) return { status: "failed", message: "This film was started before the one-session change and cannot be continued. Start a new one." };
-  if (decision) {
+  if (decision && "change" in decision) {
+    if (!s.done.includes("render")) throw new Error("only a finished film can be changed");
+    s.notes = decision.change.slice(0, 4000);
+    s.changing = "drawing";
+    s.done = s.done.filter((x) => x !== "render");
+    s.checks = null;
+    s.finalPath = null;
+    s.fixed = false;
+    await deps.save(s);
+  } else if (decision) {
     if (!s.gate) throw new Error("nothing is waiting for an answer");
     if ("approve" in decision) {
       s.done.push(s.gate.id);
@@ -322,6 +335,11 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       else await drawAndReview("build", build);
       await finish("build");
     }
+    if (s.changing === "drawing") {
+      await ai("change", MANGO_PROMPTS.change() + cast);
+      s.changing = "rendering";
+      await deps.save(s);
+    }
     if (!s.done.includes("render")) {
       if (s.checks === null) await render();
       if (s.checks!.length > 0 && !s.fixed && !version) {
@@ -329,6 +347,10 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         s.fixed = true;
         await deps.save(s);
         await render();
+      }
+      if (s.changing) {
+        delete s.changing;
+        s.notes = null;
       }
       await finish("render");
     }

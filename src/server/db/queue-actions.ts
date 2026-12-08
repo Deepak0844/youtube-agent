@@ -115,8 +115,8 @@ export async function decideGate(db: pg.Pool, q: Queues, actor: GateActor, i: Ga
   if (kind === "send_back") {
     const r = await sendBack(db, { videoId: i.videoId, gate: i.gate, seenHash: i.seenHash, note: i.note ?? "", actor });
     if (!r.ok) return refuse(say(r.reason));
-    if (i.gate === "script" || i.gate === "outline" || i.gate === "look") await advance(db, q.stage, i.videoId);
-    return { ok: true, message: i.gate === "outline" ? "Sent back. A new outline will follow your note." : i.gate === "script" ? "Sent back. A new draft will follow your note." : i.gate === "look" ? "Sent back. New pictures will follow your note." : "Sent back. This video is held until it is rebuilt or cancelled." };
+    if (i.gate === "script" || i.gate === "outline" || i.gate === "look" || i.gate === "video") await advance(db, q.stage, i.videoId);
+    return { ok: true, message: i.gate === "outline" ? "Sent back. A new outline will follow your note." : i.gate === "script" ? "Sent back. A new draft will follow your note." : i.gate === "video" ? "Sent back. The film will be changed to your note and rendered again." : i.gate === "look" ? "Sent back. New pictures will follow your note." : "Sent back. This video is held until it is rebuilt or cancelled." };
   }
 
   if (i.gate === "publish") {

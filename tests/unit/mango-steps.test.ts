@@ -512,3 +512,33 @@ describe("the director check", () => {
     expect(steps(w.runs)).toEqual(["treatment", "look"]);
   });
 });
+
+describe("a finished film sent back", () => {
+  async function made(ai?: Parameters<typeof world>[0]) {
+    const w = world(ai);
+    const s = newFilmState({ ...brief, style: "cartoon-world" });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    return { w, s };
+  }
+  it("makes one change in the drawing session, then renders, each time it is sent back", async () => {
+    const { w, s } = await made();
+    expect(await runFilm(w.deps, s, { change: "add ramps" })).toMatchObject({ status: "done" });
+    expect(steps(w.runs)).toEqual(["treatment", "build", "change"]);
+    expect(w.runs[2]!.session).toEqual({ id: w.runs[1]!.session.id, resume: true });
+    expect(w.runs[2]!.inputs["notes.md"]).toBe("add ramps");
+    expect(s).toMatchObject({ notes: null });
+    expect(s.changing).toBeUndefined();
+    await runFilm(w.deps, s, { change: "brighter" });
+    expect(w.runs[3]!.inputs["notes.md"]).toBe("brighter");
+  });
+  it("keeps the note when the limit refuses the run, and applies it on the next try", async () => {
+    let refuse = true;
+    const { w, s } = await made({ ai: (r) => (r.step === "change" && refuse ? { ok: false, limit: false, notStarted: true, message: "over", usd: 0 } : undefined) });
+    expect(await runFilm(w.deps, s, { change: "add ramps" })).toMatchObject({ status: "failed" });
+    expect(s.changing).toBe("drawing");
+    refuse = false;
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "done" });
+    expect(w.runs.at(-1)!.inputs["notes.md"]).toBe("add ramps");
+  });
+});

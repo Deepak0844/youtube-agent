@@ -1,5 +1,6 @@
 import { objectNames } from "@/server/core/film-view";
 import { takesSendBack } from "@/server/core/approvals";
+import { changeableFilm } from "@/server/db/approvals";
 import { claimsOf as evidenceClaims } from "@/server/core/evidence-edit";
 import { outlineEstimate, outlineSchema } from "@/server/core/long-form";
 import type pg from "pg";
@@ -103,6 +104,8 @@ export interface GateItem extends QueueVideo {
   content: GateContent;
   /** The newest decision on this very content, when it was sent back. */
   sentBackNote: string | null;
+  /** A finished film that can be changed: what it has used of its limit, since a change spends more. */
+  change?: { limitInr: number; usedInr: number };
   /** False on a finished film's video: a note there is read by no step. */
   canSendBack: boolean;
   /** Publish only: why it cannot be approved yet (no channel chosen, details missing). The card still shows so the owner can fix it; no approve button. */
@@ -290,6 +293,7 @@ export async function loadQueue(db: pg.Pool, checkable: ReadonlySet<string> = ne
     if (!snap.live.ok && blocked === undefined) continue;
     const content = await contentFor(db, gate, snap, v.language, v.id, sign, v.style);
     const liveHash = snap.live.ok ? snap.live.hash : "";
+    const changeable = await changeableFilm(db, v.id);
     items.push({
       ...base,
       kind: "gate",
@@ -298,8 +302,9 @@ export async function loadQueue(db: pg.Pool, checkable: ReadonlySet<string> = ne
       ...(blocked !== undefined ? { blocked } : {}),
       versions: versionsKey(snap.versions),
       content,
-      canSendBack: takesSendBack(gate, v.kind),
-      sentBackNote: takesSendBack(gate, v.kind) && liveHash !== "" && snap.last?.decision === "sent_back" && snap.last.hash === liveHash ? await noteOf(db, v.id, gate) : null,
+      canSendBack: takesSendBack(gate, v.kind, changeable),
+      ...(gate === "video" && changeable ? { change: (await filmMoney(db, v.id)) ?? undefined } : {}),
+      sentBackNote: takesSendBack(gate, v.kind, changeable) && liveHash !== "" && snap.last?.decision === "sent_back" && snap.last.hash === liveHash ? await noteOf(db, v.id, gate) : null,
       strip: { runs: await runsFor(db, v.id), openGate: gate, upload: await uploadFor(db, v.id) },
     });
   }

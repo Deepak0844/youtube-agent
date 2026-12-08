@@ -259,7 +259,15 @@ export function filmRenderAttempt(deps: FilmStageDeps): AttemptHandler {
     if (!gated && !waiting && !state.done.includes("treatment")) throw new KnownFailure("The film's plan is not finished.");
 
     const { wiring, steps } = await onApprovedPlan(deps, ctx, film, approved.script);
-    const outcome = await runFilm(steps, state, waiting ? { approve: true } : undefined);
+    let decision: { approve: true } | { change: string } | undefined = waiting ? { approve: true } : undefined;
+    if (state.done.includes("render")) {
+      const back = (await deps.db.query<{ id: string; note: string }>("select id::text as id, note from approvals where video_id = $1 and gate = 'video' and decision = 'sent_back' order by seq desc limit 1", [videoId])).rows[0];
+      if (back && back.id !== state.appliedVideoSendBack) {
+        state.appliedVideoSendBack = back.id; // saved by the same write that takes the note, so it is taken once
+        decision = { change: back.note };
+      }
+    }
+    const outcome = await runFilm(steps, state, decision);
     stopped(outcome, ctx);
     if (outcome.status !== "done") throw new KnownFailure("The film is waiting for a step this app does not have.");
 

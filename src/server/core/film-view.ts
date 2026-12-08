@@ -47,6 +47,7 @@ const STEP_NOTES: Readonly<Record<string, string>> = {
   build: "The AI is drawing the film and its sound; this can be quiet for 10 minutes or more",
   "render and check": "The AI is rendering and checking the film",
   fix: "The AI is fixing what the checks found",
+  change: "The AI is making the changes you asked for",
   review: "A second AI is checking that the pictures show what is said",
 };
 

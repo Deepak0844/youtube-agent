@@ -238,6 +238,7 @@ ${DRAW_IN_PARTS}
 ${pictureRules(shape)}
 Choose 3 style frames, one of them the signature shot, fix what does not match STYLE.md or the picture rules, and write their times to film/FRAMES.json as [t1, t2, t3]. ${BATCH} Then stop.
 If input/notes.md exists, the owner sent the frames back: follow the notes.`,
+  change: () => "The owner watched the finished film and sent it back: read input/notes.md in full. Change only what the note names, in picture or sound, and keep everything else. Never change the lines or the voice. Confirm each point with a fresh still or sound_check; a point you cannot meet, say so.",
   build: (reviewed: boolean, style?: FilmStyle, shape?: FilmBrief["shape"]) => is3d(style) ? build3d(reviewed, style) : `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot.
 ${pictureRules(shape)}` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over.
 ${firstDrawing(style as WebStyle | undefined)}

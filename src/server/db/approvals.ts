@@ -105,6 +105,11 @@ export interface DecideHooks<T> {
 }
 export type GateResultWith<T> = { ok: true; approvalId: string; extra: T } | { ok: false; reason: string };
 
+/** A film whose finished video can be sent back: drawn by the app's Cartoon world, and not a language version. */
+export async function changeableFilm(db: Pick<pg.Pool, "query">, videoId: string): Promise<boolean> {
+  return (await db.query("select 1 from films where video_id = $1 and brief->>'style' = 'cartoon-world' and source_video_id is null", [videoId])).rowCount === 1;
+}
+
 async function decide<T = undefined>(db: pg.Pool, d: Decision, decision: "approved" | "sent_back", hooks: DecideHooks<T> = {}): Promise<GateResultWith<T>> {
   if (actorProblem(d.actor)) return refuse(ACTOR_REASON);
   if (!isImplementedGate(d.gate)) return refuse("this approval is not available yet");
@@ -122,7 +127,7 @@ async function decide<T = undefined>(db: pg.Pool, d: Decision, decision: "approv
     if (locked.rows.length === 0) return await abort(client, "video not found");
     // A cancelled, finished or failed video takes no new decisions (a stale tab must not approve it back to life).
     if (!["active", "waiting"].includes(locked.rows[0]!.status)) return await abort(client, "this video is no longer in production");
-    const noted = takesSendBack(d.gate, locked.rows[0]!.kind);
+    const noted = takesSendBack(d.gate, locked.rows[0]!.kind, await changeableFilm(client, d.videoId));
     if (decision === "sent_back" && !noted) return await abort(client, "a finished film cannot be changed from a note. Approve it, or cancel it and make a new one");
     const snap = await readSnapshot(client, d.videoId, d.gate);
     if (snap === "no_video") return await abort(client, "video not found");
