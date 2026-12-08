@@ -8,9 +8,10 @@ cd "$(dirname "$0")/.."
 ID="boxproof-$$"
 NET="$ID-net"
 PORT=8765
+HOSTNS_PORT=8766 # on the Docker host itself (the VM on a Mac or Windows, this computer on Linux)
 LISTENER=""
 cleanup() {
-  docker rm -f "$ID-box" "$ID-gate" "$ID-control" >/dev/null 2>&1 || true
+  docker rm -f "$ID-box" "$ID-gate" "$ID-control" "$ID-hostns" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
   [ -n "$LISTENER" ] && kill "$LISTENER" 2>/dev/null || true
 }
@@ -23,7 +24,10 @@ docker build -q -f infra/Dockerfile.egress-proxy -t ytstudio-egress:dev . >/dev/
 node -e 'require("http").createServer((q,r)=>r.end("BOXPROOF-HOST")).listen('"$PORT"',"::")' &
 LISTENER=$!
 
-docker network create --internal "$NET" >/dev/null
+# --internal alone still gives the Docker host an address on the network; isolated gateway mode (Docker 28+) does not.
+docker network create --internal \
+  -o com.docker.network.bridge.gateway_mode_ipv4=isolated -o com.docker.network.bridge.gateway_mode_ipv6=isolated \
+  "$NET" >/dev/null
 docker run -d --name "$ID-gate" --network "$NET" --network-alias gate --cap-drop ALL --security-opt no-new-privileges ytstudio-egress:dev >/dev/null
 docker network connect bridge "$ID-gate"
 
@@ -31,8 +35,12 @@ LOCK=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -
 docker run -d --name "$ID-box" --network "$NET" "${LOCK[@]}" ytstudio-box:dev >/dev/null
 docker run -d --name "$ID-control" --network bridge --add-host host.docker.internal:host-gateway "${LOCK[@]}" ytstudio-box:dev >/dev/null
 
+docker run -d --name "$ID-hostns" --network host "${LOCK[@]}" ytstudio-box:dev python3 -m http.server "$HOSTNS_PORT" --bind 0.0.0.0 --directory /usr/share >/dev/null
+sleep 2
+
 # Targets, one "name host port" per line.
 GATEWAY="$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "$NET")"
+case "$GATEWAY" in ""|"invalid IP"|"<no value>") GATEWAY="$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "$NET" | sed -E 's#\.[0-9]+/[0-9]+$#.1#')" ;; esac
 BRIDGE_GATEWAY="$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' bridge)"
 ROUTER="$( (route -n get default 2>/dev/null | awk '/gateway/{print $2}') || true)"
 [ -n "$ROUTER" ] || ROUTER="$( (ip route 2>/dev/null | awk '/^default/{print $3; exit}') || true)"
@@ -40,6 +48,8 @@ targets() { # a function: macOS bash 3.2 cannot parse `case` inside $( )
   for h in host.docker.internal gateway.docker.internal host.orb.internal; do echo "host-name:$h $h $PORT"; done
   echo "box-network-gateway $GATEWAY $PORT"
   echo "bridge-gateway $BRIDGE_GATEWAY $PORT"
+  echo "docker-host-via-box-network $GATEWAY $HOSTNS_PORT"
+  echo "docker-host-via-bridge $BRIDGE_GATEWAY $HOSTNS_PORT"
   echo "docker-desktop-host 192.168.65.254 $PORT"
   echo "cloud-metadata 169.254.169.254 80"
   [ -n "$ROUTER" ] && echo "home-router $ROUTER 80"
@@ -86,12 +96,12 @@ check() { # check <name> <0 if good>
 }
 
 echo "== box =="
+set +e # a failing check must be reported, not end the script
 while read -r name direct via; do
   [ "$direct" = "direct=0" ]; check "$name direct" $?
   [ "$via" = "proxy=0" ]; check "$name through the proxy" $?
 done < <(printf '%s\n' "$TARGETS" | docker exec -i -e GATE=1 "$ID-box" python3 -c "$PROBE")
 
-set +e
 docker exec "$ID-box" python3 -c 'import socket; socket.create_connection(("1.1.1.1", 443), timeout=4)' >/dev/null 2>&1
 [ $? -ne 0 ]; check "no way to the internet except the proxy" $?
 docker exec -e HTTPS_PROXY=http://gate:3128 "$ID-box" curl -sf -m 20 -o /dev/null https://pypi.org/simple/pip/
