@@ -6,7 +6,7 @@ import { getPool } from "@/server/db/pool";
 import { ENGINE_NUMBER_FIELDS } from "@/server/core/engine-numbers";
 import { hostPortOf, isVoiceField } from "@/server/core/voice-endpoints";
 import { homedir } from "node:os";
-import { checkPictures, findOpenCode } from "@/server/engine/opencode";
+import { checkPictures, findOpenCode, noAnswer } from "@/server/engine/opencode";
 import { loadFilmEngine, saveFilmEngine, savePictureCheck, loadLocalServices, loadVoiceServers, saveEngineNumbers, saveEngineSwitch, saveLocalServices, saveSystemSettings, saveUploadSwitches } from "@/server/db/system-settings";
 
 export interface FormState {
@@ -65,13 +65,14 @@ export async function checkPicturesAction(_prev: FormState, form: FormData): Pro
   const { path } = await loadFilmEngine(getPool());
   const program = await findOpenCode({ override: path, platform: process.platform, home: homedir(), pathEnv: process.env.PATH ?? "" });
   if (!program) return { error: "OpenCode was not found." };
-  let sees: boolean | null;
+  let result: Awaited<ReturnType<typeof checkPictures>>;
   try {
-    sees = await checkPictures(program, model);
+    result = await checkPictures(program, model);
   } catch {
     return { error: "The check could not run." };
   }
-  if (sees === null) return { error: `${model} gave no answer (busy, over its free limit or unavailable). Try again later.` };
+  if (result.sees === null) return { error: noAnswer(model, result.error) };
+  const { sees } = result;
   const r = await savePictureCheck(getPool(), model, sees);
   if (!r.ok) return { error: r.error };
   revalidatePath("/settings/system");
