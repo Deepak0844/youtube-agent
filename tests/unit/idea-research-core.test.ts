@@ -154,6 +154,18 @@ describe("parseResearchIdeas", () => {
   });
 });
 
+describe("one subject does not fill the list", () => {
+  const idea = (topic: string, subject?: string) => ({ topic, subject, hook: "h", why: "w", evidence: [1], format: "explainer", tag: "feed", fit: 50 });
+  const topics = (ideas: unknown[]) => parseResearchIdeas(JSON.stringify({ ideas }), [], [vid, web], "Cooking").map((i) => i.topic);
+  it("keeps at most two ideas on the same subject, however the model writes it", () => {
+    expect(topics([idea("Why a whistle lifts under steam", "Pressure cooker"), idea("Where a lid gasket starts leaking", "pressure cookers"), idea("How bone softening began long ago", " pressure  COOKER "), idea("How full signal bars can still fail", "Wi-Fi")]))
+      .toEqual(["Why a whistle lifts under steam", "Where a lid gasket starts leaking", "How full signal bars can still fail"]);
+  });
+  it("does not cap ideas that name no subject", () => {
+    expect(topics([idea("Why a whistle lifts under steam"), idea("Where a lid gasket starts leaking"), idea("How bone softening began long ago")])).toHaveLength(3);
+  });
+});
+
 describe("idea formats", () => {
   const base = { evidence: [1], tag: "feed", fit: 80 };
   const parse = (idea: Record<string, unknown>, type = "Cooking") => parseResearchIdeas(JSON.stringify({ ideas: [{ ...base, topic: "A kettle riddle for curious people", ...idea }] }), [], [vid, web], type);
