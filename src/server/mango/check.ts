@@ -49,6 +49,9 @@ const HEARD_SHARE = 0.8;
 const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** An .srt from the film's cues ([{t0, t1, text}]), overlaps cut at the next line's start; null when the list is not usable. */
+/** Letters, vowel signs and digits only, so punctuation and line breaks never count. */
+const letters = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+
 export function srtOf(text: string): string | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
@@ -148,6 +151,12 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
   const srt = cues === null ? null : srtOf(cues);
   if (srt) await writeFile(path.join(d.outDir, "subtitles.srt"), srt);
   else failures.push("film/cues.json is missing or not a list of {t0, t1, text}: the subtitle file cannot be made");
+  // The drawing code types its own captions: they must say what the voice says.
+  if (srt && d.approvedLines) {
+    const shown = letters((JSON.parse(cues!) as Array<{ t0: number; text: string }>).sort((a, b) => a.t0 - b.t0).map((c) => c.text).join(""));
+    const lost = d.approvedLines.find((l) => !shown.includes(letters(l.text)));
+    if (lost) failures.push(`the captions do not match the approved line ${lost.id}: show "${lost.text}" word for word, in the page and in film/cues.json`);
+  }
   const treatment = await readPlain(path.join(d.filmDir, "TREATMENT.md"));
   if (treatment !== null) await writeFile(path.join(d.outDir, "TREATMENT.md"), treatment);
   const fontCredits = await Promise.all((await readdir(path.join(d.filmDir, "fonts")).catch(() => [])).filter((f) => /^CREDITS-[A-Za-z0-9]+\.txt$/.test(f)).sort().map((f) => readPlain(path.join(d.filmDir, "fonts", f))));
