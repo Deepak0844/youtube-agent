@@ -49,6 +49,10 @@ export type GateContent =
       objects: string[];
       /** Signed links; empty when the media key is locked. */
       pictures: string[];
+      /** Under each picture: its time and the line being said. Empty for pictures made before these were kept. */
+      captions: string[];
+      /** The director check: null when none ran, else whether it finished and what it still found wrong. */
+      check: { checked: boolean; open: string[] } | null;
       /** By when to answer so the next step stays cheap, or null. */
       memory: string | null;
       limitInr: number;
@@ -222,7 +226,9 @@ async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<Re
   if (gate === "look") {
     const files = asObj(c.look_frames?.body).files;
     const pictures = (Array.isArray(files) ? files : []).flatMap((f) => (typeof f === "string" && LOOK_PICTURE.test(f) ? (src(`videos/${videoId}/${f}`) ?? []) : []));
-    return { kind: "film_look", pictures, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
+    const captions = asObj(c.look_frames?.body).captions;
+    const check = asObj(asObj(c.look_frames?.body).check);
+    return { kind: "film_look", pictures, captions: Array.isArray(captions) ? captions.map(String) : [], check: typeof check.checked === "boolean" ? { checked: check.checked, open: (Array.isArray(check.open) ? check.open : []).map((f) => `${asObj(f).line}: ${asObj(f).wrong}`) } : null, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
   }
   if (gate === "cost") return costGateContent(c.cost_plan?.body);
   if (gate === "video") {

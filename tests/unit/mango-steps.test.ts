@@ -443,3 +443,72 @@ describe("runFilm: a language version", () => {
     expect(s.done).toEqual(["treatment", "voice", "build", "render"]);
   });
 });
+
+describe("the director check", () => {
+  const cartoon: FilmBrief = { ...brief, style: "cartoon-world" };
+  const fault = '[{"line":"n01","wrong":"no ferry","show":"a ferry"}]';
+  const usage = { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheCreationTokens: 4, costUsdEquiv: 0.1 };
+  async function drawn(answer: (n: number) => Awaited<ReturnType<FilmDeps["ai"]>>, b: FilmBrief = cartoon) {
+    let reviews = 0;
+    const w = world({ ai: (r) => (r.step === "review" ? answer(++reviews) : undefined) });
+    w.deps.reviewSheet = async () => true;
+    const s = newFilmState(b, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    const out = await runFilm(w.deps, s, { approve: true });
+    return { w, s, out };
+  }
+  const says = (text: string) => ({ ok: true as const, usd: 0.1, usage, turns: 1, text });
+
+  it("goes straight to the owner when nothing is wrong", async () => {
+    const { w, s, out } = await drawn(() => says("[]"));
+    expect(steps(w.runs)).toEqual(["treatment", "look", "review"]);
+    expect(out).toMatchObject({ status: "waiting", gate: "look" });
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
+  });
+  it("redraws once, in the drawing session, even when the second look still finds faults", async () => {
+    const { w, s } = await drawn(() => says(fault));
+    expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look", "review"]);
+    const [, draw, check, redraw] = w.runs;
+    expect(redraw!.session).toEqual({ id: draw!.session.id, resume: true });
+    expect(check!.session.id).not.toBe(draw!.session.id);
+    expect(check).toMatchObject({ seed: "review", keepWork: false, inputs: {} });
+    expect(redraw!.prompt).toContain("no ferry");
+    expect(s.review!.open).toHaveLength(1);
+    expect(s.spentUsd).toBeCloseTo(0.5 * 3 + 0.2);
+  });
+  it("never fails the film: a broken answer or no room under the limit means not checked", async () => {
+    for (const answer of [says("fine"), { ok: false as const, limit: false as const, notStarted: true, message: "over", usd: 0 }]) {
+      const { s, out } = await drawn(() => answer);
+      expect(out).toMatchObject({ status: "waiting", gate: "look" });
+      expect(s.review).toEqual({ stage: "done", checked: false, open: [] });
+    }
+  });
+  it("is not run again, nor is the film redrawn, after a restart in the middle of it", async () => {
+    const { w, s } = await drawn(() => says("[]"));
+    s.gate = null;
+    s.review = { stage: "checking", checked: false, open: [] };
+    const before = w.runs.length;
+    await runFilm(w.deps, s);
+    expect(w.runs).toHaveLength(before);
+    expect(s.review.stage).toBe("done");
+  });
+  it("shows the owner's redraw without the old faults beside it", async () => {
+    const { w, s } = await drawn(() => says(fault));
+    await runFilm(w.deps, s, { notes: "closer" });
+    expect(s.review).toEqual({ stage: "done", checked: false, open: [] });
+  });
+  it("shows the pictures when there is no room left for the redraw", async () => {
+    let looks = 0;
+    const w = world({ ai: (r) => (r.step === "review" ? says(fault) : r.step === "look" && ++looks === 2 ? { ok: false, limit: false, notStarted: true, message: "over", usd: 0 } : undefined) });
+    w.deps.reviewSheet = async () => true;
+    const s = newFilmState(cartoon, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "waiting", gate: "look" });
+    expect(s.review).toMatchObject({ stage: "done", checked: true, open: [{ line: "n01" }] });
+    expect(s.open).toBeNull();
+  });
+  it("is only for the cartoon world", async () => {
+    const { w } = await drawn(() => says("[]"), brief);
+    expect(steps(w.runs)).toEqual(["treatment", "look"]);
+  });
+});

@@ -1,4 +1,4 @@
-import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type pg from "pg";
@@ -33,6 +33,7 @@ import { animiTools, SYNC as ANIMI_SYNC } from "@/server/animi/tools";
 import { blenderRenderer } from "./blender-renderer";
 import { cartoonRenderer } from "./cartoon-renderer";
 import { createMeter, overLimit } from "./budget";
+import { lineTimes, lookTimes } from "./review";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
 import { helperFromEnv, mangoRenderer, stillTime } from "./renderer";
@@ -141,6 +142,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const workDir = path.join(engineRoot, "videos", videoId, "engine", "work");
   const filmDir = path.join(root, "videos", videoId, "mango");
   const outDir = path.join(root, "videos", videoId, "mango-out");
+  const reviewDir = path.join(root, "videos", videoId, "mango-review");
   for (const d of [filmDir, outDir]) await mkdir(d, { recursive: true });
   // Before any AI run: what the film can see of the owner's kept objects is fixed here, once.
   // A language version first takes the models its main film used, so that it sees the same library the main film did.
@@ -198,6 +200,18 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     }
   };
 
+  /** When each line starts, as the film itself says now; empty when it cannot say. */
+  const lineStarts = async (): Promise<Record<string, number>> => {
+    try {
+      await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "events" } });
+      return (JSON.parse(await readFile(path.join(filmDir, "events.json"), "utf8")) as { lines?: Record<string, number> }).lines ?? {};
+    } catch (e) {
+      ctx.signal.throwIfAborted();
+      ctx.log(`line times not read: ${e instanceof Error ? e.message.slice(0, 200) : "unknown error"}`);
+      return {};
+    }
+  };
+
   return {
     filmDir,
     workDir,
@@ -222,7 +236,15 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       if (!three) throw new KnownFailure("The app has no sample-frame step.");
       await restoreWork();
       await syncFilm(workDir, filmDir);
-      const drawn = await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "stills", times: times.map(stillTime) } });
+      let shown = times;
+      if (cartoon && state.voice) {
+        const starts = await lineStarts();
+        shown = lookTimes(times, lineTimes(starts, state.voice.durations));
+      }
+      const drawn = await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "stills", times: shown.map(stillTime) } });
+      // By time, not by name: "t_3.5" sorts after "t_27.5".
+      const at = (f: string) => Number(/t_([\d.]+)\.jpg$/.exec(f)?.[1] ?? 0);
+      drawn.files.sort((x, y) => at(x) - at(y));
       const review = path.join(outDir, "review");
       await rm(review, { recursive: true, force: true });
       await mkdir(review, { recursive: true });
@@ -232,6 +254,36 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         files.push(`review/${path.basename(f)}`);
       }
       return files;
+    },
+    async reviewSheet(durations, only) {
+      if (!cartoon) return false;
+      await restoreWork();
+      await syncFilm(workDir, filmDir);
+      const starts = await lineStarts();
+      const text = new Map((a.approvedLines ?? parseLines((await readWork("film/lines.json")) ?? "[]")).map((l) => [l.id, l.text]));
+      const shown = lineTimes(starts, durations).filter((x) => !only || only.includes(x.id));
+      if (!shown.length) return false;
+      const drawn = await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "stills", times: shown.map((x) => stillTime(x.t)) } });
+      await rm(reviewDir, { recursive: true, force: true });
+      await mkdir(reviewDir, { recursive: true });
+      const small = await mkdtemp(path.join(ctx.attemptDir, "review-"));
+      try {
+        for (const [i, x] of shown.entries()) {
+          const file = drawn.files.find((f) => f === `stills/t_${stillTime(x.t)}.jpg`);
+          if (!file) return false;
+          await ffmpeg(["-y", "-v", "error", "-i", path.join(filmDir, file), "-vf", "scale=360:-2", "-q:v", "4", path.join(small, `f_${String(i).padStart(3, "0")}.jpg`)]);
+        }
+        // 24 pictures a sheet, 4 across: two lines a row, each line's two pictures side by side.
+        for (let n = 0; n * 24 < shown.length; n++) {
+          const rows = Math.ceil(Math.min(24, shown.length - n * 24) / 4);
+          await ffmpeg(["-y", "-v", "error", "-framerate", "1", "-start_number", String(n * 24), "-i", path.join(small, "f_%03d.jpg"), "-vf", `tile=4x${rows}:padding=8:color=red`, "-frames:v", "1", "-q:v", "4", path.join(reviewDir, `sheet-${n + 1}.jpg`)]);
+        }
+      } finally {
+        await rm(small, { recursive: true, force: true });
+      }
+      const ids = [...new Set(shown.map((x) => x.id))];
+      await writeFile(path.join(reviewDir, "lines.txt"), ids.map((id, i) => `${i + 1} ${id}: ${text.get(id) ?? ""}`).join("\n"));
+      return true;
     },
     async ai(r) {
       const over = overLimit(state.spentUsd, rate, film.limitInr);
@@ -255,6 +307,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       };
       const drawerLost = new AbortController();
       try {
+        // The director check runs in a folder of its own: it sees its pictures and lines, never the plan or the code,
+        // and nothing it does is copied back into the film.
+        const judging = r.step === "review";
         if (r.keepWork) await restoreWork();
         // A later part of a series draws with the saved cast: put there before the run, and again before the film is drawn.
         if (brief.series?.role === "next" && r.step !== "treatment") await restoreCast(castDir(root, brief.series.id), path.join(workDir, "film"));
@@ -284,7 +339,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           // The bar follows the tools the AI really uses, not only what it chooses to report.
           return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };
-        const engine: EngineDeps = { db, root: engineRoot, config: ctx.config.engine, seeds: animi ? await animiSeeds(r.seed, scratch, style as AnimiStyleId) : await seedsFor(r.seed, scratch, style as FilmStyle, filmDir), tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine };
+        const seeds = r.seed === "review" ? { refDirs: [{ from: reviewDir, to: "review" }] } : animi ? await animiSeeds(r.seed, scratch, style as AnimiStyleId) : await seedsFor(r.seed, scratch, style as FilmStyle, filmDir);
+        const engine: EngineDeps = { db, config: ctx.config.engine, seeds, tools: judging ? () => [] : tools, ...(a.childRegistry && { registry: a.childRegistry }), ...a.engine, root: judging ? path.join(engineRoot, "review") : engineRoot };
         const res = await runEngine(engine, {
           videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), model: MODELS[ctx.config.engine.model], inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: r.search,
           watch: (m) => {
@@ -299,13 +355,13 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         note();
         await writing;
         // What the run wrote is kept outside the scratch space. A refused file must not lose the run's cost.
-        await syncFilm(workDir, filmDir, animi ? ANIMI_SYNC : undefined).catch((e: unknown) => ctx.log(`not saved: ${e instanceof Error ? e.message : "the film folder could not be copied"}`));
+        if (!judging) await syncFilm(workDir, filmDir, animi ? ANIMI_SYNC : undefined).catch((e: unknown) => ctx.log(`not saved: ${e instanceof Error ? e.message : "the film folder could not be copied"}`));
         // The worker is stopping (restart, cancel, time limit): this is no failure of the film. Nothing more is recorded, so
         // the run stays marked as unfinished and the next try carries on in its session. The spend is already written down.
         ctx.signal.throwIfAborted();
         drawerLost.signal.throwIfAborted(); // the same way: not the film's fault, and Retry carries the session on
         const spent = meter.usd() - state.spentUsd;
-        if (res.ok) return { ok: true, usd: res.usage.costUsdEquiv || spent, usage: res.usage, turns: res.turns };
+        if (res.ok) return { ok: true, usd: res.usage.costUsdEquiv || spent, usage: res.usage, turns: res.turns, ...(judging && { text: res.text }) };
         const used = { usd: spent, usage: res.usage, turns: res.turns };
         return res.limit ? { ok: false, limit: true, resumeAt: res.resumeAt, ...used } : { ok: false, limit: false, message: res.message, noSession: res.noSession ?? false, ...used };
       } finally {
