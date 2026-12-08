@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -43,6 +43,17 @@ describe("runEngine", () => {
     const v = await video();
     expect(await runEngine(deps({ config: { ...on, enabled: false } }), req(v, { mode: "ok" }))).toEqual({ ok: false, limit: false, message: "The new engine is switched off in Settings." });
     expect(await row(v)).toBeUndefined();
+  });
+
+  it("a work folder holding a shortcut is refused before anything starts", async () => {
+    const v = await video();
+    const seed = realpathSync(mkdtempSync(path.join(tmpdir(), "eng-link-")));
+    mkdirSync(path.join(seed, "brand"));
+    symlinkSync("/etc/hosts", path.join(seed, "brand", "x"));
+    const r = await runEngine(deps({ command: { cmd: "/nonexistent-cli", prefix: [] }, seeds: { refDirs: [{ from: path.join(seed, "brand"), to: "brand" }] } }), req(v, { mode: "ok" }));
+    rmSync(seed, { recursive: true, force: true });
+    expect(r).toEqual({ ok: false, limit: false, message: "The film folder holds a shortcut (work/ref/brand/x), so the run was not started." });
+    expect(await row(v)).toMatchObject({ status: "failed" });
   });
 
   it("runs inside work/ with the build flags and records usage", async () => {

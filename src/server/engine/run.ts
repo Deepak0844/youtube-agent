@@ -208,6 +208,13 @@ export async function runEngine(d: EngineDeps, req: EngineRequest): Promise<Engi
     const ws = await prepareWorkspace(d.root, req.videoId, d.seeds ?? {}, req.inputs ?? {}, { keep: req.keepWork });
     host = await startToolsHost({ runDir: ws.dir, tools: d.tools?.(ws) ?? [] });
     const before = await ws.snapshot();
+    // OpenCode follows a link out of the folder (probed 2026-12-08), and the check after the run is too late for that.
+    const link = [...before.entries].find(([, e]) => e.type === "link")?.[0];
+    if (link) {
+      const message = `The film folder holds a shortcut (${link}), so the run was not started.`;
+      await finishEngineRun(d.db, runId, { status: "failed", error: message });
+      return say(message);
+    }
     const args = engineArgs(req.kind, { maxTurns: d.config.maxTurns, model: req.model, session: req.session, effort: req.effort, search: req.search, ...(host ? { mcpConfigPath: host.mcpConfigPath } : {}) });
     const limitS = req.long ? d.config.longBuildTimeoutS : d.config.buildTimeoutS;
     const exit = await launch(d, ws, args, req.prompt, limitS * 1000, req.signal, req.stageRunId, req.watch);
