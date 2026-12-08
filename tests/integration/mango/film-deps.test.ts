@@ -137,6 +137,8 @@ describe("filmDeps", () => {
     a.renderer = {
       ready: async () => null,
       run: async (_ctx: unknown, req: { job: { kind: string; times?: number[] } }) => {
+        if ((req.job.times?.length ?? 0) > 24) throw new Error("stills takes at most 24 times");
+        if (req.job.kind === "stills") rmSync(path.join(film, "stills"), { recursive: true, force: true });
         mkdirSync(path.join(film, "stills"), { recursive: true });
         if (req.job.kind === "events") writeFileSync(path.join(film, "events.json"), JSON.stringify({ lines: Object.fromEntries(ids.map((id, i) => [id, i * 3])) }));
         const files = (req.job.times ?? []).map((t) => (copyFileSync(picture, path.join(film, "stills", `t_${t}.jpg`)), `stills/t_${t}.jpg`));

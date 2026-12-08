@@ -189,7 +189,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   };
   /** One look by a fresh AI, outside the film's session. Anything that goes wrong means "not checked", never a failed film. */
   const judge = async (only?: string[]): Promise<Finding[] | null> => {
-    const drawn = await deps.reviewSheet!(s.voice!.durations, only).catch(() => false);
+    const drawn = await deps.reviewSheet!(s.voice!.durations, only);
     if (!drawn) return null;
     const from = deps.now();
     const r = await deps.ai({ step: "review", prompt: reviewPrompt(s.brief.topic), session: { id: deps.newId(), resume: false }, seed: "review", search: false, inputs: {}, keepWork: false });

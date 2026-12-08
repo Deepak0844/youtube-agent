@@ -257,21 +257,26 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     },
     async reviewSheet(durations, only) {
       if (!cartoon) return false;
+      try {
       await restoreWork();
       await syncFilm(workDir, filmDir);
       const starts = await lineStarts();
       const text = new Map((a.approvedLines ?? parseLines((await readWork("film/lines.json")) ?? "[]")).map((l) => [l.id, l.text]));
       const shown = lineTimes(starts, durations).filter((x) => !only || only.includes(x.id));
       if (!shown.length) return false;
-      const drawn = await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "stills", times: shown.map((x) => stillTime(x.t)) } });
       await rm(reviewDir, { recursive: true, force: true });
       await mkdir(reviewDir, { recursive: true });
       const small = await mkdtemp(path.join(ctx.attemptDir, "review-"));
       try {
-        for (const [i, x] of shown.entries()) {
-          const file = drawn.files.find((f) => f === `stills/t_${stillTime(x.t)}.jpg`);
-          if (!file) return false;
-          await ffmpeg(["-y", "-v", "error", "-i", path.join(filmDir, file), "-vf", "scale=360:-2", "-q:v", "4", path.join(small, `f_${String(i).padStart(3, "0")}.jpg`)]);
+        // The renderer draws at most 24 stills a job, so each batch is made small before the next one is drawn.
+        for (let from = 0; from < shown.length; from += 24) {
+          const batch = shown.slice(from, from + 24);
+          const drawn = await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "stills", times: batch.map((x) => stillTime(x.t)) } });
+          for (const [i, x] of batch.entries()) {
+            const file = drawn.files.find((f) => f === `stills/t_${stillTime(x.t)}.jpg`);
+            if (!file) throw new KnownFailure(`No frame was made for t=${x.t}s.`);
+            await ffmpeg(["-y", "-v", "error", "-i", path.join(filmDir, file), "-vf", "scale=360:-2", "-q:v", "4", path.join(small, `f_${String(from + i).padStart(3, "0")}.jpg`)]);
+          }
         }
         // 24 pictures a sheet, 4 across: two lines a row, each line's two pictures side by side.
         for (let n = 0; n * 24 < shown.length; n++) {
@@ -284,6 +289,11 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       const ids = [...new Set(shown.map((x) => x.id))];
       await writeFile(path.join(reviewDir, "lines.txt"), ids.map((id, i) => `${i + 1} ${id}: ${text.get(id) ?? ""}`).join("\n"));
       return true;
+      } catch (e) {
+        ctx.signal.throwIfAborted();
+        ctx.log(`The pictures were not checked: ${e instanceof Error ? e.message.slice(0, 300) : "unknown error"}`);
+        return false;
+      }
     },
     async ai(r) {
       const over = overLimit(state.spentUsd, rate, film.limitInr);
