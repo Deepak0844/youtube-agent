@@ -117,6 +117,11 @@ export function seedsPrompt(c: { title: string; description: string; language: L
   ].join("\n\n");
 }
 
+/** One subject must not crowd out the rest of a run's ideas. */
+export const MAX_PER_SUBJECT = 2;
+/** "Pressure cookers" and " pressure  COOKER " are one subject. */
+const subjectKey = (v: unknown): string => plain(v, 60).toLowerCase().replace(/\s+/g, " ").replace(/s$/, "");
+
 export function researchPrompt(c: ResearchContext): string {
   const others = c.others ?? [];
   const d = cleanText(c.channel.description, DESCRIPTION_IN_PROMPT);
@@ -126,6 +131,7 @@ export function researchPrompt(c: ResearchContext): string {
     d ? "The channel description is a hard limit: every topic must be inside the subject and audience it describes." : "The channel has no description: follow its type and the topics it already has.",
     "Every topic must come from the numbered evidence block: give the numbers of the items that show people care about it. Drop a topic no item supports. Cite every item that supports it: a topic backed by several videos or pages is better than one backed by a single hit. Do not retell one video: if a video already answers the question, ask a different one about the same thing (a failure, a limit, a comparison), so we do not compete with it head on.",
     "Do not repeat or rephrase any topic in the first block.",
+    `Spread the ideas: at most ${MAX_PER_SUBJECT} may be about the same thing. "subject" names that thing in one to three words (for example "pressure cooker"), written the same way each time.`,
     fence("Topics already held or made for any channel", c.existing.slice(0, MAX_KNOWN)),
     fence("Channel name and type", [`${c.channel.title} | ${c.channel.type || "unknown"}`]),
     fence("Channel description", d ? [d] : [], DESCRIPTION_IN_PROMPT),
@@ -141,7 +147,7 @@ export function researchPrompt(c: ResearchContext): string {
     TYPE_TEXT[rules],
     formatText(rules),
     '"tag" is "feed" (pulls a swiping viewer), "search" (people type it into YouTube) or "timely" (in the news this week). "fit" is how well it suits this channel, 0 to 100.',
-    `Reply with ONLY JSON: {"ideas":[{"topic":"<one clear sentence>","hook":"<the surprising opening>","why":"<why this, going by the evidence>","evidence":[<item numbers>],"format":"explainer","tag":"feed","fit":<0 to 100>${rules === "explainer" ? ',"chain":<how many real failures in a row>,"end":"<the named real thing it ends at>"' : ""}${others.length ? ',"general":<true or false>' : ""},"answer":"<riddle only>"${rules === "kids" ? ',"theme":"<kids story only>"' : ""}${rules === "news" ? "" : ',"episodes":[<series only>]'}}]}`,
+    `Reply with ONLY JSON: {"ideas":[{"topic":"<one clear sentence>","subject":"<the thing it is about>","hook":"<the surprising opening>","why":"<why this, going by the evidence>","evidence":[<item numbers>],"format":"explainer","tag":"feed","fit":<0 to 100>${rules === "explainer" ? ',"chain":<how many real failures in a row>,"end":"<the named real thing it ends at>"' : ""}${others.length ? ',"general":<true or false>' : ""},"answer":"<riddle only>"${rules === "kids" ? ',"theme":"<kids story only>"' : ""}${rules === "news" ? "" : ',"episodes":[<series only>]'}}]}`,
   ].join("\n\n");
 }
 
@@ -207,6 +213,7 @@ export function parseResearchIdeas(text: string, known: readonly string[], evide
   const fresh = (e: Evidence) => e.ageDays !== null && e.ageDays <= FRESH_NEWS_DAYS;
   const seen = [...known];
   const out: ResearchedIdea[] = [];
+  const perSubject = new Map<string, number>();
   for (const it of list) {
     if (out.length >= MAX_IDEAS_PER_RUN) break;
     if (typeof it !== "object" || it === null) continue;
@@ -214,6 +221,8 @@ export function parseResearchIdeas(text: string, known: readonly string[], evide
     const topic = cleanText(noTags(cleanText(str(o.topic), 1000)), 1000);
     if (topic.length < IDEA_LIMITS.topicMin || topic.length > IDEA_LIMITS.topic) continue;
     if (findSimilar(topic, seen)) continue;
+    const subject = subjectKey(o.subject);
+    if (subject && (perSubject.get(subject) ?? 0) >= MAX_PER_SUBJECT) continue;
     const hook = plain(o.hook, IDEA_LIMITS.hook);
     const shape = formatOf(o, rules, `${topic} ${hook}`);
     if (!shape) continue;
@@ -231,6 +240,7 @@ export function parseResearchIdeas(text: string, known: readonly string[], evide
       ...(o.general === true ? { general: true as const } : {}),
     });
     seen.push(topic);
+    if (subject) perSubject.set(subject, (perSubject.get(subject) ?? 0) + 1);
   }
   return out;
 }
