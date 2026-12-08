@@ -145,6 +145,22 @@ export async function dropPart(db: pg.Pool, seriesId: string, partNo: number): P
   return { ok: true };
 }
 
+/**
+ * A started part goes back in the plan, so it can be filmed again. The old video stays, and its cost still counts for the
+ * series. Refused while that video is being made. It starts and spends nothing.
+ */
+export async function redoPart(db: pg.Pool, seriesId: string, partNo: number, sessionId: string): Promise<Result> {
+  const r = await db.query(
+    `update series_parts p set status = 'planned', video_id = null
+      where p.series_id = $1 and p.part_no = $2 and p.status = 'started'
+        and not exists (select 1 from videos v where v.id = p.video_id and v.status = 'active')`,
+    [seriesId, partNo],
+  );
+  if (r.rowCount === 0) return { ok: false, message: "That part cannot be redone while its video is being made." };
+  await recordAudit(db, "series.part_redo", { seriesId, partNo, sessionId });
+  return { ok: true };
+}
+
 export interface PartText {
   title: string;
   oneLine: string;

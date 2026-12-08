@@ -95,7 +95,7 @@ describe("film styles", () => {
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
   const brief = { topic: "T", size: "1080x1920" as const, seconds: [60, 90] as [number, number], lang: "en" as const };
   it("isometric prompts are pinned byte for byte", () => {
-    const pinned = ["4be254b7b928ff3b1eed56e0f5ca2edcb15ce6deb9c3fdd353d7b29cd04a42c4", "7857c3f4aef10203862b49f437581e5a5cac0d9b1891db1157d9783e7d9e2bcb", "e938b4b3947ac71b8b3525d995d645c962a46f07210c18d86ce036cc36ff05b6", "aa6f1d1d684f538127fb081916cadbff2a9456509c217f562a68e979f1e359b0", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "86a0a1a6c68e4d93cc5632850cc33513a9f2933e532ec6e0b52a3e6af23ea608"];
+    const pinned = ["7ac7f77b7e16228286ee27c83313224b7e459a758aa158bbb582735ca6b32ffe", "7857c3f4aef10203862b49f437581e5a5cac0d9b1891db1157d9783e7d9e2bcb", "e938b4b3947ac71b8b3525d995d645c962a46f07210c18d86ce036cc36ff05b6", "aa6f1d1d684f538127fb081916cadbff2a9456509c217f562a68e979f1e359b0", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "86a0a1a6c68e4d93cc5632850cc33513a9f2933e532ec6e0b52a3e6af23ea608"];
     for (const style of [undefined, "iso-infographic"] as const) {
       expect([PROMPTS.treatment(), PROMPTS.look(style), PROMPTS.build(true, style), PROMPTS.build(false, style), PROMPTS.fix(), briefText({ ...brief, ...(style && { style }) })].map(hash)).toEqual(pinned);
     }

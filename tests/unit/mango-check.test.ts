@@ -19,7 +19,7 @@ beforeEach(() => {
   writeFileSync(dir("work/film/index.html"), "<p>");
   writeFileSync(dir("work/film/TREATMENT.md"), "# T");
   writeFileSync(dir("work/film/CREDITS"), "Picture: drawn in code. engine.js from the Lemo-Opuscar library.");
-  writeFileSync(dir("work/film/cues.json"), JSON.stringify([{ t0: 0.5, t1: 2, text: "No flame here" }]));
+  writeFileSync(dir("work/film/cues.json"), JSON.stringify([{ t0: 0.5, t1: 2, text: "No flame at all here" }]));
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -57,7 +57,7 @@ describe("renderAndCheck", () => {
     expect(r.failures).toEqual([]);
     expect(r.finalPath).toBe(dir("out", "final.mp4"));
     for (const f of ["final.mp4", "subtitles.srt", "poster.jpg", "TREATMENT.md", "CREDITS"]) expect(existsSync(dir("out", f)), f).toBe(true);
-    expect(readFileSync(dir("out", "subtitles.srt"), "utf8")).toBe("1\n00:00:00,500 --> 00:00:02,000\nNo flame here\n");
+    expect(readFileSync(dir("out", "subtitles.srt"), "utf8")).toBe("1\n00:00:00,500 --> 00:00:02,000\nNo flame at all here\n");
   }, 60_000);
   it("reports a quiet mix, a black stretch, a wrong length, unreadable text and words that are not heard", async () => {
     expect((await renderAndCheck(deps({ volume: "volume=-25dB" }))).failures.join()).toMatch(/loudness is -\d+(\.\d)? LUFS/);
@@ -66,6 +66,17 @@ describe("renderAndCheck", () => {
     expect((await renderAndCheck(deps({ readcheck: ["BAD cap need 3s got 1s"] }))).failures.join()).toMatch(/BAD cap/);
     expect((await renderAndCheck(deps({ heard: "something else" }))).failures.join()).toMatch(/narration words are heard/);
   }, 120_000);
+  it("captions must carry the approved lines word for word; split cues and punctuation are fine", async () => {
+    mkdirSync(dir("work/film"), { recursive: true });
+    const lines = [{ id: "n01", text: "No flame, at all here." }];
+    writeFileSync(dir("work/film/lines.json"), JSON.stringify(lines));
+    const run = async (...texts: string[]) => {
+      writeFileSync(dir("work/film/cues.json"), JSON.stringify(texts.map((text, i) => ({ t0: i, t1: i + 1, text }))));
+      return (await renderAndCheck({ ...deps(), approvedLines: lines })).failures.join();
+    };
+    expect(await run("No flame", "at all here", "Part 2 next")).toBe("");
+    expect(await run("No flame here")).toMatch(/captions do not match the approved line n01/);
+  }, 60_000);
   it("finds a sign-off in the film's files, but not in CREDITS", async () => {
     writeFileSync(dir("work/film/film.js"), "text('Lemo Lab × Claude Opus 5.5')");
     expect((await renderAndCheck(deps())).failures.join()).toMatch(/sign-off in film\.js/);
