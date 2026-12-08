@@ -40,6 +40,7 @@ import { blenderRenderer } from "@/server/mango/blender-renderer";
 import { helperFromEnv } from "@/server/mango/renderer";
 import { runChild } from "@/server/render/child";
 import { selectRunner, usesRenderService } from "@/server/providers/renderer/container-runner";
+import { selectBox } from "@/server/box/client";
 import { runToolChecks } from "@/server/render/tool-check";
 import { storageRoot } from "@/server/storage/paths";
 import { startRuntime, type WorkerOptions } from "./runtime";
@@ -98,6 +99,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       // First metadata draft after render: only the real worker does it (a dry run has no model), and tests that boot the
       // runtime directly never do, so their stage counts stay as they are.
       if (process.env.ENGINE_DRY_RUN !== "1") {
+        // A film box a stopped worker left behind would run on: removed before any film starts.
+        void selectBox(process.env, storageRoot()).sweep().catch(() => undefined);
         // Asset retention: at most once every 6 h, in the background (it never throws and never blocks the loop).
         const retentionTick = throttledRetention(pool, storageRoot());
         // Comment sync: read only, at most once every 6 h; drafts it queues wait held for the owner. Posting is never done here.

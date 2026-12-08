@@ -28,7 +28,7 @@ mkdirSync(dataDir, { recursive: true });
 // Every run: the film images hold their own copy of the drawing kit, so an old image keeps drawing with old code after an update.
 // Docker's layer cache makes this a few seconds when nothing changed.
 if (!dry) {
-  for (const [what, name] of [["sound", "mango-sound"], ["drawing", "mango-render"]] as const) {
+  for (const [what, name] of [["sound", "mango-sound"], ["drawing", "mango-render"], ["box", "box"], ["gatekeeper", "egress-proxy"]] as const) {
     say(`Checking the film ${what} image is current (first run takes a few minutes)...`);
     if (docker(["build", "-f", `infra/Dockerfile.${name}`, "-t", `ytstudio-${name}:dev`, "."], true).status !== 0) stop(`The film ${what} image did not build.`);
   }

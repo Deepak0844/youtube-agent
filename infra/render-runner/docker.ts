@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { JOB_LABEL, daemonLimits } from "../../src/server/render/runner";
 import { imageFor, NAME_PREFIX, parseRenderContainers, RENDER_NAME, WORKER_LABEL } from "../../src/server/render/render-job";
 import { runChild } from "../../src/server/render/child";
+import { createBox } from "../../src/server/box/box";
 import type { RunnerConfig } from "./config";
 import type { RunnerDeps } from "./server";
 
@@ -32,6 +33,14 @@ export function hostRootChecker(cfg: Pick<RunnerConfig, "root" | "hostRoot" | "i
   };
 }
 
+const exec: RunnerDeps["exec"] = async (args, o) => {
+  const r = await runChild({
+    command: "docker", args, cwd: "/tmp", envAllow: ["PATH"], timeoutMs: o.timeoutMs, maxOutputBytes: o.maxOutputBytes,
+    signal: o.signal ?? new AbortController().signal, ...(o.onLine && { onLine: o.onLine }), stageRunId: "render-runner",
+  });
+  return { code: r.code, signal: r.signal, timedOut: r.timedOut, truncated: r.truncated };
+};
+
 export const dockerDeps = (cfg: Pick<RunnerConfig, "token" | "root" | "hostRoot" | "image">): RunnerDeps => ({
   token: cfg.token,
   root: cfg.root,
@@ -45,13 +54,8 @@ export const dockerDeps = (cfg: Pick<RunnerConfig, "token" | "root" | "hostRoot"
     const id = await docker(["image", "inspect", "-f", "{{.Id}}", name]).then((o) => o.trim(), () => "");
     return /^sha256:[0-9a-f]{64}$/.test(id) ? { ref: id, pinned: true } : { ref: name, pinned: false };
   },
-  exec: async (args, o) => {
-    const r = await runChild({
-      command: "docker", args, cwd: "/tmp", envAllow: ["PATH"], timeoutMs: o.timeoutMs, maxOutputBytes: o.maxOutputBytes,
-      signal: o.signal ?? new AbortController().signal, ...(o.onLine && { onLine: o.onLine }), stageRunId: "render-runner",
-    });
-    return { code: r.code, signal: r.signal, timedOut: r.timedOut, truncated: r.truncated };
-  },
+  exec,
+  box: createBox({ exec, root: cfg.root, mountRoot: cfg.hostRoot, cpus: async () => (await daemonLimits()).cpus }),
   listContainers: async () => {
     try {
       return parseRenderContainers(await docker(["ps", "-a", "--filter", `label=${JOB_LABEL}`, "--filter", `label=${WORKER_LABEL}`, "--filter", `name=${NAME_PREFIX}`, "--format", `{{.Names}} {{.Label "${WORKER_LABEL}"}}`]));

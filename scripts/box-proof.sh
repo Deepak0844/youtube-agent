@@ -18,7 +18,7 @@ cleanup() {
 trap cleanup EXIT
 
 docker build -q -f infra/Dockerfile.box -t ytstudio-box:dev . >/dev/null
-docker build -q -f infra/Dockerfile.egress-proxy -t ytstudio-egress:dev . >/dev/null
+docker build -q -f infra/Dockerfile.egress-proxy -t ytstudio-egress-proxy:dev . >/dev/null
 
 # "::" takes IPv4 and IPv6.
 node -e 'require("http").createServer((q,r)=>r.end("BOXPROOF-HOST")).listen('"$PORT"',"::")' &
@@ -28,7 +28,7 @@ LISTENER=$!
 docker network create --internal \
   -o com.docker.network.bridge.gateway_mode_ipv4=isolated -o com.docker.network.bridge.gateway_mode_ipv6=isolated \
   "$NET" >/dev/null
-docker run -d --name "$ID-gate" --network "$NET" --network-alias gate --cap-drop ALL --security-opt no-new-privileges ytstudio-egress:dev >/dev/null
+docker run -d --name "$ID-gate" --network "$NET" --network-alias gate --cap-drop ALL --security-opt no-new-privileges ytstudio-egress-proxy:dev >/dev/null
 docker network connect bridge "$ID-gate"
 
 LOCK=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --user 10001:10001)
