@@ -96,6 +96,13 @@ export const SESSION_BATCH_KEYS: readonly string[] = [
   // The new video engine's switch on /settings/system (saveEngineSwitch, after requireOwner). A safety key: session only.
   "engine.enabled",
   "engine.model",
+  // The film engine card on /settings/system, after requireOwner. Safety keys: session only.
+  "engine.research_runner",
+  "engine.build_runner",
+  "engine.opencode_research_model",
+  "engine.opencode_build_model",
+  "engine.opencode_path",
+  "engine.opencode_sees_pictures",
   // The film settings card on /settings/system, after requireOwner. A safety key.
   "film.stop_inr",
 ];

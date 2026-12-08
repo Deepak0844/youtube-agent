@@ -22,7 +22,17 @@ export interface EngineConfig {
   film3dRenderTimeoutS: number;
   render: { timeoutS: number; cpus: number; memoryMb: number; pids: number };
   /** The new video engine (ADR 0015). */
-  engine: { enabled: boolean; buildTimeoutS: number; longBuildTimeoutS: number; maxTurns: number; limitRetryS: number; model: "sonnet" | "opus" };
+  engine: { enabled: boolean; buildTimeoutS: number; longBuildTimeoutS: number; maxTurns: number; limitRetryS: number; model: "sonnet" | "opus"; researchRunner: Runner; buildRunner: Runner; openCodeResearchModel: string; openCodeBuildModel: string; openCodePath: string };
+}
+
+export type Runner = "claude_code" | "opencode";
+const CLAUDE_MODELS = { sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" } as const;
+
+/** The program and model of one film step: "treatment" (research, script, translation) or a drawing step. */
+export function engineFor(e: EngineConfig["engine"], step: string): { runner: Runner; model: string } {
+  const research = step === "treatment";
+  const runner = research ? e.researchRunner : e.buildRunner;
+  return { runner, model: runner === "opencode" ? (research ? e.openCodeResearchModel : e.openCodeBuildModel) : CLAUDE_MODELS[e.model] };
 }
 
 export const ENGINE_KEYS = (Object.keys(SETTINGS) as SettingKey[]).filter((k) => /^(engine|breaker|qa|render)\./.test(k) || k === "uploads.concurrent");
@@ -62,7 +72,7 @@ export function buildEngineConfig(stored: ReadonlyMap<string, unknown>): EngineC
     },
     film3dRenderTimeoutS: get("engine.film3d_render_timeout_s"),
     render: { timeoutS: get("render.timeout_s"), cpus: get("render.cpus"), memoryMb: get("render.memory_mb"), pids: get("render.pids") },
-    engine: { enabled: get("engine.enabled"), buildTimeoutS: get("engine.build_timeout_s"), longBuildTimeoutS: get("engine.long_build_timeout_s"), maxTurns: get("engine.max_turns"), limitRetryS: get("engine.limit_retry_s"), model: get("engine.model") },
+    engine: { enabled: get("engine.enabled"), buildTimeoutS: get("engine.build_timeout_s"), longBuildTimeoutS: get("engine.long_build_timeout_s"), maxTurns: get("engine.max_turns"), limitRetryS: get("engine.limit_retry_s"), model: get("engine.model"), researchRunner: get("engine.research_runner"), buildRunner: get("engine.build_runner"), openCodeResearchModel: get("engine.opencode_research_model"), openCodeBuildModel: get("engine.opencode_build_model"), openCodePath: get("engine.opencode_path") },
   };
   // Same cross-checks as the old config.py validate().
   if (c.leaseS <= c.heartbeatS * 2) throw new Error("engine.lease_s must be more than twice engine.heartbeat_s");

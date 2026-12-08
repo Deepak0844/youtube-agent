@@ -28,6 +28,9 @@ const quietHours = z
   .object({ enabled: z.boolean(), start: hhmm, end: hhmm, tz: z.string().refine(isTimeZone, "unknown time zone"), urgent_break_through: z.boolean().optional() })
   .strict();
 
+/** An OpenCode model id: provider/model. */
+export const OC_MODEL = /^[a-z0-9][a-z0-9._-]{0,40}\/[a-z0-9][a-z0-9._:-]{0,80}$/i;
+
 export const SETTINGS = {
   // Result of the last backup (Phase 7). Written only by the session-only Back up now action; not a safety key.
   // The optional second copy of every backup (a folder or external drive the owner names; empty = off). Not a safety key: it only adds a copy.
@@ -73,6 +76,13 @@ export const SETTINGS = {
   "engine.long_build_timeout_s": { schema: posInt.min(60).max(28_800), default: 5400, safety: true, label: "Engine build run limit for a long video, seconds" },
   "engine.max_turns": { schema: posInt.max(500), default: 150, safety: true, label: "Engine run turn limit (150: room to draw and redraw objects; owner 2026-11-14)" },
   "engine.model": { schema: z.enum(["sonnet", "opus"]), default: "sonnet", safety: true, label: "Claude model the engine runs on (owner 2026-11-14: Sonnet by default; Opus draws more carefully and uses the usage limit faster)" },
+  // OpenCode as a second engine (ADR 0016), chosen apart for research and for drawing.
+  "engine.research_runner": { schema: z.enum(["claude_code", "opencode"]), default: "claude_code", safety: true, label: "Engine for research and script" },
+  "engine.build_runner": { schema: z.enum(["claude_code", "opencode"]), default: "claude_code", safety: true, label: "Engine for drawing the film" },
+  "engine.opencode_research_model": { schema: z.string().regex(OC_MODEL), default: "opencode/big-pickle", safety: true, label: "OpenCode model for research" },
+  "engine.opencode_build_model": { schema: z.string().regex(OC_MODEL), default: "opencode/mimo-v2.6-flash-free", safety: true, label: "OpenCode model for drawing (must see pictures)" },
+  "engine.opencode_path": { schema: z.string().max(500), default: "", safety: true, label: "Where the OpenCode program is (empty: found by the app)" },
+  "engine.opencode_sees_pictures": { schema: z.record(z.string().regex(OC_MODEL), z.boolean()), default: {}, safety: true, label: "OpenCode models checked for seeing pictures" },
   "engine.limit_retry_s": { schema: posInt.min(60).max(86_400), default: 1800, safety: true, label: "Retry gap after the Claude usage limit when no reset time is given, seconds" },
   "engine.timeout_live_s": { schema: posInt.min(60).max(172_800), default: 43200, safety: true, label: "Live stage timeout, seconds (Doc 02 4.7: 12 h)" },
   "engine.lease_s": { schema: posInt.min(5).max(3600), default: 60, safety: true, label: "Stage lease, seconds (config.py:29)" },

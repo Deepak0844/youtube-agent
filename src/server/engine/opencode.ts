@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { access, readdir } from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
+import { OC_MODEL } from "@/server/core/settings-registry";
 import type { McpServerSpec } from "./mcp/host";
 
 // OpenCode as the second film engine (ADR 0016). The lock is the same as Claude Code's: only the run's work folder, no shell,
@@ -12,7 +13,6 @@ import type { McpServerSpec } from "./mcp/host";
 // - MCP "code mode" has its own fetch, so the app's tools are direct (`codemode: false`).
 
 export interface OpenCodeProgram { bin: string; version: string; dataHome: string; cacheHome: string; stateHome: string }
-export const OC_MODEL = /^[a-z0-9][a-z0-9._-]{0,40}\/[a-z0-9][a-z0-9._:-]{0,80}$/i;
 type Runner = (bin: string, args: string[]) => Promise<string>;
 
 const exec: Runner = (bin, args) =>
