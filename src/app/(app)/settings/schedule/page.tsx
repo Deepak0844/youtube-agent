@@ -2,10 +2,12 @@ import { Suspense } from "react";
 import { PageSkeleton } from "@/ui/states/page-skeleton";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { formatIst } from "@/server/core/display-format";
+import { loadPostingTimes, loadSearchWords } from "@/server/db/posting-times";
 import { getPool } from "@/server/db/pool";
 import { recentRuns } from "@/server/db/scheduler";
 import { loadScheduler } from "@/server/db/system-settings";
 import { ScheduleForm } from "./schedule-form";
+import { TimesCard } from "./times-card";
 
 export const metadata = { title: "Schedule" };
 
@@ -21,7 +23,7 @@ export default function SchedulePage() {
 async function Owned() {
   await requireOwner();
   const db = getPool();
-  const [settings, runs] = await Promise.all([loadScheduler(db), recentRuns(db, 10)]);
+  const [settings, runs, words, times] = await Promise.all([loadScheduler(db), recentRuns(db, 10), loadSearchWords(db), loadPostingTimes(db)]);
   return (
     <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
       <header className="xl:col-span-2">
@@ -31,6 +33,7 @@ async function Owned() {
         </p>
       </header>
       <ScheduleForm s={settings} />
+      <TimesCard words={words} times={times} />
       <section aria-labelledby="runs-h" className="rounded-card border border-border bg-surface p-pad">
         <h2 id="runs-h" className="text-title font-semibold">Recent runs</h2>
         {runs.length === 0 ? (
