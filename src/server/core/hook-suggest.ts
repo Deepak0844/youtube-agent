@@ -28,6 +28,7 @@ export function hookPrompt(i: { topic: string; lang: Lang; niche?: LadderNiche; 
     `Write ${HOOKS_WANTED} different opening lines (the first spoken sentence) for ONE short video, ${i.niche ? "each built on a formula from the list." : "each built on a DIFFERENT formula from the list."} The video is narrated in ${langName(i.lang)}.`,
     "The opening line names the topic within its first few words (the first 3 seconds), using the common name a viewer would type to search for it: Instagram and YouTube read the spoken words for search.",
     "The opening line is built to stop a thumb in 2 to 3 seconds: it gives the surprising end result or a question about something the viewer uses every day that says the topic's common name (\"Your borewell water comes out of a crack in solid rock. How?\"), so the viewer wants the answer. Never open with a negation (\"No X?\"), a setup, or a definition.",
+    "The surprise itself lands in the first 8 words, and no word in it sounds like it contradicts another to someone who does not know the answer yet.",
     "It holds one idea, is specific rather than big, never starts with who the speaker is, and never says \"in this video\".",
     "Nothing has been researched yet: state no number, date, statistic, named person or result unless the topic or the owner's notes give it.",
     i.niche ? `Topic area rule, which the line must obey. ${LADDER_PACKS[i.niche]}` : "",
