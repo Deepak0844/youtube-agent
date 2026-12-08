@@ -76,6 +76,18 @@ test("a Short keeps its YouTube and Instagram text in separate columns", async (
   await expect(youtube).not.toContainText("Only on Instagram");
 });
 
+test("the owner can edit the Instagram text", async ({ page }) => {
+  const v = await createVideoRow(db(), { format: "short", kind: "mango", language: "en", topic: `Edit reel ${Date.now()}` });
+  await addContent(db(), v.id, "titles", { body: seoBody(IG), sha256: sha256Hex(`t${v.id}`) });
+  await page.goto(`/videos/${v.id}?tab=instagram`);
+  const panel = page.getByTestId("instagram");
+  await panel.getByText("Edit text").click();
+  await panel.getByRole("textbox", { name: "Title" }).fill("My own title");
+  await panel.getByRole("button", { name: "Save text" }).click();
+  await expect(panel.getByTestId("instagram-title")).toContainText("My own title");
+  await noPageScroll(page);
+});
+
 test("a Short with old titles and no video says so in the Instagram column", async ({ page }) => {
   const v = await createVideoRow(db(), { format: "short", kind: "mango", language: "en", topic: `Old titles ${Date.now()}` });
   await addContent(db(), v.id, "titles", { body: seoBody(), sha256: sha256Hex(`t${v.id}`) });

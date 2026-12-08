@@ -7,10 +7,11 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import type pg from "pg";
+import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
 import { istInputToDate, scheduleProblem } from "@/server/core/instagram-rules";
-import { instagramFull, type InstagramText } from "@/server/core/seo";
+import { IG_CAPTION_MAX, instagramFull, type InstagramText } from "@/server/core/seo";
 import { recordAudit } from "@/server/db/audit";
-import { latestContent } from "@/server/db/videos";
+import { addContentIfLatest, latestContent } from "@/server/db/videos";
 import { hashStoredFile, openStoredFile } from "@/server/storage/hash-file";
 
 export type PostState = "scheduled" | "posting" | "posted" | "failed" | "missed" | "blocked" | "cancelled" | "check_instagram";
@@ -64,10 +65,11 @@ export async function reschedulePost(pool: pg.Pool, id: string, dueAt: Date, kin
 }
 
 /** scheduled -> posting, once. Returns the attempt id the runner must match on every later write, or null. */
-export async function claimPost(pool: pg.Pool, id: string): Promise<{ attemptId: string } | null> {
+export async function claimPost(pool: pg.Pool, id: string): Promise<{ attemptId: string; caption: string } | null> {
   const attemptId = randomUUID();
-  const r = await pool.query("update instagram_posts set state = 'posting', attempt_id = $2, updated_at = now() where id = $1 and state = 'scheduled'", [id, attemptId]);
-  return r.rowCount ? { attemptId } : null;
+  // The caption comes back from the claim itself, so an edit saved just before it is the one posted.
+  const r = await pool.query<{ caption: string }>("update instagram_posts set state = 'posting', attempt_id = $2, updated_at = now() where id = $1 and state = 'scheduled' returning caption", [id, attemptId]);
+  return r.rows[0] ? { attemptId, caption: r.rows[0].caption } : null;
 }
 
 export interface ShortFile { path: string; sha256: string; bytes: number; open(): Promise<Readable> }
@@ -118,7 +120,7 @@ export async function queueInstagramPost(
   const ig = (titles?.body as { instagram?: Partial<InstagramText> } | null)?.instagram;
   if (!ig || typeof ig.title !== "string" || typeof ig.caption !== "string" || !Array.isArray(ig.hashtags)) return { ok: false, error: "Write the Instagram text first." };
   const caption = instagramFull(ig as InstagramText);
-  if ([...caption].length > 2200) return { ok: false, error: "The caption is over Instagram's 2200 characters. Regenerate the text." };
+  if ([...caption].length > IG_CAPTION_MAX) return { ok: false, error: "The caption is over Instagram's 2200 characters. Regenerate the text." };
   let file: ShortFile;
   try {
     file = await readShortFile(pool, root, a.videoId);
@@ -129,6 +131,37 @@ export async function queueInstagramPost(
   const r = await createPost(pool, { videoId: a.videoId, accountId: a.accountId, kind: a.kind, dueAt, caption, fileSha256: file.sha256, coverPath: cover, again: a.again === true });
   return "error" in r ? { ok: false, error: r.error } : { ok: true };
 }
+
+/**
+ * The owner's own title, caption and hashtags: a new `titles` version, and every post still waiting gets the new caption.
+ * Only Instagram's own limits are checked; the writing rules for the model do not bind the owner.
+ */
+export async function saveInstagramText(
+  pool: pg.Pool,
+  videoId: string,
+  edit: { title: string; caption: string; hashtags: string },
+): Promise<{ ok: true; waiting: number } | { ok: false; error: string }> {
+  const latest = await latestContent(pool, videoId, "titles");
+  const body = latest?.body as { instagram?: InstagramText } | null | undefined;
+  if (!latest || !body?.instagram) return { ok: false, error: "Write the Instagram text first." };
+  const title = edit.title.trim();
+  const text = edit.caption.replace(/\r\n?/g, "\n").trim();
+  const hashtags = edit.hashtags.split(/[\s,#]+/).filter(Boolean).map((h) => `#${h}`);
+  if (!title || title.includes("\n")) return { ok: false, error: "Give a title on one line." };
+  if (!text) return { ok: false, error: "Give a caption." };
+  if (hashtags.length > IG_HASHTAG_LIMIT) return { ok: false, error: `Instagram allows ${IG_HASHTAG_LIMIT} hashtags at most.` };
+  const instagram: InstagramText = { ...body.instagram, title, caption: text, hashtags };
+  const caption = instagramFull(instagram);
+  if ([...caption].length > IG_CAPTION_MAX) return { ok: false, error: `Title, caption and hashtags together must be ${IG_CAPTION_MAX} characters or fewer.` };
+  const next = { ...body, instagram };
+  const added = await addContentIfLatest(pool, videoId, "titles", { body: next, sha256: sha256Hex(canonicalJson(next)) }, latest.id);
+  if (!added) return { ok: false, error: "The text changed meanwhile. Reload the page and try again." };
+  const r = await pool.query("update instagram_posts set caption = $2, updated_at = now() where video_id = $1 and state in ('scheduled','missed','blocked')", [videoId, caption]);
+  await recordAudit(pool, "instagram.text_edited", { videoId, version: added.version, waiting: r.rowCount ?? 0 });
+  return { ok: true, waiting: r.rowCount ?? 0 };
+}
+
+const IG_HASHTAG_LIMIT = 30;
 
 export interface PostView { id: string; username: string; state: PostState; kind: "now" | "scheduled"; dueAt: Date; permalink: string | null; reason: string | null }
 

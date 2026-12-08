@@ -264,7 +264,7 @@ export async function runDuePosts(deps: PostDeps, opts: { detach?: (post: Promis
     if (!d.run) continue; // missed and blocked are marked by markMissedAndBlocked
     const claim = await claimPost(deps.pool, p.id);
     if (!claim) continue;
-    await start(owned(deps, p.id, claim.attemptId, () => runOne(deps, { ...p, attempt_id: claim.attemptId }, claim.attemptId)));
+    await start(owned(deps, p.id, claim.attemptId, () => runOne(deps, { ...p, attempt_id: claim.attemptId, caption: claim.caption }, claim.attemptId)));
   }
 }
 
