@@ -42,6 +42,8 @@ describe("settings registry", () => {
       "backup.extra_dir": "",
       scheduler: SCHEDULER_DEFAULTS,
       "targets.rpm_usd": 0,
+      "posting.search_words": [],
+      "posting.times": null,
       "jobs.concurrent_renders": 1,
       "jobs.concurrent_jobs": 2,
       "storage.warn_gb": 50,

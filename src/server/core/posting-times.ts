@@ -1,6 +1,14 @@
 // When recent similar Shorts were posted, ranked by views per subscriber in 2-hour blocks of India time. Pure: no IO.
 // It shows when good Shorts went up, not that the hour made them good.
 
+import { z } from "zod";
+
+export const postingTimesSchema = z.object({
+  refreshedAt: z.string(),
+  checked: z.number().int().nonnegative(),
+  blocks: z.array(z.object({ hour: z.number().int().min(0).max(22), count: z.number().int().positive(), median: z.number().nonnegative() })),
+});
+
 export interface TimeBlock { /** Block start, IST: 0, 2 … 22. */ hour: number; count: number; /** Median views per subscriber, 1 decimal. */ median: number }
 export interface PostingTimes { refreshedAt: string; checked: number; blocks: TimeBlock[] }
 

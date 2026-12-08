@@ -57,6 +57,9 @@ export const SESSION_BATCH_KEYS: readonly string[] = [
   "network.local_services",
   "scheduler",
   "targets.rpm_usd",
+  // Posting times (src/server/db/posting-times.ts): the Settings card, after requireOwner. Not safety keys.
+  "posting.search_words",
+  "posting.times",
   "display.inr_rate",
   "display.inr_auto", // the rupee card's "update automatically" switch (saveInrAuto); the daily refresh writes display.inr_meta itself
   "display.inr_meta", // cleared when the owner types a rate by hand (saveInrRate)

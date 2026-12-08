@@ -91,13 +91,13 @@ const failure = (e: unknown): Failure => ({ ok: false, reason: e instanceof Stop
 export type SearchShortsResult = { ok: true; videos: Array<VideoInfo & { subs: number | null }> } | Failure;
 
 /** One counted search for recent Shorts on a phrase, with each channel's size. Read only; the caller decides what is kept. */
-export async function searchShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, phrase: string, lang: string, safe: boolean, now: Date = new Date()): Promise<SearchShortsResult> {
+export async function searchShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, phrase: string, lang: string, safe: boolean, now: Date = new Date(), max = 25): Promise<SearchShortsResult> {
   const opened = await openApi(db, ring, http, rowId, now);
   if ("ok" in opened) return opened;
   const { api } = opened;
   try {
     if (!(await reserveSearch(db, now))) return { ok: false, reason: "The daily search limit is reached." };
-    const params = { ...winnerSearchParams(phrase, lang, now), maxResults: "25", ...(safe ? { safeSearch: "strict" } : {}) };
+    const params = { ...winnerSearchParams(phrase, lang, now), maxResults: String(max), ...(safe ? { safeSearch: "strict" } : {}) };
     const ids = parseSearchVideoIds(await yt(api, "search.list", "search", params));
     const videos = ids.length ? await videosByIds(api, ids) : [];
     const subs = new Map((videos.length ? await subsByIds(api, [...new Set(videos.map((v) => v.channelId))]) : []).map((c) => [c.id, c.subs]));
