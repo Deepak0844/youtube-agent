@@ -204,6 +204,9 @@ export function GateNotes({ item, where }: { item: GateItem; where: string }) {
       {item.sentBackNote !== null ? (
         <p role="note" className="m-0 max-w-[68ch] rounded-card bg-pill-warning-bg p-4 text-body text-pill-warning-ink">You sent this back: &ldquo;{item.sentBackNote}&rdquo;. It stays on hold until the new version arrives.</p>
       ) : null}
+      {item.change ? (
+        <p data-testid="film-change-money" className="m-0 max-w-[68ch] text-small text-muted tabular-nums">Asking for changes spends more: ₹{item.change.usedInr} of ₹{item.change.limitInr} used so far (list price; your subscription, nothing is billed).</p>
+      ) : null}
       {!item.canSendBack ? (
         <p data-testid="no-send-back" className="m-0 max-w-[68ch] text-small text-muted">A finished film cannot be changed from a note. Approve it, or cancel it and make a new one: give changes at the plan or the test pictures.</p>
       ) : null}

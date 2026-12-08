@@ -11,6 +11,7 @@ import { notSpoken } from "./read-time";
 import { syncFilm } from "./sync";
 import type { Ffmpeg, FilmToolDeps } from "./tools";
 import { approvedProblem, parseLines, type FilmLine } from "./voice";
+import { filmOverlaps } from "./overlap";
 
 // The app renders the finished film itself and checks it (DIRECTOR.md section 11): length, loudness, black stretches,
 // reading time, the narration as heard on the final mix, and no sign-off. What fails goes to the AI's one fix round.
@@ -130,6 +131,7 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
     if (why) failures.push(`film/lines.json does not match the approved lines: ${why}`);
   }
   if (dur < d.seconds[0] - LENGTH_SLACK_S || dur > d.seconds[1] + LENGTH_SLACK_S) failures.push(`the film is ${Math.round(dur)} s long; the brief asks for ${d.seconds[0]} to ${d.seconds[1]} s`);
+  failures.push(...(await filmOverlaps(d.filmDir)).slice(0, 5));
   const loud = await d.ffmpeg(["-nostats", "-i", out, "-vn", "-af", "ebur128", "-f", "null", "-"]);
   const lufs = Number([...loud.matchAll(/\bI:\s+(-?[\d.]+) LUFS/g)].at(-1)?.[1]);
   if (!(lufs >= -15 && lufs <= -13)) failures.push(`loudness is ${Number.isFinite(lufs) ? lufs : "unknown"} LUFS; it must be about -14`);

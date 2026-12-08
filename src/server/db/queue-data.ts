@@ -1,5 +1,6 @@
 import { objectNames } from "@/server/core/film-view";
 import { takesSendBack } from "@/server/core/approvals";
+import { changeableFilm } from "@/server/db/approvals";
 import { claimsOf as evidenceClaims } from "@/server/core/evidence-edit";
 import { outlineEstimate, outlineSchema } from "@/server/core/long-form";
 import type pg from "pg";
@@ -49,6 +50,10 @@ export type GateContent =
       objects: string[];
       /** Signed links; empty when the media key is locked. */
       pictures: string[];
+      /** Under each picture: its time and the line being said. Empty for pictures made before these were kept. */
+      captions: string[];
+      /** The director check: null when none ran, else whether it finished and what it still found wrong. */
+      check: { checked: boolean; open: string[] } | null;
       /** By when to answer so the next step stays cheap, or null. */
       memory: string | null;
       limitInr: number;
@@ -99,6 +104,8 @@ export interface GateItem extends QueueVideo {
   content: GateContent;
   /** The newest decision on this very content, when it was sent back. */
   sentBackNote: string | null;
+  /** A finished film that can be changed: what it has used of its limit, since a change spends more. */
+  change?: { limitInr: number; usedInr: number };
   /** False on a finished film's video: a note there is read by no step. */
   canSendBack: boolean;
   /** Publish only: why it cannot be approved yet (no channel chosen, details missing). The card still shows so the owner can fix it; no approve button. */
@@ -222,7 +229,9 @@ async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<Re
   if (gate === "look") {
     const files = asObj(c.look_frames?.body).files;
     const pictures = (Array.isArray(files) ? files : []).flatMap((f) => (typeof f === "string" && LOOK_PICTURE.test(f) ? (src(`videos/${videoId}/${f}`) ?? []) : []));
-    return { kind: "film_look", pictures, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
+    const captions = asObj(c.look_frames?.body).captions;
+    const check = asObj(asObj(c.look_frames?.body).check);
+    return { kind: "film_look", pictures, captions: Array.isArray(captions) ? captions.map(String) : [], check: typeof check.checked === "boolean" ? { checked: check.checked, open: (Array.isArray(check.open) ? check.open : []).map((f) => `${asObj(f).line}: ${asObj(f).wrong}`) } : null, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
   }
   if (gate === "cost") return costGateContent(c.cost_plan?.body);
   if (gate === "video") {
@@ -284,6 +293,7 @@ export async function loadQueue(db: pg.Pool, checkable: ReadonlySet<string> = ne
     if (!snap.live.ok && blocked === undefined) continue;
     const content = await contentFor(db, gate, snap, v.language, v.id, sign, v.style);
     const liveHash = snap.live.ok ? snap.live.hash : "";
+    const changeable = await changeableFilm(db, v.id);
     items.push({
       ...base,
       kind: "gate",
@@ -292,8 +302,9 @@ export async function loadQueue(db: pg.Pool, checkable: ReadonlySet<string> = ne
       ...(blocked !== undefined ? { blocked } : {}),
       versions: versionsKey(snap.versions),
       content,
-      canSendBack: takesSendBack(gate, v.kind),
-      sentBackNote: takesSendBack(gate, v.kind) && liveHash !== "" && snap.last?.decision === "sent_back" && snap.last.hash === liveHash ? await noteOf(db, v.id, gate) : null,
+      canSendBack: takesSendBack(gate, v.kind, changeable),
+      ...(gate === "video" && changeable ? { change: (await filmMoney(db, v.id)) ?? undefined } : {}),
+      sentBackNote: takesSendBack(gate, v.kind, changeable) && liveHash !== "" && snap.last?.decision === "sent_back" && snap.last.hash === liveHash ? await noteOf(db, v.id, gate) : null,
       strip: { runs: await runsFor(db, v.id), openGate: gate, upload: await uploadFor(db, v.id) },
     });
   }

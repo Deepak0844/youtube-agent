@@ -89,7 +89,7 @@ describe("the film limit on the engine card", () => {
     }
     expect(await loadEngineSwitch(db.pool)).toBe(false);
     expect(await loadEngineModel(db.pool)).toBe("sonnet");
-    expect(await getSetting(db.pool, "film.stop_inr")).toBe(400);
+    expect(await getSetting(db.pool, "film.stop_inr")).toBe(500);
   });
 
   it("is only the default for new films: a film already made keeps its own limit", async () => {

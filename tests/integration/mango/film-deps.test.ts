@@ -1,4 +1,5 @@
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -102,6 +103,56 @@ describe("filmDeps", () => {
     expect((await w.film()).state.spentUsd).toBeCloseTo(0.61802, 4);
     expect((await w.film()).state.rows.filter((x) => x.step === "stopped run")).toEqual([]);
   }, 30_000);
+
+  it("the director check runs apart: the drawing files stay as they were and nothing is copied back", async () => {
+    const w = await world();
+    const a = await w.args();
+    const work = path.join(root, "engine", "videos", w.videoId, "engine", "work", "film");
+    const kept = path.join(root, "videos", w.videoId, "mango");
+    for (const d of [work, kept, path.join(root, "videos", w.videoId, "mango-review")]) mkdirSync(d, { recursive: true });
+    writeFileSync(path.join(work, "film.js"), "drawing");
+    writeFileSync(path.join(kept, "film.js"), "saved");
+    writeFileSync(path.join(root, "videos", w.videoId, "mango-review", "lines.txt"), "1 n01: Hi.");
+    const deps = await filmDeps(a);
+    const r = await deps.ai({ ...request({ mode: "ok" }), step: "review", seed: "review", search: false });
+    expect(r.ok).toBe(true);
+    expect(readFileSync(path.join(work, "film.js"), "utf8")).toBe("drawing");
+    expect(readFileSync(path.join(kept, "film.js"), "utf8")).toBe("saved");
+    expect(existsSync(path.join(root, "engine", "review", "videos", w.videoId, "engine", "work", "ref", "review", "lines.txt"))).toBe(true);
+  }, 30_000);
+
+  it("builds the director check's sheets: two pictures a line, 24 to a sheet", async () => {
+    const w = await world();
+    const a = await w.args();
+    (a.film.brief as { style?: string }).style = "cartoon-world";
+    const film = path.join(root, "videos", w.videoId, "mango");
+    const work = path.join(root, "engine", "videos", w.videoId, "engine", "work", "film");
+    mkdirSync(work, { recursive: true });
+    writeFileSync(path.join(work, "film.js"), "drawing");
+    const ids = Array.from({ length: 13 }, (_, i) => `n${String(i + 1).padStart(2, "0")}`);
+    const picture = path.join(root, "p.jpg");
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=1080x1920", "-frames:v", "1", picture]);
+    a.ctx = { ...a.ctx, attemptDir: root }; // the real stage gives every attempt a folder of its own
+    a.approvedLines = ids.map((id) => ({ id, text: `Line ${id}.` }));
+    a.renderer = {
+      ready: async () => null,
+      run: async (_ctx: unknown, req: { job: { kind: string; times?: number[] } }) => {
+        if ((req.job.times?.length ?? 0) > 24) throw new Error("stills takes at most 24 times");
+        if (req.job.kind === "stills") rmSync(path.join(film, "stills"), { recursive: true, force: true });
+        mkdirSync(path.join(film, "stills"), { recursive: true });
+        if (req.job.kind === "events") writeFileSync(path.join(film, "events.json"), JSON.stringify({ lines: Object.fromEntries(ids.map((id, i) => [id, i * 3])) }));
+        const files = (req.job.times ?? []).map((t) => (copyFileSync(picture, path.join(film, "stills", `t_${t}.jpg`)), `stills/t_${t}.jpg`));
+        return { where: "gpu", files, code: 0, lines: [] };
+      },
+    } as unknown as FilmWiringArgs["renderer"];
+    const deps = await filmDeps(a);
+    const durations = Object.fromEntries(ids.map((id) => [id, 2]));
+    expect(await deps.reviewSheet!(durations)).toBe(true);
+    const out = path.join(root, "videos", w.videoId, "mango-review");
+    expect(readdirSync(out).sort()).toEqual(["lines.txt", "sheet-1.jpg", "sheet-2.jpg"]);
+    expect(await deps.reviewSheet!(durations, ["n02"])).toBe(true);
+    expect(readFileSync(path.join(out, "lines.txt"), "utf8")).toBe("1 n02: Line n02.");
+  }, 60_000);
 
   it("a film already over its limit starts no run at all, so Retry does not pay to send its context again", async () => {
     const w = await world(50);

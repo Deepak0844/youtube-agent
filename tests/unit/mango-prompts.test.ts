@@ -232,6 +232,7 @@ describe("the browser cartoon world", () => {
     expect(PROMPTS.treatment("cartoon-world", shape)).toContain(THING_FOCUS);
     expect(PROMPTS.treatment("blender-3d", shape)).not.toContain(THING_FOCUS);
     expect(THING_FOCUS).toMatch(/never its facts or its lines/);
+    expect(THING_FOCUS).toMatch(/built structure.*no hero.*problem it solves.*no road or bridge across/);
   });
   it("is asked for a film.js, with no word of Blender, fonts or object checks", () => {
     const all = [PROMPTS.here("cartoon-world"), PROMPTS.look("cartoon-world"), PROMPTS.build(false, "cartoon-world"), PROMPTS.build(true, "cartoon-world")];

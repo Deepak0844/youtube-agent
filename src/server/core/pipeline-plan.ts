@@ -88,6 +88,7 @@ export interface PipelineView {
   feedback: string | null;
   /** 3D films only: the send-backs of the test pictures. */
   lookFeedback?: string | null;
+  videoFeedback?: string | null;
   /** sha256 of the latest version of each content kind that exists */
   content: Partial<Record<ContentKindName, string>>;
   /** newest run per stage */
@@ -123,6 +124,7 @@ export function expectedInputHash(view: PipelineView, stage: StageName, prevHash
   }
   if (stage === "look") upstream.feedback = view.lookFeedback ?? "";
   if (stage === "render" && view.flags.film3d) upstream.look = view.content.look_frames ?? "none"; // new pictures, new film
+  if (stage === "render" && view.videoFeedback) upstream.change = view.videoFeedback; // only when set: older hashes stay
   for (const k of STAGE_CONTENT_INPUTS[stage]) upstream[k] = view.content[k] ?? "none";
   if (stage === "qa") upstream.film = view.content.script ?? "none"; // the script carries the film's own hash, so a new film is checked again
   const nonce = view.nonces?.[stage];

@@ -8,7 +8,7 @@ const PRICES: Record<string, { in: number; out: number; read: number; write: num
   "claude-opus-5-5": { in: 4, out: 20, read: 0.2, write: 8 },
   "claude-haiku-5-5": { in: 0.1, out: 0.5, read: 0.01, write: 0.2, long: { above: 100_000, in: 0.5, out: 2.5, read: 0.05, write: 1 } },
 };
-export const FILM_STOP_INR = 400;
+export const FILM_STOP_INR = 500;
 const CHARS_PER_TOKEN = 4;
 
 /**

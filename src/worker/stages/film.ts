@@ -225,8 +225,24 @@ export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
       await copyFile(path.join(wiring.outDir, from), path.join(ctx.attemptDir, name));
       files.push(name);
     }
-    return { files, content: [{ kind: "look_frames", body: { files, filmSha, objects, back: state.appliedLookSendBack ?? null } }], result: { pictures: files.length } };
+    const captions = await lookCaptions(wiring.filmDir, outcome.files, state.voice?.durations ?? {});
+    const check = state.review ? { checked: state.review.checked, open: state.review.open } : null;
+    return { files, content: [{ kind: "look_frames", body: { files, filmSha, objects, back: state.appliedLookSendBack ?? null, captions, check } }], result: { pictures: files.length } };
   };
+}
+
+/** When each test picture is and what is being said then. A film folder that cannot say gives the times alone. */
+async function lookCaptions(filmDir: string, files: string[], durations: Record<string, number>): Promise<string[]> {
+  const json = (name: string) => readFile(path.join(filmDir, name), "utf8").then((t) => JSON.parse(t) as unknown, () => null);
+  const starts = ((await json("events.json")) as { lines?: Record<string, number> } | null)?.lines ?? {};
+  const lines = await json("lines.json");
+  const text = new Map((Array.isArray(lines) ? (lines as Array<{ id?: string; text?: string }>) : []).map((l) => [l.id, l.text]));
+  return files.map((f) => {
+    const t = Number(/t_([\d.]+)\.jpg$/.exec(f)?.[1]);
+    if (!Number.isFinite(t)) return "";
+    const said = Object.entries(starts).find(([id, s]) => t >= s && t <= s + (durations[id] ?? 0))?.[0];
+    return `${t} s${said && text.get(said) ? `: ${text.get(said)}` : ""}`.slice(0, 300);
+  });
 }
 
 export function filmRenderAttempt(deps: FilmStageDeps): AttemptHandler {
@@ -243,7 +259,15 @@ export function filmRenderAttempt(deps: FilmStageDeps): AttemptHandler {
     if (!gated && !waiting && !state.done.includes("treatment")) throw new KnownFailure("The film's plan is not finished.");
 
     const { wiring, steps } = await onApprovedPlan(deps, ctx, film, approved.script);
-    const outcome = await runFilm(steps, state, waiting ? { approve: true } : undefined);
+    let decision: { approve: true } | { change: string } | undefined = waiting ? { approve: true } : undefined;
+    if (state.done.includes("render")) {
+      const back = (await deps.db.query<{ id: string; note: string }>("select id::text as id, note from approvals where video_id = $1 and gate = 'video' and decision = 'sent_back' order by seq desc limit 1", [videoId])).rows[0];
+      if (back && back.id !== state.appliedVideoSendBack) {
+        state.appliedVideoSendBack = back.id; // saved by the same write that takes the note, so it is taken once
+        decision = { change: back.note };
+      }
+    }
+    const outcome = await runFilm(steps, state, decision);
     stopped(outcome, ctx);
     if (outcome.status !== "done") throw new KnownFailure("The film is waiting for a step this app does not have.");
 

@@ -71,7 +71,7 @@ describe("settings registry", () => {
       "display.inr_auto": true,
       "display.inr_meta": null,
       "display.inr_rate": 95.05,
-      "film.stop_inr": 400,
+      "film.stop_inr": 500,
     });
   });
 

@@ -1,3 +1,5 @@
+import { isCartoonWorld } from "@/server/core/film-form";
+import { parseFindings, redrawPrompt, reviewPrompt, type Finding } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
@@ -16,20 +18,20 @@ import { parseLines, type FilmLine, type Voiced } from "./voice";
 // touches is handed in, and its whole progress is one plain record that is saved after every change, so a film continues
 // where it stopped.
 
-export type AiStep = "treatment" | "look" | "build" | "fix";
+export type AiStep = "treatment" | "look" | "build" | "review" | "fix" | "change";
 export interface AiRequest {
   step: AiStep;
   prompt: string;
   session: EngineSession;
   /** Which read-only files it gets: the treatment's (no demo), or all of the film's. */
-  seed: "treatment" | "film";
+  seed: "treatment" | "film" | "review";
   /** Claude's built-in web search: the research and treatment step only. */
   search: boolean;
   inputs: Record<string, string>;
   keepWork: boolean;
 }
 export type AiOutcome =
-  | { ok: true; usd: number; usage: EngineUsage; turns: number }
+  | { ok: true; usd: number; usage: EngineUsage; turns: number; text?: string }
   | { ok: false; limit: true; resumeAt: Date; usd: number; usage?: EngineUsage; turns?: number }
   | { ok: false; limit: false; message: string; noSession?: boolean; notStarted?: boolean; usd: number; usage?: EngineUsage; turns?: number };
 
@@ -47,6 +49,8 @@ export interface FilmDeps {
   /** Draws the sample frames for the owner to look at; returns their files. */
   frames(times: number[]): Promise<string[]>;
   render(): Promise<{ finalPath: string; failures: string[] }>;
+  /** Draws the director check's pictures (all lines, or only these); false when they cannot be made. */
+  reviewSheet?(durations: Record<string, number>, only?: string[]): Promise<boolean>;
   save(state: FilmState): Promise<void>;
   now(): number;
   newId(): string;
@@ -77,6 +81,12 @@ export interface FilmState {
   voice: { durations: Record<string, number>; words: Voiced["words"] } | null;
   checks: string[] | null;
   fixed: boolean;
+  /** A finished film sent back: the note is still to be applied, or applied and waiting for its render. */
+  changing?: "drawing" | "rendering";
+  /** The id of the last such send-back, so each one is applied once. */
+  appliedVideoSendBack?: string;
+  /** The director check: done once a film. `open` is what it still found wrong. */
+  review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[] };
   finalPath: string | null;
   spentUsd: number;
   rows: ReportRow[];
@@ -93,14 +103,27 @@ class Stop extends Error {
   constructor(readonly outcome: FilmOutcome) { super("stop"); }
 }
 
-export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve: true } | { notes: string }): Promise<FilmOutcome> {
+export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve: true } | { notes: string } | { change: string }): Promise<FilmOutcome> {
   if ("sessions" in s) return { status: "failed", message: "This film was started before the one-session change and cannot be continued. Start a new one." };
-  if (decision) {
+  if (decision && "change" in decision) {
+    if (!s.done.includes("render")) throw new Error("only a finished film can be changed");
+    s.notes = decision.change.slice(0, 4000);
+    s.changing = "drawing";
+    s.done = s.done.filter((x) => x !== "render");
+    s.checks = null;
+    s.finalPath = null;
+    s.fixed = false;
+    await deps.save(s);
+  } else if (decision) {
     if (!s.gate) throw new Error("nothing is waiting for an answer");
     if ("approve" in decision) {
       s.done.push(s.gate.id);
       s.notes = null;
-    } else s.notes = decision.notes.slice(0, 4000);
+    } else {
+      s.notes = decision.notes.slice(0, 4000);
+      // The owner's redraw is not checked again, and the old faults are not shown beside it.
+      if (s.gate.id === "look" && s.review) s.review = { stage: "done", checked: false, open: [] };
+    }
     s.gate = null;
     await deps.save(s);
   }
@@ -119,7 +142,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   });
 
   /** One AI run in the film's session: the first one starts it, every later one continues it. */
-  const ai = async (step: AiStep, task: string, o: { search?: boolean } = {}) => {
+  const ai = async (step: AiStep, task: string, o: { search?: boolean; optional?: boolean } = {}) => {
     const resume = s.session !== undefined;
     const session = { id: s.session ?? deps.newId(), resume };
     const interrupted = s.open === step;
@@ -137,6 +160,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       if (!resume) delete s.session;
       s.open = interrupted ? step : null;
       await deps.save(s);
+      if (o.optional) return;
       throw new Stop({ status: "failed", message: r.message });
     }
     s.spentUsd += r.usd;
@@ -175,6 +199,47 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     delete s.session;
     s.drawing = true;
     await deps.save(s);
+  };
+  /** One look by a fresh AI, outside the film's session. Anything that goes wrong means "not checked", never a failed film. */
+  const judge = async (only?: string[]): Promise<Finding[] | null> => {
+    const drawn = await deps.reviewSheet!(s.voice!.durations, only);
+    if (!drawn) return null;
+    const from = deps.now();
+    const r = await deps.ai({ step: "review", prompt: reviewPrompt(s.brief.topic), session: { id: deps.newId(), resume: false }, seed: "review", search: false, inputs: {}, keepWork: false });
+    s.spentUsd += r.usd;
+    const u = r.usage;
+    if (r.usd || u) s.rows.push({ step: "review", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
+    return r.ok ? parseFindings(r.text) : null;
+  };
+  /** A drawing run, then the director check with at most one redraw and one second look. The stage is saved before each
+   *  run, so a restart never repeats a check, and a paused redraw carries on without drawing the film again. */
+  const drawAndReview = async (step: "look" | "build", task: string) => {
+    if (!s.review || s.review.stage === "done") await ai(step, task);
+    if (!deps.reviewSheet || !isCartoonWorld(s.brief.style) || s.review?.stage === "done") return;
+    const done = async (checked: boolean, open: Finding[]) => {
+      s.review = { stage: "done", checked, open };
+      await deps.save(s);
+    };
+    const at = async (stage: "checking" | "redraw" | "rechecking", open: Finding[]) => {
+      s.review = { stage, checked: false, open };
+      await deps.save(s);
+    };
+    // Found still checking: that run's end was never seen, and it is not run again.
+    if (s.review?.stage === "checking") return done(false, []);
+    if (s.review?.stage === "rechecking") return done(true, s.review.open);
+    if (!s.review) {
+      await at("checking", []);
+      const found = await judge();
+      if (!found?.length) return done(found !== null, []);
+      await at("redraw", found);
+    }
+    const found = s.review!.open;
+    const before = s.rows.length;
+    await ai(step, redrawPrompt(found), { optional: true });
+    if (s.rows.length === before) return done(true, found); // no room for the redraw: the faults are shown instead
+    await at("rechecking", found);
+    const left = await judge([...new Set(found.map((f) => f.line))]);
+    await done(true, left ?? found);
   };
   const finish = async (step: FilmState["done"][number]) => {
     s.done.push(step);
@@ -256,7 +321,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     }
     if (s.reviewFrames && !animi && !version && !s.done.includes("look")) {
       await drawingSession("look");
-      await ai("look", PROMPTS.look(s.brief.style, s.brief.shape) + cast);
+      await drawAndReview("look", PROMPTS.look(s.brief.style, s.brief.shape) + cast);
       let times: unknown;
       try { times = JSON.parse(await need("film/FRAMES.json")); } catch (e) { if (e instanceof Stop) throw e; }
       if (!Array.isArray(times) || times.length < 1 || times.length > 6 || !times.every((t) => typeof t === "number" && t >= 0 && t <= 600)) throw new Stop({ status: "failed", message: "film/FRAMES.json must list 1 to 6 times in seconds." });
@@ -264,8 +329,16 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     }
     if (!version && !s.done.includes("build")) {
       await drawingSession("build");
-      await ai("build", PROMPTS.build(s.reviewFrames, s.brief.style, s.brief.shape) + cast);
+      // A film with test pictures was checked before the owner saw them.
+      const build = PROMPTS.build(s.reviewFrames, s.brief.style, s.brief.shape) + cast;
+      if (s.reviewFrames) await ai("build", build);
+      else await drawAndReview("build", build);
       await finish("build");
+    }
+    if (s.changing === "drawing") {
+      await ai("change", MANGO_PROMPTS.change() + cast);
+      s.changing = "rendering";
+      await deps.save(s);
     }
     if (!s.done.includes("render")) {
       if (s.checks === null) await render();
@@ -274,6 +347,10 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         s.fixed = true;
         await deps.save(s);
         await render();
+      }
+      if (s.changing) {
+        delete s.changing;
+        s.notes = null;
       }
       await finish("render");
     }
