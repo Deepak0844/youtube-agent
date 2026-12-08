@@ -18,6 +18,8 @@ export function wordCaptions(a: {
   /** What the voice check heard, per line, counted from the line's start. */
   words: Record<string, Array<{ word: string; startS: number; endS: number }>>;
   durations: Record<string, number>;
+  /** Most words in one caption. */
+  most?: 1 | 3;
 }): WordCaption[] {
   const groups: Array<{ text: string; startS: number; endS: number }> = [];
   for (const { id, text } of a.lines) {
@@ -39,7 +41,7 @@ export function wordCaptions(a: {
       if (!group.length) from = w.startS;
       group.push(w.word);
       to = w.endS;
-      if (group.length === 3 || ENDS.test(w.word)) close();
+      if (group.length === (a.most ?? 3) || ENDS.test(w.word)) close();
     }
     close();
   }
