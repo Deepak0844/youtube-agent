@@ -13,8 +13,12 @@ import { createMcpHandler, type McpTool } from "./protocol";
 export const RELAY_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), "relay.mjs");
 const MAX_BODY = 256 * 1024;
 
+/** How an engine starts the app's tools server. It holds the run's one-time token: never write it where the model can read. */
+export interface McpServerSpec { command: string; args: string[]; env: Record<string, string> }
+
 export interface ToolsHost {
   mcpConfigPath: string;
+  server: McpServerSpec;
   close(): Promise<void>;
 }
 
@@ -49,10 +53,12 @@ export async function startToolsHost(o: { runDir: string; tools: readonly McpToo
     server.listen(sock, () => resolve());
   });
   const mcpConfigPath = path.join(o.runDir, "mcp.json");
-  const config = { mcpServers: { engine: { type: "stdio", command: o.nodePath ?? process.execPath, args: [RELAY_PATH], env: { ENGINE_SOCK: sock, ENGINE_TOKEN: token } } } };
+  const spec: McpServerSpec = { command: o.nodePath ?? process.execPath, args: [RELAY_PATH], env: { ENGINE_SOCK: sock, ENGINE_TOKEN: token } };
+  const config = { mcpServers: { engine: { type: "stdio", ...spec } } };
   await writeFile(mcpConfigPath, JSON.stringify(config), { mode: 0o600 });
   return {
     mcpConfigPath,
+    server: spec,
     close: async () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await rm(sockDir, { recursive: true, force: true });

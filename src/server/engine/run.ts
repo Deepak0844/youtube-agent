@@ -1,4 +1,7 @@
 import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import type pg from "pg";
 import type { EngineConfig } from "@/server/core/engine-config";
 import { closeStaleRunsOf, finishEngineRun, startEngineRun, type EngineRunDetails, type EngineUsage } from "@/server/db/engine-runs";
@@ -10,9 +13,11 @@ import { engineArgs, type EngineRunKind, type EngineSession } from "./args";
 import { parseLimit } from "./limit";
 import { startToolsHost, type ToolsHost } from "./mcp/host";
 import type { McpTool } from "./mcp/protocol";
+import { openCodeArgs, openCodeConfig, openCodeEnv, type OpenCodeProgram } from "./opencode";
+import { createOpenCodeReader, type OcState } from "./opencode-stream";
 import { checkAfterRun, prepareWorkspace, type Workspace, type WorkspaceSeeds } from "./workspace";
 
-// Launches one Claude Code engine run (ADR 0015): a fresh locked folder, the run kind's fixed flags, Claude started INSIDE
+// Launches one engine run, on Claude Code (ADR 0015) or OpenCode (ADR 0016): a fresh locked folder, the run kind's fixed flags, Claude started INSIDE
 // work/, the minimal environment (no secrets), the engine tools host for build runs, a time limit and cancel that kill the
 // whole process group, the after-run folder check, and one engine_runs row with Claude's own usage figures. Every outcome is
 // one plain sentence; nothing Claude printed is echoed.
@@ -34,6 +39,8 @@ export interface EngineDeps {
   now?: () => Date;
   killGraceMs?: number;
   maxStdoutBytes?: number;
+  /** The OpenCode program, for a run with runner "opencode". */
+  openCode?: OpenCodeProgram;
 }
 export interface EngineRequest {
   videoId: string;
@@ -42,6 +49,8 @@ export interface EngineRequest {
   prompt: string;
   long: boolean;
   signal: AbortSignal;
+  /** Which program runs the step. OpenCode needs `model` as provider/model. Default: Claude Code. */
+  runner?: "claude_code" | "opencode";
   model?: string;
   effort?: "medium" | "high";
   /** Film runs only: save the conversation under this id, or continue it. */
@@ -51,7 +60,7 @@ export interface EngineRequest {
   /** Keep what the video's last run wrote (a resumed film). */
   keepWork?: boolean;
   /** Sees each reply's usage as it arrives; a sentence back stops the run and is the run's message. */
-  watch?(reply: { id: string; model: string; usage: Record<string, unknown>; chars: number; searches?: number }): string | null;
+  watch?(reply: { id: string; model: string; usage: Record<string, unknown>; chars: number; searches?: number; costUsd?: number | null }): string | null;
   /** This run's own read-only files (work/input/<name>): the approved script, word times. */
   inputs?: Record<string, string>;
 }
@@ -76,10 +85,14 @@ function liveUsage(exit: Exit): EngineUsage {
 
 const ENGINE_TOOL = /^mcp__engine__([a-z_]{1,40})$/;
 
-function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, timeoutMs: number, signal: AbortSignal, stageRunId: string, watch?: EngineRequest["watch"]): Promise<Exit> {
+/** What differs for an OpenCode run: its program, its environment and how its output lines are read. */
+interface OpenCodeLaunch { bin: string; env: Record<string, string>; model: string; read(reader: ReturnType<typeof createOpenCodeReader>): void }
+
+function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, timeoutMs: number, signal: AbortSignal, stageRunId: string, watch?: EngineRequest["watch"], oc?: OpenCodeLaunch): Promise<Exit> {
   return new Promise((resolve) => {
-    const cmd = d.command ?? { cmd: "claude", prefix: [] };
-    const child = spawn(cmd.cmd, [...cmd.prefix, ...args], { cwd: ws.workDir, env: minimalEnv(d.env ?? process.env) as NodeJS.ProcessEnv, shell: false, detached: true, stdio: ["pipe", "pipe", "ignore"] as const });
+    const cmd = d.command ?? { cmd: oc?.bin ?? "claude", prefix: [] };
+    const env = (oc?.env ?? minimalEnv(d.env ?? process.env)) as NodeJS.ProcessEnv;
+    const child = spawn(cmd.cmd, [...cmd.prefix, ...args], { cwd: ws.workDir, env, shell: false, detached: true, stdio: ["pipe", "pipe", "ignore"] as const });
     const started = Date.now();
     let timedOut = false;
     let aborted = false;
@@ -94,7 +107,7 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
     let live: { id: string; model: string; usage: Record<string, unknown>; chars: number } | null = null;
     // Every reply's latest figures, kept so a run with no result line (stopped, cancelled, timed out) still records its use.
     const seen = new Map<string, { model: string; usage: Record<string, unknown> }>();
-    const see = (reply: { id: string; model: string; usage: Record<string, unknown>; chars: number; searches?: number }) => {
+    const see = (reply: { id: string; model: string; usage: Record<string, unknown>; chars: number; searches?: number; costUsd?: number | null }) => {
       if (!reply.searches) seen.set(reply.id, { model: reply.model, usage: reply.usage });
       if (!watch || stopped) return;
       stopped = watch(reply);
@@ -116,6 +129,8 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
     const toolCalls: Record<string, number> = {};
     let size = 0;
     let buf = "";
+    const reader = oc && createOpenCodeReader((s) => see({ id: s.id, model: oc.model, usage: { input_tokens: s.inputTokens, output_tokens: s.outputTokens, cache_read_input_tokens: s.cacheRead, cache_creation_input_tokens: s.cacheWrite }, chars: 0, costUsd: s.costUsd }));
+    if (reader) oc.read(reader);
     const killGroup = () => {
       const pid = child.pid;
       if (!pid) return;
@@ -144,12 +159,13 @@ function launch(d: EngineDeps, ws: Workspace, args: string[], prompt: string, ti
     }
     child.stdout.on("data", (c: Buffer) => {
       size += c.length;
-      if (size > (d.maxStdoutBytes ?? (args.includes("--include-partial-messages") ? MAX_FILM_STDOUT : MAX_STDOUT))) { tooMuch = true; killGroup(); return; }
+      if (size > (d.maxStdoutBytes ?? (oc || args.includes("--include-partial-messages") ? MAX_FILM_STDOUT : MAX_STDOUT))) { tooMuch = true; killGroup(); return; }
       buf += c.toString("utf8");
       let nl: number;
       while ((nl = buf.indexOf("\n")) >= 0) {
         const line = buf.slice(0, nl);
         buf = buf.slice(nl + 1);
+        if (reader) { reader.push(line); continue; }
         try {
           const m = JSON.parse(line) as Record<string, unknown>;
           if (m.type === "result") result = m;
@@ -193,6 +209,48 @@ const ACTIVE_RUNS = new Set<string>();
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
 
+/** OpenCode names its own sessions, so the film's id is mapped to OpenCode's, in the run folder (outside work/). */
+const sessionFile = (ws: Workspace) => path.join(ws.dir, "opencode-session.json");
+const savedSessions = async (ws: Workspace): Promise<Record<string, string>> => {
+  try {
+    const all = JSON.parse(await readFile(sessionFile(ws), "utf8")) as unknown;
+    return typeof all === "object" && all !== null ? (all as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+};
+
+const NOT_FOUND = "OpenCode was not found. Install the OpenCode desktop app or set its path in Settings.";
+const OTHER_ENGINE = "This film's AI conversation cannot be continued (it began on the other engine, or the app stopped early). Press Run again to start a new one.";
+
+async function finishOpenCode(d: EngineDeps, req: EngineRequest, runId: string, ws: Workspace, exit: Exit, state: OcState | null, problems: string[], startedAt: number, limitS: number): Promise<EngineResult> {
+  const usage: EngineUsage = state?.usage ?? { inputTokens: 0, outputTokens: 0, costUsdEquiv: 0 };
+  const turns = state?.steps ?? 0;
+  const details: EngineRunDetails = { model: req.model?.slice(0, 80) ?? null, durationMs: Date.now() - startedAt, durationApiMs: null, toolCalls: state?.toolCalls ?? {} };
+  const end = async (status: "failed" | "killed", message: string): Promise<EngineResult> => {
+    await finishEngineRun(d.db, runId, { status, usage, turns, details, error: message });
+    return { ok: false, limit: false, message, usage, turns };
+  };
+  if (exit.stopped) return end("killed", exit.stopped.slice(0, 500));
+  if (exit.aborted) return end("killed", "The run was cancelled.");
+  if (exit.timedOut) return end("killed", `The OpenCode run took longer than its ${Math.max(1, Math.round(limitS / 60))} min limit and was stopped.`);
+  if (problems.length > 0) return end("failed", `The run broke its folder rules (${problems.slice(0, 3).join("; ")}).`);
+  const error = state?.error;
+  if (error && (error.type === "provider.free-limit" || error.status === 429)) {
+    const resumeAt = new Date((d.now ?? (() => new Date()))().getTime() + (error.retryAfterMs ?? d.config.limitRetryS * 1000));
+    await finishEngineRun(d.db, runId, { status: "limit", usage, turns, resumeAt, details });
+    return { ok: false, limit: true, resumeAt, usage, turns };
+  }
+  if (error?.type === "provider.invalid-request") return end("failed", `OpenCode could not use the model ${req.model}: ${error.message.slice(0, 200).replace(/\.$/, "")}.`);
+  if (error) return end("failed", `OpenCode stopped with an error (${error.type}).`);
+  if (exit.tooMuch) return end("failed", "OpenCode wrote more than the app allows for one run, so the run was stopped. Press Run again.");
+  // At its step limit OpenCode ends with a summary and "stop", so the count is what tells.
+  if (turns >= d.config.maxTurns) return end("failed", "OpenCode used all its turns without finishing.");
+  if (!state || exit.code !== 0 || state.lastReason !== "stop") return end("failed", "OpenCode was cut off before it finished (the app restarted, the computer slept, or it crashed). Press Run again.");
+  await finishEngineRun(d.db, runId, { status: "succeeded", usage, turns, details });
+  return { ok: true, text: state.text, usage, turns, workDir: ws.workDir };
+}
+
 export async function runEngine(d: EngineDeps, req: EngineRequest): Promise<EngineResult> {
   if (!d.config.enabled) return say("The new engine is switched off in Settings.");
   let started = await startEngineRun(d.db, { videoId: req.videoId, stageRunId: req.stageRunId, kind: req.kind });
@@ -208,6 +266,46 @@ export async function runEngine(d: EngineDeps, req: EngineRequest): Promise<Engi
     const ws = await prepareWorkspace(d.root, req.videoId, d.seeds ?? {}, req.inputs ?? {}, { keep: req.keepWork });
     host = await startToolsHost({ runDir: ws.dir, tools: d.tools?.(ws) ?? [] });
     const before = await ws.snapshot();
+    // OpenCode follows a link out of the folder (probed 2026-12-08), and the check after the run is too late for that.
+    const link = [...before.entries].find(([, e]) => e.type === "link")?.[0];
+    if (link) {
+      const message = `The film folder holds a shortcut (${link}), so the run was not started.`;
+      await finishEngineRun(d.db, runId, { status: "failed", error: message });
+      return say(message);
+    }
+    if (req.runner === "opencode") {
+      const refuse = async (message: string, extra: { noSession?: true } = {}): Promise<EngineResult> => {
+        await finishEngineRun(d.db, runId, { status: "failed", error: message });
+        return { ok: false, limit: false, message, ...extra };
+      };
+      const program = d.openCode;
+      if (!program) return await refuse(NOT_FOUND);
+      const sessions = await savedSessions(ws);
+      const sessionId = req.session?.resume ? sessions[req.session.id] ?? null : null;
+      if (req.session?.resume && !sessionId) return await refuse(OTHER_ENGINE, { noSession: true });
+      // Empty home and config folders of its own, away from the run folder: anything OpenCode writes there is not the film's.
+      const own = await mkdtemp(path.join(tmpdir(), "eng-oc-"));
+      try {
+        const homeDir = path.join(own, "home");
+        const configDir = path.join(own, "config");
+        await mkdir(homeDir);
+        await mkdir(configDir);
+        const model = req.model ?? "";
+        const env = openCodeEnv({ base: d.env ?? process.env, program, homeDir, configDir, config: openCodeConfig({ maxTurns: d.config.maxTurns, server: host.server }) });
+        let reader: ReturnType<typeof createOpenCodeReader> | null = null;
+        const limitS = req.long ? d.config.longBuildTimeoutS : d.config.buildTimeoutS;
+        const startedAt = Date.now();
+        const exit = await launch(d, ws, openCodeArgs({ model, sessionId }), req.prompt, limitS * 1000, req.signal, req.stageRunId, req.watch, { bin: program.bin, env, model, read: (r) => { reader = r; } });
+        const after = await ws.snapshot();
+        await host.close();
+        host = null;
+        const state = (reader as ReturnType<typeof createOpenCodeReader> | null)?.state() ?? null;
+        if (req.session && state?.sessionId) await writeFile(sessionFile(ws), JSON.stringify({ ...sessions, [req.session.id]: state.sessionId }), { mode: 0o600 });
+        return await finishOpenCode(d, req, runId, ws, exit, state, checkAfterRun(before, after), startedAt, limitS);
+      } finally {
+        await rm(own, { recursive: true, force: true });
+      }
+    }
     const args = engineArgs(req.kind, { maxTurns: d.config.maxTurns, model: req.model, session: req.session, effort: req.effort, search: req.search, ...(host ? { mcpConfigPath: host.mcpConfigPath } : {}) });
     const limitS = req.long ? d.config.longBuildTimeoutS : d.config.buildTimeoutS;
     const exit = await launch(d, ws, args, req.prompt, limitS * 1000, req.signal, req.stageRunId, req.watch);
