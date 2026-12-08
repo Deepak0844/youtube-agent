@@ -16,7 +16,7 @@ const noPageScroll = async (page: Page) =>
 test("New video offers the film form, says the cost, and explains why a film cannot start yet", async ({ page }) => {
   await page.goto("/videos/new");
   await expect(page.getByRole("heading", { level: 1, name: "New video" })).toBeVisible();
-  await expect(page.getByTestId("film-cost")).toContainText("₹400");
+  await expect(page.getByTestId("film-cost")).toContainText("₹500");
   await expect(page.getByTestId("film-blocker")).toContainText("switched off");
   await expect(page.getByRole("radiogroup", { name: "Length" }).getByRole("radio")).toHaveCount(5);
   await expect(page.getByRole("radio", { name: "12 to 18 seconds (a quick hook)" })).toHaveCount(1);
