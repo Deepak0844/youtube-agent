@@ -167,6 +167,7 @@ export const AUDIT_EVENTS = {
   // Phase 6b.1 series (detail: series id, part number, video id, session id; never titles or premise text)
   "series.created": "The owner created a series (detail: series id, channel id, formats, whether it has a spend cap, session id)",
   "series.part_started": "The owner started a series part as a normal video draft; nothing was approved or uploaded (detail: series id, part number, video id, session id)",
+  "series.part_redo": "The owner put a started series part back in the plan to film it again; the old video is kept (detail: series id, part number, session id)",
   "series.cast_forgotten": "The owner threw away a series' saved cast; the next part started saves a new one (detail: series id, session id)",
   // Already written by owner setup, login and TOTP code
   "owner.created": "Owner account created",

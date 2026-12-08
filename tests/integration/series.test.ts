@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createSeries, dropPart, getSeries, listSeries, markPartFilmed, movePart, partForFilm, planParts } from "@/server/db/series";
+import { createSeries, dropPart, getSeries, listSeries, markPartFilmed, movePart, partForFilm, planParts, redoPart } from "@/server/db/series";
 import { createVideoRow } from "@/server/db/videos";
 import { withTestDb, type TestDb } from "../support/db";
 
@@ -109,6 +109,22 @@ describe("partForFilm", () => {
     expect(await getSeries(db.pool, id)).toMatchObject({ spentMicroUsd: 1500, cap: { state: "over" } });
     expect((await listSeries(db.pool))[0]).toMatchObject({ spentMicroUsd: 1500 });
     expect(await partForFilm(db.pool, id, "2")).toBeNull();
+  });
+});
+
+describe("redoPart", () => {
+  it("puts a started part back in the plan, keeps the old video in the series, and refuses while it is being made", async () => {
+    const id = await make();
+    await planParts(db.pool, id, episodes);
+    const v = await video();
+    await markPartFilmed(db.pool, id, "1", episodes[0]!, v, actor.sessionId);
+    await db.ownerPool.query("update videos set status = 'active' where id = $1", [v]);
+    expect(await redoPart(db.pool, id, 1, actor.sessionId)).toMatchObject({ ok: false });
+    await db.ownerPool.query("update videos set status = 'waiting' where id = $1", [v]);
+    expect(await redoPart(db.pool, id, 1, actor.sessionId)).toEqual({ ok: true });
+    expect((await getSeries(db.pool, id))!.parts[0]).toMatchObject({ status: "planned", videoId: null });
+    expect((await db.pool.query("select series_id from videos where id = $1", [v])).rows[0].series_id).toBe(id);
+    expect(await redoPart(db.pool, id, 1, actor.sessionId)).toMatchObject({ ok: false });
   });
 });
 
