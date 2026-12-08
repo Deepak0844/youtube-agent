@@ -15,6 +15,7 @@ import { stillTime, type Drawn } from "./renderer";
 import type { AiStep } from "./steps";
 import { syncFilm } from "./sync";
 import { approvedProblem, parseLines, type FilmLine, type Voiced } from "./voice";
+import { filmOverlaps } from "./overlap";
 
 // The AI's only hands on a film: it cannot run anything itself. Every tool first copies its film (sync.ts), asks the
 // renderer for one fixed job, and answers with pictures or a few lines, never a long log.
@@ -257,7 +258,8 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
       inputSchema: noArgs,
       run: guarded(async () => {
         const e = await events();
-        return say(`length ${e.dur} s, ${e.ev.length} events: ${e.ev.slice(0, 80).map((x) => `${x.t} ${x.type}`).join(", ")}`.slice(0, 4000));
+        const late = await filmOverlaps(d.filmDir);
+        return say(`${late.length ? `FIX, two voices at once: ${late.slice(0, 8).join("; ")}. ` : ""}length ${e.dur} s, ${e.ev.length} events: ${e.ev.slice(0, 80).map((x) => `${x.t} ${x.type}`).join(", ")}`.slice(0, 4000));
       }),
     },
     {
