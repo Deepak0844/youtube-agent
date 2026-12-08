@@ -6,7 +6,7 @@ import path from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { OC_MODEL } from "@/server/core/settings-registry";
 import type { McpServerSpec } from "./mcp/host";
-import { createOpenCodeReader } from "./opencode-stream";
+import { createOpenCodeReader, type OcError } from "./opencode-stream";
 
 // OpenCode as the second film engine (ADR 0016). The lock is the same as Claude Code's: only the run's work folder, no shell,
 // no web, only the app's tools. All of it was probed on 2.4.1 (2026-12-08):
@@ -124,11 +124,21 @@ export function twoColourPng(left: Colour, right: Colour): Buffer {
 export const sawColours = (answer: string, left: Colour, right: Colour): boolean =>
   new RegExp(`LEFT\\s*=\\s*${left}\\b`, "i").test(answer) && new RegExp(`RIGHT\\s*=\\s*${right}\\b`, "i").test(answer);
 
+/** Why no answer came, in words for the owner. */
+export function noAnswer(model: string, error: OcError | null, now: Date = new Date()): string {
+  if (error && (error.type === "provider.free-limit" || error.status === 429)) {
+    const when = error.retryAfterMs === null ? "later" : `after ${new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(Math.ceil((now.getTime() + error.retryAfterMs) / 60_000) * 60_000))} IST`;
+    return `OpenCode's free limit is used up, for every free model. Try again ${when}.`;
+  }
+  if (error?.type === "provider.invalid-request") return `OpenCode could not use ${model}: ${error.message.slice(0, 200).replace(/\.$/, "")}.`;
+  return `${model} gave no answer${error ? ` (${error.type})` : ""}. Try again later.`;
+}
+
 /**
  * Whether a model can see a picture it opens: one locked run on a two-colour picture, with colours picked afresh so a guess
- * does not pass. null: no answer came (limit, unavailable model, no network), so nothing is known.
+ * does not pass. No answer (limit, retired model, no network) says nothing about the model: the error comes back instead.
  */
-export async function checkPictures(program: OpenCodeProgram, model: string, base: Record<string, string | undefined> = process.env): Promise<boolean | null> {
+export async function checkPictures(program: OpenCodeProgram, model: string, base: Record<string, string | undefined> = process.env): Promise<{ sees: boolean } | { sees: null; error: OcError | null }> {
   const names = Object.keys(COLOURS) as Colour[];
   const left = names[Math.floor(Math.random() * names.length)]!;
   const others = names.filter((c) => c !== left);
@@ -159,7 +169,7 @@ export async function checkPictures(program: OpenCodeProgram, model: string, bas
       child.stdin.end("Open picture.png with the read tool. It has two halves of one colour each (red, green, blue or yellow). Answer exactly: LEFT=<colour> RIGHT=<colour>. If you cannot see the picture, answer CANNOT SEE.");
     });
     const { text, error } = reader.state();
-    return error || !text ? null : sawColours(text, left, right);
+    return error || !text ? { sees: null, error } : { sees: sawColours(text, left, right) };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

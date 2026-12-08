@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findOpenCode, listOpenCodeModels, openCodeArgs, openCodeConfig, openCodeEnv, sawColours, twoColourPng, type OpenCodeProgram } from "@/server/engine/opencode";
+import { findOpenCode, listOpenCodeModels, noAnswer, openCodeArgs, openCodeConfig, openCodeEnv, sawColours, twoColourPng, type OpenCodeProgram } from "@/server/engine/opencode";
 
 // The locked OpenCode setup (ADR 0016): every rule here was probed on OpenCode 2.4.1 (2026-12-08).
 
@@ -91,5 +91,23 @@ describe("picture check", () => {
 describe("listOpenCodeModels", () => {
   it("keeps only model ids", async () => {
     expect(await listOpenCodeModels(program, async () => "opencode/big-pickle\n\nError: nope\nopencode/mimo-v2.6-flash-free\n")).toEqual(["opencode/big-pickle", "opencode/mimo-v2.6-flash-free"]);
+  });
+});
+
+describe("why a picture check got no answer", () => {
+  const now = new Date("2026-12-08T20:59:22Z"); // 02:29 IST on 9 Dec
+  const err = (over: object) => ({ type: "unknown", message: "", status: null, retryAfterMs: null, ...over });
+  it("names the free limit and when to try again, in IST", () => {
+    expect(noAnswer("opencode/x-free", err({ type: "provider.free-limit", status: 429, retryAfterMs: 13_612_000 }), now))
+      .toBe("OpenCode's free limit is used up, for every free model. Try again after 9 Dec, 6:17 am IST.");
+    expect(noAnswer("opencode/x-free", err({ status: 429 }), now)).toBe("OpenCode's free limit is used up, for every free model. Try again later.");
+  });
+  it("passes on what OpenCode says about the model", () => {
+    expect(noAnswer("opencode/x-free", err({ type: "provider.invalid-request", message: "Model x-free has been deprecated. Use y-free instead." }), now))
+      .toBe("OpenCode could not use opencode/x-free: Model x-free has been deprecated. Use y-free instead.");
+  });
+  it("says so when there is no reason", () => {
+    expect(noAnswer("opencode/x-free", null, now)).toBe("opencode/x-free gave no answer. Try again later.");
+    expect(noAnswer("opencode/x-free", err({}), now)).toBe("opencode/x-free gave no answer (unknown). Try again later.");
   });
 });
