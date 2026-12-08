@@ -1,3 +1,4 @@
+import { formatIst } from "@/server/core/display-format";
 import Link from "next/link";
 import { ChevronLeft, Inbox } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
@@ -72,7 +73,7 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
           <h2 id="paused-h" className="text-title font-semibold">Paused steps</h2>
           {q.breakers.map((b) => (
             <div key={b.stage} className="flex flex-wrap items-center justify-between gap-3">
-              <p className="m-0 text-body">The {b.stage} step is paused after repeated failures{b.until ? ` until ${new Date(b.until).toISOString().slice(11, 16)} UTC` : ""}. New videos wait.</p>
+              <p className="m-0 text-body">The {b.stage} step is paused after repeated failures. New videos wait.{b.until ? ` Try again after ${formatIst(new Date(b.until))}.` : ""}</p>
               <BreakerForm stage={b.stage} />
             </div>
           ))}

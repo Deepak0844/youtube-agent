@@ -1,5 +1,6 @@
 import type pg from "pg";
 import { actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
+import { formatIst } from "@/server/core/display-format";
 import { STAGE_NAMES, type StageName } from "@/server/core/pipeline-plan";
 import { approvalReaders } from "@/server/db/approval-readers";
 import { recordAudit } from "@/server/db/audit";
@@ -10,6 +11,8 @@ import type { ActionResult } from "@/server/db/queue-actions";
 // The pipeline's own rerunStage owns every rule (a live video, the step failed or cancelled, the earlier step done);
 // its refusals are shown as plain sentences.
 
+const pausedMessage = (until: Date | null) =>
+  `This step is paused after repeated failures. ${until ? `Try again after ${formatIst(until)}.` : "Try again after some time."}`;
 const refuse = (message: string): ActionResult => ({ ok: false, message });
 const REFUSALS: Record<string, string> = {
   cannot_rerun_while_job_active: "This step is already running or waiting to run.",
@@ -29,7 +32,7 @@ export async function rerunStageById(db: pg.Pool, queue: EnqueueOnly, actor: Gat
     return refuse(REFUSALS[m] ?? "That step could not be run again.");
   }
   await recordAudit(db, "stage.rerun_requested", { videoId, stage, sessionId: actor.sessionId });
-  if (r.held) return { ok: true, message: "This step is paused after repeated failures, so it will start when the pause ends." };
+  if (r.held) return { ok: true, message: pausedMessage(r.held.until) };
   return { ok: true, message: "Queued. The step will run again." };
 }
 
@@ -56,6 +59,6 @@ export async function forceRerunStageById(db: pg.Pool, queue: EnqueueOnly, actor
     return refuse(FORCE_REFUSALS[m] ?? "That step could not be run again.");
   }
   await recordAudit(db, "stage.force_rerun_requested", { videoId, stage, sessionId: actor.sessionId });
-  if (r.held) return { ok: true, message: "This step is paused after repeated failures, so it will start when the pause ends." };
+  if (r.held) return { ok: true, message: pausedMessage(r.held.until) };
   return { ok: true, message: "Queued. The step and the steps after it will run again." };
 }
