@@ -2,7 +2,14 @@ import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "no
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import type pg from "pg";
-import { filmStyle, frameOf, type FilmStyle, is3d, isBlender, isCartoonWorld, isWide } from "@/server/core/film-form";
+import { boxDir } from "@/server/box/box";
+import { selectBox } from "@/server/box/client";
+import type { Box } from "@/server/box/plan";
+import { boxTools } from "@/server/box/tools";
+import { anythingRenderer } from "./anything-renderer";
+import { checkAssets, rememberHosts } from "./credits";
+import { ANYTHING_SYNC } from "./sync";
+import { filmStyle, frameOf, type FilmStyle, is3d, isBlender, isCartoonWorld, isOpen3d, isWide } from "@/server/core/film-form";
 import { createFilmProgress, filmRenderer } from "@/server/core/film-view";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
@@ -72,6 +79,8 @@ export const approveBudget = (budgetInr: number | undefined, rate: number): Imag
 type ThreeDExtras = Pick<ReturnType<typeof blenderRenderer>, "ready" | "clean" | "object">;
 
 export interface FilmWiringArgs {
+  /** Tests only: the free-form look's box. */
+  box?: Box;
   db: pg.Pool;
   ctx: StageContext;
   /** The storage root. */
@@ -119,7 +128,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const blender = isBlender(style);
   const cartoon = isCartoonWorld(style);
   const three = is3d(style);
-  if (three && isWide(brief.size)) throw new KnownFailure("A 3D film is tall (1080x1920 or 720x1280).");
+  const open = isOpen3d(style);
+  if ((three || open) && isWide(brief.size)) throw new KnownFailure("A 3D film is tall (1080x1920 or 720x1280).");
   const save = async (s: FilmState) => {
     const wasDone = cleared;
     await saveFilmState(db, ctx.claim, videoId, s);
@@ -159,7 +169,26 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   const progress = createFilmProgress((percent, note) => (ctx.stage.name === "render" || ctx.stage.name === "look" ? ctx.progress?.(percent, note) : undefined));
   const pieces = () => ({ root, helper: helperFromEnv(process.env), runner: selectRunner(process.env, { storageRoot: root, docker: { runChild: run } }) });
   const ffmpeg = ffmpegRunner(ctx);
-  const drawer = a.renderer ?? (animi ? animiRenderer({ root, runner: pieces().runner, ffmpeg, finish: (c, v, o) => mangoRenderer(pieces()).finish(c, v, o) }) : blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : mangoRenderer(pieces()));
+  const sync = open ? ANYTHING_SYNC : animi ? ANIMI_SYNC : undefined;
+  const box = open ? (a.box ?? selectBox(process.env, root)) : null;
+  /** Makes the box folder and starts the box; a reason comes back as one sentence. */
+  const startBox = async (): Promise<string | null> => {
+    await mkdir(boxDir(root, videoId), { recursive: true });
+    try {
+      await box!.start(videoId, ctx.signal);
+      return null;
+    } catch (e) {
+      ctx.signal.throwIfAborted();
+      return e instanceof Error ? e.message.slice(0, 400) : "The box could not start.";
+    }
+  };
+  if (box) {
+    // Asked before anything: a film that cannot have its terminal must not use the AI or the voice first.
+    const why = await startBox();
+    if (why) throw new KnownFailure(why);
+    await box.stop(videoId);
+  }
+  const drawer = a.renderer ?? (animi ? animiRenderer({ root, runner: pieces().runner, ffmpeg, finish: (c, v, o) => mangoRenderer(pieces()).finish(c, v, o) }) : blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : open ? anythingRenderer(pieces()) : mangoRenderer(pieces()));
   if (three) {
     const both = drawer as unknown as ThreeDExtras;
     // Asked before anything: a film that cannot be drawn must not use the AI or the voice first.
@@ -236,9 +265,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       await retimeFilm({ sourceDir, workDir, filmDir, seed: film.seed, sourceDurations: main.state.voice.durations, durations });
     },
     async frames(times) {
-      if (!three) throw new KnownFailure("The app has no sample-frame step.");
+      if (!three && !open) throw new KnownFailure("The app has no sample-frame step.");
       await restoreWork();
-      await syncFilm(workDir, filmDir);
+      await syncFilm(workDir, filmDir, sync);
       let shown = times;
       if (cartoon && state.voice) {
         const starts = await lineStarts();
@@ -319,6 +348,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         writing = writing.then(() => recordLiveSpend(db, videoId, usd)).catch((e: unknown) => ctx.log(`the spend was not saved: ${e instanceof Error ? e.message : "database error"}`));
       };
       const drawerLost = new AbortController();
+      let boxed = false;
       try {
         // The director check runs in a folder of its own: it sees its pictures and lines, never the plan or the code,
         // and nothing it does is copied back into the film.
@@ -339,6 +369,12 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
             return { ok: false, limit: false, notStarted: true, message: e.message, usd: 0 };
           }
         }
+        // A free-form film's drawing runs have a terminal: its box lives for this one run.
+        if (box && r.step !== "treatment" && !judging) {
+          const why = await startBox();
+          if (why) return { ok: false, limit: false, notStarted: true, message: why, usd: 0 };
+          boxed = true;
+        }
         const choice = engineFor(ctx.config.engine, r.step);
         const openCode = choice.runner === "opencode"
           ? await findOpenCode({ override: ctx.config.engine.openCodePath, platform: process.platform, home: homedir(), pathEnv: process.env.PATH ?? "" })
@@ -351,12 +387,12 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
             ctx.log(m);
             progress.milestone(m);
-          }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }) });
+          }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(open && { sync }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }) });
           // A 3D film has no web fonts: its captions are drawn by the app.
           const mine = new Set(["milestone", "voice_lines", "sound_check", "events"]);
           const offered = r.step === "treatment" ? [...all.filter((t) => t.name === "milestone"), ...webOf(ws)]
             : animi ? [...all.filter((t) => mine.has(t.name)), ...animiTools({ ctx, runner: pieces().runner, workDir: ws.workDir, filmDir, ffmpeg, onTool: (n) => progress.tool(n), ...(pictures && { turns: pictures.turns }) }), ...(pictures ? imageTools(pictures) : [])]
-            : three ? all : [...all, fontTool({ filmDir })];
+            : three ? all : [...all, fontTool({ filmDir }), ...(boxed ? boxTools({ box: box!, videoId, root, workDir: ws.workDir, signal: ctx.signal }) : [])];
           // The bar follows the tools the AI really uses, not only what it chooses to report.
           return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };
@@ -376,7 +412,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         note();
         await writing;
         // What the run wrote is kept outside the scratch space. A refused file must not lose the run's cost.
-        if (!judging) await syncFilm(workDir, filmDir, animi ? ANIMI_SYNC : undefined).catch((e: unknown) => ctx.log(`not saved: ${e instanceof Error ? e.message : "the film folder could not be copied"}`));
+        if (!judging) await syncFilm(workDir, filmDir, sync).catch((e: unknown) => ctx.log(`not saved: ${e instanceof Error ? e.message : "the film folder could not be copied"}`));
         // The worker is stopping (restart, cancel, time limit): this is no failure of the film. Nothing more is recorded, so
         // the run stays marked as unfinished and the next try carries on in its session. The spend is already written down.
         ctx.signal.throwIfAborted();
@@ -388,6 +424,10 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       } finally {
         if (held) note();
         await writing;
+        if (boxed) {
+          await rememberHosts(filmDir, await box!.hosts(videoId).catch(() => [])).catch(() => undefined);
+          await box!.stop(videoId).catch(() => undefined);
+        }
         await rm(scratch, { recursive: true, force: true });
       }
     },
@@ -400,7 +440,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       const lines = a.approvedLines ?? parseLines((await readWork("film/lines.json")) ?? "[]");
       const format = isWide(brief.size) ? "long" : "short";
       const mark = await loadWatermarkForVideo(db, videoId);
+      const assets = open ? await checkAssets(filmDir, await rememberHosts(filmDir, [])) : null;
       const drawn = await renderAndCheck({
+        ...(assets && { sync: ANYTHING_SYNC, credits: assets.credits }),
         ...(animi && { sync: ANIMI_SYNC, credits: [ANIMI_CREDIT, "Stop-motion toolkit licence: CC BY-NC 4.0, personal channel use only."] }),
         ...(mark && { stamp: (file: string) => stampWatermark({ file, mark, frame: frameOf(brief.size), tmpDir: ctx.attemptDir, ffmpeg: ffmpegRunner(ctx, undefined, 600_000) }) }),
         ...(a.approvedLines && { approvedLines: a.approvedLines }),
@@ -409,7 +451,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       const cast = changed ? ["film/cast was changed; the app put the saved cast back. Make the film work with it."]
         // A cast that cannot be saved never starts a paid round by itself: it only joins one that is happening anyway.
         : brief.series?.role === "first" && drawn.failures.length ? await castProblems(filmDir) : [];
-      return cast.length ? { ...drawn, failures: [...drawn.failures, ...cast] } : drawn;
+      const checked = cast.length ? { ...drawn, failures: [...drawn.failures, ...cast] } : drawn;
+      return assets?.warnings.length ? { ...checked, warnings: assets.warnings.slice(0, 20) } : checked;
     },
     now: () => Date.now(),
     newId: () => crypto.randomUUID(),

@@ -4,7 +4,7 @@ import path from "node:path";
 import type pg from "pg";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
-import { hasLookGate, isCartoonWorld } from "@/server/core/film-form";
+import { hasLookGate, isCartoonWorld, isOpen3d } from "@/server/core/film-form";
 import { loadFilm, type FilmRow } from "@/server/db/films";
 import { approvedLook, approvedScript } from "@/server/db/stage-content";
 import { EngineLimitError } from "@/server/engine/limit";
@@ -173,6 +173,12 @@ async function objectFiles(wiring: FilmWiring, ctx: StageContext): Promise<{ fil
 }
 
 /** The code behind the test pictures: film.py as the AI left it, or every .js file the AI wrote for a browser cartoon film. */
+/** A free-form film's look: every file the AI wrote (the app's own files are not in the list). */
+export async function openLookCode(filmDir: string): Promise<Array<string | Buffer>> {
+  const names = await readFile(path.join(filmDir, ".synced.json"), "utf8").then((t) => (JSON.parse(t) as string[]).sort(), () => []);
+  return (await Promise.all(names.map(async (n) => [`\0${n}\0`, await fileBytes(path.join(filmDir, n))]))).flat();
+}
+
 async function lookCode(wiring: FilmWiring, cartoon: boolean): Promise<Array<string | Buffer>> {
   if (!cartoon) return [(await wiring.readWork("film/film.py")) ?? ""];
   // world3d is the app's own kit, written anew before every job
@@ -215,7 +221,7 @@ export function filmLookAttempt(deps: FilmStageDeps): AttemptHandler {
     const pictures = await Promise.all(outcome.files.map((f) => readFile(path.join(wiring.outDir, f))));
     const objects = await filmObjects(wiring.filmDir);
     const hash = createHash("sha256");
-    for (const part of await lookCode(wiring, isCartoonWorld(film.brief.style))) hash.update(part);
+    for (const part of isOpen3d(film.brief.style) ? await openLookCode(wiring.filmDir) : await lookCode(wiring, isCartoonWorld(film.brief.style))) hash.update(part);
     for (const name of objects) hash.update(`\0obj_${name}.py\0`).update(await fileBytes(path.join(wiring.filmDir, `obj_${name}.py`)));
     const filmSha = pictures.reduce((h, p) => h.update(p), hash).digest("hex");
     if (pictures.length === 0) throw new KnownFailure("No test picture could be drawn. Press Run again.");
@@ -288,6 +294,6 @@ export function filmRenderAttempt(deps: FilmStageDeps): AttemptHandler {
       files.push(to);
     }
     const made = await objectFiles(wiring, ctx);
-    return { files: [...files, ...made.files], result: { warnings: outcome.failures, objects: made.objects } };
+    return { files: [...files, ...made.files], result: { warnings: [...outcome.failures, ...(state.warnings ?? [])], objects: made.objects } };
   };
 }

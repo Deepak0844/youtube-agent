@@ -59,7 +59,6 @@ describe("checkAssets", () => {
     asset("car.glb");
     list([entry({ author: "A\u001b[31m\nnn‮", license: "x\ny" })]);
     const r = await check();
-    // eslint-disable-next-line no-control-regex
     for (const line of [...r.credits, ...r.warnings]) expect(line).not.toMatch(/[\u0000-\u001f‮]/);
   });
 });

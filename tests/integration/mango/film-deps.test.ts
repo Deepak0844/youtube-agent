@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Box } from "@/server/box/plan";
 import { buildEngineConfig } from "@/server/core/engine-config";
 import { createStageContext } from "@/server/core/stage-handler";
 import { createFilm, loadFilm, saveFilmState } from "@/server/db/films";
@@ -209,6 +210,71 @@ describe("filmDeps", () => {
     expect((await w.film()).liveUsd).toBeCloseTo(0.25, 6);
     await filmDeps(await w.args());
     expect((await w.film()).state.rows).toEqual([]);
+  }, 30_000);
+
+  const openBox = (fail?: () => boolean) => {
+    const log: string[] = [];
+    const box: Box = {
+      start: async () => { if (fail?.()) throw new Error("The box could not start: no image"); log.push("start"); },
+      run: async (_id, command) => { log.push(`run ${command}`); return { code: 0, output: "", timedOut: false }; },
+      hosts: async () => ["polyhaven.com"],
+      stop: async () => { log.push("stop"); },
+      sweep: async () => {}, pause: async () => {},
+    };
+    return { log, box };
+  };
+  const openArgs = async (box: Box) => {
+    const w = await world();
+    const a = await w.args();
+    (a.film.brief as { style?: string }).style = "anything-3d";
+    a.box = box;
+    return { w, a };
+  };
+
+  it("a free-form 3D film starts nothing when the box cannot start", async () => {
+    const { w, a } = await openArgs(openBox(() => true).box);
+    await expect(filmDeps(a)).rejects.toThrow("The box could not start: no image");
+    expect((await db.pool.query("select count(*)::int as n from engine_runs where video_id = $1", [w.videoId])).rows[0].n).toBe(0);
+  });
+
+  it("a drawing run whose box cannot start is not started and costs nothing", async () => {
+    let broken = false;
+    const { a } = await openArgs(openBox(() => broken).box);
+    const deps = await filmDeps(a);
+    broken = true;
+    expect(await deps.ai({ ...request({ mode: "ok" }), step: "build", seed: "film" })).toMatchObject({ ok: false, notStarted: true, usd: 0 });
+  });
+
+  it("gives a drawing run the terminal in a box that is stopped afterwards, and remembers where it went", async () => {
+    const { log, box } = openBox();
+    const { w, a } = await openArgs(box);
+    const deps = await filmDeps(a);
+    log.length = 0;
+    const running = deps.ai({ ...request({ mode: "call", tool: "run", arguments: { command: "echo hi" } }), step: "build", seed: "film" });
+    await until(async () => log.includes("run echo hi"));
+    w.abort.abort(new Error("the owner stopped it"));
+    await expect(running).rejects.toThrow(/owner stopped/);
+    expect(log).toEqual(["start", "run echo hi", "stop"]);
+    expect(JSON.parse(readFileSync(path.join(root, "videos", w.videoId, "box-hosts.json"), "utf8"))).toEqual(["polyhaven.com"]);
+  }, 30_000);
+
+  it("a research run gets no box", async () => {
+    const { log, box } = openBox();
+    const { a } = await openArgs(box);
+    const deps = await filmDeps(a);
+    log.length = 0;
+    await deps.ai(request({ mode: "ok" }));
+    expect(log).toEqual([]);
+  }, 30_000);
+
+  it("copies the model files of a free-form film", async () => {
+    const { w, a } = await openArgs(openBox().box);
+    const work = path.join(root, "engine", "videos", w.videoId, "engine", "work", "film", "assets");
+    mkdirSync(work, { recursive: true });
+    writeFileSync(path.join(work, "car.glb"), "model");
+    const deps = await filmDeps(a);
+    await deps.ai({ ...request({ mode: "ok" }), step: "build", seed: "film", keepWork: true });
+    expect(existsSync(path.join(root, "videos", w.videoId, "mango", "assets", "car.glb"))).toBe(true);
   }, 30_000);
 
   it("has no sample-frame step", async () => {

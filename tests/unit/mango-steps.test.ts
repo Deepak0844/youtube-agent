@@ -30,6 +30,16 @@ function world(o: { failRender?: number; ai?: (r: AiRequest, n: number) => Await
 const steps = (runs: AiRequest[]) => runs.map((r) => r.step);
 
 describe("runFilm", () => {
+  it("keeps the render's warnings for the owner without paying for a fix round", async () => {
+    const w = world();
+    w.deps.render = async () => ({ finalPath: "final.mp4", failures: [], warnings: ["assets/a.glb: no source given."] });
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "done", failures: [] });
+    expect(s.warnings).toEqual(["assets/a.glb: no source given."]);
+    expect(steps(w.runs)).not.toContain("fix");
+  });
+
   it("one run researches and writes the treatment, with web search and without the demo, then stops for the owner", async () => {
     const w = world();
     const s = newFilmState(brief);

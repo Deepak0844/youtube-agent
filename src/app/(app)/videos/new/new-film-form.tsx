@@ -2,7 +2,7 @@
 
 import { useActionState, startTransition, useRef, useState } from "react";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { type FilmSize, FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
+import { type FilmSize, FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, isOpen3d, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -56,7 +56,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const lock = series?.locked ?? null;
   const [style, setStyle] = useState<string>(lock?.style ?? FILM_STYLES[0].id);
   const [search, setSearch] = useState("");
-  const three = is3d(style);
+  const three = is3d(style) || isOpen3d(style); // all tall only
   const [checkPictures, setCheckPictures] = useState(false);
   const [pictureBudget, setPictureBudget] = useState<number>(PICTURE_BUDGET_INR.usual);
   const stopMotion = isAnimiStyle(style);
@@ -280,7 +280,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           {shown === 0 ? <p data-testid="film-look-empty" className="m-0 rounded-control border border-dashed border-control p-4 text-body text-muted">No look matches that search. Try a shorter word, such as &quot;sketch&quot; or &quot;cartoon&quot;.</p> : null}
           <div role="radiogroup" aria-label="Look" aria-describedby={styleNote ? "film-style-note" : undefined} tabIndex={0} className={cn("grid max-h-[28rem] grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] content-start gap-3 overflow-y-auto rounded-control border border-border bg-raised p-1", focusRing)}>
             {ordered.map((s) => (
-              <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => { setStyle(s.id); if (isAnimiStyle(s.id)) { setLang("en"); setVoice(null); setAlsoVoice(null); } }} disabled={isBlender(s.id) && threeDProblem !== null} hidden={!matchesLook(s, search)} className="flex-col overflow-hidden">
+              <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => { setStyle(s.id); if (isOpen3d(s.id)) setCheckPictures(true); if (isAnimiStyle(s.id)) { setLang("en"); setVoice(null); setAlsoVoice(null); } }} disabled={isBlender(s.id) && threeDProblem !== null} hidden={!matchesLook(s, search)} className="flex-col overflow-hidden">
                 <img src={stylePoster(s.id)} alt="" loading="lazy" className="block aspect-video w-full bg-raised object-cover" />
                 <span className="flex flex-col gap-1 p-3">
                   <span className="text-small font-semibold">{s.label}{isBlender(s.id) && threeDProblem !== null ? " (not available now)" : ""}</span>
@@ -291,8 +291,17 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             ))}
           </div>
           {shape !== "explain" && !suitsShape(style, shape) ? <p data-testid="film-style-fit" className="m-0 text-small text-muted">This look is not built for this script type. It still works, but may look odd; the ones marked &quot;suits this script type&quot; are safer.</p> : null}
-          {threeDProblem !== null && !isCartoonWorld(style) ? <p id="film-style-note" data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
+          {threeDProblem !== null && !isCartoonWorld(style) && !isOpen3d(style) ? <p id="film-style-note" data-testid="film-3d-problem" className="m-0 text-small text-muted [overflow-wrap:anywhere]">{threeDProblem}</p> : null}
           {isBlender(style) && threeDProblem === null ? <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">Stops for you at the plan and at test pictures. Rendering takes about 45 to 80 minutes on this Mac.</p> : null}
+          {isOpen3d(style) ? (
+            <div className="flex flex-col gap-2">
+              <label className="flex min-h-11 items-center gap-2 text-body sm:min-h-8">
+                <input type="checkbox" name="checkPictures" checked={checkPictures} onChange={(e) => setCheckPictures(e.target.checked)} className={cn("size-5 shrink-0 accent-[var(--text)]", focusRing)} />
+                Show me test pictures first
+              </label>
+              <p id="film-style-note" data-testid="film-3d-note" className="m-0 text-small text-muted">The AI builds the scene itself. It can use the internet from a sealed box on this computer, which needs Docker. Slower, and results differ from film to film.</p>
+            </div>
+          ) : null}
           {isCartoonWorld(style) ? (
             <div className="flex flex-col gap-2">
               <label className="flex min-h-11 items-center gap-2 text-body sm:min-h-8">

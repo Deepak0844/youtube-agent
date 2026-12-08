@@ -48,7 +48,8 @@ export interface FilmDeps {
   retime?(durations: Record<string, number>): Promise<void>;
   /** Draws the sample frames for the owner to look at; returns their files. */
   frames(times: number[]): Promise<string[]>;
-  render(): Promise<{ finalPath: string; failures: string[] }>;
+  /** `warnings` are for the owner only: they never start a fix round. */
+  render(): Promise<{ finalPath: string; failures: string[]; warnings?: string[] }>;
   /** Draws the director check's pictures (all lines, or only these); false when they cannot be made. */
   reviewSheet?(durations: Record<string, number>, only?: string[]): Promise<boolean>;
   save(state: FilmState): Promise<void>;
@@ -81,6 +82,8 @@ export interface FilmState {
   voice: { durations: Record<string, number>; words: Voiced["words"] } | null;
   checks: string[] | null;
   fixed: boolean;
+  /** What the owner should check before publishing (a downloaded file with an unclear source). */
+  warnings?: string[];
   /** A finished film sent back: the note is still to be applied, or applied and waiting for its render. */
   changing?: "drawing" | "rendering";
   /** The id of the last such send-back, so each one is applied once. */
@@ -251,6 +254,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     s.rows.push({ step: "render and check", minutes: (deps.now() - from) / 60_000, turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, usd: 0 });
     s.checks = r.failures;
     s.finalPath = r.finalPath;
+    if (r.warnings?.length) s.warnings = r.warnings;
+    else delete s.warnings;
     await deps.save(s);
   };
 

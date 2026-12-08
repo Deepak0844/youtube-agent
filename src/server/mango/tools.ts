@@ -13,7 +13,7 @@ import type { MangoJob, MangoRequest, MangoSize } from "./jobs";
 import { OBJECT_NAME } from "./model-file";
 import { stillTime, type Drawn } from "./renderer";
 import type { AiStep } from "./steps";
-import { syncFilm } from "./sync";
+import { syncFilm, type SyncOptions } from "./sync";
 import { approvedProblem, parseLines, type FilmLine, type Voiced } from "./voice";
 import { filmOverlaps } from "./overlap";
 
@@ -44,6 +44,8 @@ export interface FilmToolDeps {
   videoId: string;
   filmDir: string;
   workDir: string;
+  /** A free-form 3D film may bring model files in. */
+  sync?: SyncOptions;
   size: MangoSize;
   ffmpeg: Ffmpeg;
   onMilestone?(m: Milestone): void;
@@ -106,7 +108,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
   };
 
   const draw = async (job: MangoJob): Promise<Drawn> => {
-    await syncFilm(d.workDir, d.filmDir);
+    await syncFilm(d.workDir, d.filmDir, d.sync);
     return d.renderer.run(d.ctx, { videoId: d.videoId, size: d.size, job });
   };
   const left = () => (d.maxPictures ?? 60) - pictures;
@@ -145,7 +147,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
         description: "Voice every line of film/lines.json ([{id, text, say?, asr?}]) with the studio's voice and check each by listening. Unchanged lines are not made again.",
         inputSchema: noArgs,
         run: guarded(async () => {
-          await syncFilm(d.workDir, d.filmDir);
+          await syncFilm(d.workDir, d.filmDir, d.sync);
           const file = await readFile(path.join(d.filmDir, "lines.json"), "utf8").catch(() => {
             throw new KnownFailure("Write film/lines.json first.");
           });
@@ -177,7 +179,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
           if (before >= MAX_CHECKS) throw new ToolMessage(`"${name}" has been checked twice. Use it as it is, or leave it out.`);
           needs(1);
           checked.set(name, before + 1);
-          await syncFilm(d.workDir, d.filmDir);
+          await syncFilm(d.workDir, d.filmDir, d.sync);
           await d.object!(name);
           pictures += 1;
           const made = path.join(d.filmDir, "objects3d", name);

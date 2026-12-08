@@ -38,6 +38,7 @@ export const FILM_STYLES = [
   { id: "whiteboard", label: "Whiteboard", note: "Drawn live on a board" },
   { id: "blender-3d", label: "3D Cartoon World (Blender)", note: "People and places, tall only, slower to make" },
   { id: "cartoon-world", label: "3D Cartoon World (Mango)", note: "People and places, tall only, quicker than Blender" },
+  { id: "anything-3d", label: "Anything in 3D", note: "The AI builds any scene itself and can use the internet; tall only" },
   { id: "scifi-toon", label: "Sci-Fi Sitcom Toon", note: "Cartoon comedy with a cast" },
   { id: "isometric-picture-book", label: "Isometric People Scene", note: "Isometric picture book of everyday rules and queues" },
   { id: "rubber-hose", label: "1930s Rubber Hose Cartoon", note: "Cartoon where everything swings" },
@@ -80,19 +81,21 @@ export const PICTURE_BUDGET_INR = { min: 100, max: 1500, usual: 600 } as const;
 export const isBlender = (style: string | undefined): boolean => style === "blender-3d";
 export const isCartoonWorld = (style: string | undefined): boolean => style === "cartoon-world";
 export const is3d = (style: string | undefined): boolean => isBlender(style) || isCartoonWorld(style);
+/** Free-form 3D: the AI writes the whole page and has a sealed terminal. Not one of the two kit looks. */
+export const isOpen3d = (style: string | undefined): boolean => style === "anything-3d";
 /** Films over 90 seconds are for the looks drawn in the browser as flat pictures: not 3D, not paid stop-motion. */
-export const longLook = (style: string | undefined): boolean => !is3d(style) && !isAnimiStyle(style);
+export const longLook = (style: string | undefined): boolean => !is3d(style) && !isOpen3d(style) && !isAnimiStyle(style);
 /** The lengths the form offers for a look and script type. The schema refuses the same ones. */
 export const lengthsFor = (style: string, shape: ScriptShape) =>
   FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && longLook(style))));
-/** Whether the film stops for the owner at test pictures: a Blender film always, a browser cartoon film when asked. */
-export const hasLookGate = (brief: { style?: string; checkPictures?: boolean } | undefined): boolean => isBlender(brief?.style) || (isCartoonWorld(brief?.style) && brief?.checkPictures === true);
+/** Whether the film stops for the owner at test pictures: a Blender film always, a browser 3D film when asked. */
+export const hasLookGate = (brief: { style?: string; checkPictures?: boolean } | undefined): boolean => isBlender(brief?.style) || ((isCartoonWorld(brief?.style) || isOpen3d(brief?.style)) && brief?.checkPictures === true);
 /**
  * Which script types a style is built for: a hint in the form, never a block. Judged from each style's own guide (what it says it
  * is for) and unproven until a film is made in it. A style not listed suits no script type but the plain explainer.
  */
 export const STYLE_SUITS: Partial<Record<FilmStyle, readonly Exclude<ScriptShape, "explain">[]>> = {
-  "iso-infographic": ["ladder"], whiteboard: ["ladder"], "blender-3d": ["ladder"], "cartoon-world": ["ladder"], "isometric-picture-book": ["ladder"],
+  "iso-infographic": ["ladder"], whiteboard: ["ladder"], "blender-3d": ["ladder"], "cartoon-world": ["ladder"], "anything-3d": ["ladder"], "isometric-picture-book": ["ladder"],
   sketchnote: ["ladder"], "stick-explainer": ["ladder"], "flat-space-explainer": ["ladder"],
   "crayon-book": ["story", "tale"], "rubber-hose": ["story", "tale"], "scifi-toon": ["story", "tale"],
   "shadow-puppet": ["tale"], "ink-wash": ["tale"], "papercut-red": ["tale"], "paper-lantern": ["tale"], "cel-anime-80s": ["tale"],
@@ -170,7 +173,7 @@ export const filmRequestSchema = z.object({
   /** One other language the same film is also made in, started when the owner approves this film. */
   also: z.array(z.object({ lang: z.enum(["en", "ta"], "Pick English or Tamil."), channelId: z.string().max(200).nullable(), voice: z.string().trim().min(1).max(VOICE_NAME_MAX, "That voice name is too long.").optional() })).max(1, "Only one extra language for now.").optional(),
   hook: z.object({ text: z.string().trim().min(1, "The hook cannot be empty.").max(200, "Keep the hook to 200 characters or fewer."), textEn: z.string().trim().min(1).max(200, "Keep the English hook to 200 characters or fewer.").optional(), formula: z.string().trim().min(1, "Pick a hook from the list.").max(60) }).optional(),
-}).refine((f) => !is3d(f.style) || !isWide(f.size), "A 3D film is tall only.")
+}).refine((f) => !(is3d(f.style) || isOpen3d(f.style)) || !isWide(f.size), "A 3D film is tall only.")
   .refine((f) => !isAnimiStyle(f.style) || f.pictureBudgetInr !== undefined, "A stop-motion film needs a picture budget: the most it may spend on pictures.")
   .refine((f) => isAnimiStyle(f.style) || f.pictureBudgetInr === undefined, "Only a stop-motion film has a picture budget.")
   .refine((f) => !isAnimiStyle(f.style) || f.lang === "en", "Stop-motion films are English only for now.")
@@ -192,7 +195,7 @@ export function parseFilmRequest(raw: unknown): { ok: true; value: FilmRequest }
   const r = filmRequestSchema.safeParse(raw);
   if (!r.success) return { ok: false, message: r.error.issues[0]?.message ?? "Check the form and try again." };
   const { notes, seconds, checkPictures, also, ...rest } = r.data;
-  return { ok: true, value: { ...rest, seconds: [seconds[0], seconds[1]], ...(notes ? { notes } : {}), ...(checkPictures && isCartoonWorld(rest.style) ? { checkPictures } : {}), ...(also?.length ? { also } : {}) } };
+  return { ok: true, value: { ...rest, seconds: [seconds[0], seconds[1]], ...(notes ? { notes } : {}), ...(checkPictures && (isCartoonWorld(rest.style) || isOpen3d(rest.style)) ? { checkPictures } : {}), ...(also?.length ? { also } : {}) } };
 }
 
 export function parseFilmForm(form: FormData): { ok: true; value: FilmRequest } | { ok: false; message: string } {
