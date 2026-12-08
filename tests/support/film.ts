@@ -12,10 +12,10 @@ import { filmScript } from "../../src/server/mango/content";
 
 export const FILM_LINES = [{ id: "n01", text: "No flame here." }, { id: "n02", text: "It runs at 12 cm.", say: "It runs at twelve centimetres." }];
 
-export async function filmAtPlanGate(db: pg.Pool, o: { topic?: string; facts?: string; treatment?: string; spentUsd?: number; style?: "blender-3d" } = {}): Promise<{ videoId: string; topic: string }> {
+export async function filmAtPlanGate(db: pg.Pool, o: { topic?: string; facts?: string; treatment?: string; spentUsd?: number; style?: "blender-3d" | "anything-3d"; reviewFrames?: boolean } = {}): Promise<{ videoId: string; topic: string }> {
   const topic = o.topic ?? "How a microwave heats food";
   const videoId = (await createVideoRow(db, { format: "short", kind: "mango", language: "en", topic })).id;
-  await createFilm(db, videoId, { topic, size: "1080x1920", seconds: [30, 60], lang: "en", ...(o.style && { style: o.style }) }, 400, crypto.randomUUID());
+  await createFilm(db, videoId, { topic, size: "1080x1920", seconds: [30, 60], lang: "en", ...(o.style && { style: o.style }), ...(o.reviewFrames && { checkPictures: true }) }, 400, crypto.randomUUID(), { reviewFrames: o.reviewFrames ?? false });
   if (o.spentUsd) await db.query("update films set live_usd = $2, state = jsonb_set(state, '{spentUsd}', to_jsonb($2::numeric)) where video_id = $1", [videoId, o.spentUsd]);
   await advanceVideo(db, { enqueue: async (id) => `job.${id}` }, videoId, approvalReaders);
   const run = (await db.query<{ id: string }>("select id from stage_runs where video_id = $1 and name = 'draft'", [videoId])).rows[0]!;
@@ -31,8 +31,8 @@ export async function filmAtPlanGate(db: pg.Pool, o: { topic?: string; facts?: s
 }
 
 /** A 3D film whose test pictures wait for the owner, as the worker leaves it. `pictures` are the stored file names. */
-export async function filmAtLookGate(db: pg.Pool, o: { topic?: string; pictures?: string[]; objects?: unknown } = {}): Promise<{ videoId: string; topic: string }> {
-  const f = await filmAtPlanGate(db, { ...(o.topic && { topic: o.topic }), style: "blender-3d" });
+export async function filmAtLookGate(db: pg.Pool, o: { topic?: string; pictures?: string[]; objects?: unknown; style?: "anything-3d" } = {}): Promise<{ videoId: string; topic: string }> {
+  const f = await filmAtPlanGate(db, { ...(o.topic && { topic: o.topic }), style: o.style ?? "blender-3d", reviewFrames: o.style !== undefined });
   await approvePlan(db, f.videoId);
   await advanceVideo(db, { enqueue: async (id) => `job.${id}` }, f.videoId, approvalReaders);
   const run = (await db.query<{ id: string }>("select id from stage_runs where video_id = $1 and name = 'look'", [f.videoId])).rows[0]!;

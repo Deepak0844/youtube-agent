@@ -552,3 +552,38 @@ describe("a finished film sent back", () => {
     expect(w.runs.at(-1)!.inputs["notes.md"]).toBe("add ramps");
   });
 });
+
+describe("the chat about a film", () => {
+  const answered = (reply: string) => ({ ok: true as const, usd: 0.5, usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheCreationTokens: 0, costUsdEquiv: 0.5 }, turns: 1, text: reply });
+
+  it("a note on the test pictures and a note on the video each add what was asked and what the AI answered", async () => {
+    const w = world({ ai: (r) => (r.step === "look" || r.step === "change" ? answered(`did ${r.step} ${"x".repeat(2000)}`) : undefined) });
+    const s = newFilmState(brief, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    expect(s.chat).toBeUndefined(); // the first drawing answers no note
+    await runFilm(w.deps, s, { notes: "bigger crane" });
+    expect(s.chat).toMatchObject([{ gate: "look", note: "bigger crane" }]);
+    expect(s.chat![0]!.reply).toHaveLength(1000);
+    await runFilm(w.deps, s, { approve: true });
+    const lines = w.files["film/lines.json"];
+    await runFilm(w.deps, s, { change: "add ramps" });
+    expect(s.chat!.map((c) => [c.gate, c.note])).toEqual([["look", "bigger crane"], ["video", "add ramps"]]);
+    expect(w.files["film/lines.json"]).toBe(lines);
+    expect(w.voiced).toHaveLength(1);
+  });
+
+  it("adds nothing for a run that failed, and keeps the last 30", async () => {
+    let broken = false;
+    const w = world({ ai: (r) => (r.step === "change" ? (broken ? { ok: false, limit: false, message: "no", usd: 0 } : answered("ok")) : undefined) });
+    const s = newFilmState(brief);
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    for (let i = 0; i < 31; i++) await runFilm(w.deps, s, { change: `change ${i}` });
+    expect(s.chat).toHaveLength(30);
+    expect(s.chat![0]!.note).toBe("change 1");
+    broken = true;
+    await runFilm(w.deps, s, { change: "lost" });
+    expect(s.chat!.at(-1)!.note).toBe("change 30");
+  });
+});

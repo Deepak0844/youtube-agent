@@ -190,7 +190,10 @@ export function GateContentView({ c, lang, videoId, rate, long, fields, bare = f
 }
 
 // A film's plan is approved at the script gate; it is named for what the owner reads.
-export const gateWords = (item: GateItem) => (item.content.kind === "film_plan" ? { name: "Plan", ask: filmAsk(item.content), approve: "Approve plan" } : GATE_LABEL[item.gate]);
+export const gateWords = (item: GateItem) =>
+  item.content.kind === "film_plan" ? { name: "Plan", ask: filmAsk(item.content), approve: "Approve plan" }
+  : item.content.kind === "film_look" && item.content.quick ? { ...GATE_LABEL.look, ask: "Look at the pictures. Approving lets the AI finish the film from this look." }
+  : GATE_LABEL[item.gate];
 
 export const gateAsk = (item: GateItem): string =>
   item.content.kind === "publish"
@@ -222,7 +225,7 @@ export function GateNotes({ item, where }: { item: GateItem; where: string }) {
 }
 
 /** The approve and send-back buttons; none while it cannot be approved. `pop` puts send-back in a pop-up. */
-export function GateButtons({ item, pop = false }: { item: GateItem; pop?: boolean }) {
+export function GateButtons({ item, pop = false, chat = false }: { item: GateItem; pop?: boolean; chat?: boolean }) {
   if (item.blocked !== undefined) return null;
   return (
     <GateForms
@@ -234,7 +237,7 @@ export function GateButtons({ item, pop = false }: { item: GateItem; pop?: boole
       captionsTick={item.content.kind === "video" && item.content.captions === "approximate"}
       topic={item.topic}
       pop={pop}
-      canSendBack={item.canSendBack}
+      canSendBack={item.canSendBack && !chat}
     />
   );
 }

@@ -88,6 +88,8 @@ export interface FilmState {
   changing?: "drawing" | "rendering";
   /** The id of the last such send-back, so each one is applied once. */
   appliedVideoSendBack?: string;
+  /** What the owner asked after seeing pictures or the video, and what the AI said it did. */
+  chat?: Array<{ gate: "look" | "video"; note: string; reply: string }>;
   /** The director check: done once a film. `open` is what it still found wrong. */
   review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[] };
   finalPath: string | null;
@@ -183,6 +185,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       throw new Stop({ status: "paused", until: r.resumeAt });
     }
     s.open = null;
+    // The notes of these two steps are always the owner's answer to something seen.
+    if (s.notes && (step === "look" || step === "change")) s.chat = [...(s.chat ?? []), { gate: step === "look" ? "look" as const : "video" as const, note: s.notes, reply: (r.text ?? "").trim().slice(0, 1000) }].slice(-30);
     await deps.save(s);
   };
   const need = async (rel: string): Promise<string> => {

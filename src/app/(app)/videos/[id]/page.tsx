@@ -13,7 +13,7 @@ import { jobCheckers } from "../../queue/job-checkers";
 import { Box } from "./box";
 import { EvidenceTabPanel } from "./evidence-tab";
 import { History } from "./history";
-import { MediaBox } from "./media-box";
+import { Chat, MediaBox } from "./media-box";
 import { PageHead } from "./page-head";
 import { PublishStep } from "./publish-step";
 import { Stepper } from "./stepper";
@@ -80,7 +80,12 @@ function Panel({ tab, p, gate, rate }: { tab: StepId; p: VideoPage; gate: Parame
       // The test pictures of a film are only there to look at while they wait for you; after that the video is made from them.
       return gate?.content.kind === "film_look"
         ? <MediaBox p={p} card={gate} rate={rate} title="Pictures" />
-        : <p data-testid="empty" className="m-0 rounded-card border border-dashed border-border p-pad text-body text-muted">{p.videoSrc ? "The pictures are done and the video is made from them." : "The test pictures show here when they are drawn and waiting for you."}</p>;
+        : (
+          <>
+            <p data-testid="empty" className="m-0 rounded-card border border-dashed border-border p-pad text-body text-muted">{p.videoSrc ? "The pictures are done and the video is made from them." : "The test pictures show here when they are drawn and waiting for you."}</p>
+            {p.film?.chat && (p.film.chat.messages.length > 0 || p.film.chat.pending !== null) ? <Chat p={p} card={undefined} /> : null}
+          </>
+        );
     case "video":
       return (
         <div className="vpage-cols vpage-cols-3">

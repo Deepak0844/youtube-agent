@@ -222,7 +222,7 @@ ${pictureRules(shape)}`;
 const lookOpen = (shape?: FilmBrief["shape"]) => `Your task now: prove the look (DIRECTOR.md section 5). Web search is over; your box has internet for files and tools.
 ${firstOpen(shape)}
 Choose 3 style frames, one of them the signature shot, fix what does not match STYLE.md or the picture rules, and write their times to film/FRAMES.json as [t1, t2, t3]. ${BATCH} Then stop.
-If input/notes.md exists, the owner sent the frames back: read it in full, change every point and show it with a fresh still.`;
+If input/notes.md exists, the owner sent the frames back: read it in full, change every point and show it with a fresh still. End with one or two plain sentences telling the owner what you changed.`;
 
 const buildOpen = (reviewed: boolean, shape?: FilmBrief["shape"]) => `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot. Keep the approved look.
 ${pictureRules(shape)}` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over; your box has internet for files and tools.
@@ -266,7 +266,7 @@ ${DRAW_IN_PARTS}
 ${pictureRules(shape)}
 Choose 3 style frames, one of them the signature shot, fix what does not match STYLE.md or the picture rules, and write their times to film/FRAMES.json as [t1, t2, t3]. ${BATCH} Then stop.
 If input/notes.md exists, the owner sent the frames back: follow the notes.`,
-  change: () => "The owner watched the finished film and sent it back: read input/notes.md in full. Change only what the note names, in picture or sound, and keep everything else. Never change the lines or the voice. Confirm each point with a fresh still or sound_check; a point you cannot meet, say so.",
+  change: () => "The owner watched the finished film and sent it back: read input/notes.md in full. Change only what the note names, in picture or sound, and keep everything else. Never change the lines or the voice. Confirm each point with a fresh still or sound_check; a point you cannot meet, say so. End with one or two plain sentences telling the owner what you changed.",
   build: (reviewed: boolean, style?: FilmStyle, shape?: FilmBrief["shape"]) => is3d(style) ? build3d(reviewed, style) : isOpen3d(style) ? buildOpen(reviewed, shape) : `${reviewed ? `The owner approved the frames (input/notes.md holds any notes). Your task now: the whole film, picture and sound. Finish every shot.
 ${pictureRules(shape)}` : `Your task now: the whole film, picture and sound. There is no separate sample-frame step, and web search is over.
 ${firstDrawing(style as WebStyle | undefined)}
