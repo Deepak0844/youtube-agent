@@ -12,6 +12,7 @@ You build the whole scene yourself. No ready places, no fixed cast. It must look
 - Models you may use without downloading are in `./app/models/` (names in `./app/catalog.json`). More free models and textures (CC0 or CC-BY) can come through the box.
 
 ## What the film shows
+- Every shot has a real setting: the real sky behind (the default), a room or cabin around the subject, or a floor or ground it stands on. Never a subject floating on a flat colour. Vary the camera between shots: a wide view, a medium view, a close-up, a side cut-away; and move the camera inside a shot to reach what the voice says.
 - A 3D world seen from outside or cut open. Not a flat diagram.
 - One standout subject in a colour nothing else uses. The viewer always knows what to look at.
 - Every problem the script names gets its own close-up that shows it happening.
