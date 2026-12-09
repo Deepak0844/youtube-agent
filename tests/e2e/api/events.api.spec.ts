@@ -54,7 +54,7 @@ test("anonymous, forged, expired and revoked sessions get 401 and no event conte
   await expireSession(expired);
   const revoked = await mintSession();
   await revokeSession(revoked);
-  for (const cookie of ["", "ytstudio_session=garbage", `ytstudio_session=${expired}`, `ytstudio_session=${revoked}`]) {
+  for (const cookie of ["", "aistudio_session=garbage", `aistudio_session=${expired}`, `aistudio_session=${revoked}`]) {
     const { res, text } = await read("/api/events?since=0", cookie ? { cookie } : {}, () => true);
     expect(res.status, cookie).toBe(401);
     expect(text).not.toContain(MARK);
@@ -62,7 +62,7 @@ test("anonymous, forged, expired and revoked sessions get 401 and no event conte
 });
 
 test("a valid session gets an event stream that replays from ?since in id order", async () => {
-  const cookie = `ytstudio_session=${await mintSession()}`;
+  const cookie = `aistudio_session=${await mintSession()}`;
   const { res, text } = await read(`/api/events?since=${ids[0]! - 1}`, { cookie }, (t) => idsIn(t).length >= 3);
   expect(res.status).toBe(200);
   expect(res.headers.get("content-type")).toContain("text/event-stream");
@@ -72,13 +72,13 @@ test("a valid session gets an event stream that replays from ?since in id order"
 });
 
 test("Last-Event-ID resumes after that id with no repeat, and wins over ?since", async () => {
-  const cookie = `ytstudio_session=${await mintSession()}`;
+  const cookie = `aistudio_session=${await mintSession()}`;
   const { text } = await read(`/api/events?since=0`, { cookie, "last-event-id": String(ids[0]) }, (t) => idsIn(t).length >= 2);
   expect(idsIn(text).slice(0, 2)).toEqual([ids[1], ids[2]]);
 });
 
 test("a new event is pushed to an open stream", async () => {
-  const cookie = `ytstudio_session=${await mintSession()}`;
+  const cookie = `aistudio_session=${await mintSession()}`;
   const last = ids.at(-1)!;
   const pending = read(`/api/events`, { cookie }, (t) => t.includes("pushed-live"));
   await new Promise((r) => setTimeout(r, 500));
@@ -89,7 +89,7 @@ test("a new event is pushed to an open stream", async () => {
 });
 
 test("malformed cursors are 400", async () => {
-  const cookie = `ytstudio_session=${await mintSession()}`;
+  const cookie = `aistudio_session=${await mintSession()}`;
   for (const q of ["?since=abc", "?since=-1", "?since=1e3", `?since=${"9".repeat(40)}`]) {
     expect((await read(`/api/events${q}`, { cookie }, () => true)).res.status, q).toBe(400);
   }

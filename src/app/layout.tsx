@@ -4,10 +4,10 @@ import { themeScript } from "@/ui/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { template: "%s · YT Studio", default: "YT Studio" },
-  description: "YT Studio",
+  title: { template: "%s · AI Studio", default: "AI Studio" },
+  description: "AI Studio",
   icons: { apple: "/icons/apple-touch-icon.png" },
-  appleWebApp: { capable: true, title: "YT Studio", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "AI Studio", statusBarStyle: "default" },
 };
 
 // Browser/title-bar colour follows the system theme (the app's own toggle can't be known this early).

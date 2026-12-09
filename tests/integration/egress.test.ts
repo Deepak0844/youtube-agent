@@ -26,7 +26,7 @@ import {
 
 const RUN = randomBytes(4).toString("hex");
 const LABEL = `${TEST_LABEL}=egress-${RUN}`;
-const PROXY_IMAGE = "ytstudio-egress-proxy:dev";
+const PROXY_IMAGE = "aistudio-egress-proxy:dev";
 const NODE_IMAGE = "node:22-alpine";
 const FETCHER_NET = `yt-fetcher-${RUN}`;
 const STANDIN_NET = `yt-standin-${RUN}`;

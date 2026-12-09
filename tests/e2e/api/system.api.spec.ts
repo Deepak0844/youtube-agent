@@ -46,7 +46,7 @@ function post(request: APIRequestContext, name: string, fields: Record<string, s
       "next-action": actionId(name),
       accept: "text/x-component",
       ...(o.origin ? { origin: o.origin } : {}),
-      ...(o.cookie ? { cookie: `ytstudio_session=${o.cookie}` } : {}),
+      ...(o.cookie ? { cookie: `aistudio_session=${o.cookie}` } : {}),
     },
   });
 }

@@ -29,7 +29,9 @@ $action = New-ScheduledTaskAction -Execute $node -Argument $arg -WorkingDirector
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 try {
-  Register-ScheduledTask -TaskName "ytstudio-render" -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+  Stop-ScheduledTask -TaskName "ytstudio-render" -ErrorAction SilentlyContinue
+  Unregister-ScheduledTask -TaskName "ytstudio-render" -Confirm:$false -ErrorAction SilentlyContinue
+  Register-ScheduledTask -TaskName "aistudio-render" -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
 } catch { Fail "could not register the task ($($_.Exception.Message)). Try again from PowerShell opened as administrator." }
-Start-ScheduledTask -TaskName "ytstudio-render"
+Start-ScheduledTask -TaskName "aistudio-render"
 Write-Host "render helper installed. Remove it with: npm run helper:uninstall:windows"

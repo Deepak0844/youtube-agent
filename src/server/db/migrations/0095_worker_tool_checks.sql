@@ -5,4 +5,4 @@ create table if not exists worker_tool_checks (
   checks jsonb not null,
   at timestamptz not null
 );
-revoke delete, truncate on worker_tool_checks from ytstudio_app;
+revoke delete, truncate on worker_tool_checks from aistudio_app;

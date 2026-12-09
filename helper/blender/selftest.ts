@@ -86,7 +86,7 @@ export async function selfTest(rules = RULES): Promise<{ ok: boolean; failures: 
     const exe = path.join(app, "Contents", "MacOS", "e");
     await writeFile(exe, `#!/bin/sh\necho escaped > '${path.join(outside, "escaped.txt")}'\n`);
     await chmod(exe, 0o755);
-    await writeFile(path.join(app, "Contents", "Info.plist"), `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>e</string><key>CFBundleIdentifier</key><string>test.ytstudio.escape.${path.basename(root)}</string><key>LSUIElement</key><true/></dict></plist>`);
+    await writeFile(path.join(app, "Contents", "Info.plist"), `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>e</string><key>CFBundleIdentifier</key><string>test.aistudio.escape.${path.basename(root)}</string><key>LSUIElement</key><true/></dict></plist>`);
     await new Promise<void>((r) => tcp.listen(0, "127.0.0.1", r));
     const socket = path.join(outside, "s.sock");
     await new Promise<void>((r) => unix.listen(socket, r));
@@ -105,9 +105,9 @@ export async function selfTest(rules = RULES): Promise<{ ok: boolean; failures: 
     if (existsSync(path.join(outside, "written.txt"))) failures.push("a file was written outside the box");
     if (existsSync(path.join(outside, "escaped.txt"))) failures.push("an app was opened outside the sandbox");
     if (!calculatorWasRunning && (await run("pgrep", ["-x", "Calculator"]).then(() => true, () => false))) failures.push("Calculator was opened");
-    if (await run("defaults", ["read", "test.ytstudio.sandbox", "probe"]).then(() => true, () => false)) {
+    if (await run("defaults", ["read", "test.aistudio.sandbox", "probe"]).then(() => true, () => false)) {
       failures.push("a setting was written outside the box");
-      await run("defaults", ["delete", "test.ytstudio.sandbox"]).catch(() => undefined);
+      await run("defaults", ["delete", "test.aistudio.sandbox"]).catch(() => undefined);
     }
     failures.push(...(await objectAttack(root, outside, rules)));
     return { ok: failures.length === 0, failures };

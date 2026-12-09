@@ -24,7 +24,7 @@ describe("the box's docker arguments", () => {
     expect(a).toContain("--read-only");
     expect(after(a, "--pids-limit")).toEqual(["512"]);
     expect(after(a, "--memory")).toEqual(["4096m"]);
-    expect(after(a, "--network")).toEqual([`ytstudio-box-${ID}`]);
+    expect(after(a, "--network")).toEqual([`aistudio-box-${ID}`]);
   });
 
   it("mounts only the film's own box folder, and no Docker socket", () => {
@@ -59,7 +59,7 @@ function fake(answer: (args: string[]) => Answer = () => ({}), free = () => 100 
 const isCommand = (a: string[]) => a[0] === "exec" && a.includes("bash");
 const isMeasure = (a: string[]) => a.join(" ").includes("/usr/bin/du -sb /box");
 const verbs = (calls: string[][]) => calls.map((a) => (isCommand(a) ? "command" : a[0])).filter((v) => ["pause", "unpause", "command"].includes(v!));
-const removed = (calls: string[][]) => calls.some((a) => a[0] === "rm" && a.includes(`ytstudio-box-${ID}`));
+const removed = (calls: string[][]) => calls.some((a) => a[0] === "rm" && a.includes(`aistudio-box-${ID}`));
 
 describe("createBox", () => {
   it("starts an isolated internal network, a gatekeeper with the limits, then the box", async () => {
@@ -68,7 +68,7 @@ describe("createBox", () => {
     const net = calls.find((a) => a[0] === "network" && a[1] === "create")!;
     expect(net).toContain("--internal");
     expect(net).toContain("com.docker.network.bridge.gateway_mode_ipv4=isolated");
-    const gate = calls.find((a) => a[0] === "run" && a.includes(`ytstudio-box-${ID}-gate`))!;
+    const gate = calls.find((a) => a[0] === "run" && a.includes(`aistudio-box-${ID}-gate`))!;
     expect(gate).toContain("EGRESS_IPV4_ONLY=1");
     expect(gate).toContain(`EGRESS_MAX_BYTES=${BOX_LIMITS.netBytes}`);
   });
@@ -161,6 +161,6 @@ describe("createBox", () => {
     await box.sweep();
     expect(calls).toContainEqual(["rm", "-f", "abc", "def"]);
     expect(calls).toContainEqual(["network", "rm", "net1"]);
-    expect(calls.find((a) => a[0] === "ps")).toContain("label=ytstudio.box");
+    expect(calls.find((a) => a[0] === "ps")).toContain("label=aistudio.box");
   });
 });

@@ -8,9 +8,9 @@ const HOST = { cpus: 4, memoryMb: 8192 };
 const CONFIG = { timeoutS: 600, cpus: 2, memoryMb: 3000, pids: 512 };
 const at = { host: HOST, imageRef: IMAGE, inDir: "/data/videos/v1/attempt-1/render-in", outDir: "/data/videos/v1/attempt-1/render-out" };
 const job = (over: Partial<RenderJob> = {}): RenderJob => ({
-  kind: "mango-sound", sound: { fps: 30, grain: 0 }, name: "ytstudio-render-run1-abcd1234", inDir: "videos/v1/attempt-1/render-in", outDir: "videos/v1/attempt-1/render-out", worker: "w-1", config: CONFIG, ...over,
+  kind: "mango-sound", sound: { fps: 30, grain: 0 }, name: "aistudio-render-run1-abcd1234", inDir: "videos/v1/attempt-1/render-in", outDir: "videos/v1/attempt-1/render-out", worker: "w-1", config: CONFIG, ...over,
 });
-const base = { name: "ytstudio-render-run1-abcd1234", host: HOST, imageRef: IMAGE, workerId: "w-1", inDir: at.inDir, outDir: at.outDir };
+const base = { name: "aistudio-render-run1-abcd1234", host: HOST, imageRef: IMAGE, workerId: "w-1", inDir: at.inDir, outDir: at.outDir };
 
 describe("renderPlan", () => {
   it("sound: capped at 1800 s and 256 KiB of output", () => {
@@ -38,8 +38,8 @@ describe("renderJobSchema", () => {
     for (const kind of RENDER_KINDS) expect(ok({ kind, sound: kind === "mango-sound" ? { fps: 24, grain: 0 } : undefined, ...(kind === "mango-render" && { film: { size: "1080x1920", job: { kind: "events" } } }), ...(kind === "mango-animi" && { animi: { tool: "lint" } }) }).success, kind).toBe(true);
   });
   it("name: needs the render prefix and a short safe tail", () => {
-    for (const name of ["x", "ytstudio-render-", "ytstudio-render-a b", "ytstudio-render-" + "a".repeat(61), "evil-ytstudio-render-a", "ytstudio-render-a;rm"]) expect(ok({ name }).success, name).toBe(false);
-    expect(ok({ name: "ytstudio-render-" + "a".repeat(60) }).success).toBe(true);
+    for (const name of ["x", "aistudio-render-", "aistudio-render-a b", "aistudio-render-" + "a".repeat(61), "evil-aistudio-render-a", "aistudio-render-a;rm"]) expect(ok({ name }).success, name).toBe(false);
+    expect(ok({ name: "aistudio-render-" + "a".repeat(60) }).success).toBe(true);
   });
   it.each([["../x"], ["/abs"], ["a/../../b"], ["a/./b"], ["a//b"], ["a/b/"], ["a\0b"], ["a:b"], ["a,b"], ["a\nb"], [""], ["a".repeat(201)], ["."], [".."]])("folder %j is refused", (p) => {
     expect(ok({ inDir: p }).success).toBe(false);

@@ -27,7 +27,7 @@ create table if not exists notification_log (
   error text
 );
 create index if not exists notification_log_by_notification on notification_log (notification_id);
-revoke update, delete, truncate on notification_log from ytstudio_app;
+revoke update, delete, truncate on notification_log from aistudio_app;
 
 insert into settings (key, value, updated_by) values
   ('notify.master', 'true', 'system'),

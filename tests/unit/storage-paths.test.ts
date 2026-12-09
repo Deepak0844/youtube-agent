@@ -11,7 +11,7 @@ let root: string;
 let outside: string;
 
 beforeAll(() => {
-  base = mkdtempSync(path.join(tmpdir(), "ytstudio-paths-"));
+  base = mkdtempSync(path.join(tmpdir(), "aistudio-paths-"));
   root = path.join(base, "root");
   outside = path.join(base, "outside");
   mkdirSync(path.join(root, "videos", VID), { recursive: true });

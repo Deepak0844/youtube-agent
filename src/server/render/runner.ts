@@ -11,13 +11,13 @@ const run = promisify(execFile);
 const IMAGE_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.:/@-]{0,255}$/;
 /** Checks an image reference (env.RENDER_IMAGE); none = the local build of the film drawing image. */
 export function renderImageName(env: Record<string, string | undefined>): string {
-  const v = env.RENDER_IMAGE ?? "ytstudio-mango-render:dev";
+  const v = env.RENDER_IMAGE ?? "aistudio-mango-render:dev";
   if (!IMAGE_RE.test(v)) throw new Error("RENDER_IMAGE is not a valid image reference.");
   return v;
 }
 /** The image of a plain sandbox job and the tool check: the film drawing image (MANGO_RENDER_IMAGE, else its local build). */
 export const RENDER_IMAGE = renderImageName({ RENDER_IMAGE: process.env.MANGO_RENDER_IMAGE });
-export const JOB_LABEL = "ytstudio.job";
+export const JOB_LABEL = "aistudio.job";
 const LOG_CAP = 1024 * 1024;
 const JOB_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
 const DEFAULT_LIMITS = { cpus: 4, memoryMb: 4096, pids: 512 };

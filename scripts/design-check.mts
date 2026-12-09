@@ -101,7 +101,7 @@ const stops: StartedServer[] = [];
 const closers: Array<() => void> = [];
 let failed = false;
 try {
-  const appUrl = withRole(infra.databaseUrl, "ytstudio_app", E2E_APP_PW);
+  const appUrl = withRole(infra.databaseUrl, "aistudio_app", E2E_APP_PW);
   const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "NODE_ENV")); // `next dev` and `next build` each set their own
   const env = {
     ...base,

@@ -256,7 +256,7 @@ describe("orphan sweep", () => {
   it("sigkilled_worker_leaves_orphan_and_boot_sweep_kills_it", async () => {
     const stageRunId = sid();
     helper = spawn(NODE, ["--import", "tsx", "tests/integration/helpers/orphan-worker.mts"], {
-      env: { ...process.env, HELPER_DATABASE_URL: db.ownerUrl.replace("ytstudio_owner", "ytstudio_app").replace("test-owner-pw", "test-app-pw"), HELPER_STAGE_RUN_ID: stageRunId },
+      env: { ...process.env, HELPER_DATABASE_URL: db.ownerUrl.replace("aistudio_owner", "aistudio_app").replace("test-owner-pw", "test-app-pw"), HELPER_STAGE_RUN_ID: stageRunId },
       stdio: "ignore",
     });
     await waitFor(async () => (await rows()).length === 1, 60_000);

@@ -16,4 +16,4 @@ alter table llm_models add constraint llm_models_price_shape check (
 );
 
 -- Suggestions are read-only for the app role: no triggers or foreign keys onto them either.
-revoke trigger, references on model_catalog_defaults from ytstudio_app;
+revoke trigger, references on model_catalog_defaults from aistudio_app;

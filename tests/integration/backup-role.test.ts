@@ -3,7 +3,7 @@ import { bootstrapRoles } from "@/server/db/bootstrap";
 import { createPool } from "@/server/db/pool";
 import { APP_PW, OWNER_PW, withTestDb, type TestDb } from "../support/db";
 
-// The optional ytstudio_backup role (compose): read everything, write nothing. It exists so the backup job does not need the owner
+// The optional aistudio_backup role (compose): read everything, write nothing. It exists so the backup job does not need the owner
 // URL, and it must NOT loosen what the app role may do (the approvals sequence stays locked to it: migration 0013).
 let db: TestDb;
 let backup: ReturnType<typeof createPool>;
@@ -19,9 +19,9 @@ afterAll(async () => {
   await db?.stop();
 });
 
-const roleExists = async () => (await db.ownerPool.query("select 1 from pg_roles where rolname = 'ytstudio_backup'")).rowCount === 1;
+const roleExists = async () => (await db.ownerPool.query("select 1 from pg_roles where rolname = 'aistudio_backup'")).rowCount === 1;
 
-describe("ytstudio_backup role", () => {
+describe("aistudio_backup role", () => {
   it("is not created unless a backup password is given", async () => {
     expect(await roleExists()).toBe(false);
     await bootstrapRoles(db.superPool, { ownerPassword: OWNER_PW, appPassword: APP_PW });
@@ -31,13 +31,13 @@ describe("ytstudio_backup role", () => {
   it("is created with a password, as a plain login role with no extra powers", async () => {
     await bootstrapRoles(db.superPool, { ownerPassword: OWNER_PW, appPassword: APP_PW, backupPassword: BACKUP_PW });
     expect(await roleExists()).toBe(true);
-    const r = await db.ownerPool.query("select rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls, rolcanlogin from pg_roles where rolname = 'ytstudio_backup'");
+    const r = await db.ownerPool.query("select rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls, rolcanlogin from pg_roles where rolname = 'aistudio_backup'");
     expect(r.rows[0]).toEqual({ rolsuper: false, rolcreatedb: false, rolcreaterole: false, rolreplication: false, rolbypassrls: false, rolcanlogin: true });
     const u = new URL(db.ownerUrl);
-    u.username = "ytstudio_backup";
+    u.username = "aistudio_backup";
     u.password = BACKUP_PW;
     backup = createPool(u.toString());
-    expect((await backup.query("select current_user u")).rows[0].u).toBe("ytstudio_backup");
+    expect((await backup.query("select current_user u")).rows[0].u).toBe("aistudio_backup");
   });
 
   it("can read everything a dump needs, including the sequence the app role is locked out of", async () => {
@@ -61,7 +61,7 @@ describe("ytstudio_backup role", () => {
   it("re-running bootstrap rotates the backup password", async () => {
     await bootstrapRoles(db.superPool, { ownerPassword: OWNER_PW, appPassword: APP_PW, backupPassword: "rotated-pw" });
     const u = new URL(db.ownerUrl);
-    u.username = "ytstudio_backup";
+    u.username = "aistudio_backup";
     u.password = "rotated-pw";
     const again = createPool(u.toString());
     try {

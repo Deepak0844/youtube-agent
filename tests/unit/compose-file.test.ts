@@ -45,7 +45,7 @@ describe("docker-compose.yml", () => {
     expect(s.init!.volumes).toContain("${HOST_STORAGE_ROOT}:/data");
   });
   it("the app image says it runs in its own container (host.docker.internal is pinned by its hosts file)", () => {
-    expect(readFileSync("infra/Dockerfile.app", "utf8")).toMatch(/^ENV [^\n]*YTSTUDIO_IN_CONTAINER=1/m);
+    expect(readFileSync("infra/Dockerfile.app", "utf8")).toMatch(/^ENV [^\n]*AISTUDIO_IN_CONTAINER=1/m);
   });
   it("the published web port is an own-service port, so it can never be listed as a local service", () => {
     for (const name of ["web", "worker"]) expect(s[name]!.environment!.OWN_SERVICE_PORTS, name).toBe("${WEB_PORT:-3000}");
@@ -65,10 +65,10 @@ describe("docker-compose.yml", () => {
   it("web and worker get the read-only backup URL (so backups work), never the owner or superuser", () => {
     for (const name of ["web", "worker"]) {
       const e = s[name]!.environment!;
-      expect(e.BACKUP_DATABASE_URL, name).toContain("ytstudio_backup");
-      expect(JSON.stringify(e), name).not.toMatch(/ytstudio_owner|postgres:\$\{POSTGRES_PASSWORD\}/);
+      expect(e.BACKUP_DATABASE_URL, name).toContain("aistudio_backup");
+      expect(JSON.stringify(e), name).not.toMatch(/aistudio_owner|postgres:\$\{POSTGRES_PASSWORD\}/);
     }
-    expect(s.init!.environment!.YTSTUDIO_BACKUP_PASSWORD).toBe("${YTSTUDIO_BACKUP_PASSWORD}");
+    expect(s.init!.environment!.AISTUDIO_BACKUP_PASSWORD).toBe("${AISTUDIO_BACKUP_PASSWORD}");
   });
   it("only init gets the superuser and owner database URLs; web and worker get the app role only", () => {
     expect(Object.keys(s.init!.environment!)).toEqual(expect.arrayContaining(["BOOTSTRAP_DATABASE_URL", "MIGRATE_DATABASE_URL"]));
@@ -76,7 +76,7 @@ describe("docker-compose.yml", () => {
       const e = s[name]!.environment!;
       expect(e.BOOTSTRAP_DATABASE_URL, name).toBeUndefined();
       expect(e.MIGRATE_DATABASE_URL, name).toBeUndefined();
-      expect(e.DATABASE_URL, name).toContain("ytstudio_app");
+      expect(e.DATABASE_URL, name).toContain("aistudio_app");
     }
   });
   it("the app containers drop every capability and cannot gain new ones", () => {
@@ -94,8 +94,8 @@ describe("docker-compose.yml", () => {
     });
     it("holds only what it needs: the image, the host path, the token; no database, vault or Claude login", () => {
       const e = rr().environment!;
-      expect(e.MANGO_RENDER_IMAGE).toBe("${MANGO_RENDER_IMAGE:-ytstudio-mango-render:dev}");
-      expect(e.MANGO_SOUND_IMAGE).toBe("${MANGO_SOUND_IMAGE:-ytstudio-mango-sound:dev}");
+      expect(e.MANGO_RENDER_IMAGE).toBe("${MANGO_RENDER_IMAGE:-aistudio-mango-render:dev}");
+      expect(e.MANGO_SOUND_IMAGE).toBe("${MANGO_SOUND_IMAGE:-aistudio-mango-sound:dev}");
       expect(e.RENDER_IMAGE).toBeUndefined();
       expect(e.HOST_STORAGE_ROOT).toBe("${HOST_STORAGE_ROOT}");
       expect(e.RENDER_MOUNT_ROOT).toBe("${RENDER_MOUNT_ROOT:-${HOST_STORAGE_ROOT}}"); // Windows writes the form Docker accepts; elsewhere it is the same folder

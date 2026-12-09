@@ -30,7 +30,7 @@ async function run(videoId: string, name: string, status: string, opts: { hash?:
 
 describe("home data", () => {
   it("runs_on_the_app_role", async () => {
-    expect((await db.pool.query("select current_user u")).rows[0].u).toBe("ytstudio_app");
+    expect((await db.pool.query("select current_user u")).rows[0].u).toBe("aistudio_app");
   });
 
   it("every_panel_is_empty_on_a_fresh_studio", async () => {

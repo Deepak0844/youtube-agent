@@ -4,9 +4,9 @@
 // worker's environment ever reaches it.
 
 export const BOX_LIMITS = { cpus: 4, memoryMb: 4096, pids: 512, commandMs: 600_000, folderBytes: 2 * 1024 ** 3, fileBytes: 512 * 1024 ** 2, freeBytes: 5 * 1024 ** 3, lifeSeconds: 6 * 3600, netBytes: 1024 ** 3, outputChars: 8000 } as const;
-export const BOX_IMAGE = "ytstudio-box:dev";
-export const GATE_IMAGE = "ytstudio-egress-proxy:dev";
-export const BOX_LABEL = "ytstudio.box";
+export const BOX_IMAGE = "aistudio-box:dev";
+export const GATE_IMAGE = "aistudio-egress-proxy:dev";
+export const BOX_LABEL = "aistudio.box";
 
 /** Runs `docker <args>` (never a shell). The same shape as the render service's exec. */
 export type BoxExec = (args: string[], o: { signal?: AbortSignal; timeoutMs: number; maxOutputBytes: number; onLine?(line: string): void }) => Promise<{ code: number | null; signal: string | null; timedOut: boolean; truncated: boolean }>;
@@ -27,7 +27,7 @@ export interface Box {
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export function boxName(videoId: string): string {
   if (!UUID.test(videoId)) throw new Error("not a video id");
-  return `ytstudio-box-${videoId}`;
+  return `aistudio-box-${videoId}`;
 }
 
 const LOCK = ["--pull=never", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",

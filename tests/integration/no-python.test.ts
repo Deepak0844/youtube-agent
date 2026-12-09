@@ -24,18 +24,18 @@ describe("no-python image check", () => {
   });
 
   it("fails an image where python3 is only a symlink to python3.11", () => {
-    buildImage("ytstudio-test-pysym", "touch /usr/bin/python3.11 && chmod +x /usr/bin/python3.11 && ln -s python3.11 /usr/bin/python3");
-    const r = check("ytstudio-test-pysym");
+    buildImage("aistudio-test-pysym", "touch /usr/bin/python3.11 && chmod +x /usr/bin/python3.11 && ln -s python3.11 /usr/bin/python3");
+    const r = check("aistudio-test-pysym");
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("usr/bin/python3");
   });
 
   it("fails an image with only a versioned python3.11 binary", () => {
-    buildImage("ytstudio-test-pyver", "touch /usr/bin/python3.11 && chmod +x /usr/bin/python3.11");
-    expect(check("ytstudio-test-pyver").status).toBe(1);
+    buildImage("aistudio-test-pyver", "touch /usr/bin/python3.11 && chmod +x /usr/bin/python3.11");
+    expect(check("aistudio-test-pyver").status).toBe(1);
   });
 
   it("fails closed when the image cannot be read", () => {
-    expect(check("ytstudio-does-not-exist:none").status).toBe(2);
+    expect(check("aistudio-does-not-exist:none").status).toBe(2);
   });
 });

@@ -65,7 +65,7 @@ test("desktop: Settings shows its four named sections with the current page mark
   const menu = page.getByRole("navigation", { name: "Primary" });
   for (const s of ["You", "AI and media", "Money and safety", "System"]) await expect(menu.getByText(s, { exact: true }).first()).toBeVisible();
   await expect(menu.getByRole("link", { name: "Keys" })).toHaveAttribute("aria-current", "page");
-  await expect(page).toHaveTitle("Keys · YT Studio");
+  await expect(page).toHaveTitle("Keys · AI Studio");
 });
 
 test("phone: bottom bar with five areas and 44 px targets, no horizontal scroll", async ({ page }) => {

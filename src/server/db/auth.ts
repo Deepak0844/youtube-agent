@@ -39,7 +39,7 @@ import { TotpVaultError, totpEnabled, totpKeyring, useRecoveryCode, verifyOwnerT
 
 // Admission and the scrypt semaphore live on globalThis: Next bundles this module once per entry (route handler, server
 // action, page), and per-bundle copies would each grant the full cap. Created lazily, shared by every copy.
-const SHARED = Symbol.for("ytstudio.auth.shared");
+const SHARED = Symbol.for("aistudio.auth.shared");
 interface Shared {
   admission: Admission;
   semaphore: ReturnType<typeof createSemaphore>;

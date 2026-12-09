@@ -12,7 +12,7 @@ const send = (token: string | null, data: Buffer, o: { origin?: string; batch?: 
   request.newContext({ baseURL: ORIGIN }).then((ctx) =>
     ctx.post(`/api/uploads?batch=${o.batch ?? randomUUID()}`, {
       data,
-      headers: { origin: o.origin ?? ORIGIN, "content-type": "application/octet-stream", "x-rights": RIGHTS, "x-file-name": encodeURIComponent("<b>cat.png"), ...(token && { cookie: `ytstudio_session=${token}` }) },
+      headers: { origin: o.origin ?? ORIGIN, "content-type": "application/octet-stream", "x-rights": RIGHTS, "x-file-name": encodeURIComponent("<b>cat.png"), ...(token && { cookie: `aistudio_session=${token}` }) },
       timeout: 120_000,
     }),
   );
@@ -33,7 +33,7 @@ test("a small image is accepted and queued, and its status needs a session", asy
   expect(status).toBe("queued");
   const ctx = await request.newContext({ baseURL: ORIGIN });
   expect((await ctx.get(`/api/uploads/${id}`)).status()).toBe(401);
-  const seen = await ctx.get(`/api/uploads/${id}`, { headers: { cookie: `ytstudio_session=${token}` } });
+  const seen = await ctx.get(`/api/uploads/${id}`, { headers: { cookie: `aistudio_session=${token}` } });
   expect(seen.status()).toBe(200);
   const j = await seen.json();
   expect(j.status).toBe("queued"); // no worker in the e2e run

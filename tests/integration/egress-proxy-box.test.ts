@@ -8,7 +8,7 @@ import { createInternalNetwork, docker, dockerOk, removeLabelled, runIn, startCo
 
 const RUN = randomBytes(4).toString("hex");
 const LABEL = `${TEST_LABEL}=egressbox-${RUN}`;
-const IMAGE = "ytstudio-egress-proxy:dev";
+const IMAGE = "aistudio-egress-proxy:dev";
 const NODE = "node:22-alpine";
 const CLIENT_NET = `yt-boxc-${RUN}`;
 const SITE_NET = `yt-boxs-${RUN}`;

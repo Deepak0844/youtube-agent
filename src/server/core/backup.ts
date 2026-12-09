@@ -58,7 +58,7 @@ export function describeBackup(r: BackupResult | null): BackupView {
 }
 
 export const NO_DUMP_MESSAGE = "Install Postgres client tools or start the database container.";
-export const DEFAULT_DB_CONTAINER = "ytstudio-dev-pg";
+export const DEFAULT_DB_CONTAINER = "aistudio-dev-pg";
 
 export type DumpPlan = { kind: "local" } | { kind: "docker"; args: string[] } | { kind: "none"; message: string };
 

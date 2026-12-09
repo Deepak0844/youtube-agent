@@ -2,8 +2,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type pg from "pg";
 
-// Creates ytstudio_owner (runs migrations, owns objects) and ytstudio_app (runtime, least privilege), and, when a backup password
-// is given, ytstudio_backup (read-only, for the backup job). Needs a SUPERUSER pool on the target database. Idempotent;
+// Creates aistudio_owner (runs migrations, owns objects) and aistudio_app (runtime, least privilege), and, when a backup password
+// is given, aistudio_backup (read-only, for the backup job). Needs a SUPERUSER pool on the target database. Idempotent;
 // re-running also rotates the passwords.
 const SQL_FILE = path.join(process.cwd(), "infra", "db-bootstrap.sql");
 

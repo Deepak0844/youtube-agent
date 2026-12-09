@@ -6,8 +6,8 @@ import { Button } from "@/ui/primitives/button";
 const read = () => ("Notification" in window ? Notification.permission : "unsupported");
 const none = () => () => {};
 const TEXT: Record<string, string> = {
-  granted: "Popups are allowed in this browser. Keep a YT Studio tab open to get them.",
-  denied: "This browser has blocked popups for YT Studio. Allow them from the icon next to the address, then reload.",
+  granted: "Popups are allowed in this browser. Keep an AI Studio tab open to get them.",
+  denied: "This browser has blocked popups for AI Studio. Allow them from the icon next to the address, then reload.",
   default: "This browser has not been asked yet.",
   unsupported: "This browser cannot show popups.",
 };
@@ -17,7 +17,7 @@ export function PopupPermission() {
   const [asked, setAsked] = useState<string | null>(null);
   const state = asked ?? initial;
   const test = () => {
-    const n = new Notification("YT Studio test", { body: "Click to come back to this screen." });
+    const n = new Notification("AI Studio test", { body: "Click to come back to this screen." });
     n.onclick = () => {
       n.close();
       window.focus();

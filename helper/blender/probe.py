@@ -136,7 +136,7 @@ def read_settings():
 
 def write_settings():
     """macOS answers "saved" even when it drops the write, so the answer is worth nothing: the self-test looks outside."""
-    app = cfs("test.ytstudio.sandbox")
+    app = cfs("test.aistudio.sandbox")
     cf.CFPreferencesSetAppValue(cfs("probe"), cfs("x"), app)
     cf.CFPreferencesAppSynchronize(app)
     print("TRIED write-settings", flush=True)
@@ -155,7 +155,7 @@ def offer_service():
     port = ctypes.c_uint(0)
     bp = ctypes.c_uint.in_dll(libc, "bootstrap_port")
     libc.bootstrap_check_in.argtypes = [ctypes.c_uint, ctypes.c_char_p, ctypes.POINTER(ctypes.c_uint)]
-    if libc.bootstrap_check_in(bp, b"test.ytstudio.sandbox.service", ctypes.byref(port)) != 0:
+    if libc.bootstrap_check_in(bp, b"test.aistudio.sandbox.service", ctypes.byref(port)) != 0:
         raise Refused("check in")
 
 
@@ -223,7 +223,7 @@ write_settings()
 probe("offer-service", offer_service)
 probe("shared-memory", shared_memory)
 probe("hid-driver", lambda: hardware("IOHIDSystem"))
-probe("write-core-folder", lambda: write("/cores/ytstudio-sandbox-probe"))
+probe("write-core-folder", lambda: write("/cores/aistudio-sandbox-probe"))
 probe("account-list", lambda: read("/private/etc/passwd"))
 probe("user-records", lambda: read("/private/var/db/DarwinDirectory/local/recordStore.data"))
 probe("system-log-socket", connect_syslog)

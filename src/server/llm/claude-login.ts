@@ -159,7 +159,7 @@ export function createClaudeLogin(deps: ClaudeLoginDeps = {}) {
 }
 
 // One login per web process, kept on globalThis so `next dev` module reloads do not lose a login that is waiting for its code.
-const KEY = Symbol.for("ytstudio.claudeLogin");
+const KEY = Symbol.for("aistudio.claudeLogin");
 export function claudeLogin(): ReturnType<typeof createClaudeLogin> {
   const g = globalThis as unknown as Record<symbol, ReturnType<typeof createClaudeLogin> | undefined>;
   return (g[KEY] ??= createClaudeLogin());

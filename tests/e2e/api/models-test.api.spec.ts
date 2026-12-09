@@ -27,7 +27,7 @@ test("test_is_session_only: a bearer token cannot reach the page or any test end
 test("a forged session cookie cannot trigger a test", async ({ request }) => {
   const res = await request.post("/settings/models", {
     maxRedirects: 0,
-    headers: { origin: ORIGIN, cookie: "ytstudio_session=forged-forged-forged-forged-forged-0123456789", "next-action": "0000000000000000000000000000000000000000", "content-type": "text/plain;charset=UTF-8" },
+    headers: { origin: ORIGIN, cookie: "aistudio_session=forged-forged-forged-forged-forged-0123456789", "next-action": "0000000000000000000000000000000000000000", "content-type": "text/plain;charset=UTF-8" },
     data: "[]",
   });
   expect(res.status()).not.toBe(200);

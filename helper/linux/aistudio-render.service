@@ -1,7 +1,7 @@
-# UNTESTED. Copy to ~/.config/systemd/user/, replace @REPO@, then: systemctl --user enable --now ytstudio-render
+# UNTESTED. Copy to ~/.config/systemd/user/, replace @REPO@, then: systemctl --user enable --now aistudio-render
 # Docker on Linux cannot reach 127.0.0.1: set RENDER_HELPER_HOST in .env to the Docker bridge address (often 172.17.0.1).
 [Unit]
-Description=YT Studio render helper
+Description=AI Studio render helper
 
 [Service]
 WorkingDirectory=@REPO@

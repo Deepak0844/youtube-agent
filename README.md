@@ -1,4 +1,4 @@
-# YT Studio
+# AI Studio
 
 A single-owner studio for faceless YouTube Shorts: topic in, finished video out, with a human gate before anything is built or published. It runs on your own machine: Next.js 16 (web app), a Postgres/Redis-backed worker, and locked-down Docker containers.
 
@@ -28,7 +28,7 @@ The studio runs in Docker on **macOS, Linux and Windows**. Pick your system, do 
 **Windows**
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), choose the WSL2 backend, start it, and make sure it is in **Linux containers** mode (right-click the whale icon: it should offer "Switch to Windows containers", which means Linux mode is on).
 2. Install Node 22 (from [nodejs.org](https://nodejs.org); check `node -v` says v22) and [Git for Windows](https://git-scm.com/download/win).
-3. Open **PowerShell**. Use a plain folder such as `C:\Users\you\yt-studio`: no comma or double quote in the path, and not a network drive.
+3. Open **PowerShell**. Use a plain folder such as `C:\Users\you\ai-studio`: no comma or double quote in the path, and not a network drive.
 
 ### 2. Get the code and start
 
@@ -59,7 +59,7 @@ The first run builds the images (several minutes), writes `.env` with fresh pass
 
 ### 4. Optional: faster film drawing
 
-Films are drawn inside a container on the processor. A small background helper on your computer can use the graphics chip instead. Run `npm run compose:up` first, then: macOS `npm run helper:install` (remove: `npm run helper:uninstall`); Windows `npm run helper:install:windows` (remove: `npm run helper:uninstall:windows`; needs ffmpeg 7 or newer on `PATH`; experimental). Linux: copy `helper/linux/ytstudio-render.service` as described in its first lines (untested).
+Films are drawn inside a container on the processor. A small background helper on your computer can use the graphics chip instead. Run `npm run compose:up` first, then: macOS `npm run helper:install` (remove: `npm run helper:uninstall`); Windows `npm run helper:install:windows` (remove: `npm run helper:uninstall:windows`; needs ffmpeg 7 or newer on `PATH`; experimental). Linux: copy `helper/linux/aistudio-render.service` as described in its first lines (untested).
 
 ### Troubleshooting
 
@@ -155,18 +155,18 @@ Put them in `.env.local` (git-ignored; copy `.env.example`, which lists the same
 
 | Variable | Example value | Required | Meaning |
 |---|---|---|---|
-| `BOOTSTRAP_DATABASE_URL` | `postgres://postgres:CHANGE_ME@127.0.0.1:55432/ytstudio` | setup only | Superuser URL of the empty database. Used only by `npm run db:bootstrap`. |
-| `YTSTUDIO_OWNER_PASSWORD` | `CHANGE_ME` | setup only | Password `db:bootstrap` gives the owner role `ytstudio_owner`. |
-| `YTSTUDIO_APP_PASSWORD` | `CHANGE_ME` | setup only | Password `db:bootstrap` gives the app role `ytstudio_app`. |
-| `MIGRATE_DATABASE_URL` | `postgres://ytstudio_owner:CHANGE_ME@127.0.0.1:55432/ytstudio` | yes | Owner role. Used only by `db:migrate`, `owner:create`, `owner:reset` and `auth:purge`. Never give it to the web app or worker. |
-| `DATABASE_URL` | `postgres://ytstudio_app:CHANGE_ME@127.0.0.1:55432/ytstudio` | yes | Least-privilege app role used by the web app and worker. It cannot change the schema or update/delete `audit_log`. |
+| `BOOTSTRAP_DATABASE_URL` | `postgres://postgres:CHANGE_ME@127.0.0.1:55432/aistudio` | setup only | Superuser URL of the empty database. Used only by `npm run db:bootstrap`. |
+| `AISTUDIO_OWNER_PASSWORD` | `CHANGE_ME` | setup only | Password `db:bootstrap` gives the owner role `aistudio_owner`. |
+| `AISTUDIO_APP_PASSWORD` | `CHANGE_ME` | setup only | Password `db:bootstrap` gives the app role `aistudio_app`. |
+| `MIGRATE_DATABASE_URL` | `postgres://aistudio_owner:CHANGE_ME@127.0.0.1:55432/aistudio` | yes | Owner role. Used only by `db:migrate`, `owner:create`, `owner:reset` and `auth:purge`. Never give it to the web app or worker. |
+| `DATABASE_URL` | `postgres://aistudio_app:CHANGE_ME@127.0.0.1:55432/aistudio` | yes | Least-privilege app role used by the web app and worker. It cannot change the schema or update/delete `audit_log`. |
 | `APP_URL` | `http://localhost:3000` (default) | no | Base URL printed in the one-time setup link by `owner:create` / `owner:reset`. |
 | `VAULT_MASTER_KEY` | written by `npm run vault:init` | yes | Encrypts saved provider keys. Never type it by hand; back it up (losing it makes saved keys unrecoverable). |
 | `VAULT_MASTER_KEY_PREVIOUS` | old key | rotation only | The old key while rotating; then run `npm run vault:rotate`. |
 | `REDIS_URL` | `redis://127.0.0.1:6379` | yes | Redis for the job queue. |
 | `SEARXNG_URL` | `http://127.0.0.1:8080` | for Draft | SearXNG address for the Draft web search. |
 | `STORAGE_ROOT` | `.data` (default) | no | Folder for videos, audio and uploads. |
-| `BACKUP_DB_CONTAINER` | `ytstudio-dev-pg` (default) | no | Postgres Docker container used by `backup:list` / `backup:restore`. |
+| `BACKUP_DB_CONTAINER` | `aistudio-dev-pg` (default) | no | Postgres Docker container used by `backup:list` / `backup:restore`. |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` (default) | no | Host names the app answers to (exact match, port and trailing dot ignored); others get 400. Setting it replaces the default list. |
 | `TRUST_PROXY` | unset (default) | no | Set to `1` only behind a reverse proxy you run. Then the client address is the RIGHTMOST `x-forwarded-for` entry and `x-forwarded-proto` decides the `Secure` cookie flag. |
 | `AUTH_MAX_IN_FLIGHT` | `3` (default) | no | Most login attempts handled at once; more get 503 with `Retry-After`. |
@@ -245,15 +245,15 @@ After migrating the local database and configuring `.env.local`:
 ### Database roles (run once per database)
 
 1. Start Postgres (OrbStack/compose) and create an empty database; keep a superuser URL for it.
-2. `BOOTSTRAP_DATABASE_URL=<superuser url> YTSTUDIO_OWNER_PASSWORD=... YTSTUDIO_APP_PASSWORD=... npm run db:bootstrap`.
-3. `MIGRATE_DATABASE_URL=<ytstudio_owner url> npm run db:migrate`, then run the app with `DATABASE_URL=<ytstudio_app url>`.
+2. `BOOTSTRAP_DATABASE_URL=<superuser url> AISTUDIO_OWNER_PASSWORD=... AISTUDIO_APP_PASSWORD=... npm run db:bootstrap`.
+3. `MIGRATE_DATABASE_URL=<aistudio_owner url> npm run db:migrate`, then run the app with `DATABASE_URL=<aistudio_app url>`.
 
-What the bootstrap changes (idempotent, but each run does ALL of this again): it creates/updates both roles and **rotates both passwords**, makes `ytstudio_owner` the owner of the database and of schema `public`, and **revokes all PUBLIC rights** on the database and the schema. It aborts, naming them, if schema `public` already holds tables, sequences or views owned by any other role (re-own them to `ytstudio_owner` or recreate the database), because migration 0004's default grants would otherwise silently not apply.
+What the bootstrap changes (idempotent, but each run does ALL of this again): it creates/updates both roles and **rotates both passwords**, makes `aistudio_owner` the owner of the database and of schema `public`, and **revokes all PUBLIC rights** on the database and the schema. It aborts, naming them, if schema `public` already holds tables, sequences or views owned by any other role (re-own them to `aistudio_owner` or recreate the database), because migration 0004's default grants would otherwise silently not apply.
 
 Password handling: the passwords are sent as parameters and the bootstrap transaction turns off statement and parameter logging, so a failure should not put them in the server log. Limits: a server with `pg_stat_statements`, `auto_explain` or a log-shipping proxy in front can still capture the `CREATE ROLE ... PASSWORD` statement; rotate the passwords afterwards if you cannot rule that out.
 
-New tables created by later migrations get full SELECT/INSERT/UPDATE/DELETE for the app role automatically. Any ledger-like table (audit, history, money) needs an explicit `revoke update, delete, truncate ... from ytstudio_app` in its migration; `audit_log` and `schema_migrations` already have it. `spend_intents` and `upload_log` have full DML on purpose.
+New tables created by later migrations get full SELECT/INSERT/UPDATE/DELETE for the app role automatically. Any ledger-like table (audit, history, money) needs an explicit `revoke update, delete, truncate ... from aistudio_app` in its migration; `audit_log` and `schema_migrations` already have it. `spend_intents` and `upload_log` have full DML on purpose.
 
 ### Scheduled retention (owner side)
 
-The app role cannot delete `audit_log`, so the 90-day audit retention is a **scheduled owner-side job**: `npm run auth:purge` (deletes dead sessions, login attempts older than 30 days and audit rows older than 90 days). It needs only `MIGRATE_DATABASE_URL`. Run it daily: either load `infra/com.ytstudio.auth-purge.plist` with launchd (03:15 daily), or cron, e.g. `15 3 * * * cd /path/to/youtube-agent && MIGRATE_DATABASE_URL=... npm run auth:purge`. The web app also purges sessions and attempts (not audit) at most hourly after a successful login, using only its own app role.
+The app role cannot delete `audit_log`, so the 90-day audit retention is a **scheduled owner-side job**: `npm run auth:purge` (deletes dead sessions, login attempts older than 30 days and audit rows older than 90 days). It needs only `MIGRATE_DATABASE_URL`. Run it daily: either load `infra/com.aistudio.auth-purge.plist` with launchd (03:15 daily), or cron, e.g. `15 3 * * * cd /path/to/youtube-agent && MIGRATE_DATABASE_URL=... npm run auth:purge`. The web app also purges sessions and attempts (not audit) at most hourly after a successful login, using only its own app role.

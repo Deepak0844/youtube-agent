@@ -11,8 +11,8 @@ import { generateMasterKey } from "@/server/core/vault-crypto";
 const envFile = path.resolve(process.env.COMPOSE_ENV_FILE ?? ".env");
 const dataDir = path.resolve(process.env.COMPOSE_DATA_DIR ?? "data");
 const dry = process.env.COMPOSE_UP_DRY_RUN === "1";
-const PROBE_IMAGE = "ytstudio-mango-render:dev"; // built below; also runs the two small checks of the data folder and the docker socket
-const RUNNER_IMAGE = "ytstudio-render-runner:dev";
+const PROBE_IMAGE = "aistudio-mango-render:dev"; // built below; also runs the two small checks of the data folder and the docker socket
+const RUNNER_IMAGE = "aistudio-render-runner:dev";
 const say = (s: string) => process.stdout.write(`${s}\n`);
 const docker = (args: string[], inherit = false) => spawnSync("docker", args, { encoding: "utf8", stdio: inherit ? "inherit" : ["ignore", "pipe", "pipe"] });
 
@@ -30,7 +30,7 @@ mkdirSync(dataDir, { recursive: true });
 if (!dry) {
   for (const [what, name] of [["sound", "mango-sound"], ["drawing", "mango-render"], ["box", "box"], ["gatekeeper", "egress-proxy"]] as const) {
     say(`Checking the film ${what} image is current (first run takes a few minutes)...`);
-    if (docker(["build", "-f", `infra/Dockerfile.${name}`, "-t", `ytstudio-${name}:dev`, "."], true).status !== 0) stop(`The film ${what} image did not build.`);
+    if (docker(["build", "-f", `infra/Dockerfile.${name}`, "-t", `aistudio-${name}:dev`, "."], true).status !== 0) stop(`The film ${what} image did not build.`);
   }
 }
 
@@ -61,7 +61,7 @@ async function main(): Promise<void> {
     say("Using existing .env");
     // An .env from an older version lacks keys a newer one needs: add just those lines (random, url-safe), touch nothing else.
     let text = readFileSync(envFile, "utf8");
-    for (const key of ["YTSTUDIO_BACKUP_PASSWORD", "RENDER_RUNNER_TOKEN", "RENDER_HELPER_TOKEN"]) {
+    for (const key of ["AISTUDIO_BACKUP_PASSWORD", "RENDER_RUNNER_TOKEN", "RENDER_HELPER_TOKEN"]) {
       if (new RegExp(`^${key}=`, "m").test(text)) continue;
       appendFileSync(envFile, `${text.endsWith("\n") || text === "" ? "" : "\n"}${key}=${randomBytes(24).toString("base64url")}\n`);
       text = readFileSync(envFile, "utf8");

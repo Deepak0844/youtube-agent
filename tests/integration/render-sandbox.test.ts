@@ -37,7 +37,7 @@ beforeAll(async () => {
   await run("docker", ["image", "inspect", IMAGE]).catch(async () => {
     await run("docker", ["build", "-f", "infra/Dockerfile.mango-render", "-t", IMAGE, "."]);
   });
-  storageRoot = realpathSync(mkdtempSync(path.join(tmpdir(), "ytstudio-sbx-")));
+  storageRoot = realpathSync(mkdtempSync(path.join(tmpdir(), "aistudio-sbx-")));
   chmodSync(storageRoot, 0o755);
 }, 900_000);
 
@@ -68,7 +68,7 @@ describe("render sandbox", () => {
       expect(e).not.toMatch(/^(DATABASE_URL|REDIS_URL)=/);
       expect(e).not.toMatch(/(_KEY|_TOKEN|_SECRET)=/);
     }
-    expect(info.Config.Labels["ytstudio.job"]).toMatch(/^sbx-/);
+    expect(info.Config.Labels["aistudio.job"]).toMatch(/^sbx-/);
     await job.kill();
   });
 
@@ -171,7 +171,7 @@ describe("render sandbox", () => {
     await job.kill();
     expect(Date.now() - t0).toBeLessThan(5000);
     await job.kill(); // idempotent
-    expect(await dockerOut("ps", "-aq", "--filter", `label=ytstudio.job=${jobId}`)).toBe("");
+    expect(await dockerOut("ps", "-aq", "--filter", `label=aistudio.job=${jobId}`)).toBe("");
     const r = await job.wait();
     expect(r.exitCode).not.toBe(0);
   });
@@ -182,7 +182,7 @@ describe("render sandbox", () => {
     expect(r.exitCode).toBe(3);
     expect(r.logs).toContain("boom");
     expect(r.logs).toContain("out-line");
-    expect(await dockerOut("ps", "-aq", "--filter", `label=${"ytstudio.job"}`).then((s) => s.includes(job.containerId.slice(0, 12)))).toBe(false);
+    expect(await dockerOut("ps", "-aq", "--filter", `label=${"aistudio.job"}`).then((s) => s.includes(job.containerId.slice(0, 12)))).toBe(false);
   });
 
   it("wait_caps_logs_and_keeps_the_tail", async () => {
@@ -208,9 +208,9 @@ describe("render sandbox", () => {
   it("removeJobContainers_removes_unwaited_containers", async () => {
     const { jobId, jobDir } = makeJob();
     await startRenderJob({ jobId, storageRoot, jobDir, command: ["node", "-e", "setTimeout(()=>{},60000)"] });
-    expect(await dockerOut("ps", "-aq", "--filter", `label=ytstudio.job=${jobId}`)).not.toBe("");
+    expect(await dockerOut("ps", "-aq", "--filter", `label=aistudio.job=${jobId}`)).not.toBe("");
     await removeJobContainers(jobId);
-    expect(await dockerOut("ps", "-aq", "--filter", `label=ytstudio.job=${jobId}`)).toBe("");
+    expect(await dockerOut("ps", "-aq", "--filter", `label=aistudio.job=${jobId}`)).toBe("");
     await removeJobContainers(jobId); // nothing left: still fine
   });
 });
@@ -268,12 +268,12 @@ describe("render sandbox input validation", () => {
   });
 
   it("no containers were created by rejected specs", async () => {
-    expect(await dockerOut("ps", "-aq", "--filter", `label=ytstudio.job=${base().jobId}`)).toBe("");
+    expect(await dockerOut("ps", "-aq", "--filter", `label=aistudio.job=${base().jobId}`)).toBe("");
   });
 });
 
 describe("render sandbox round-1 fixes", () => {
-  const labelled = (id: string) => dockerOut("ps", "-aq", "--filter", `label=ytstudio.job=${id}`);
+  const labelled = (id: string) => dockerOut("ps", "-aq", "--filter", `label=aistudio.job=${id}`);
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   it("start_failure_leaves_no_container", async () => {

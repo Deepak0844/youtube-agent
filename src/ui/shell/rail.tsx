@@ -34,7 +34,7 @@ export function Rail({ active }: { active: string | null }) {
   const settings = areas.find((a) => a.area === "Settings");
   return (
     <nav aria-label="Areas" className="flex h-full flex-col items-center gap-1 py-3">
-      <Link href="/" aria-label="YT Studio, home" className={cn("mb-3 flex size-8 items-center justify-center rounded-control text-text", focusRing)}>
+      <Link href="/" aria-label="AI Studio, home" className={cn("mb-3 flex size-8 items-center justify-center rounded-control text-text", focusRing)}>
         <Mark />
       </Link>
       {main.map((a) => (

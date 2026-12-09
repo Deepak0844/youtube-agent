@@ -29,6 +29,6 @@ describe("infra/Dockerfile.render-runner", () => {
     expect(df).toMatch(/ENTRYPOINT \["node", "\/app\/runner\.js"\]/);
   });
   it("has a package script to build it", () => {
-    expect(pkg.scripts["image:render-runner"]).toBe("docker build -f infra/Dockerfile.render-runner -t ytstudio-render-runner:dev .");
+    expect(pkg.scripts["image:render-runner"]).toBe("docker build -f infra/Dockerfile.render-runner -t aistudio-render-runner:dev .");
   });
 });

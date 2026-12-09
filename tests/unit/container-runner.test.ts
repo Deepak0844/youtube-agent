@@ -8,7 +8,7 @@ import { renderPlan, type RenderRequest } from "@/server/render/render-job";
 const IMAGE = "sha256:" + "b".repeat(64);
 const HOST = { cpus: 2, memoryMb: 3000 };
 const job: RenderRequest = {
-  kind: "mango-sound", sound: { fps: 30, grain: 0 }, name: "ytstudio-render-run1-abcd1234", inDir: "/data/videos/v1/attempt-1/render-in", outDir: "/data/videos/v1/attempt-1/render-out",
+  kind: "mango-sound", sound: { fps: 30, grain: 0 }, name: "aistudio-render-run1-abcd1234", inDir: "/data/videos/v1/attempt-1/render-in", outDir: "/data/videos/v1/attempt-1/render-out",
   worker: "w-1", config: { timeoutS: 600, cpus: 2, memoryMb: 3000, pids: 512 },
 };
 const done: ChildResult = { code: 0, signal: null, truncated: false, timedOut: false, aborted: false };
@@ -62,10 +62,10 @@ describe("dockerRunner.run", () => {
     expect(out.tail).toEqual(["something went wrong"]);
   });
   it("says so when the image is not pinned, and runs the tag", async () => {
-    const { runner, ctx, logs, specs } = setup({ image: { ref: "ytstudio-mango-render:dev", pinned: false } });
+    const { runner, ctx, logs, specs } = setup({ image: { ref: "aistudio-mango-render:dev", pinned: false } });
     await runner.run(ctx, job);
-    expect(logs).toContain("render: image not pinned (could not resolve its id); running the tag ytstudio-mango-render:dev");
-    expect(specs.find((s) => s.args[0] === "run")!.args).toContain("ytstudio-mango-render:dev");
+    expect(logs).toContain("render: image not pinned (could not resolve its id); running the tag aistudio-mango-render:dev");
+    expect(specs.find((s) => s.args[0] === "run")!.args).toContain("aistudio-mango-render:dev");
   });
   it("passes the failure outcome through (timeout, flood, abort, exit code)", async () => {
     const { runner, ctx } = setup({ result: { code: null, signal: "SIGKILL", truncated: true, timedOut: true, aborted: false } });
@@ -91,8 +91,8 @@ describe("dockerRunner.info / list / remove", () => {
     expect((await runner.info()).dockerVersion).toBeNull();
   });
   it("list returns render containers with their worker label and skips malformed lines", async () => {
-    const { runner } = setup({ exec: async () => "ytstudio-render-run1-aaaa w-1\nnot-a-render-name w-2\nytstudio-render-run2-bbbb bad label\nytstudio-render-run3-cccc unknown\n\n" });
-    expect(await runner.list()).toEqual([{ name: "ytstudio-render-run1-aaaa", worker: "w-1" }, { name: "ytstudio-render-run3-cccc", worker: "unknown" }]);
+    const { runner } = setup({ exec: async () => "aistudio-render-run1-aaaa w-1\nnot-a-render-name w-2\naistudio-render-run2-bbbb bad label\naistudio-render-run3-cccc unknown\n\n" });
+    expect(await runner.list()).toEqual([{ name: "aistudio-render-run1-aaaa", worker: "w-1" }, { name: "aistudio-render-run3-cccc", worker: "unknown" }]);
   });
   it("list is empty when docker fails (a sweep must never throw)", async () => {
     const { runner } = setup({ exec: async () => { throw new Error("down"); } });
@@ -100,9 +100,9 @@ describe("dockerRunner.info / list / remove", () => {
   });
   it("remove runs docker rm -f for a render container and refuses any other name", async () => {
     const { runner, execCalls } = setup();
-    await runner.remove("ytstudio-render-run1-aaaa");
-    expect(execCalls).toEqual([["rm", "-f", "ytstudio-render-run1-aaaa"]]);
-    for (const bad of ["postgres", "ytstudio-render-", "ytstudio-render-a b", "-f", "ytstudio-render-a;b"]) await expect(runner.remove(bad), bad).rejects.toThrow("not a render container");
+    await runner.remove("aistudio-render-run1-aaaa");
+    expect(execCalls).toEqual([["rm", "-f", "aistudio-render-run1-aaaa"]]);
+    for (const bad of ["postgres", "aistudio-render-", "aistudio-render-a b", "-f", "aistudio-render-a;b"]) await expect(runner.remove(bad), bad).rejects.toThrow("not a render container");
     expect(execCalls).toHaveLength(1);
   });
 });

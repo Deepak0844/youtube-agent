@@ -135,9 +135,9 @@ export async function setSessionSettings(
   const client = await db.connect();
   try {
     await client.query("begin");
-    // Advisory-lock key space: one app-wide key per feature, hashed from a dotted name under "ytstudio." (the settings
-    // page batch is "ytstudio.settings.session-batch"). Pick a new distinct name for any other advisory lock.
-    await client.query("select pg_advisory_xact_lock(hashtext('ytstudio.settings.session-batch'))");
+    // Advisory-lock key space: one app-wide key per feature, hashed from a dotted name under "aistudio." (the settings
+    // page batch is "aistudio.settings.session-batch"). Pick a new distinct name for any other advisory lock.
+    await client.query("select pg_advisory_xact_lock(hashtext('aistudio.settings.session-batch'))");
     const out: Array<{ key: string; old: unknown; new: unknown }> = [];
     for (const w of writes) {
       if (!isSettingKey(w.key)) throw new Error(`unknown setting: ${w.key}`);

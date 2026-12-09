@@ -192,9 +192,9 @@ test("Phase 1 journey: from setup link to a fully configured, audited studio", a
     for (const secretish of [KEY, SECRET, NEW_PASSWORD, secret]) expect(html).not.toContain(secretish);
 
     // 9. the app really runs as the least-privilege role, and that role cannot rewrite history
-    expect((await db.query("select current_user u")).rows[0].u).toBe("ytstudio_app");
+    expect((await db.query("select current_user u")).rows[0].u).toBe("aistudio_app");
     const roles = (await db.query("select distinct usename from pg_stat_activity where datname = current_database() and usename is not null")).rows.map((r) => r.usename);
-    expect(roles).toEqual(["ytstudio_app"]); // the running server and this check use the same role; no owner or admin connection is open
+    expect(roles).toEqual(["aistudio_app"]); // the running server and this check use the same role; no owner or admin connection is open
     await expect(db.query("update audit_log set event = 'x'")).rejects.toThrow(/permission denied/);
     await expect(db.query("delete from audit_log")).rejects.toThrow(/permission denied/);
   } finally {

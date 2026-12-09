@@ -3,9 +3,9 @@ import path from "node:path";
 // The .env that `npm run compose:up` writes for docker-compose.yml on a first run. Pure: the caller supplies the secrets and ids.
 export const COMPOSE_ENV_KEYS = [
   "POSTGRES_PASSWORD",
-  "YTSTUDIO_OWNER_PASSWORD",
-  "YTSTUDIO_APP_PASSWORD",
-  "YTSTUDIO_BACKUP_PASSWORD",
+  "AISTUDIO_OWNER_PASSWORD",
+  "AISTUDIO_APP_PASSWORD",
+  "AISTUDIO_BACKUP_PASSWORD",
   "RENDER_RUNNER_TOKEN",
   "VAULT_MASTER_KEY",
   "HOST_STORAGE_ROOT",
@@ -20,9 +20,9 @@ export function renderComposeEnv(o: { hostStorageRoot: string; mountRoot?: strin
   if (!path.isAbsolute(o.hostStorageRoot)) throw new Error("hostStorageRoot must be an absolute path.");
   const v: Record<(typeof COMPOSE_ENV_KEYS)[number], string> = {
     POSTGRES_PASSWORD: o.password(),
-    YTSTUDIO_OWNER_PASSWORD: o.password(),
-    YTSTUDIO_APP_PASSWORD: o.password(),
-    YTSTUDIO_BACKUP_PASSWORD: o.password(),
+    AISTUDIO_OWNER_PASSWORD: o.password(),
+    AISTUDIO_APP_PASSWORD: o.password(),
+    AISTUDIO_BACKUP_PASSWORD: o.password(),
     RENDER_RUNNER_TOKEN: o.password(), // base64url: letters, digits, - and _
     VAULT_MASTER_KEY: o.masterKey(),
     HOST_STORAGE_ROOT: o.hostStorageRoot,

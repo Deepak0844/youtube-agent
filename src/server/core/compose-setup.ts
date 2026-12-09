@@ -4,7 +4,7 @@
 export const INIT_STEPS = ["db:bootstrap", "db:migrate", "audio:import", "owner:create"] as const;
 export type InitStep = (typeof INIT_STEPS)[number];
 
-const DB_PASSWORDS = ["POSTGRES_PASSWORD", "YTSTUDIO_OWNER_PASSWORD", "YTSTUDIO_APP_PASSWORD", "YTSTUDIO_BACKUP_PASSWORD"] as const;
+const DB_PASSWORDS = ["POSTGRES_PASSWORD", "AISTUDIO_OWNER_PASSWORD", "AISTUDIO_APP_PASSWORD", "AISTUDIO_BACKUP_PASSWORD"] as const;
 const REQUIRED = [...DB_PASSWORDS, "VAULT_MASTER_KEY"] as const; // the render service token is checked by the service itself: init never receives it
 
 /** The reason to refuse before anything starts: the first secret that is missing or still the example placeholder. */

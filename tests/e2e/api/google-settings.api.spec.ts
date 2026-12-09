@@ -53,7 +53,7 @@ const snapshot = async () => ({
 type Fields = { clientId?: string | { file: string }; clientSecret?: string };
 // Calls a Server Action the way the browser does: Next-Action header plus a React "reply" body (args [prevState, FormData]).
 const post = (request: APIRequestContext, name: string, headers: Record<string, string>, fields: Fields = { clientId: NEW_ID, clientSecret: NEW_SECRET }) => {
-  const boundary = "----ytstudioE2eBoundary";
+  const boundary = "----aistudioE2eBoundary";
   const part = (n: string, v: string) => `--${boundary}\r\nContent-Disposition: form-data; name="${n}"\r\n\r\n${v}\r\n`;
   const file = (n: string, content: string) => `--${boundary}\r\nContent-Disposition: form-data; name="${n}"; filename="x.txt"\r\nContent-Type: text/plain\r\n\r\n${content}\r\n`;
   let body = "";
@@ -66,7 +66,7 @@ const post = (request: APIRequestContext, name: string, headers: Record<string, 
     data: Buffer.from(body),
   });
 };
-const as = (token: string, extra: Record<string, string> = {}) => ({ origin: ORIGIN, cookie: `ytstudio_session=${token}`, ...extra });
+const as = (token: string, extra: Record<string, string> = {}) => ({ origin: ORIGIN, cookie: `aistudio_session=${token}`, ...extra });
 
 test("positive control: the same request with a valid session really runs the save action", async ({ request }) => {
   const before = await snapshot();
@@ -98,7 +98,7 @@ for (const [label, make] of SESSIONS) {
     test(`${name} with ${label} changes nothing (stored id, secret and audit log untouched)`, async ({ request }) => {
       const before = await snapshot();
       const token = await make();
-      const res = await post(request, name, { origin: ORIGIN, ...(token ? { cookie: `ytstudio_session=${token}` } : {}) });
+      const res = await post(request, name, { origin: ORIGIN, ...(token ? { cookie: `aistudio_session=${token}` } : {}) });
       const body = await res.text();
       for (const s of [NEW_SECRET, SEED_SECRET, "Saved."]) expect(body).not.toContain(s);
       expect(await snapshot()).toEqual(before);

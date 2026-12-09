@@ -20,7 +20,7 @@ describe("videos", () => {
   it("creates_a_video_as_the_app_role_with_defaults", async () => {
     const v = await createVideoRow(db.pool, input);
     expect(v).toMatchObject({ format: "short", status: "active", channelId: null, notes: null });
-    expect((await db.pool.query("select current_user u")).rows[0].u).toBe("ytstudio_app");
+    expect((await db.pool.query("select current_user u")).rows[0].u).toBe("aistudio_app");
   });
   it("rejects_bad_enums", async () => {
     await expect(createVideoRow(db.pool, { ...input, language: "xx" as never })).rejects.toThrow();

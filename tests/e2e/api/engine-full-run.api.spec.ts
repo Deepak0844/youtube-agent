@@ -30,7 +30,7 @@ async function postAction(request: APIRequestContext, name: string, fields: Reco
   return request.post("/queue", {
     maxRedirects: 0,
     multipart,
-    headers: { "next-action": actionId(name), accept: "text/x-component", origin: ORIGIN, cookie: `ytstudio_session=${token}` },
+    headers: { "next-action": actionId(name), accept: "text/x-component", origin: ORIGIN, cookie: `aistudio_session=${token}` },
   });
 }
 

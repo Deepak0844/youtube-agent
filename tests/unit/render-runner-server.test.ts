@@ -14,7 +14,7 @@ const IMAGE = "sha256:" + "c".repeat(64);
 const HOST = { cpus: 2, memoryMb: 3000 };
 const HOST_ROOT = "/host/data";
 const job: RenderJob = {
-  kind: "mango-sound", sound: { fps: 30, grain: 0 }, name: "ytstudio-render-run1-abcd1234", inDir: "videos/v1/a1/render-in", outDir: "videos/v1/a1/render-out",
+  kind: "mango-sound", sound: { fps: 30, grain: 0 }, name: "aistudio-render-run1-abcd1234", inDir: "videos/v1/a1/render-in", outDir: "videos/v1/a1/render-out",
   worker: "w-1", config: { timeoutS: 600, cpus: 2, memoryMb: 3000, pids: 512 },
 };
 type ExecOpts = { onLine?(l: string): void; signal?: AbortSignal; timeoutMs: number; maxOutputBytes: number };
@@ -148,8 +148,8 @@ describe("running a render", () => {
     let running = 0;
     let peak = 0;
     await start({ exec: async () => { running++; peak = Math.max(peak, running); await gate; running--; return OK; } });
-    const second = { ...job, name: "ytstudio-render-run2-bbbb" };
-    const third = { ...job, name: "ytstudio-render-run3-cccc" };
+    const second = { ...job, name: "aistudio-render-run2-bbbb" };
+    const third = { ...job, name: "aistudio-render-run3-cccc" };
     const a = post(job);
     await until(() => calls.length === 1);
     const b = post(second);
@@ -175,7 +175,7 @@ describe("a quiet or queued render keeps its connection (fetch gives up after 30
     await start({ heartbeatMs: 20, exec: async () => { await gate; return OK; } });
     const a = await post(job); // running, prints nothing
     expect(a.status).toBe(200);
-    const b = await post({ ...job, name: "ytstudio-render-run2-bbbb" }); // queued: headers anyway
+    const b = await post({ ...job, name: "aistudio-render-run2-bbbb" }); // queued: headers anyway
     expect(b.status).toBe(200);
     const reader = a.body!.getReader();
     const first = await reader.read();
@@ -193,7 +193,7 @@ describe("folders are checked again when the job's turn comes", () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     await start({ exec: async () => { await gate; return OK; } });
-    const second = { ...job, name: "ytstudio-render-run2-bbbb", inDir: "videos/v1/a2/render-in", outDir: "videos/v1/a2/render-out" };
+    const second = { ...job, name: "aistudio-render-run2-bbbb", inDir: "videos/v1/a2/render-in", outDir: "videos/v1/a2/render-out" };
     mkdirSync(path.join(tmp, "data/videos/v1/a2/render-in"), { recursive: true });
     mkdirSync(path.join(tmp, "data/videos/v1/a2/render-out"), { recursive: true });
     const a = post(job);
@@ -227,27 +227,27 @@ describe("info, list, remove", () => {
     expect(await (await fetch(`${base}/v1/info`, { headers: auth })).json()).toMatchObject({ ready: true });
   });
   it("GET /v1/containers lists render containers", async () => {
-    listed = [{ name: "ytstudio-render-a-1111", worker: "w-1" }];
+    listed = [{ name: "aistudio-render-a-1111", worker: "w-1" }];
     await start();
     expect(await (await fetch(`${base}/v1/containers`, { headers: auth })).json()).toEqual(listed);
   });
   it("DELETE removes a listed render container, and only that: other names are refused, unknown ones are 404", async () => {
-    listed = [{ name: "ytstudio-render-a-1111", worker: "w-1" }];
+    listed = [{ name: "aistudio-render-a-1111", worker: "w-1" }];
     await start();
     const del = (n: string) => fetch(`${base}/v1/render/${n}`, { method: "DELETE", headers: auth });
-    expect((await del("ytstudio-render-a-1111")).status).toBe(204);
-    expect(removed).toEqual(["ytstudio-render-a-1111"]);
+    expect((await del("aistudio-render-a-1111")).status).toBe(204);
+    expect(removed).toEqual(["aistudio-render-a-1111"]);
     expect((await del("postgres")).status).toBe(400);
-    expect((await del("ytstudio-render-zzzz")).status).toBe(404);
+    expect((await del("aistudio-render-zzzz")).status).toBe(404);
     expect((await del("..%2Fetc")).status).toBe(400);
-    expect(removed).toEqual(["ytstudio-render-a-1111"]);
+    expect(removed).toEqual(["aistudio-render-a-1111"]);
   });
 });
 
 describe("loadRunnerConfig refuses to start without what it needs", () => {
   const good = { RENDER_RUNNER_TOKEN: TOKEN, HOST_STORAGE_ROOT: "/srv/data" };
   it("accepts a full environment, with defaults (the film drawing image's local build)", () => {
-    expect(loadRunnerConfig(good)).toEqual({ ok: true, config: { token: TOKEN, image: "ytstudio-mango-render:dev", hostRoot: "/srv/data", root: "/data", port: 4100 } });
+    expect(loadRunnerConfig(good)).toEqual({ ok: true, config: { token: TOKEN, image: "aistudio-mango-render:dev", hostRoot: "/srv/data", root: "/data", port: 4100 } });
     expect(loadRunnerConfig({ ...good, MANGO_RENDER_IMAGE: "reg.example/m:1" })).toMatchObject({ ok: true, config: { image: "reg.example/m:1" } });
   });
   it.each([["RENDER_RUNNER_TOKEN"], ["HOST_STORAGE_ROOT"]])("refuses when %s is missing or empty", (key) => {

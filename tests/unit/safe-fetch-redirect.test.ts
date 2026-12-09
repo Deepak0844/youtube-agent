@@ -5,7 +5,7 @@ const secretHeaders = () =>
   new Headers({
     accept: "application/json",
     "accept-language": "en",
-    "user-agent": "ytstudio",
+    "user-agent": "aistudio",
     "content-type": "application/json",
     authorization: "Bearer a",
     cookie: "c=1",

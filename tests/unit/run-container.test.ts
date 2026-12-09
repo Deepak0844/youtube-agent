@@ -38,7 +38,7 @@ const ctx = () => ({
 
 const mountOf = (args: string[], dst: string) => args[args.findIndex((a, i) => args[i - 1] === "--mount" && a.includes(`,target=${dst}`))]!;
 const job = (): RenderRequest => ({
-  kind: "mango-sound", sound: { fps: 30, grain: 0 }, name: "ytstudio-render-run-1-0a1b2c3d",
+  kind: "mango-sound", sound: { fps: 30, grain: 0 }, name: "aistudio-render-run-1-0a1b2c3d",
   inDir: path.join(attemptDir, "sound-in"), outDir: path.join(attemptDir, "sound-out"), worker: "w-1",
   config: { timeoutS: 600, cpus: 4, memoryMb: 4096, pids: 512 },
 });
@@ -67,7 +67,7 @@ const go = (r = runner()) => r.run(ctx(), job());
 const run = () => calls.find((c) => c.args[0] === "run")!;
 const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const removed = () => calls.filter((c) => c.args[0] === "rm").map((c) => c.args);
-const forced = () => removed().filter((x) => x[2]!.startsWith("ytstudio-render-"));
+const forced = () => removed().filter((x) => x[2]!.startsWith("aistudio-render-"));
 
 describe("render container", () => {
   it("runs docker with every sandbox flag, two exact mounts, no env, and removes the container", async () => {
@@ -83,14 +83,14 @@ describe("render container", () => {
       "--user", "10001:10001", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
       "--pids-limit", "512", "--memory", "2700m", "--memory-swap", "2700m", "--cpus", "2", // clamped to the daemon (2 CPUs, 90% of 3000 MB)
       "--ulimit", `fsize=${1024 ** 3}:${1024 ** 3}`, "--ulimit", "core=0:0",
-      "--log-driver", "none", "--label", `ytstudio.job=${name}`, "--label", "ytstudio.worker=w-1",
+      "--log-driver", "none", "--label", `aistudio.job=${name}`, "--label", "aistudio.worker=w-1",
       "--mount", `type=bind,source=${attemptDir}/sound-in,target=/in,readonly`, "--mount", `type=bind,source=${attemptDir}/sound-out,target=/out`,
       "-w", "/tmp", "--entrypoint", "sh", IMAGE_ID, "/opt/mango/sound.sh", "30", "0",
     ]);
     expect(removed().slice(0, 2)).toEqual([["rm", "-f", name], ["rm", "-f", "abcdef123456"]]);
     await tick();
     // the delayed second sweep by label (a container the daemon created after the first rm)
-    expect(calls.filter((c) => c.args[0] === "ps").map((c) => c.args)).toEqual([0, 1].map(() => ["ps", "-aq", "--filter", `label=ytstudio.job=${name}`]));
+    expect(calls.filter((c) => c.args[0] === "ps").map((c) => c.args)).toEqual([0, 1].map(() => ["ps", "-aq", "--filter", `label=aistudio.job=${name}`]));
   });
 
   it("mounts the host-side path of /in and /out when a mapper is given", async () => {
@@ -140,9 +140,9 @@ describe("render container", () => {
   });
 
   it("an unpinned image falls back to the tag with a log line", async () => {
-    const r = await go(runner(undefined, { image: async () => ({ ref: "ytstudio-mango-sound:dev", pinned: false }) }));
-    expect(run().args).toContain("ytstudio-mango-sound:dev");
-    expect(r.image).toBe("ytstudio-mango-sound:dev");
+    const r = await go(runner(undefined, { image: async () => ({ ref: "aistudio-mango-sound:dev", pinned: false }) }));
+    expect(run().args).toContain("aistudio-mango-sound:dev");
+    expect(r.image).toBe("aistudio-mango-sound:dev");
     expect(logs.some((l) => /not pinned/.test(l))).toBe(true);
   });
 
@@ -168,15 +168,15 @@ describe("boot sweep of render containers", () => {
     return { runner, removed };
   };
   const rows = [
-    { name: "ytstudio-render-a-1111", worker: "dead-1" }, { name: "ytstudio-render-b-2222", worker: "live-1" },
-    { name: "ytstudio-render-c-3333", worker: "dead-1" }, { name: "ytstudio-render-d-4444", worker: "unknown" },
+    { name: "aistudio-render-a-1111", worker: "dead-1" }, { name: "aistudio-render-b-2222", worker: "live-1" },
+    { name: "aistudio-render-c-3333", worker: "dead-1" }, { name: "aistudio-render-d-4444", worker: "unknown" },
   ];
   it("removes only containers of dead workers; a live sibling's render is left alone", async () => {
     const { runner, removed } = fakeRunner(rows);
     const asked: string[] = [];
     const isAlive = async (id: string) => (asked.push(id), id === "live-1");
     expect(await sweepRenderContainers({ runner, isAlive })).toBe(3); // dead-1 twice, and "unknown" (no worker id: nobody can vouch for it)
-    expect(removed.sort()).toEqual(["ytstudio-render-a-1111", "ytstudio-render-c-3333", "ytstudio-render-d-4444"]);
+    expect(removed.sort()).toEqual(["aistudio-render-a-1111", "aistudio-render-c-3333", "aistudio-render-d-4444"]);
     expect(asked.sort()).toEqual(["dead-1", "live-1", "unknown"]);
   });
   it("a liveness check that fails counts as alive: nothing is removed", async () => {
@@ -186,9 +186,9 @@ describe("boot sweep of render containers", () => {
   });
   it("never throws: a failing list is zero, and one failing removal does not stop the others", async () => {
     expect(await sweepRenderContainers({ runner: fakeRunner([], { listFails: true }).runner, isAlive: async () => false })).toBe(0);
-    const { runner, removed } = fakeRunner(rows, { failRemove: "ytstudio-render-a-1111" });
+    const { runner, removed } = fakeRunner(rows, { failRemove: "aistudio-render-a-1111" });
     expect(await sweepRenderContainers({ runner, isAlive: async () => false })).toBe(3);
-    expect(removed.sort()).toEqual(["ytstudio-render-b-2222", "ytstudio-render-c-3333", "ytstudio-render-d-4444"]);
+    expect(removed.sort()).toEqual(["aistudio-render-b-2222", "aistudio-render-c-3333", "aistudio-render-d-4444"]);
   });
 });
 

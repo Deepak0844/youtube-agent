@@ -5,4 +5,4 @@ create table if not exists worker_film3d (
   problem text,
   at timestamptz not null
 );
-revoke delete, truncate on worker_film3d from ytstudio_app;
+revoke delete, truncate on worker_film3d from aistudio_app;

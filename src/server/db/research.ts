@@ -23,7 +23,7 @@ const who = (by: ResearchBy) => ({ by: by.kind, sessionId: by.kind === "session"
 const utcDay = (now: Date): string => now.toISOString().slice(0, 10);
 const BATCH = 50;
 const CANDIDATE_LOOKUPS = 15; // channels scored per find run: each costs about 2 quota units
-const FETCH_HEADERS = { "user-agent": "yt-studio/1.0 (personal research tool)", accept: "application/json" };
+const FETCH_HEADERS = { "user-agent": "ai-studio/1.0 (personal research tool)", accept: "application/json" };
 
 class Stop extends Error {}
 export type Failure = { ok: false; reason: string };

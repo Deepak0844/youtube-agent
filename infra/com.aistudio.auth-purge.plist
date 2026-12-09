@@ -5,14 +5,14 @@
      The file holds owner credentials: chmod 600 it. Never give MIGRATE_DATABASE_URL to the web app or worker. -->
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>com.ytstudio.auth-purge</string>
+  <key>Label</key><string>com.aistudio.auth-purge</string>
   <key>WorkingDirectory</key><string>/PATH/TO/youtube-agent</string>
   <key>ProgramArguments</key>
   <array><string>/usr/local/bin/npm</string><string>run</string><string>auth:purge</string></array>
   <key>EnvironmentVariables</key>
-  <dict><key>MIGRATE_DATABASE_URL</key><string>postgres://ytstudio_owner:PASSWORD@127.0.0.1:5432/DBNAME</string></dict>
+  <dict><key>MIGRATE_DATABASE_URL</key><string>postgres://aistudio_owner:PASSWORD@127.0.0.1:5432/DBNAME</string></dict>
   <key>StartCalendarInterval</key>
   <dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>15</integer></dict>
-  <key>StandardErrorPath</key><string>/tmp/ytstudio-auth-purge.err</string>
+  <key>StandardErrorPath</key><string>/tmp/aistudio-auth-purge.err</string>
 </dict>
 </plist>

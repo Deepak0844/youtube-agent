@@ -2,7 +2,7 @@ import { Redis } from "ioredis";
 
 // Redis is only a wake-up for the live feed: PUBLISH carries the event id, never data. If Redis is down, flushed or
 // restarted the feed still works from the table (polling), just a little later.
-const CHANNEL = "ytstudio:events";
+const CHANNEL = "aistudio:events";
 
 export interface EventBus {
   publish(id: number): Promise<void>;
@@ -56,7 +56,7 @@ export function createEventBus(url: string): EventBus {
 }
 
 // One bus per web process (cached across dev HMR), none when Redis is not configured.
-const KEY = Symbol.for("ytstudio.eventBus");
+const KEY = Symbol.for("aistudio.eventBus");
 export function getEventBus(): EventBus | undefined {
   const url = process.env.REDIS_URL;
   if (!url) return undefined;
