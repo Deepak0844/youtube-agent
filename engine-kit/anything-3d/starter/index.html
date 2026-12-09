@@ -6,9 +6,11 @@
 // and faceless people. Replace the subject below; keep the page's contract: DUR (seconds), EV (a {type:"line", id, t}
 // for every line of lines.json, and your sound events), render(t) draws the whole frame from t alone, READY is set last.
 import { stage, mat, shapes, add, THREE } from "./app/real.js";
+import { studio, room, outdoor, palettes } from "./app/sets.js";
 import { drawCaption } from "./app/captions.js";
 
-const { scene, camera, renderer } = await stage({ bg: "#d9dde2", floor: mat.wood([8, 8]), cam: [0, 3.5, 21], look: [0, 1.4, 0], fov: 32 });
+const { scene, camera, renderer } = await stage({ bg: "#e6edf3", cam: [0, 3.5, 21], look: [0, 1.4, 0], fov: 32 });
+studio(scene, { palette: palettes.cool }); // or room(scene, { palette }) / outdoor(scene, { palette }); change set and camera between shots
 const subject = new THREE.Group();
 scene.add(subject);
 add(subject, shapes.lathe([[0, 0], [1.05, 0.05], [1.18, 0.5], [1.1, 1.6], [0.85, 2.15], [0.5, 2.4], [0, 2.5]]), mat.steel("#d8dce2"));

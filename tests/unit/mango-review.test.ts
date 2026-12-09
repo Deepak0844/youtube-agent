@@ -50,6 +50,31 @@ describe("kitBypass", () => {
     expect(kitBypass([raw(5)])).toBeNull();
     expect(kitBypass([])).toBeNull();
   });
+  it("flags a studio backdrop colour with no floor, even when every material is from the kit", () => {
+    const page = kit(8) + '\nconst { scene } = await stage({ bg: "#c9cdd3", cam: [3, 0.3, 12], look: [0, 0, 0], fov: 40 });';
+    const f = kitBypass([page]);
+    expect(f).toMatchObject({ line: "kit" });
+    expect(f!.wrong).toMatch(/flat colour/);
+    expect(f!.show).toMatch(/sky|room|cabin|ground/);
+  });
+  it("lets a coloured backdrop through when there is a floor, and the sky always", () => {
+    expect(kitBypass([kit(8) + '\nawait stage({ bg: "#d9dde2", floor: mat.wood([8, 8]), cam: [0, 3, 20] });'])).toBeNull();
+    expect(kitBypass([kit(8) + '\nawait stage({ bg: "sky", cam: [0, 3, 20] });'])).toBeNull();
+    expect(kitBypass([kit(8) + '\nawait stage({ cam: [0, 3, 20] });'])).toBeNull();
+  });
+  it("lets a coloured backdrop through when a ready-made set is called", () => {
+    const page = kit(8) + '\nawait stage({ bg: "#cfe2f3", cam: [0, 3, 20] });\nroom(scene, { palette: palettes.warm });';
+    expect(kitBypass([page])).toBeNull();
+    expect(kitBypass([kit(8) + '\nawait stage({ bg: "#cfe2f3", cam: [0, 3, 20] });\nstudio(scene);'])).toBeNull();
+  });
+  it("says both reasons in one finding", () => {
+    const f = kitBypass([raw(14) + '\nawait stage({ bg: "#c9cdd3", cam: [3, 0, 12] });']);
+    expect(f!.wrong).toMatch(/14 materials by hand/);
+    expect(f!.wrong).toMatch(/flat colour/);
+  });
+  it("realism checklist names the flat backdrop", () => {
+    expect(reviewPrompt("x", "anything-3d")).toMatch(/flat plain colour backdrop/);
+  });
   it("does not count the kit's own file or comments", () => {
     expect(kitBypass(["// new THREE.MeshStandardMaterial( is not allowed\n" + kit(3)])).toBeNull();
   });

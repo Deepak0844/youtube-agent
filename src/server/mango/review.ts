@@ -38,11 +38,21 @@ export function kitBypass(sources: string[]): Finding | null {
   const text = sources.map(withoutComments).join("\n");
   const raw = text.match(RAW_MATERIAL)?.length ?? 0;
   const kit = text.match(KIT_MATERIAL)?.length ?? 0;
-  if (raw < 6 || raw <= kit * 2) return null;
+  const handMade = raw >= 6 && raw > kit * 2;
+  // A flat colour behind the film with no floor is an empty void; the real sky (the default), a floor or a ready-made set are not.
+  const options = /\bstage\(\s*\{([^}]*)\}/.exec(text)?.[1] ?? "";
+  const flat = /\bbg\s*:\s*["']#[0-9a-fA-F]{3,8}["']/.test(options) && !/\bfloor\s*:/.test(options) && !/\b(room|studio|outdoor)\(\s*scene/.test(text);
+  if (!handMade && !flat) return null;
   return {
     line: "kit",
-    wrong: `the page builds ${raw} materials by hand and uses the kit's mat.* ${kit} times, so the pictures look like flat toy shapes`,
-    show: "make every material with mat.steel, mat.brushed, mat.plastic, mat.rubber, mat.wood, mat.stone, mat.glass, mat.wet or mat.emissive, and every shape with shapes.rbox, lathe, tube or extrude (from ./app/real.js), so surfaces are real and edges are rounded",
+    wrong: [
+      ...(handMade ? [`the page builds ${raw} materials by hand and uses the kit's mat.* ${kit} times, so the pictures look like flat toy shapes`] : []),
+      ...(flat ? ["the page puts a flat colour behind every shot with no floor or setting, so the film looks plain and empty"] : []),
+    ].join("; "),
+    show: [
+      ...(handMade ? ["make every material with mat.steel, mat.brushed, mat.plastic, mat.rubber, mat.wood, mat.stone, mat.glass, mat.wet or mat.emissive, and every shape with shapes.rbox, lathe, tube or extrude (from ./app/real.js), so surfaces are real and edges are rounded"] : []),
+      ...(flat ? ["give every shot a real setting: the real sky behind (leave bg out of stage), a room or cabin around the subject, or a floor or ground it stands on, and vary the camera between shots"] : []),
+    ].join("; "),
   };
 }
 
@@ -56,7 +66,7 @@ export function lookTimes(picked: number[], lines: Array<{ t: number }>): number
 }
 
 /** What a real-look film is held to as well: a picture breaking any of these is a fault, as if the thing were not shown. */
-const REAL_LOOK_CHECK = "This film must look real, never like a toy. Also call it a fault when a line's pictures show: something that takes more than one second to read; a plain flat-colour box or sphere where a real material belongs; a one-colour blob or a close cartoon face for a person; no single bright standout; a dark block or large shape in the bottom fifth, where the captions go; a tilted or cluttered picture; or an animal, plant or organ built from spheres.";
+const REAL_LOOK_CHECK = "This film must look real, never like a toy. Also call it a fault when a line's pictures show: something that takes more than one second to read; a plain flat-colour box or sphere where a real material belongs; a one-colour blob or a close cartoon face for a person; no single bright standout; a dark block or large shape in the bottom fifth, where the captions go; a tilted or cluttered picture; or an animal, plant or organ built from spheres; or a flat plain colour backdrop with no setting (no room, cabin, ground or sky) in most pictures.";
 
 export const reviewPrompt = (topic: string, style?: FilmStyle): string => `Read ref/review/lines.txt and every picture ref/review/sheet-*.jpg. Write no file.
 You are seeing a short explainer for the first time, on a phone. Topic: ${topic}

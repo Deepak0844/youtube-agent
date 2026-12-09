@@ -67,4 +67,40 @@ describe("the guide and kit after the airplane test", () => {
   it("stage_shows_the_real_sky_by_default", () => {
     expect(readFileSync(path.join(KIT, "real.js"), "utf8")).toMatch(/export async function stage\(\{ bg = "sky"/);
   });
+  it("guide_asks_for_a_real_setting_and_camera_variety", () => {
+    const g = readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+    expect(g).toContain("Every shot has a real setting");
+    expect(g).toContain("Vary the camera");
+  });
+  it("textures_are_loaded_before_stage_returns_so_a_still_never_catches_them_empty", () => {
+    const r = real();
+    expect(r).toMatch(/loadAsync\(ASSETS \+ f\)/);
+    expect(r).toMatch(/await Promise\.all/);
+    expect(r).toContain("kit textures are not loaded");
+    // tex() never starts its own load: it only clones what stage() already loaded
+    expect(r).not.toMatch(/loader\.load\(/);
+  });
+
+  describe("ready-made sets", () => {
+    const page = () => readFileSync(path.resolve("engine-kit/anything-3d/starter/index.html"), "utf8");
+    const guide = () => readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+    const sets = () => readFileSync(path.join(KIT, "sets.js"), "utf8");
+    it("exports_studio_room_outdoor_palettes_and_widen", () => {
+      for (const n of ["studio", "room", "outdoor", "palettes", "widen"]) expect(sets()).toMatch(new RegExp(`export (const|function) ${n}\\b`));
+      for (const n of ["warm", "cool", "fresh"]) expect(sets()).toContain(n + ":");
+    });
+    it("sets_use_the_kit_not_their_own_texture_loader", () => {
+      expect(sets()).toContain('from "./real.js"');
+      expect(sets()).not.toMatch(/TextureLoader/);
+      expect(sets()).toMatch(/mat\.wood|mat\.stone/);
+    });
+    it("the_guide_tells_the_film_ai_to_start_from_a_set", () => {
+      const g = guide();
+      expect(g).toContain("./app/sets.js");
+      expect(g).toMatch(/studio\(|room\(|outdoor\(/);
+    });
+    it("the_starter_page_stands_its_subject_on_a_set", () => {
+      expect(page()).toContain("./app/sets.js");
+    });
+  });
 });
