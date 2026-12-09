@@ -1,4 +1,4 @@
-import { isCartoonWorld } from "@/server/core/film-form";
+import { isCartoonWorld, isOpen3d } from "@/server/core/film-form";
 import { parseFindings, redrawPrompt, reviewPrompt, type Finding } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor } from "./ladder";
@@ -212,7 +212,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     const drawn = await deps.reviewSheet!(s.voice!.durations, only);
     if (!drawn) return null;
     const from = deps.now();
-    const r = await deps.ai({ step: "review", prompt: reviewPrompt(s.brief.topic), session: { id: deps.newId(), resume: false }, seed: "review", search: false, inputs: {}, keepWork: false });
+    const r = await deps.ai({ step: "review", prompt: reviewPrompt(s.brief.topic, s.brief.style), session: { id: deps.newId(), resume: false }, seed: "review", search: false, inputs: {}, keepWork: false });
     s.spentUsd += r.usd;
     const u = r.usage;
     if (r.usd || u) s.rows.push({ step: "review", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
@@ -222,7 +222,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
    *  run, so a restart never repeats a check, and a paused redraw carries on without drawing the film again. */
   const drawAndReview = async (step: "look" | "build", task: string) => {
     if (!s.review || s.review.stage === "done") await ai(step, task);
-    if (!deps.reviewSheet || !isCartoonWorld(s.brief.style) || s.review?.stage === "done") return;
+    if (!deps.reviewSheet || !(isCartoonWorld(s.brief.style) || isOpen3d(s.brief.style)) || s.review?.stage === "done") return;
     const done = async (checked: boolean, open: Finding[]) => {
       s.review = { stage: "done", checked, open };
       await deps.save(s);

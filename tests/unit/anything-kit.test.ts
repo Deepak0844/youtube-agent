@@ -1,0 +1,59 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const KIT = path.resolve("engine-kit/anything-3d/kit");
+const real = () => readFileSync(path.join(KIT, "real.js"), "utf8");
+
+describe("the real-look kit", () => {
+  it("exports_the_names_the_guide_promises", () => {
+    for (const n of ["stage", "mat", "shapes", "add", "people"]) expect(real()).toMatch(new RegExp(`export (const|async function|function) ${n}\\b`));
+    for (const n of ["rbox", "lathe", "tube", "extrude", "airfoilWing"]) expect(real()).toContain(n);
+    for (const n of ["hands", "silhouette", "far"]) expect(real()).toContain(n);
+  });
+  it("has_no_face_helper_for_people", () => {
+    expect(real()).not.toMatch(/\bface\s*[:(]/i);
+  });
+  it("every_asset_it_names_is_bundled_and_licensed", () => {
+    const named = [...real().matchAll(/['"`]([\w-]+\.(?:hdr|jpg))['"`]/g)].map((m) => m[1] as string);
+    expect(named.length).toBeGreaterThan(5);
+    const lic = readFileSync(path.join(KIT, "assets", "LICENSES.md"), "utf8");
+    expect(lic).toContain("CC0");
+    for (const f of new Set(named)) {
+      expect(existsSync(path.join(KIT, "assets", f)), f).toBe(true);
+      expect(lic, f).toContain(f.replace(/\.\w+$/, "").replace(/_[dn]$/, ""));
+    }
+  });
+  it("names_the_file_when_an_asset_is_missing", () => {
+    expect(real()).toContain("kit asset missing: ");
+  });
+  it("sets_colour_space_on_colour_maps_only", () => {
+    expect(real()).toMatch(/srgb/i);
+    expect(real()).toMatch(/normalMap/);
+  });
+});
+
+describe("the starter page and the guide", () => {
+  const page = () => readFileSync(path.resolve("engine-kit/anything-3d/starter/index.html"), "utf8");
+  const guide = () => readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+  it("starter_imports_the_kit_and_keeps_the_page_contract", () => {
+    expect(page()).toContain("./app/real.js");
+    for (const k of ["window.DUR", "window.EV", "window.render", "window.READY"]) expect(page()).toContain(k);
+  });
+  it("guide_says_start_from_the_kit", () => {
+    expect(guide()).toContain("Start from the kit");
+    expect(guide()).toContain("./app/real.js");
+  });
+  it("guide_says_how_to_find_and_load_a_real_model", () => {
+    for (const k of ["api.polyhaven.com/assets?t=models", "/files/<id>", "GLTFLoader", "assets.json", "box_get"]) expect(guide(), k).toContain(k);
+  });
+  it("guide_has_the_people_organic_and_simplify_rules", () => {
+    expect(guide()).toContain("never a close face");
+    expect(guide()).toContain("Never a hand-built full body");
+    expect(guide()).toContain("simplify");
+  });
+  it("guide_keeps_the_look_rules_from_523", () => {
+    expect(guide()).toContain("Look rules");
+    expect(guide()).toContain("One idea per picture");
+  });
+});

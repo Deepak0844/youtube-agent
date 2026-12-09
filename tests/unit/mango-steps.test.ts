@@ -486,6 +486,19 @@ describe("the director check", () => {
     expect(s.review!.open).toHaveLength(1);
     expect(s.spentUsd).toBeCloseTo(0.5 * 3 + 0.2);
   });
+  it("checks Anything in 3D pictures too, with the realism checklist", async () => {
+    const { w, s } = await drawn(() => says("[]"), { ...brief, style: "anything-3d" });
+    expect(steps(w.runs)).toEqual(["treatment", "look", "review"]);
+    expect(w.runs.find((r) => r.step === "review")!.prompt).toMatch(/close cartoon face/);
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
+  });
+  it("skips the check for Anything in 3D when no reviewer is wired, and still waits for the owner", async () => {
+    const w = world();
+    const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });
+    const out = await runFilm(w.deps, s);
+    expect(steps(w.runs)).not.toContain("review");
+    expect(out).toMatchObject({ status: "waiting" });
+  });
   it("never fails the film: a broken answer or no room under the limit means not checked", async () => {
     for (const answer of [says("fine"), { ok: false as const, limit: false as const, notStarted: true, message: "over", usd: 0 }]) {
       const { s, out } = await drawn(() => answer);

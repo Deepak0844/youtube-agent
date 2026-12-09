@@ -53,6 +53,13 @@ describe("anythingRenderer", () => {
     expect(existsSync(path.join(film, "app", "catalog.json"))).toBe(true);
   });
 
+  it("puts the real-look kit and its sky and textures in place, over a stale copy", async () => {
+    put("app/real.js", "stale");
+    await draw("events");
+    expect(readFileSync(path.join(film, "app", "real.js"), "utf8")).toContain("export async function stage");
+    for (const f of ["sky.hdr", "metal_d.jpg", "wood_n.jpg", "concrete_d.jpg"]) expect(existsSync(path.join(film, "app", "kit", "assets", f)), f).toBe(true);
+  });
+
   it("makes one-word captions and subtitle cues from the line starts", async () => {
     await draw("events");
     expect(read("words.json").map((w: { text: string }) => w.text)).toEqual(["A", "lift", "stops."]);

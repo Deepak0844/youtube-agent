@@ -1,0 +1,128 @@
+// The real-look kit: a real sky for light, filmic tone mapping, physical materials, rounded shapes, and people that have no face.
+// Import it as ./app/real.js. The app writes this file fresh before every job; never edit it in film/.
+import * as THREE from "three";
+import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+export { THREE };
+
+const ASSETS = "./app/kit/assets/";
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+export { V };
+
+/** A texture from the kit. Colour maps are sRGB; normal maps are never, or they render dark. */
+const loader = new THREE.TextureLoader();
+function tex(file, rep = [1, 1], colour = true) {
+  const t = loader.load(ASSETS + file, undefined, undefined, () => { throw new Error("kit asset missing: " + file); });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rep[0], rep[1]);
+  t.anisotropy = 8;
+  if (colour) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** The page's renderer, scene lit by the real sky, a sun, and a camera. bg is a colour or "sky". */
+export async function stage({ bg = "#cfd6dd", floor = null, cam, look = [0, 0, 0], fov = 30, exposure = 0.95, envIntensity = 0.9, sunI = 2.6, rot = 2.6 } = {}) {
+  if (!cam) throw new Error("stage needs cam: [x, y, z]");
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(1080, 1920);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = exposure;
+  document.body.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  let hdr;
+  try { hdr = await new RGBELoader().loadAsync(ASSETS + "sky.hdr"); } catch { throw new Error("kit asset missing: sky.hdr"); }
+  hdr.mapping = THREE.EquirectangularReflectionMapping;
+  scene.environment = hdr;
+  scene.environmentIntensity = envIntensity;
+  scene.environmentRotation = new THREE.Euler(0, rot, 0);
+  if (bg === "sky") { scene.background = hdr; scene.backgroundRotation = new THREE.Euler(0.2, rot, 0); }
+  else { scene.background = new THREE.Color(bg); scene.fog = new THREE.Fog(bg, 40, 120); }
+  const sun = new THREE.DirectionalLight("#fff1dc", sunI);
+  sun.position.set(-5, 8, 6);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096);
+  Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, far: 40 });
+  sun.shadow.bias = -0.0003;
+  sun.shadow.normalBias = 0.02;
+  scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(fov, 1080 / 1920, 0.1, 300);
+  camera.position.set(...cam);
+  camera.lookAt(...look);
+  if (floor) {
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), floor);
+    f.rotation.x = -Math.PI / 2;
+    f.receiveShadow = true;
+    scene.add(f);
+  }
+  return { scene, camera, renderer };
+}
+
+export const mat = {
+  steel: (c = "#c9ced6") => new THREE.MeshPhysicalMaterial({ color: c, metalness: 1, roughness: 0.28, clearcoat: 0.2 }),
+  brushed: (c = "#d5d9df") => new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.9, roughness: 0.38, map: tex("metal_d.jpg", [3, 3]), normalMap: tex("metal_n.jpg", [3, 3], false), normalScale: new THREE.Vector2(0.4, 0.4) }),
+  plastic: (c) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
+  rubber: (c = "#222428") => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }),
+  wood: (rep = [2, 2]) => new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.6, map: tex("wood_d.jpg", rep), normalMap: tex("wood_n.jpg", rep, false) }),
+  stone: (rep = [4, 4]) => new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.85, map: tex("concrete_d.jpg", rep), normalMap: tex("concrete_n.jpg", rep, false) }),
+  glass: (c = "#ffffff") => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.03, transmission: 1, thickness: 0.15, ior: 1.5, transparent: true }),
+  wet: (c) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.12, sheen: 0.3 }),
+  emissive: (c, i = 1.5) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i }),
+};
+
+export const shapes = {
+  rbox: (w, h, d, r = 0.05) => new RoundedBoxGeometry(w, h, d, 6, r),
+  lathe: (pts, seg = 64) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg),
+  tube: (pts, r = 0.05, seg = 80) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), seg, r, 24, false),
+  extrude: (shape, depth, bevel = 0.02) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4, curveSegments: 32 }),
+  /** One wing, root at the origin, span along +z, chord along x, thickness along y. Tapered and swept so it reads from any side. */
+  airfoilWing(span, rootChord, tipChord, sweep, thickness = 0.12) {
+    const s = new THREE.Shape();
+    s.moveTo(0, 0); s.lineTo(sweep, span); s.lineTo(sweep + tipChord, span); s.lineTo(rootChord, 0); s.closePath();
+    const g = new THREE.ExtrudeGeometry(s, { depth: thickness, bevelEnabled: true, bevelSize: thickness * 0.4, bevelThickness: thickness * 0.4, bevelSegments: 4 });
+    g.rotateX(-Math.PI / 2); // planform y becomes z (span), depth becomes y (thickness)
+    g.rotateX(-0.04);        // a slight rise toward the tip, so the top surface always shows
+    return g;
+  },
+};
+
+export function add(parent, geometry, material, pos = [0, 0, 0], rot = [0, 0, 0]) {
+  const o = new THREE.Mesh(geometry, material);
+  o.position.set(...pos);
+  o.rotation.set(...rot);
+  o.castShadow = o.receiveShadow = true;
+  parent.add(o);
+  return o;
+}
+
+/** People without faces, never a close cartoon one. Heights are in scene units. */
+export const people = {
+  /** Two forearms and hands, palms up, for a close shot of doing something. */
+  hands(skin = "#d9a888", sleeve = "#35527a") {
+    const g = new THREE.Group();
+    const skinM = mat.plastic(skin), sleeveM = mat.plastic(sleeve);
+    for (const x of [-0.45, 0.45]) {
+      add(g, shapes.rbox(0.5, 0.45, 1.6, 0.18), sleeveM, [x, 0, 0.8]);
+      add(g, shapes.rbox(0.42, 0.18, 0.55, 0.08), skinM, [x, 0, -0.2]);
+      for (let i = 0; i < 4; i++) add(g, new THREE.CapsuleGeometry(0.045, 0.3, 6, 12), skinM, [x - 0.15 + i * 0.1, 0, -0.65], [Math.PI / 2, 0, 0]);
+    }
+    return g;
+  },
+  /** A solid dark figure, flat colour, for a far or backlit shot. */
+  silhouette(h = 1.8, colour = "#14171d") {
+    const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.9 });
+    add(g, new THREE.CapsuleGeometry(h * 0.14, h * 0.45, 8, 16), m, [0, h * 0.5, 0]);
+    add(g, new THREE.SphereGeometry(h * 0.085, 24, 16), m, [0, h * 0.86, 0]);
+    for (const x of [-1, 1]) add(g, new THREE.CapsuleGeometry(h * 0.045, h * 0.4, 6, 12), m, [x * h * 0.1, h * 0.2, 0]);
+    return g;
+  },
+  /** A small figure seen from behind or far away: clothes in a colour, a plain head, nothing on it. */
+  far(h = 1.8, shirt = "#c8402b", trousers = "#2c3340") {
+    const g = new THREE.Group();
+    add(g, new THREE.CapsuleGeometry(h * 0.13, h * 0.3, 8, 16), mat.plastic(shirt), [0, h * 0.62, 0]);
+    add(g, new THREE.SphereGeometry(h * 0.08, 24, 16), mat.plastic("#3a2a22"), [0, h * 0.88, 0]);
+    for (const x of [-1, 1]) add(g, new THREE.CapsuleGeometry(h * 0.055, h * 0.38, 6, 12), mat.plastic(trousers), [x * h * 0.07, h * 0.2, 0]);
+    return g;
+  },
+};
