@@ -4,6 +4,7 @@ import { Pill } from "@/ui/primitives/pill";
 import { GateButtons, GateContentView, GateNotes } from "../../queue/gate-card";
 import { Box } from "./box";
 import { InstagramTabPanel } from "./instagram-tab";
+import { OpeningCheck } from "./opening-check";
 import { TitlesTabPanel } from "./titles-tab";
 
 const YT_STATE = {
@@ -17,6 +18,7 @@ export function PublishStep({ p, gate, rate }: { p: VideoPage; gate: GateItem | 
   return (
     <div className="vpage-cols">
       <div data-testid="publish-youtube" className="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto [&>*]:shrink-0">
+        {p.head.format === "short" ? <OpeningCheck src={p.videoSrc} /> : null}
         <section aria-label="YouTube" className="flex min-w-0 flex-col gap-3 rounded-card border border-border border-t-[3px] border-t-negative bg-surface p-pad">
           <div className="flex min-w-0 items-center justify-between gap-2">
             <h2 className="m-0 text-section font-semibold">YouTube</h2>

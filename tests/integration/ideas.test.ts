@@ -74,7 +74,7 @@ describe("an idea as a film", () => {
   };
   it("fills the form with its topic and notes, and starts nothing", async () => {
     const id = await add();
-    expect(await ideaForFilm(db.pool, id)).toEqual({ id, topic: "How a microwave heats food quickly", notes: "Hook: No flame at all\nWhy: Searched often", channelId: null, lang: "en" });
+    expect(await ideaForFilm(db.pool, id)).toEqual({ id, topic: "How a microwave heats food quickly", notes: "Why: Searched often", channelId: null, lang: "en", shape: "ladder", hook: "No flame at all" });
     expect((await db.pool.query("select count(*)::int as n from videos")).rows[0].n).toBe(0);
     for (const bad of ["nonsense", "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e00", undefined]) expect(await ideaForFilm(db.pool, bad)).toBeNull();
   });
@@ -176,6 +176,8 @@ describe("idea formats", () => {
     };
     const riddle = await add("What gets wetter as it dries", { ...proof, format: "riddle", extra: { answer: "A towel" } });
     expect(riddle!.shape).toBe("riddle");
+    expect(riddle!.hook).toBeUndefined();
+    expect(riddle!.notes).toContain("Hook: Guess!");
     expect(riddle!.notes).toContain("A towel");
     expect(riddle!.notes).toContain("out loud");
     expect(riddle!.notes).not.toContain("comment their guess");

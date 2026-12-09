@@ -46,7 +46,9 @@ test("Ideas: add, refuse a near-duplicate, dismiss, make a film", async ({ page 
   await detail.getByRole("link", { name: "Make a film" }).click();
   await expect(page).toHaveURL(/\/videos\/new\?idea=[0-9a-f-]{36}$/);
   await expect(page.locator("#film-topic")).toHaveValue(zebra0);
-  await expect(page.getByLabel("Notes for the director (optional)")).toHaveValue(`Hook: Hook ${stamp}`);
+  // the idea's hook goes in the Opening hook box, not the notes, so the film must open with it
+  await expect(page.getByLabel("Opening line (you can edit it)")).toHaveValue(`Hook ${stamp}`);
+  await expect(page.getByLabel("Notes for the director (optional)")).toHaveValue("");
   // only opening the form starts nothing: the idea is still waiting
   await page.goto("/ideas");
   await row(`za${stamp}`).getByRole("button").click();

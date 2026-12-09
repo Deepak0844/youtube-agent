@@ -70,6 +70,10 @@ describe("chooseHooks", () => {
 });
 
 describe("hooks name the topic early", () => {
+  it("asks for the surprise in the first 8 words", () => {
+    expect(hookPrompt({ topic: "How a microwave works", lang: "en" }).user).toContain("first 8 words");
+  });
+
   it("asks for the topic's search name in the first 3 seconds", () => {
     expect(hookPrompt({ topic: "How a microwave works", lang: "en" }).user).toContain("first 3 seconds");
   });

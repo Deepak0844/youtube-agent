@@ -175,8 +175,10 @@ export interface FilmPrefill {
   /** A film is narrated in English or Tamil; any other channel language starts as English. */
   lang: "en" | "ta";
   /** A riddle opens on the riddle shape; a kids story on the story shape with its theme. */
-  shape?: "story" | "riddle";
+  shape?: "story" | "riddle" | "ladder";
   theme?: string;
+  /** An explainer idea's opening line, put in the form's hook box (which needs the ladder shape). */
+  hook?: string;
 }
 export type IdeaPrefill = FilmPrefill & { id: string };
 
@@ -189,8 +191,12 @@ export async function ideaForFilm(db: pg.Pool, id: unknown): Promise<IdeaPrefill
   );
   const i = r.rows[0];
   if (!i) return null;
-  const kids = typeRules(i.type ?? "") === "kids";
-  return { id, topic: i.topic, notes: ideaNotes({ ...i, kids }), channelId: i.channel_id, lang: channelLang(i.lang) === "ta" ? "ta" : "en", ...(i.format === "riddle" ? { shape: "riddle" as const } : i.extra.theme ? { shape: "story" as const, theme: i.extra.theme } : {}) };
+  const rules = typeRules(i.type ?? "");
+  const lang = channelLang(i.lang) === "ta" ? "ta" : "en";
+  // The idea's hook is English, and the form refuses more than 200 characters: otherwise it stays in the notes.
+  const boxed = (!i.type || rules === "explainer") && i.format === "explainer" && lang === "en" && i.hook.length > 0 && i.hook.length <= 200;
+  const shape = i.format === "riddle" ? { shape: "riddle" as const } : i.extra.theme ? { shape: "story" as const, theme: i.extra.theme } : boxed ? { shape: "ladder" as const, hook: i.hook } : {};
+  return { id, topic: i.topic, notes: ideaNotes({ ...i, ...(boxed ? { hook: "" } : {}), kids: rules === "kids" }), channelId: i.channel_id, lang, ...shape };
 }
 
 /** The form made a film from this idea: the idea now points at it. Does nothing for an idea that is no longer waiting. */

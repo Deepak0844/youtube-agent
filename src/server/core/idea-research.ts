@@ -146,6 +146,7 @@ export function researchPrompt(c: ResearchContext): string {
       : []),
     TYPE_TEXT[rules],
     formatText(rules),
+    '"hook" is one spoken sentence whose surprise lands in its first 8 words, with no words that sound like they contradict each other; state only what the cited items support.',
     '"tag" is "feed" (pulls a swiping viewer), "search" (people type it into YouTube) or "timely" (in the news this week). "fit" is how well it suits this channel, 0 to 100.',
     `Reply with ONLY JSON: {"ideas":[{"topic":"<one clear sentence>","subject":"<the thing it is about>","hook":"<the surprising opening>","why":"<why this, going by the evidence>","evidence":[<item numbers>],"format":"explainer","tag":"feed","fit":<0 to 100>${rules === "explainer" ? ',"chain":<how many real failures in a row>,"end":"<the named real thing it ends at>"' : ""}${others.length ? ',"general":<true or false>' : ""},"answer":"<riddle only>"${rules === "kids" ? ',"theme":"<kids story only>"' : ""}${rules === "news" ? "" : ',"episodes":[<series only>]'}}]}`,
   ].join("\n\n");
