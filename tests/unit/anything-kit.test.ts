@@ -67,4 +67,9 @@ describe("the guide and kit after the airplane test", () => {
   it("stage_shows_the_real_sky_by_default", () => {
     expect(readFileSync(path.join(KIT, "real.js"), "utf8")).toMatch(/export async function stage\(\{ bg = "sky"/);
   });
+  it("guide_asks_for_a_real_setting_and_camera_variety", () => {
+    const g = readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+    expect(g).toContain("Every shot has a real setting");
+    expect(g).toContain("Vary the camera");
+  });
 });
