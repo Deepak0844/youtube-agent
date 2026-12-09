@@ -1,4 +1,4 @@
-import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import type pg from "pg";
@@ -44,7 +44,7 @@ import { animiTools, SYNC as ANIMI_SYNC } from "@/server/animi/tools";
 import { blenderRenderer } from "./blender-renderer";
 import { cartoonRenderer } from "./cartoon-renderer";
 import { createMeter, overLimit } from "./budget";
-import { lineTimes, lookTimes } from "./review";
+import { kitBypass, lineTimes, lookTimes } from "./review";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
 import { helperFromEnv, mangoRenderer, stillTime } from "./renderer";
@@ -287,6 +287,19 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       }
       return files;
     },
+    /** Anything in 3D: the page's own text, read after the film's files are synced. Any trouble means "not checked". */
+    ...(open && {
+      async kitBypass() {
+        try {
+          await restoreWork();
+          await syncFilm(workDir, filmDir, sync);
+          const names = (await readdir(filmDir)).filter((n) => /\.(?:js|html)$/.test(n));
+          return kitBypass(await Promise.all(names.map((n) => readFile(path.join(filmDir, n), "utf8"))));
+        } catch {
+          return null;
+        }
+      },
+    }),
     async reviewSheet(durations, only) {
       if (!cartoon && !open) return false;
       try {

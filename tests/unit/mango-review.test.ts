@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findingsNotes, lineTimes, lookTimes, parseFindings, reviewPrompt } from "@/server/mango/review";
+import { findingsNotes, kitBypass, lineTimes, lookTimes, parseFindings, reviewPrompt } from "@/server/mango/review";
 
 describe("director check helpers", () => {
   const L = lineTimes({ n02: 5, n01: 0 }, { n01: 4, n02: 3 });
@@ -30,5 +30,27 @@ describe("director check helpers", () => {
     expect(open).toMatch(/JSON only/);
     expect(reviewPrompt("a kettle")).toBe(reviewPrompt("a kettle", "cartoon-world"));
     expect(reviewPrompt("a kettle")).not.toMatch(/spheres/);
+  });
+});
+
+describe("kitBypass", () => {
+  const raw = (n: number) => Array.from({ length: n }, (_, i) => `const m${i} = new THREE.MeshStandardMaterial({ color: "#fff" });`).join("\n");
+  const kit = (n: number) => Array.from({ length: n }, (_, i) => `const k${i} = mat.steel("#ccc");`).join("\n");
+  it("flags a page that builds most materials by hand", () => {
+    const f = kitBypass([raw(14) + kit(1)]);
+    expect(f).toMatchObject({ line: "kit" });
+    expect(f!.wrong).toMatch(/14/);
+    expect(f!.show).toMatch(/mat\./);
+  });
+  it("lets a page that mostly uses the kit through, and counts across files", () => {
+    expect(kitBypass([kit(10) + raw(3)])).toBeNull();
+    expect(kitBypass([raw(4), raw(4) + kit(1)])).toMatchObject({ line: "kit" });
+  });
+  it("ignores a page with only a few hand-made materials", () => {
+    expect(kitBypass([raw(5)])).toBeNull();
+    expect(kitBypass([])).toBeNull();
+  });
+  it("does not count the kit's own file or comments", () => {
+    expect(kitBypass(["// new THREE.MeshStandardMaterial( is not allowed\n" + kit(3)])).toBeNull();
   });
 });

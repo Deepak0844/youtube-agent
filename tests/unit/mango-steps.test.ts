@@ -492,6 +492,39 @@ describe("the director check", () => {
     expect(w.runs.find((r) => r.step === "review")!.prompt).toMatch(/close cartoon face/);
     expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
   });
+  it("sends an Anything in 3D page back once when it bypasses the kit, even if the pictures look fine", async () => {
+    const bypass = { line: "kit", wrong: "14 hand-made materials", show: "use mat.*" };
+    let calls = 0;
+    const w = world({ ai: (r) => (r.step === "review" ? says("[]") : undefined) });
+    w.deps.reviewSheet = async () => true;
+    w.deps.kitBypass = async () => (++calls === 1 ? bypass : null);
+    const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look", "review"]);
+    expect(w.runs[3]!.prompt).toContain("14 hand-made materials");
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
+  });
+  it("keeps the kit finding when the second page still bypasses it", async () => {
+    const bypass = { line: "kit", wrong: "still hand-made", show: "use mat.*" };
+    const w = world({ ai: (r) => (r.step === "review" ? says("[]") : undefined) });
+    w.deps.reviewSheet = async () => true;
+    w.deps.kitBypass = async () => bypass;
+    const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [bypass] });
+  });
+  it("never runs the kit check for Cartoon world", async () => {
+    let calls = 0;
+    const w = world({ ai: (r) => (r.step === "review" ? says("[]") : undefined) });
+    w.deps.reviewSheet = async () => true;
+    w.deps.kitBypass = async () => { calls++; return { line: "kit", wrong: "x", show: "y" }; };
+    const s = newFilmState(cartoon, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    expect(calls).toBe(0);
+  });
   it("skips the check for Anything in 3D when no reviewer is wired, and still waits for the owner", async () => {
     const w = world();
     const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });

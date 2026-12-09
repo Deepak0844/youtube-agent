@@ -57,3 +57,14 @@ describe("the starter page and the guide", () => {
     expect(guide()).toContain("One idea per picture");
   });
 });
+
+describe("the guide and kit after the airplane test", () => {
+  it("guide_forbids_hand_made_materials_and_flat_clouds", () => {
+    const g = readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+    expect(g).toContain("Build every material with `mat.*`");
+    expect(g).toContain("Never draw your own flat clouds");
+  });
+  it("stage_shows_the_real_sky_by_default", () => {
+    expect(readFileSync(path.join(KIT, "real.js"), "utf8")).toMatch(/export async function stage\(\{ bg = "sky"/);
+  });
+});

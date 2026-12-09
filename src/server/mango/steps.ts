@@ -52,6 +52,8 @@ export interface FilmDeps {
   render(): Promise<{ finalPath: string; failures: string[]; warnings?: string[] }>;
   /** Draws the director check's pictures (all lines, or only these); false when they cannot be made. */
   reviewSheet?(durations: Record<string, number>, only?: string[]): Promise<boolean>;
+  /** Anything in 3D only: a free look at the page's own text for a page that bypasses the kit. */
+  kitBypass?(): Promise<Finding | null>;
   save(state: FilmState): Promise<void>;
   now(): number;
   newId(): string;
@@ -236,8 +238,10 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (s.review?.stage === "rechecking") return done(true, s.review.open);
     if (!s.review) {
       await at("checking", []);
-      const found = await judge();
-      if (!found?.length) return done(found !== null, []);
+      const bypass = isOpen3d(s.brief.style) && deps.kitBypass ? await deps.kitBypass() : null;
+      const looked = await judge();
+      const found = [...(bypass ? [bypass] : []), ...(looked ?? [])];
+      if (!found.length) return done(looked !== null, []);
       await at("redraw", found);
     }
     const found = s.review!.open;
@@ -245,8 +249,10 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     await ai(step, redrawPrompt(found), { optional: true });
     if (s.rows.length === before) return done(true, found); // no room for the redraw: the faults are shown instead
     await at("rechecking", found);
-    const left = await judge([...new Set(found.map((f) => f.line))]);
-    await done(true, left ?? found);
+    const lines = [...new Set(found.filter((f) => f.line !== "kit").map((f) => f.line))];
+    const left = await judge(lines.length ? lines : undefined); // a kit-only redraw rewrote the page: look at every picture once
+    const again = found.some((f) => f.line === "kit") && deps.kitBypass ? await deps.kitBypass() : null;
+    await done(true, [...(again ? [again] : []), ...(left ?? found.filter((f) => f.line !== "kit"))]);
   };
   const finish = async (step: FilmState["done"][number]) => {
     s.done.push(step);

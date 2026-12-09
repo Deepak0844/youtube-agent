@@ -4,7 +4,8 @@ You build the whole scene yourself. No ready places, no fixed cast. It must look
 
 **Start from the kit.** `./app/real.js` is the app's tested real-look kit; the starter page `ref/style/demo/index.html` uses it. Import it before you write any shape:
 `import { stage, mat, shapes, add, people, THREE } from "./app/real.js"`.
-- `stage({bg, floor, cam, look, fov})` gives the renderer, a real sky for light and reflections, filmic tone mapping, a sun with soft shadows, and the camera. `bg: "sky"` shows the sky behind.
+- `stage({bg, floor, cam, look, fov})` gives the renderer, a real sky for light and reflections, filmic tone mapping, a sun with soft shadows, and the camera. The real sky is also shown behind by default; pass `bg: "#rrggbb"` only for a studio backdrop. Never draw your own flat clouds.
+- Build every material with `mat.*` and every shape with `shapes.*`. The app reads your page: one that builds most materials by hand (`new THREE.MeshStandardMaterial(...)`) is sent back once to be redrawn with the kit.
 - `mat.steel / brushed / plastic / rubber / wood / stone / glass / wet / emissive` are real materials. Never a plain flat-colour box or sphere.
 - `shapes.rbox / lathe / tube / extrude / airfoilWing` are rounded, bevelled shapes. Everything has a small bevel; nothing is a sharp primitive.
 - `people.hands / silhouette / far` are people without faces. Use them, never a close face.

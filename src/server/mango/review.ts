@@ -28,6 +28,24 @@ export function parseFindings(text: string | null | undefined): Finding[] | null
   }
 }
 
+const RAW_MATERIAL = /new\s+THREE\.Mesh(?:Standard|Physical|Basic|Lambert|Phong|Toon)Material\s*\(/g;
+const KIT_MATERIAL = /\bmat\.(?:steel|brushed|plastic|rubber|wood|stone|glass|wet|emissive)\s*\(/g;
+const withoutComments = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+/** An Anything in 3D page that builds most of its materials by hand instead of with the kit (./app/real.js). A free check
+ *  on the page's own text, never a failed film: it becomes one finding for the redraw. */
+export function kitBypass(sources: string[]): Finding | null {
+  const text = sources.map(withoutComments).join("\n");
+  const raw = text.match(RAW_MATERIAL)?.length ?? 0;
+  const kit = text.match(KIT_MATERIAL)?.length ?? 0;
+  if (raw < 6 || raw <= kit * 2) return null;
+  return {
+    line: "kit",
+    wrong: `the page builds ${raw} materials by hand and uses the kit's mat.* ${kit} times, so the pictures look like flat toy shapes`,
+    show: "make every material with mat.steel, mat.brushed, mat.plastic, mat.rubber, mat.wood, mat.stone, mat.glass, mat.wet or mat.emissive, and every shape with shapes.rbox, lathe, tube or extrude (from ./app/real.js), so surfaces are real and edges are rounded",
+  };
+}
+
 export const findingsNotes = (f: Finding[]): string => f.map((x) => `- ${x.line}: ${x.wrong}. Show: ${x.show}`).join("\n");
 
 /** The test pictures: the opening, the ending and up to four the AI picked, in story order (6 at most). */
