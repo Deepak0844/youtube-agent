@@ -5,7 +5,7 @@ import { renderJobSchema, renderPlan, imageFor, type RenderJob } from "@/server/
 const CONFIG = { timeoutS: 7200, cpus: 2, memoryMb: 3000, pids: 512 };
 const HOST = { cpus: 4, memoryMb: 8192 };
 const at = { host: HOST, imageRef: "sha256:" + "a".repeat(64), inDir: "/data/in", outDir: "/data/out" };
-const job = (animi: unknown): unknown => ({ kind: "mango-animi", animi, name: "ytstudio-render-run1-abcd1234", inDir: "videos/v1/in", outDir: "videos/v1/out", config: CONFIG });
+const job = (animi: unknown): unknown => ({ kind: "mango-animi", animi, name: "aistudio-render-run1-abcd1234", inDir: "videos/v1/in", outDir: "videos/v1/out", config: CONFIG });
 
 describe("stop-motion jobs", () => {
   const good: AnimiJob[] = [

@@ -17,8 +17,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker build -q -f infra/Dockerfile.box -t ytstudio-box:dev . >/dev/null
-docker build -q -f infra/Dockerfile.egress-proxy -t ytstudio-egress-proxy:dev . >/dev/null
+docker build -q -f infra/Dockerfile.box -t aistudio-box:dev . >/dev/null
+docker build -q -f infra/Dockerfile.egress-proxy -t aistudio-egress-proxy:dev . >/dev/null
 
 # "::" takes IPv4 and IPv6.
 node -e 'require("http").createServer((q,r)=>r.end("BOXPROOF-HOST")).listen('"$PORT"',"::")' &
@@ -28,14 +28,14 @@ LISTENER=$!
 docker network create --internal \
   -o com.docker.network.bridge.gateway_mode_ipv4=isolated -o com.docker.network.bridge.gateway_mode_ipv6=isolated \
   "$NET" >/dev/null
-docker run -d --name "$ID-gate" --network "$NET" --network-alias gate --cap-drop ALL --security-opt no-new-privileges ytstudio-egress-proxy:dev >/dev/null
+docker run -d --name "$ID-gate" --network "$NET" --network-alias gate --cap-drop ALL --security-opt no-new-privileges aistudio-egress-proxy:dev >/dev/null
 docker network connect bridge "$ID-gate"
 
 LOCK=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --user 10001:10001)
-docker run -d --name "$ID-box" --network "$NET" "${LOCK[@]}" ytstudio-box:dev >/dev/null
-docker run -d --name "$ID-control" --network bridge --add-host host.docker.internal:host-gateway "${LOCK[@]}" ytstudio-box:dev >/dev/null
+docker run -d --name "$ID-box" --network "$NET" "${LOCK[@]}" aistudio-box:dev >/dev/null
+docker run -d --name "$ID-control" --network bridge --add-host host.docker.internal:host-gateway "${LOCK[@]}" aistudio-box:dev >/dev/null
 
-docker run -d --name "$ID-hostns" --network host "${LOCK[@]}" ytstudio-box:dev python3 -m http.server "$HOSTNS_PORT" --bind 0.0.0.0 --directory /usr/share >/dev/null
+docker run -d --name "$ID-hostns" --network host "${LOCK[@]}" aistudio-box:dev python3 -m http.server "$HOSTNS_PORT" --bind 0.0.0.0 --directory /usr/share >/dev/null
 sleep 2
 
 # Targets, one "name host port" per line.

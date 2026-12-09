@@ -23,8 +23,8 @@ describe("the film box on real Docker", () => {
 
   beforeAll(async () => {
     await assertDockerUp();
-    await dockerOk(["build", "-q", "-f", "infra/Dockerfile.box", "-t", "ytstudio-box:dev", "."], 600_000);
-    await dockerOk(["build", "-q", "-f", "infra/Dockerfile.egress-proxy", "-t", "ytstudio-egress-proxy:dev", "."], 600_000);
+    await dockerOk(["build", "-q", "-f", "infra/Dockerfile.box", "-t", "aistudio-box:dev", "."], 600_000);
+    await dockerOk(["build", "-q", "-f", "infra/Dockerfile.egress-proxy", "-t", "aistudio-egress-proxy:dev", "."], 600_000);
     await new Promise<void>((r) => host.listen(0, "::", r));
     port = (host.address() as net.AddressInfo).port;
     root = await realpath(await mkdtemp(path.join(tmpdir(), "boxit-")));
