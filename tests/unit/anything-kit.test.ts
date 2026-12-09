@@ -44,6 +44,9 @@ describe("the starter page and the guide", () => {
     expect(guide()).toContain("Start from the kit");
     expect(guide()).toContain("./app/real.js");
   });
+  it("guide_says_how_to_find_and_load_a_real_model", () => {
+    for (const k of ["api.polyhaven.com/assets?t=models", "/files/<id>", "GLTFLoader", "assets.json", "box_get"]) expect(guide(), k).toContain(k);
+  });
   it("guide_has_the_people_organic_and_simplify_rules", () => {
     expect(guide()).toContain("never a close face");
     expect(guide()).toContain("Never a hand-built full body");

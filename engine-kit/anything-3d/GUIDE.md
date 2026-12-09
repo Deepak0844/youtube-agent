@@ -23,6 +23,14 @@ You build the whole scene yourself. No ready places, no fixed cast. It must look
 - Animals, plants, organs and other soft natural forms: use a library model or a CC0 download when one exists. If none, show a cut-away, a cross-section or a close detail (scales, a vessel wall). Never a hand-built full body made of spheres.
 - If a real thing is missing and cannot be found, simplify it to a clean version in real materials and keep the story clear.
 
+## Finding a real model (Poly Haven, CC0, tried and working)
+A real scanned model looks real; a hand-built one looks like a toy. In the box:
+1. Search: `curl -s https://api.polyhaven.com/assets?t=models` is a JSON map of id to {name, tags, categories}. Pick an id whose name or tags fit (animals are under category `creature`; there are also heads, shells, food and props).
+2. Files: `curl -s https://api.polyhaven.com/files/<id>`; read `["gltf"]["1k"]["gltf"]`: its `url` is the .gltf and its `include` map lists the .bin and texture files, each with a `url` and the relative path to save it under. Download them all, keeping those relative paths, only from `https://dl.polyhaven.org/`.
+3. Bring them in: `box_get` each file into `film/assets/<id>/` (the .gltf, the .bin and the `textures/` files together). List the model in `film/assets.json` with license "CC0", the Poly Haven url and author.
+4. Load it: `import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"`, `await new GLTFLoader().loadAsync("./assets/<id>/<id>_1k.gltf")`. Scale it to the height you want, stand it on the ground (move it by the bottom of its bounding box), set `castShadow` and `receiveShadow` on its meshes, and light it with the kit's `stage`.
+If no model fits the topic, do not build one from spheres: use the cut-away or close-detail rule above.
+
 Look rules, from real films that looked flat or cluttered:
 
 - Everyone and everything must read at a glance, for a general audience, in one second. Never a one-colour blob.
