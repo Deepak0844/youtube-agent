@@ -35,7 +35,7 @@ async function Owned() {
           Keep-marked and series-pinned files are never removed. Limit changes are audited.
         </p>
         <p role="note" className="mb-5 rounded-card bg-pill-warning-bg p-3 text-small text-pill-warning-ink">
-          Automatic library deletion is paused; only finished upload working files are cleaned up.
+          Unused library deletion is not scheduled yet; only finished upload working files are cleaned up.
         </p>
         <AssetSettingsForm view={view} />
       </section>

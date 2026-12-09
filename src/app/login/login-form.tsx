@@ -33,12 +33,12 @@ export function LoginForm({ next }: { next: string }) {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="min-h-11 pr-11"
+            className="min-h-11 sm:min-h-11 pr-11"
           />
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
-            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-label={showPassword ? "Hide secret" : "Show secret"}
             className={`absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-control text-muted hover:text-text ${focusRing}`}
           >
             {showPassword ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
@@ -53,7 +53,7 @@ export function LoginForm({ next }: { next: string }) {
           {state.error}
         </p>
       ) : null}
-      <Button type="submit" loading={pending} className="min-h-11 w-full">
+      <Button type="submit" loading={pending} className="min-h-11 sm:min-h-11 w-full">
         Sign in
       </Button>
       <p className="m-0 text-center text-small text-faint">2FA verification code supported when required.</p>

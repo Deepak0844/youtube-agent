@@ -56,7 +56,7 @@ export function CommandMenu() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Search or jump to"
-        className={cn("flex size-10 items-center justify-center rounded-control border border-border bg-surface text-muted hover:text-text lg:hidden", fade, focusRing)}
+        className={cn("flex size-9 shrink-0 items-center justify-center rounded-control border border-border bg-surface text-muted hover:text-text lg:hidden", fade, focusRing)}
       >
         <Search size={15} aria-hidden />
       </button>

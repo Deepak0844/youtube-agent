@@ -33,8 +33,10 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub?: string
   return (
     <div className="flex min-w-0 flex-col gap-1 bg-surface p-pad">
       <dt className="text-small text-muted">{label}</dt>
-      <dd className="m-0 text-kpi font-semibold leading-none tracking-tight tabular-nums">{value}</dd>
-      {sub ? <span className="text-small tabular-nums text-faint">{sub}</span> : null}
+      <dd className="m-0 flex flex-col gap-1">
+        <span className="text-kpi font-semibold leading-none tracking-tight tabular-nums">{value}</span>
+        {sub ? <span className="text-small tabular-nums text-faint">{sub}</span> : null}
+      </dd>
     </div>
   );
 }

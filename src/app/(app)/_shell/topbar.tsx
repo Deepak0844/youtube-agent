@@ -48,10 +48,10 @@ async function SpendToday() {
 
 export function TopBar() {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-4 border-b border-border px-4 md:h-12 md:px-gutter">
-      <Link href="/" aria-label="AI Studio, home" className={cn("flex items-center gap-2 rounded-control text-text md:hidden", focusRing)}>
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 md:h-12 md:gap-4 md:px-gutter">
+      <Link href="/" aria-label="AI Studio, home" className={cn("flex shrink-0 items-center gap-2 rounded-control text-text md:hidden", focusRing)}>
         <Mark />
-        <span className="text-section font-semibold tracking-tight">AI Studio</span>
+        <span className="hidden text-section font-semibold tracking-tight sm:inline">AI Studio</span>
       </Link>
 
       <div className="hidden min-w-0 md:block">
@@ -60,9 +60,9 @@ export function TopBar() {
         </Suspense>
       </div>
 
-      <div className="ml-auto flex items-center gap-2 md:gap-3">
+      <div className="ml-auto flex min-w-0 items-center gap-1.5 md:gap-3">
         <CommandMenu />
-        <p className="flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-small whitespace-nowrap text-muted">
+        <p className="flex min-w-0 items-center gap-1.5 rounded-full border border-border px-2 py-1 text-small whitespace-nowrap text-muted md:px-2.5">
           <Wallet size={13} aria-hidden className="shrink-0" />
           <Suspense fallback="$– of $– today">
             <SpendToday />
