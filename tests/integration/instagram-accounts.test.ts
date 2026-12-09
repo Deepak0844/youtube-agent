@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { generateMasterKey, makeKeyring } from "@/server/core/vault-crypto";
-import { accountToken, completeMetaConnect, disconnectAccount, listAccounts, startMetaConnect } from "@/server/db/instagram-accounts";
+import { accountToken, completeMetaConnect, confirmAccount, disconnectAccount, listAccounts, startMetaConnect } from "@/server/db/instagram-accounts";
 import { saveMetaApp } from "@/server/db/meta-app";
 import type { MetaHttp } from "@/server/net/meta-http";
 import { withTestDb, type TestDb } from "../support/db";
@@ -51,7 +51,7 @@ describe("connecting Instagram accounts", () => {
   it("Facebook login stores one account per linked Page, with the Page token in the vault", async () => {
     expect(await connect("facebook", fakeMeta().http)).toEqual({ ok: true, added: ["abc"] });
     const [a] = await listAccounts(db.pool);
-    expect(a).toMatchObject({ username: "abc", way: "facebook", status: "ok" });
+    expect(a).toMatchObject({ username: "abc", way: "facebook", status: "unconfirmed" });
     expect(await accountToken(db.pool, ring, a!.id)).toBe("PAGE-TOKEN-1");
     const row = JSON.stringify((await db.ownerPool.query("select * from instagram_accounts")).rows);
     expect(row).not.toContain("PAGE-TOKEN-1");
@@ -62,6 +62,14 @@ describe("connecting Instagram accounts", () => {
     expect(a).toMatchObject({ username: "xyz", way: "instagram" });
     expect(Math.round((a!.expiresAt.getTime() - Date.now()) / 86_400_000)).toBe(60);
     expect(await accountToken(db.pool, ring, a!.id)).toBe("IG-LONG");
+  });
+  it("a Facebook-found account is posted to only after the owner confirms it, and a reconnect keeps it confirmed", async () => {
+    await connect("facebook", fakeMeta().http);
+    const [a] = await listAccounts(db.pool);
+    expect(await confirmAccount(db.pool, a!.id)).toBe(true);
+    expect(await confirmAccount(db.pool, a!.id)).toBe(false);
+    await connect("facebook", fakeMeta().http);
+    expect((await listAccounts(db.pool))[0]).toMatchObject({ status: "ok" });
   });
   it("connecting the same account again updates it without a duplicate", async () => {
     await connect("facebook", fakeMeta().http);
@@ -90,7 +98,7 @@ describe("connecting Instagram accounts", () => {
   it("disconnecting removes the key and cancels waiting posts; audit rows hold no token", async () => {
     await connect("facebook", fakeMeta().http);
     const [a] = await listAccounts(db.pool);
-    const v = (await db.pool.query("insert into videos (format, kind, language, topic) values ('short','ai','en','t') returning id")).rows[0].id;
+    const v = (await db.pool.query("insert into videos (format, kind, language, topic) values ('short','mango','en','t') returning id")).rows[0].id;
     await db.pool.query("insert into instagram_posts (video_id, account_id, due_at, kind, state, file_sha256, caption) values ($1,$2,now() + interval '1 day','scheduled','scheduled','s','c')", [v, a!.id]);
     await disconnectAccount(db.pool, a!.id);
     expect(await listAccounts(db.pool)).toHaveLength(0);

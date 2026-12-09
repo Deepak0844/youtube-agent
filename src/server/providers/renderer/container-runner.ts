@@ -7,9 +7,9 @@ import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import { progressOf } from "@/server/mango/jobs";
 import type { ChildResult, ChildSpec } from "@/server/render/child";
-import { JOB_LABEL, daemonLimits, RENDER_IMAGE, type HostLimits } from "@/server/render/runner";
-import { imageFor, mountable, NAME_PREFIX, parseRenderContainers, RENDER_NAME, renderLimits, renderPlan, WORKER_LABEL, type RenderJob, type RenderRequest } from "@/server/render/render-job";
-import { parseProgress, realDir, resolveRenderImage, runRenderContainer } from "./run-container";
+import { JOB_LABEL, daemonLimits, type HostLimits } from "@/server/render/runner";
+import { imageFor, mountable, NAME_PREFIX, parseRenderContainers, RENDER_NAME, renderLimits, renderPlan, WORKER_LABEL, type RenderJob, type RenderKind, type RenderRequest } from "@/server/render/render-job";
+import { parseProgress, resolveRenderImage, runRenderContainer } from "./run-container";
 
 // The one way the worker runs a render. A renderer describes a job (render-job.ts); a ContainerRunner runs it. Two adapters:
 //  - dockerRunner: the worker calls docker itself (native Mac setup, and compose before the render service);
@@ -44,13 +44,11 @@ const dockerEnv = () => ({ PATH: process.env.PATH ?? "/usr/bin:/bin" }) as unkno
 
 export interface DockerRunnerDeps {
   runChild(spec: ChildSpec): Promise<ChildResult>;
-  /** Dev override: a working copy of remotion/kit mounted read-only over the one baked into the image. */
-  kitDir?: string;
   /** Host-side path of a folder under the storage root (a worker in a container without the render service). Default: as is. */
   hostPath?: (p: string) => string;
   hostLimits?: () => Promise<HostLimits>;
-  /** The image to run: its sha256 id when resolved at boot (pinned), else the tag. Default: the tag, unpinned. */
-  image?: () => Promise<{ ref: string; pinned: boolean }>;
+  /** The image of a kind: its sha256 id when docker can say it (pinned), else the tag. Default: `docker image inspect` of the kind's image. */
+  image?: (kind: RenderKind) => Promise<{ ref: string; pinned: boolean }>;
   sweepDelayMs?: number;
   /** The docker CLI for info/list/remove. Default: `docker` with only PATH in its environment. */
   exec?: (args: string[]) => Promise<string>;
@@ -58,23 +56,22 @@ export interface DockerRunnerDeps {
 
 export function createDockerRunner(deps: DockerRunnerDeps): ContainerRunner {
   const exec = deps.exec ?? (async (args: string[]) => (await execDocker("docker", args, { env: dockerEnv(), timeout: 30_000 })).stdout);
-  const image = () => (deps.image ? deps.image() : Promise.resolve({ ref: RENDER_IMAGE, pinned: false }));
+  const image = deps.image ?? ((kind: RenderKind) => resolveRenderImage(imageFor(kind, process.env)));
   return {
     async run(ctx, job) {
       const inDir = mountable(job.inDir);
       const outDir = mountable(job.outDir);
-      if (deps.kitDir !== undefined) await realDir(mountable(deps.kitDir), "kit"); // dev override only
       const host = await (deps.hostLimits ?? daemonLimits)();
-      const img = job.kind === "thumbnail" ? await image() : await resolveRenderImage(imageFor(job.kind, process.env)); // film jobs have their own image
+      const img = await image(job.kind);
       if (!img.pinned) ctx.log(`render: image not pinned (could not resolve its id); running the tag ${img.ref}`);
-      const plan = renderPlan(job, { host, imageRef: img.ref, inDir, outDir, ...(deps.kitDir !== undefined && { kitDir: deps.kitDir }), ...(deps.hostPath && { hostPath: deps.hostPath }) });
+      const plan = renderPlan(job, { host, imageRef: img.ref, inDir, outDir, ...(deps.hostPath && { hostPath: deps.hostPath }) });
       const { r, tail } = await runRenderContainer(deps, ctx, { name: job.name, args: plan.args, timeoutMs: plan.timeoutMs, maxOutputBytes: plan.maxOutputBytes });
       return { r: { code: r.code, signal: r.signal, timedOut: r.timedOut, truncated: r.truncated, aborted: r.aborted }, tail, image: img.ref };
     },
 
     async info() {
       const dockerVersion = await exec(["info", "--format", "{{.ServerVersion}}"]).then((o) => o.trim() || null, () => null);
-      return { host: await (deps.hostLimits ?? daemonLimits)(), image: await image(), dockerVersion };
+      return { host: await (deps.hostLimits ?? daemonLimits)(), image: await image("mango-render"), dockerVersion };
     },
 
     async list() {

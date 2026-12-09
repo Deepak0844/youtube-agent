@@ -47,7 +47,7 @@ export type Size = "1080x1920" | "1920x1080";
 const FAKE = path.resolve("tests/fixtures/fake-film-claude.mjs");
 export const LINES = [{ id: "n01", text: "No flame here at all." }, { id: "n02", text: "The waves heat the water inside." }];
 export const PLAN = { write: { "film/FACTS.md": "- Waves heat water | sourced | https://a.example/x | a maker says so", "film/TREATMENT.md": "# Treatment", "film/lines.json": JSON.stringify(LINES) } };
-export const BUILD = { write: { "film/index.html": "<p>film</p>", "film/mix.py": "x", "film/cues.json": JSON.stringify([{ t0: 0, t1: 3, text: "No flame here at all." }]), "film/CREDITS": "drawn in code" } };
+export const BUILD = { write: { "film/index.html": "<p>film</p>", "film/mix.py": "x", "film/cues.json": JSON.stringify(LINES.map((l, i) => ({ t0: i * 3, t1: i * 3 + 3, text: l.text }))), "film/CREDITS": "drawn in code" } };
 
 export let db: TestDb;
 export let root: string;

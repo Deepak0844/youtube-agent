@@ -10,22 +10,39 @@ import { copyRegular } from "@/server/storage/regular-file";
 
 const TYPES = new Set([".html", ".js", ".json", ".css", ".py", ".md", ".txt", ".woff2", ".jpg", ".png", ".wav"]);
 const NAMED = new Set(["CREDITS"]);
-const APP_MADE = new Set(["voice", "fonts", "stills", "out", "video.mp4", "events.json", "captions3d", "frames3d", "texts3d.json", "words3d.json", "objects3d", "kept3d", "world3d"]);
+const APP_MADE = new Set(["voice", "fonts", "stills", "out", "video.mp4", "events.json", "captions3d", "frames3d", "texts3d.json", "words3d.json", "warp.json", "objects3d", "kept3d", "world3d"]);
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const MAX_DEPTH = 4;
 const LIMITS = { maxFiles: 300, maxBytes: 200 * 1024 * 1024 };
+
+/** What a free-form 3D film may bring in from the internet, beside the usual types. */
+export const ASSET_TYPES: readonly string[] = [".glb", ".gltf", ".bin", ".hdr", ".ktx2", ".wasm", ".jpg", ".png", ".woff2"];
+export const MAX_ASSET_BYTES = 50 * 1024 * 1024;
+export const MAX_ASSETS_BYTES = 150 * 1024 * 1024;
+
+export interface SyncOptions {
+  maxFiles?: number;
+  maxBytes?: number;
+  maxFileBytes?: number;
+  /** Allowed beside the usual types. */
+  types?: readonly string[];
+  /** Made by the app beside the usual ones (top level of film/). */
+  appMade?: readonly string[];
+}
+export const ANYTHING_SYNC: SyncOptions = { types: ASSET_TYPES, maxFileBytes: MAX_ASSET_BYTES, appMade: ["app", "words.json"] };
+type Max = typeof LIMITS & SyncOptions;
 /** The files of the last sync, kept in the film folder so a later one can remove what the AI took away. */
 const LIST = ".synced.json";
 
 const refuse = (why: string) => new KnownFailure(`The film folder was not copied: ${why}.`);
 
-async function listed(root: string, rel: string, depth: number, out: Array<{ rel: string; bytes: number }>, max: typeof LIMITS): Promise<void> {
+async function listed(root: string, rel: string, depth: number, out: Array<{ rel: string; bytes: number }>, max: Max): Promise<void> {
   for (const e of await readdir(path.join(root, rel), { withFileTypes: true })) {
     const r = rel ? `${rel}/${e.name}` : e.name;
     if (e.isSymbolicLink()) throw refuse(`${r} is a link`);
     if (!SEGMENT.test(e.name)) throw refuse(`${r} has a name that is not allowed (letters, digits, . _ - only)`);
     // Whatever the capitals: on a Mac disk "Kept3d" and "kept3d" are one folder.
-    if (!rel && APP_MADE.has(e.name.toLowerCase())) throw refuse(`${r} is made by the app; leave it out of film/`);
+    if (!rel && (APP_MADE.has(e.name.toLowerCase()) || max.appMade?.includes(e.name.toLowerCase()))) throw refuse(`${r} is made by the app; leave it out of film/`);
     // On a Mac disk OBJ_crane.py is found as obj_crane.py: only the exact spelling is checked and approved.
     if (!rel && /^obj_.*\.py$/i.test(e.name) && !(e.name.startsWith("obj_") && e.name.endsWith(".py") && OBJECT_NAME.test(e.name.slice(4, -3)))) throw refuse(`${r} is not a good object file name (obj_<name>.py: small letters, numbers and hyphens)`);
     if (e.isDirectory()) {
@@ -34,14 +51,17 @@ async function listed(root: string, rel: string, depth: number, out: Array<{ rel
       continue;
     }
     if (!e.isFile()) throw refuse(`${r} is not a plain file`);
-    if (!NAMED.has(e.name) && !TYPES.has(path.extname(e.name).toLowerCase())) throw refuse(`${r} has a file type that is not allowed`);
-    out.push({ rel: r, bytes: (await lstat(path.join(root, r))).size });
+    const type = path.extname(e.name).toLowerCase();
+    if (!NAMED.has(e.name) && !TYPES.has(type) && !max.types?.includes(type)) throw refuse(`${r} has a file type that is not allowed`);
+    const size = (await lstat(path.join(root, r))).size;
+    if (max.maxFileBytes !== undefined && size > max.maxFileBytes) throw refuse(`${r} is too big (over ${Math.round(max.maxFileBytes / 1024 / 1024)} MB)`);
+    out.push({ rel: r, bytes: size });
     if (out.length > max.maxFiles) throw refuse(`more than ${max.maxFiles} files`);
   }
 }
 
-export async function syncFilm(workDir: string, filmDir: string, limits: Partial<typeof LIMITS> = {}): Promise<{ files: number; bytes: number }> {
-  const max = { ...LIMITS, ...limits };
+export async function syncFilm(workDir: string, filmDir: string, options: SyncOptions = {}): Promise<{ files: number; bytes: number }> {
+  const max: Max = { ...LIMITS, ...options };
   const from = path.join(workDir, "film");
   if (!(await lstat(from).catch(() => null))?.isDirectory()) throw refuse("there is no film folder (write the film under film/)");
   const files: Array<{ rel: string; bytes: number }> = [];

@@ -17,7 +17,7 @@ import { classifyAddress } from "@/server/core/net-policy";
  * fetchPage (model-influenced URLs) still goes through safeFetch in indirect mode and still cannot reach SearXNG.
  */
 
-export interface SearxResult { title: string; url: string; content: string }
+export interface SearxResult { title: string; url: string; content: string; publishedDate?: string }
 export type SearxFetch = (url: string, init: { method: "GET"; redirect: "error"; signal: AbortSignal; headers: Record<string, string> }, pinned: string[]) => Promise<Response>;
 export interface SearxOptions {
   fetchImpl?: SearxFetch;
@@ -25,6 +25,9 @@ export interface SearxOptions {
   timeoutMs?: number;
   maxBytes?: number;
   signal?: AbortSignal;
+  categories?: "news";
+  timeRange?: "week" | "month";
+  safe?: boolean;
 }
 
 const ALLOWED = new Set(["loopback", "private", "docker"]);
@@ -86,6 +89,9 @@ export async function searxSearch(searxUrl: string, query: string, opts: SearxOp
   const u = new URL("/search", base.origin);
   u.searchParams.set("q", query);
   u.searchParams.set("format", "json");
+  if (opts.categories) u.searchParams.set("categories", opts.categories);
+  if (opts.timeRange) u.searchParams.set("time_range", opts.timeRange);
+  if (opts.safe) u.searchParams.set("safesearch", "2");
 
   const timeout = AbortSignal.timeout(opts.timeoutMs ?? 10_000);
   const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
@@ -101,7 +107,7 @@ export async function searxSearch(searxUrl: string, query: string, opts: SearxOp
   for (const r of list as Array<Record<string, unknown> | null>) {
     if (out.length >= MAX_RESULTS) break;
     if (!r || typeof r.url !== "string" || r.url.length > 2000) continue;
-    out.push({ title: cap(r.title, 200), url: r.url, content: cap(r.content, 500) });
+    out.push({ title: cap(r.title, 200), url: r.url, content: cap(r.content, 500), ...(typeof r.publishedDate === "string" ? { publishedDate: r.publishedDate.slice(0, 40) } : {}) });
   }
   return out;
 }

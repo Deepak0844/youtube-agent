@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwner } from "@/lib/auth/require-owner";
-import { disconnectAccount, startMetaConnect } from "@/server/db/instagram-accounts";
+import { confirmAccount, disconnectAccount, startMetaConnect } from "@/server/db/instagram-accounts";
 import { loadKeyring } from "@/server/db/master-key";
 import { saveMetaApp } from "@/server/db/meta-app";
 import { getPool } from "@/server/db/pool";
@@ -49,5 +49,12 @@ export async function disconnectInstagramAction(form: FormData): Promise<void> {
   await requireOwner();
   const id = form.get("id");
   if (typeof id === "string" && UUID_RE.test(id)) await disconnectAccount(getPool(), id);
+  refresh();
+}
+
+export async function confirmInstagramAction(form: FormData): Promise<void> {
+  await requireOwner();
+  const id = form.get("id");
+  if (typeof id === "string" && UUID_RE.test(id)) await confirmAccount(getPool(), id);
   refresh();
 }

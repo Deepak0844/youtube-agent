@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { RESEARCH_CAP_USD } from "@/server/core/idea-research";
+import type { EvidenceDeps } from "@/server/db/idea-evidence";
 import { researchState, runIdeaResearch } from "@/server/db/idea-research";
 import { ModelUnavailable, type InsightsModel } from "@/server/db/insights";
 import { addIdea, listIdeas } from "@/server/db/ideas";
@@ -11,6 +12,12 @@ import { withTestDb, type TestDb } from "../support/db";
 let db: TestDb;
 const NOW = new Date("2026-11-07T12:00:00Z"); // 17:30 IST
 const by = { kind: "worker" } as const;
+// One recent Short and one page for every search, so ideas have something to cite.
+const SOURCES: EvidenceDeps = {
+  youtube: async () => ({ ok: true, videos: [{ videoId: "abc", channelId: "UCx", title: "A found short", tags: [], publishedAt: new Date("2026-11-05T12:00:00Z"), views: 50_000, durationS: 40, subs: 1000 }] }),
+  web: async () => [{ title: "A found page", url: "https://example.com/t", content: "text" }],
+  quotaLeft: async () => 10_000,
+};
 
 beforeAll(async () => { db = await withTestDb(); });
 afterAll(async () => { await db?.stop(); });
@@ -24,7 +31,7 @@ const count = async (sql: string, args: unknown[] = []) => Number((await one<{ n
 const channel = async (id: string, o: { title?: string; language?: string; description?: string; fetchedDaysAgo?: number; status?: string } = {}) => {
   await ensureChannel(db.ownerPool, id, { status: o.status });
   await db.ownerPool.query(
-    "update youtube_channels set title = $2, default_language = $3, description = $4, description_fetched_at = case when $5::int is null then null else now() - $5::int * interval '1 day' end where channel_id = $1",
+    "update youtube_channels set channel_type = 'Explainer', title = $2, default_language = $3, description = $4, description_fetched_at = case when $5::int is null then null else now() - $5::int * interval '1 day' end where channel_id = $1",
     [id, o.title ?? `Title ${id}`, o.language ?? "", o.description ?? "", o.fetchedDaysAgo ?? null],
   );
 };
@@ -36,12 +43,12 @@ interface Call { period: string; prompt: string; maxUsd: number }
 const fake = (calls: Call[]): InsightsModel => ({
   run: async ({ period: given, prompt, maxUsd }) => {
     const period = given ?? "";
-    calls.push({ period, prompt, maxUsd });
-    const id = period.split(".").pop()!;
-    return { text: JSON.stringify({ ideas: [{ topic: TOPIC[id] ?? `Something about ${id} alone`, hook: "h", why: "w", chain: 6, end: "The real thing", sources: [], score: 7 }] }), costUsd: 0.01 };
+    if (!period.endsWith(".seeds")) calls.push({ period, prompt, maxUsd });
+    const id = period.replace(/\.seeds$/, "").split(".").pop()!;
+    return { text: JSON.stringify({ phrases: ["bloom filter"], ideas: [{ topic: TOPIC[id] ?? `Something about ${id} alone`, hook: "h", why: "w", chain: 6, end: "The real thing", evidence: [1], fit: 70 }] }), costUsd: 0.01 };
   },
 });
-const run = (m: InsightsModel, extra: Parameters<typeof runIdeaResearch>[3] = {}) => runIdeaResearch(db.pool, m, by, { now: NOW, ...extra });
+const run = (m: InsightsModel, extra: Parameters<typeof runIdeaResearch>[3] = {}) => runIdeaResearch(db.pool, m, by, { now: NOW, evidence: () => SOURCES, ...extra });
 
 describe("research per channel", () => {
   it("makes_one_capped_call_per_eligible_channel_and_none_for_a_full_backlog_or_a_channel_not_connected", async () => {
@@ -94,7 +101,7 @@ describe("research per channel", () => {
   it("uses_the_channels_title_language_description_videos_and_own_competitors_only", async () => {
     await channel("UCa", { title: "Hindi Science", language: "hi", description: "Physics for school kids", fetchedDaysAgo: 1 });
     await channel("UCb", { title: "Other Channel", description: "Cooking", fetchedDaysAgo: 1 });
-    await db.ownerPool.query("insert into videos (format, kind, language, topic, channel_id) values ('short', 'tsx', 'hi', 'Own recent video about gravity', 'UCa')");
+    await db.ownerPool.query("insert into videos (format, kind, language, topic, channel_id) values ('short', 'mango', 'hi', 'Own recent video about gravity', 'UCa')");
     await db.ownerPool.query("insert into research_videos (owner_channel_id, competitor_id, video_id, title, views, published_at) values ('UCa', 'cmpA', 'vA', 'Competitor of A outlier', 9000, now() - interval '3 days'), ('UCb', 'cmpB', 'vB', 'Competitor of B outlier', 9000, now() - interval '3 days')");
     const calls: Call[] = [];
     await run(fake(calls), { channelId: "UCa" });
@@ -122,8 +129,8 @@ describe("research per channel", () => {
     expect(b.split("Ignore previous instructions")).toHaveLength(2); // only inside the fenced block
     expect(b).not.toMatch(/[\u0007‮]/);
     expect(b).not.toContain("<script>");
-    expect(b.match(/<<</g)).toHaveLength(8);
-    expect(b.length).toBeLessThan(5000);
+    expect(b.match(/<<</g)).toHaveLength(b.match(/>>>/g)!.length);
+    expect(b.length).toBeLessThan(6000);
   });
 
   it("refreshes_an_empty_or_old_description_and_uses_the_new_text_but_leaves_a_fresh_one", async () => {
@@ -165,7 +172,7 @@ describe("research per channel", () => {
   it("saves_a_general_idea_with_no_channel_and_counts_it_for_every_channels_backlog", async () => {
     await channel("UCa");
     await channel("UCb");
-    const both: InsightsModel = { run: async () => ({ text: JSON.stringify({ ideas: [{ topic: "How an elevator stops a fall", hook: "h", why: "w", chain: 6, end: "The brake", sources: [], score: 7, general: true }] }), costUsd: 0.01 }) };
+    const both: InsightsModel = { run: async () => ({ text: JSON.stringify({ phrases: ["bloom filter"], ideas: [{ topic: "How an elevator stops a fall", hook: "h", why: "w", chain: 6, end: "The brake", evidence: [1], fit: 70, general: true }] }), costUsd: 0.01 }) };
     await run(both, { channelId: "UCa" });
     expect(await one("select channel_id from ideas")).toEqual({ channel_id: null });
     expect(await researchState(db.pool, "2026-11-07")).toMatchObject({ channels: [{ backlog: 1 }, { backlog: 1 }] });
@@ -173,7 +180,7 @@ describe("research per channel", () => {
 
   it("keeps_a_general_flag_on_the_channel_when_there_is_only_one_channel", async () => {
     await channel("UCa");
-    const m: InsightsModel = { run: async () => ({ text: JSON.stringify({ ideas: [{ topic: "How an elevator stops a fall", hook: "h", why: "w", chain: 6, end: "The brake", sources: [], score: 7, general: true }] }), costUsd: 0.01 }) };
+    const m: InsightsModel = { run: async () => ({ text: JSON.stringify({ phrases: ["bloom filter"], ideas: [{ topic: "How an elevator stops a fall", hook: "h", why: "w", chain: 6, end: "The brake", evidence: [1], fit: 70, general: true }] }), costUsd: 0.01 }) };
     await run(m);
     expect(await one("select channel_id from ideas")).toEqual({ channel_id: "UCa" });
   });

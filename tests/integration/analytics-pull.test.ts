@@ -48,7 +48,7 @@ async function connect(f: Fake, confirm: boolean): Promise<string> {
 }
 
 async function uploadedVideo(topic = "why sky is blue"): Promise<string> {
-  const v = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic, channelId: "UCchan1" });
+  const v = await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic, channelId: "UCchan1" });
   await db.ownerPool.query(
     "insert into uploads (id, video_id, status, channel_id, youtube_id, started_at, finished_at, attempt) values (gen_random_uuid(), $1, 'uploaded', 'UCchan1', $2, now(), now(), 1)",
     [v.id, YT],
@@ -117,10 +117,12 @@ describe("analytics pull", () => {
     await pullAnalytics(db.pool, ring, f.http, BY, { now: NOW });
     const row = async () => (await db.pool.query("select start_day::text s, end_day::text e, subscribers_gained::int g, subscribers_lost::int l, error from channel_analytics where channel_id = 'UCchan1'")).rows;
     expect((await row())[0]).toMatchObject({ g: null, error: expect.stringContaining("subscribers answered 403") });
+    expect((await loadAnalytics(db.pool)).channels).toEqual([]); // a failed week is not shown as numbers
     f.failSubs = false;
     await db.ownerPool.query("delete from video_analytics"); // let the video part run again too
     await pullAnalytics(db.pool, ring, f.http, BY, { now: NOW });
     expect(await row()).toEqual([{ s: "2026-10-27", e: "2026-11-02", g: 25, l: 4, error: null }]);
+    expect((await loadAnalytics(db.pool)).channels).toEqual([{ channelId: "UCchan1", title: "My Channel", gained: 25, lost: 4, startDay: "2026-10-27", endDay: "2026-11-02" }]);
     await db.ownerPool.query("delete from video_analytics");
     f.calls.length = 0;
     await pullAnalytics(db.pool, ring, f.http, BY, { now: NOW });

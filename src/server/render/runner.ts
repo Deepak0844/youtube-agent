@@ -9,13 +9,14 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 
 const IMAGE_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.:/@-]{0,255}$/;
-/** The render image: RENDER_IMAGE from the environment (a prebuilt or registry image), else the local dev build. */
+/** Checks an image reference (env.RENDER_IMAGE); none = the local build of the film drawing image. */
 export function renderImageName(env: Record<string, string | undefined>): string {
-  const v = env.RENDER_IMAGE ?? "aistudio-render:dev";
+  const v = env.RENDER_IMAGE ?? "aistudio-mango-render:dev";
   if (!IMAGE_RE.test(v)) throw new Error("RENDER_IMAGE is not a valid image reference.");
   return v;
 }
-export const RENDER_IMAGE = renderImageName(process.env);
+/** The image of a plain sandbox job and the tool check: the film drawing image (MANGO_RENDER_IMAGE, else its local build). */
+export const RENDER_IMAGE = renderImageName({ RENDER_IMAGE: process.env.MANGO_RENDER_IMAGE });
 export const JOB_LABEL = "aistudio.job";
 const LOG_CAP = 1024 * 1024;
 const JOB_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
@@ -94,7 +95,7 @@ function assertTmpfs(t: string): void {
   if (RESERVED_TMPFS.some((r) => t === r || t.startsWith(r + "/"))) throw new Error(`reserved tmpfs path: ${t}`);
 }
 
-export const RENDER_USER = "10001:10001"; // the image's `render` user (infra/Dockerfile.render)
+export const RENDER_USER = "10001:10001"; // the image's `render` user (infra/Dockerfile.mango-render)
 
 /**
  * The sandbox flags every render container gets (ADR 0003), shared by this runner and the render stage's container

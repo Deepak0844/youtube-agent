@@ -16,6 +16,9 @@ export interface LibraryRow {
   costMicroUsd: number;
 }
 
+// The pipeline leaves a finished video "waiting" so it stays editable; once it is on YouTube the Library calls it done.
+const SHOWN_STATUS = "case when v.status = 'waiting' and exists (select 1 from uploads u where u.video_id = v.id and u.status = 'uploaded') then 'done' else v.status end";
+
 /** Newest first, one page (default PAGE_SIZE from `f.page`). `total` counts every match of the filters. */
 export async function listVideos(
   db: pg.Pool,
@@ -23,7 +26,7 @@ export async function listVideos(
   page: { limit: number; offset: number } = { limit: PAGE_SIZE, offset: (f.page - 1) * PAGE_SIZE },
 ): Promise<{ rows: LibraryRow[]; total: number; hasNext: boolean }> {
   const r = await db.query(
-    `select v.id, v.topic, v.format, v.kind, v.language, v.status, v.created_at, count(*) over () as total,
+    `select v.id, v.topic, v.format, v.kind, v.language, ${SHOWN_STATUS} as status, v.created_at, count(*) over () as total,
             greatest(v.updated_at, x.last) as last_activity, x.cost
        from videos v
        left join lateral (
@@ -31,7 +34,7 @@ export async function listVideos(
            from stage_runs sr left join spend_intents si on si.stage_run_id = sr.id
           where sr.video_id = v.id
        ) x on true
-      where ($1::text is null or v.format = $1) and ($2::text is null or v.status = $2)
+      where ($1::text is null or v.format = $1) and ($2::text is null or ${SHOWN_STATUS} = $2)
         and ($3::text is null or v.language = $3) and ($4::text is null or v.kind = $4)
       order by v.created_at desc, v.id desc
       limit $5 offset $6`,
@@ -48,7 +51,7 @@ export async function listVideos(
 async function countVideos(db: pg.Pool, f: LibraryFilter): Promise<number> {
   const r = await db.query<{ n: string }>(
     `select count(*) as n from videos v
-      where ($1::text is null or v.format = $1) and ($2::text is null or v.status = $2)
+      where ($1::text is null or v.format = $1) and ($2::text is null or ${SHOWN_STATUS} = $2)
         and ($3::text is null or v.language = $3) and ($4::text is null or v.kind = $4)`,
     [f.format ?? null, f.status ?? null, f.language ?? null, f.kind ?? null],
   );

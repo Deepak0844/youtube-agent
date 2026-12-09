@@ -8,7 +8,7 @@ import { renderPlan, type RenderRequest } from "@/server/render/render-job";
 const IMAGE = "sha256:" + "b".repeat(64);
 const HOST = { cpus: 2, memoryMb: 3000 };
 const job: RenderRequest = {
-  kind: "thumbnail", name: "aistudio-render-run1-abcd1234", inDir: "/data/videos/v1/attempt-1/render-in", outDir: "/data/videos/v1/attempt-1/render-out",
+  kind: "mango-sound", sound: { fps: 30, grain: 0 }, name: "aistudio-render-run1-abcd1234", inDir: "/data/videos/v1/attempt-1/render-in", outDir: "/data/videos/v1/attempt-1/render-out",
   worker: "w-1", config: { timeoutS: 600, cpus: 2, memoryMb: 3000, pids: 512 },
 };
 const done: ChildResult = { code: 0, signal: null, truncated: false, timedOut: false, aborted: false };
@@ -62,10 +62,10 @@ describe("dockerRunner.run", () => {
     expect(out.tail).toEqual(["something went wrong"]);
   });
   it("says so when the image is not pinned, and runs the tag", async () => {
-    const { runner, ctx, logs, specs } = setup({ image: { ref: "aistudio-render:dev", pinned: false } });
+    const { runner, ctx, logs, specs } = setup({ image: { ref: "aistudio-mango-render:dev", pinned: false } });
     await runner.run(ctx, job);
-    expect(logs).toContain("render: image not pinned (could not resolve its id); running the tag aistudio-render:dev");
-    expect(specs.find((s) => s.args[0] === "run")!.args).toContain("aistudio-render:dev");
+    expect(logs).toContain("render: image not pinned (could not resolve its id); running the tag aistudio-mango-render:dev");
+    expect(specs.find((s) => s.args[0] === "run")!.args).toContain("aistudio-mango-render:dev");
   });
   it("passes the failure outcome through (timeout, flood, abort, exit code)", async () => {
     const { runner, ctx } = setup({ result: { code: null, signal: "SIGKILL", truncated: true, timedOut: true, aborted: false } });

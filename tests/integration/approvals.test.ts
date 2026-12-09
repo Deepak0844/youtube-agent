@@ -107,7 +107,7 @@ describe("approvals", () => {
     expect((await db.pool.query("select count(*)::int n from audit_log where event like 'gate.%'")).rows[0].n).toBe(0);
   });
   it("missing_content_refuses_instead_of_hashing_nothing", async () => {
-    const v = (await db.pool.query("insert into videos (format, kind, language, topic) values ('short','ai','en','t') returning id")).rows[0].id;
+    const v = (await db.pool.query("insert into videos (format, kind, language, topic) values ('short','mango','en','t') returning id")).rows[0].id;
     expect(await liveGateHash(db.pool, v, "script")).toBeNull();
     expect(await approve(v, STALE)).toMatchObject({ ok: false, reason: expect.stringMatching(/nothing to approve/) });
   });

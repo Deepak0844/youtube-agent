@@ -52,23 +52,23 @@ const OK = JSON.stringify({ type: "result", subtype: "success", is_error: false,
 describe("AI source switch", () => {
   it("ON creates the Claude Code model from the suggestion, routes the text stages, remembers the old routes and audits; OFF restores", async () => {
     const api = await createModel(db.pool, paid, session);
-    for (const s of ["outline", "draft", "build_scene_kit", "build_tsx", "research", "titles"]) await setRoute(db.pool, s, api.id, session);
+    for (const s of ["qa_vision", "research", "titles"]) await setRoute(db.pool, s, api.id, session);
 
     const notes = await setAiSource(db.pool, true, session);
     const cc = (await listModels(db.pool)).find((m) => m.provider === "claude_code")!;
     expect(cc).toMatchObject({ enabled: true, isFree: true, prices: null });
-    expect(await listRoutes(db.pool)).toEqual({ outline: cc.id, draft: cc.id, build_scene_kit: cc.id, titles: cc.id, comment_replies: cc.id, build_tsx: cc.id, qa_vision: cc.id, review_frames: cc.id, research: api.id });
-    expect(await getSetting(db.pool, "ai.previous_routes")).toEqual({ outline: api.id, draft: api.id, build_scene_kit: api.id, build_tsx: api.id, titles: api.id, comment_replies: null, qa_vision: null, review_frames: null });
+    expect(await listRoutes(db.pool)).toEqual({ titles: cc.id, comment_replies: cc.id, qa_vision: cc.id, research: api.id });
+    expect(await getSetting(db.pool, "ai.previous_routes")).toEqual({ titles: api.id, comment_replies: null, qa_vision: api.id });
     expect(await claudeCodeEnabled(db.pool)).toBe(true);
     expect(notes.join("\n")).toMatch(/Research and ideas stays on its current model/);
     const audit = await db.pool.query("select detail from audit_log where event = 'ai_source.changed'");
     expect(audit.rows).toHaveLength(1);
-    expect(audit.rows[0].detail).toMatchObject({ source: "claude_code", from: { outline: api.id, comment_replies: null }, to: { outline: cc.id } });
+    expect(audit.rows[0].detail).toMatchObject({ source: "claude_code", from: { titles: api.id, comment_replies: null }, to: { titles: cc.id } });
 
     await expect(setAiSource(db.pool, true, session)).rejects.toThrow(/already/);
 
     await setAiSource(db.pool, false, session);
-    expect(await listRoutes(db.pool)).toEqual({ outline: api.id, draft: api.id, build_scene_kit: api.id, build_tsx: api.id, research: api.id, titles: api.id });
+    expect(await listRoutes(db.pool)).toEqual({ qa_vision: api.id, research: api.id, titles: api.id });
     expect(await getSetting(db.pool, "ai.previous_routes")).toBeNull();
     expect(await claudeCodeEnabled(db.pool)).toBe(false);
     expect((await db.pool.query("select count(*)::int n from audit_log where event = 'ai_source.changed'")).rows[0].n).toBe(2);
@@ -94,8 +94,8 @@ describe("AI source switch", () => {
   });
 
   it("the app role cannot slip a remembered set past the schema or a non-session writer", async () => {
-    await expect(setSetting(db.pool, "ai.previous_routes", { outline: null }, { actor: "token" })).rejects.toThrow(/logged-in session/);
-    await expect(setSetting(db.pool, "ai.previous_routes", { outline: "not-a-uuid" }, session)).rejects.toThrow();
+    await expect(setSetting(db.pool, "ai.previous_routes", { titles: null }, { actor: "token" })).rejects.toThrow(/logged-in session/);
+    await expect(setSetting(db.pool, "ai.previous_routes", { titles: "not-a-uuid" }, session)).rejects.toThrow();
   });
 
   it("the Claude Code suggestion copies as a free, enabled-able model", async () => {
@@ -115,18 +115,18 @@ describe("AI source switch, review fixes", () => {
   });
 
   it("a refused first ON creates no Claude Code model", async () => {
-    await setSetting(db.pool, "ai.previous_routes", { outline: null }, session); // the switch already reads as on
+    await setSetting(db.pool, "ai.previous_routes", { titles: null }, session); // the switch already reads as on
     await expect(setAiSource(db.pool, true, session)).rejects.toThrow(/already/);
     expect(await listModels(db.pool)).toEqual([]);
   });
 
   it("OFF unsets a stage routed to Claude Code by hand before ON, and says so", async () => {
     const cc = await createModel(db.pool, ccRow, session);
-    await setRoute(db.pool, "outline", cc.id, session);
+    await setRoute(db.pool, "titles", cc.id, session);
     await setAiSource(db.pool, true, session);
     const notes = await setAiSource(db.pool, false, session);
     expect(await listRoutes(db.pool)).toEqual({});
-    expect(notes.join("\n")).toMatch(/Outline was on Claude Code, which is now off/);
+    expect(notes.join("\n")).toMatch(/Titles and insights was on Claude Code, which is now off/);
   });
 
   it("a hostile stored remembered set reads as 'switch off' in the status box and the writer", async () => {
@@ -142,7 +142,7 @@ describe("AI source switch, review fixes", () => {
     await db.ownerPool.query(`update llm_models set capabilities = capabilities || '{"toolUse":true,"vision":true,"nativeWebSearch":true}' where id = $1`, [cc.id]);
     for (const stage of ["research"]) await expect(setRoute(db.pool, stage, cc.id, session)).rejects.toThrow(/lacks/);
     await setRoute(db.pool, "qa_vision", cc.id, session); // pictures go inside the message: a picture stage is allowed
-    await setRoute(db.pool, "outline", cc.id, session);
+    await setRoute(db.pool, "titles", cc.id, session);
   });
 });
 

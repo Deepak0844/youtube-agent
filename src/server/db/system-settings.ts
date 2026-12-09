@@ -7,7 +7,7 @@ import { DEFAULT_INR_RATE } from "@/server/core/display-format";
 import { redactDetail } from "@/server/core/audit-events";
 import { ownServicePorts, parseLocalServicesInput, validateLocalService } from "@/server/core/local-services";
 import { SCHEDULER_DEFAULTS, schedulerSchema, type SchedulerSettings } from "@/server/core/scheduler";
-import { SETTINGS } from "@/server/core/settings-registry";
+import { OC_MODEL, SETTINGS, type SettingKey } from "@/server/core/settings-registry";
 import { secretName, type ProviderId } from "@/server/core/provider-keys";
 import { ENGINE_KEYS } from "@/server/core/engine-config";
 import { ENGINE_NUMBER_KEYS, ENGINE_NUMBER_FIELDS, parseEngineNumbers } from "@/server/core/engine-numbers";
@@ -107,6 +107,54 @@ export async function saveEngineSwitch(db: pg.Pool, on: boolean, model?: "sonnet
   if (filmStopInr !== undefined && !(Number.isInteger(filmStopInr) && filmStopInr >= 50 && filmStopInr <= 5000)) return { ok: false, error: "Enter a whole number of rupees from 50 to 5000. Nothing was saved." };
   try {
     return { ok: true, changed: await writeAudited(db, [{ key: "engine.enabled", value: on }, ...(model ? [{ key: "engine.model", value: model }] : []), ...(filmStopInr !== undefined ? [{ key: "film.stop_inr", value: filmStopInr }] : [])]) };
+  } catch {
+    return { ok: false, error: GENERIC };
+  }
+}
+
+export interface FilmEngineChoice {
+  researchRunner: "claude_code" | "opencode";
+  buildRunner: "claude_code" | "opencode";
+  researchModel: string;
+  buildModel: string;
+  path: string;
+  sees: Record<string, boolean>;
+}
+
+export async function loadFilmEngine(db: pg.Pool): Promise<FilmEngineChoice> {
+  const [researchRunner, buildRunner, researchModel, buildModel, program, sees] = await Promise.all(
+    ["engine.research_runner", "engine.build_runner", "engine.opencode_research_model", "engine.opencode_build_model", "engine.opencode_path", "engine.opencode_sees_pictures"].map((k) => getSetting(db, k as SettingKey)),
+  );
+  return { researchRunner, buildRunner, researchModel, buildModel, path: program, sees } as FilmEngineChoice;
+}
+
+/** Session only, audited. Drawing needs a model that was checked to see pictures. */
+export async function saveFilmEngine(db: pg.Pool, c: Omit<FilmEngineChoice, "sees">): Promise<SaveResult> {
+  const runner = (v: string) => v === "claude_code" || v === "opencode";
+  if (!runner(c.researchRunner) || !runner(c.buildRunner) || !OC_MODEL.test(c.researchModel) || !OC_MODEL.test(c.buildModel) || c.path.length > 500) return { ok: false, error: "Pick from the lists. Nothing was saved." };
+  const { sees, path } = await loadFilmEngine(db);
+  if (c.buildRunner === "opencode" && sees[c.buildModel] !== true) return { ok: false, error: `Check that ${c.buildModel} can see pictures first. Nothing was saved.` };
+  try {
+    return {
+      ok: true,
+      changed: await writeAudited(db, [
+        { key: "engine.research_runner", value: c.researchRunner },
+        { key: "engine.build_runner", value: c.buildRunner },
+        { key: "engine.opencode_research_model", value: c.researchModel },
+        { key: "engine.opencode_build_model", value: c.buildModel },
+        ...(c.path !== path ? [{ key: "engine.opencode_path", value: c.path }] : []),
+      ]),
+    };
+  } catch {
+    return { ok: false, error: GENERIC };
+  }
+}
+
+export async function savePictureCheck(db: pg.Pool, model: string, sees: boolean): Promise<SaveResult> {
+  if (!OC_MODEL.test(model)) return { ok: false, error: GENERIC };
+  try {
+    const { sees: known } = await loadFilmEngine(db);
+    return { ok: true, changed: await writeAudited(db, [{ key: "engine.opencode_sees_pictures", value: { ...known, [model]: sees } }]) };
   } catch {
     return { ok: false, error: GENERIC };
   }

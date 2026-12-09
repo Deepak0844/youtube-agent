@@ -76,7 +76,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByTestId("film-plan")).toBeVisible();
       await expect(page.getByTestId("gate-card")).not.toContainText("Held at the");
       await expect(page.getByTestId("video-style")).toHaveText("Style: Isometric Infographic");
-      await expect(page.getByTestId("step-bar")).toContainText("waiting for you");
+      await expect(page.getByTestId("step-bar")).toContainText("Waiting for you");
       await look(page, `plan-${scheme}`);
 
       const claim = await filmBeingMade(db(), f.videoId, 52);
@@ -111,7 +111,7 @@ test("a film's page fits one laptop screen, with its approval and its lists", as
   const f = await filmAtPlanGate(db(), { topic: `Film fits ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, facts: lines });
   for (const [width, height] of [[1440, 860], [1280, 720]] as const) {
     await page.setViewportSize({ width, height });
-    for (const tab of ["main", "history"]) {
+    for (const tab of ["script", "history"]) {
       await page.goto(`/videos/${f.videoId}?tab=${tab}`);
       await expect(page.getByTestId("tab-panel")).toBeVisible();
       await page.waitForLoadState("networkidle");
@@ -142,7 +142,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(pics.getByRole("link", { name: /Open test picture/ })).toHaveCount(3);
       await expect.poll(() => pics.getByRole("img", { name: "Test picture 1" }).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
       await expect(card.getByRole("button", { name: `Approve pictures: ${f.topic}` })).toBeEnabled();
-      await expect(page.getByTestId("step-bar")).toContainText("waiting for you");
+      await expect(page.getByTestId("step-bar")).toContainText("Waiting for you");
       await look(page, `look-${scheme}`);
 
       // a live refresh must not close the pop-up or lose a half-typed note
@@ -175,11 +175,13 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto("/videos/new");
       await page.getByRole("radiogroup", { name: "Look" }).getByText("3D Cartoon World (Blender)", { exact: true }).click();
       await expect(page.getByTestId("film-3d-note")).toContainText("Rendering takes about 45 to 80 minutes");
-      // tall only: 1080p (chosen) and 720p
-      await expect(page.locator('input[name="size"]')).toHaveCount(2);
-      await expect(page.locator('input[name="size"]').first()).toHaveValue("1080x1920");
-      await expect(page.locator('input[name="size"]').first()).toBeChecked();
-      await expect(page.locator('input[name="size"]').last()).toHaveValue("720x1280");
+      // tall only: Long video is off; 1080p is chosen and 720p can be picked
+      await expect(page.locator("#film-orient")).toHaveValue("tall");
+      await expect(page.locator('#film-orient option[value="wide"]')).toBeDisabled();
+      await expect(page.locator('input[name="size"]')).toHaveValue("1080x1920");
+      await page.locator("#film-quality").selectOption("720");
+      await expect(page.locator('input[name="size"]')).toHaveValue("720x1280");
+      await page.locator("#film-quality").selectOption("1080");
       await look(page, `new-3d-${scheme}`);
     });
 
@@ -188,13 +190,33 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto("/videos/new");
       await expect(page.getByLabel("Show me test pictures first")).toHaveCount(0);
       await page.getByRole("radiogroup", { name: "Look" }).getByText("3D Cartoon World (Mango)", { exact: true }).click();
-      await expect(page.locator('input[name="size"]')).toHaveCount(2);
+      await expect(page.locator('#film-orient option[value="wide"]')).toBeDisabled();
+      await expect(page.locator('input[name="size"]')).toHaveValue("1080x1920");
       const box = page.getByLabel("Show me test pictures first");
       await expect(box).not.toBeChecked();
       await expect(page.getByTestId("film-3d-note")).toContainText("Stops for you at the plan.");
       await box.check();
       await expect(page.getByTestId("film-3d-note")).toContainText("at the plan and at test pictures");
       await look(page, `new-cartoon-${scheme}`);
+    });
+
+    test("the same film in the other language is offered for 3D Cartoon World only, with the channels of that language", async ({ page }) => {
+      await page.goto("/videos/new");
+      await expect(page.getByTestId("film-also-unavailable")).toBeVisible();
+      await expect(page.getByTestId("film-also")).toHaveCount(0);
+      await page.getByRole("radiogroup", { name: "Look" }).getByText("3D Cartoon World (Mango)", { exact: true }).click();
+      await expect(page.getByTestId("film-also-unavailable")).toHaveCount(0);
+      const box = page.getByLabel("Also make it in Tamil");
+      await expect(box).not.toBeChecked();
+      await expect(page.locator('input[name="also"]')).toHaveValue("");
+      await box.check();
+      await expect(page.getByTestId("film-also-nochannel")).toContainText("No Tamil channel is connected");
+      await expect(page.locator('input[name="also"]')).toHaveValue('[{"lang":"ta","channelId":null}]');
+      await page.getByRole("radiogroup", { name: "Narration language" }).getByText("Tamil", { exact: true }).click();
+      await expect(page.getByLabel("Also make it in English")).toBeVisible();
+      await expect(page.locator('input[name="also"]')).toHaveValue('[{"lang":"en","channelId":null}]');
+      await page.getByRole("radiogroup", { name: "Look" }).getByText("Isometric Infographic", { exact: true }).click();
+      await expect(page.locator('input[name="also"]')).toHaveValue("");
     });
   });
 }

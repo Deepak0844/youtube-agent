@@ -6,7 +6,9 @@ import { assertActionOrigin } from "@/lib/auth/action-origin";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { parseEpisodeList, parseSeriesForm } from "@/server/core/series";
 import { getPool } from "@/server/db/pool";
-import { createSeries, dropPart, movePart, planParts } from "@/server/db/series";
+import { forgetCast } from "@/server/db/series-cast";
+import { storageRoot } from "@/server/storage/paths";
+import { createSeries, dropPart, movePart, planParts, redoPart } from "@/server/db/series";
 
 export interface SeriesFormState {
   ok?: boolean;
@@ -69,6 +71,30 @@ export async function dropPartAction(_prev: SeriesFormState, form: FormData): Pr
   if (!UUID.test(id) || n === null) return { error: "That part is no longer planned." };
   const r = await dropPart(getPool(), id, n);
   if (!r.ok) return { error: r.message };
+  refresh();
+  return { ok: true };
+}
+
+export async function redoPartAction(_prev: SeriesFormState, form: FormData): Promise<SeriesFormState> {
+  const owner = await requireOwner();
+  const origin = await assertActionOrigin();
+  if (origin) return { error: origin };
+  const id = text(form, "id");
+  const n = partNo(form);
+  if (!UUID.test(id) || n === null) return { error: "That series was not found." };
+  const r = await redoPart(getPool(), id, n, owner.sessionId);
+  if (!r.ok) return { error: r.message };
+  refresh();
+  return { ok: true };
+}
+
+export async function forgetCastAction(_prev: SeriesFormState, form: FormData): Promise<SeriesFormState> {
+  const owner = await requireOwner();
+  const origin = await assertActionOrigin();
+  if (origin) return { error: origin };
+  const id = text(form, "id");
+  if (!UUID.test(id)) return { error: "That series was not found." };
+  await forgetCast(getPool(), storageRoot(), id, owner.sessionId);
   refresh();
   return { ok: true };
 }

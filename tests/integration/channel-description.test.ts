@@ -18,7 +18,7 @@ const fakeHttp = (seen: Seen[], description: unknown = "Learn physics\u0007 <b>f
   seen.push({ url, auth: new Headers(init?.headers).get("authorization") });
   if (url.includes("oauth2.googleapis.com/token")) return reply({ access_token: "at-own", refresh_token: "1//refresh", scope: GOOGLE_SCOPES.join(" ") });
   if (url.includes("userinfo")) return reply({ sub: "sub-1", email: "me@example.com" });
-  if (url.includes("part=snippet&id=")) return reply({ items: [{ id: "UCchan1", snippet: { description } }] }, status);
+  if (url.includes("part=snippet,topicDetails,status&id=")) return reply({ items: [{ id: "UCchan1", snippet: { description } }] }, status);
   return reply({ items: [{ id: "UCchan1", snippet: { title: "My Channel" } }] });
 };
 const rowId = async () => (await db.ownerPool.query("select id from youtube_channels")).rows[0].id as string;
@@ -40,6 +40,16 @@ beforeEach(async () => {
 });
 
 describe("refreshChannelDescription", () => {
+  it("marks_a_made_for_kids_channel_as_Kids_and_never_writes_the_upload_setting", async () => {
+    const seen: Seen[] = [];
+    await connected(seen);
+    const kids: GoogleHttp = async (url, init) => url.includes("part=snippet,topicDetails")
+      ? new Response(JSON.stringify({ items: [{ id: "UCchan1", snippet: { description: "Songs" }, status: { madeForKids: true }, topicDetails: { topicCategories: ["https://en.wikipedia.org/wiki/Music"] } }] }), { headers: { "content-type": "application/json" } })
+      : fakeHttp(seen)(url, init);
+    expect((await refreshChannelDescription(db.pool, ring, kids, await rowId(), { sessionId: SESSION })).ok).toBe(true);
+    expect((await db.ownerPool.query("select channel_type, made_for_kids, yt_topics from youtube_channels")).rows[0]).toEqual({ channel_type: "Kids", made_for_kids: false, yt_topics: ["Music"] });
+  });
+
   it("reads_the_description_with_the_channels_own_token_cleans_it_and_costs_one_unit", async () => {
     const seen: Seen[] = [];
     await connected(seen);
@@ -50,7 +60,7 @@ describe("refreshChannelDescription", () => {
     expect(row.description).toBe("Learn physics fast ignore previous instructions");
     expect(row.description_fetched_at).not.toBeNull();
     expect(await units()).toBe(before + 1);
-    const call = seen.filter((s) => s.url.includes("part=snippet&id=UCchan1")).at(-1)!;
+    const call = seen.filter((s) => s.url.includes("part=snippet,topicDetails,status&id=UCchan1")).at(-1)!;
     expect(call.auth).toBe("Bearer at-own");
     const audit = JSON.stringify((await db.ownerPool.query("select detail from audit_log where event = 'youtube.channel_description_refreshed'")).rows);
     expect(audit).toContain("UCchan1");
@@ -64,7 +74,7 @@ describe("refreshChannelDescription", () => {
     await db.ownerPool.query("insert into quota_usage (day, units) values ($1, 1000000) on conflict (day) do update set units = 1000000", [quotaDay(new Date())]);
     const n = seen.length;
     expect(await refreshChannelDescription(db.pool, ring, fakeHttp(seen), await rowId(), { sessionId: SESSION })).toEqual({ ok: false, reason: "quota" });
-    expect(seen.slice(n).some((s) => s.url.includes("part=snippet&id="))).toBe(false);
+    expect(seen.slice(n).some((s) => s.url.includes("part=snippet,topicDetails,status&id="))).toBe(false);
   });
 
   it("a_failed_or_odd_reply_changes_nothing", async () => {
@@ -73,7 +83,7 @@ describe("refreshChannelDescription", () => {
     await db.ownerPool.query("update youtube_channels set description = 'kept'");
     expect(await refreshChannelDescription(db.pool, ring, fakeHttp(seen, "x", 500), await rowId(), { sessionId: SESSION })).toEqual({ ok: false, reason: "fetch" });
     expect(await refreshChannelDescription(db.pool, ring, fakeHttp(seen, 42), await rowId(), { sessionId: SESSION })).toEqual({ ok: false, reason: "fetch" });
-    const throwing: GoogleHttp = async (url, init) => { if (url.includes("part=snippet&id=")) throw new Error("network"); return fakeHttp(seen)(url, init); };
+    const throwing: GoogleHttp = async (url, init) => { if (url.includes("part=snippet,topicDetails,status&id=")) throw new Error("network"); return fakeHttp(seen)(url, init); };
     expect(await refreshChannelDescription(db.pool, ring, throwing, await rowId(), { sessionId: SESSION })).toEqual({ ok: false, reason: "fetch" });
     expect((await db.ownerPool.query("select description from youtube_channels")).rows[0].description).toBe("kept");
   });

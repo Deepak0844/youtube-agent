@@ -8,35 +8,34 @@ const HOST = { cpus: 4, memoryMb: 8192 };
 const CONFIG = { timeoutS: 600, cpus: 2, memoryMb: 3000, pids: 512 };
 const at = { host: HOST, imageRef: IMAGE, inDir: "/data/videos/v1/attempt-1/render-in", outDir: "/data/videos/v1/attempt-1/render-out" };
 const job = (over: Partial<RenderJob> = {}): RenderJob => ({
-  kind: "thumbnail", name: "aistudio-render-run1-abcd1234", inDir: "videos/v1/attempt-1/render-in", outDir: "videos/v1/attempt-1/render-out", worker: "w-1", config: CONFIG, ...over,
+  kind: "mango-sound", sound: { fps: 30, grain: 0 }, name: "aistudio-render-run1-abcd1234", inDir: "videos/v1/attempt-1/render-in", outDir: "videos/v1/attempt-1/render-out", worker: "w-1", config: CONFIG, ...over,
 });
 const base = { name: "aistudio-render-run1-abcd1234", host: HOST, imageRef: IMAGE, workerId: "w-1", inDir: at.inDir, outDir: at.outDir };
 
 describe("renderPlan", () => {
-  it("thumbnail: capped at 300 s and 256 KiB of output", () => {
-    const p = renderPlan(job({ config: { ...CONFIG, timeoutS: 900 } }), at);
-    expect(p.args).toEqual(renderArgs({ ...base, limits: { cpus: 2, memoryMb: 3000, pids: 512 } }));
-    expect(p.args.slice(-3)).toEqual(["/opt/render/kit/render-entry.mjs", "/in", "/out/out.png"]);
-    expect(p.timeoutMs).toBe(300_000);
+  it("sound: capped at 1800 s and 256 KiB of output", () => {
+    const p = renderPlan(job({ config: { ...CONFIG, timeoutS: 3600 } }), at);
+    expect(p.args).toEqual(renderArgs({ ...base, limits: { cpus: 2, memoryMb: 3000, pids: 512 }, command: { entrypoint: "sh", args: ["/opt/mango/sound.sh", "30", "0"], extra: ["--ulimit", `fsize=${1024 ** 3}:${1024 ** 3}`, "--ulimit", "core=0:0"] } }));
+    expect(p.timeoutMs).toBe(1_800_000);
     expect(p.maxOutputBytes).toBe(MAX_OUTPUT_BYTES);
     expect(MAX_OUTPUT_BYTES).toBe(256 * 1024);
     expect(renderPlan(job({ config: { ...CONFIG, timeoutS: 120 } }), at).timeoutMs).toBe(120_000);
   });
-  it("passes the dev kit override and the host-path rewrite through, only when the caller gives them", () => {
-    expect(renderPlan(job(), at).args.some((a) => a.includes("target=/opt/render/kit"))).toBe(false);
-    const dev = renderPlan(job(), { ...at, kitDir: "/repo/remotion/kit", hostPath: (p) => p.replace("/data", "/host") }).args;
-    expect(dev).toContain("type=bind,source=/repo/remotion/kit,target=/opt/render/kit,readonly");
-    expect(dev).toContain("type=bind,source=/host/videos/v1/attempt-1/render-in,target=/in,readonly");
+  it("passes the host-path rewrite through only when the caller gives it, and never mounts a kit", () => {
+    expect(renderPlan(job(), at).args).toContain("type=bind,source=/data/videos/v1/attempt-1/render-in,target=/in,readonly");
+    const moved = renderPlan(job(), { ...at, hostPath: (p) => p.replace("/data", "/host") }).args;
+    expect(moved).toContain("type=bind,source=/host/videos/v1/attempt-1/render-in,target=/in,readonly");
+    expect(moved.some((a) => a.includes("/opt/render/kit"))).toBe(false);
   });
   it("covers every kind and nothing else", () => {
-    expect([...RENDER_KINDS]).toEqual(["thumbnail", "mango-sound", "mango-render"]);
+    expect([...RENDER_KINDS]).toEqual(["mango-sound", "mango-render", "mango-animi"]);
   });
 });
 
 describe("renderJobSchema", () => {
   const ok = (over: Record<string, unknown> = {}) => renderJobSchema.safeParse({ ...job(), ...over });
   it("accepts a normal job of every kind", () => {
-    for (const kind of RENDER_KINDS) expect(ok({ kind, ...(kind === "mango-sound" && { sound: { fps: 24, grain: 0 } }), ...(kind === "mango-render" && { film: { size: "1080x1920", job: { kind: "events" } } }) }).success, kind).toBe(true);
+    for (const kind of RENDER_KINDS) expect(ok({ kind, sound: kind === "mango-sound" ? { fps: 24, grain: 0 } : undefined, ...(kind === "mango-render" && { film: { size: "1080x1920", job: { kind: "events" } } }), ...(kind === "mango-animi" && { animi: { tool: "lint" } }) }).success, kind).toBe(true);
   });
   it("name: needs the render prefix and a short safe tail", () => {
     for (const name of ["x", "aistudio-render-", "aistudio-render-a b", "aistudio-render-" + "a".repeat(61), "evil-aistudio-render-a", "aistudio-render-a;rm"]) expect(ok({ name }).success, name).toBe(false);

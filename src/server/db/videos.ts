@@ -1,7 +1,7 @@
 import type pg from "pg";
 
 export type VideoFormat = "short" | "long";
-export type VideoKind = "tsx" | "collage" | "mango";
+export type VideoKind = "mango";
 export type VideoLanguage = "en" | "hi" | "ta" | "te" | "ml" | "kn";
 export type ContentKind = "script" | "beats" | "evidence" | "cost_plan" | "video" | "metadata" | "titles" | "narration" | "captions" | "scenes" | "tsx" | "frame_review" | "previews" | "review" | "outline" | "thumbnail" | "clips" | "clip_batch" | "chapter_scene" | "look_frames";
 

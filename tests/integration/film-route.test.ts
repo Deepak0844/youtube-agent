@@ -27,7 +27,7 @@ const queue = () => {
   const calls: string[] = [];
   return { calls, enqueue: async (id: string) => (calls.push(id), `job.${id}`) };
 };
-const video = async (kind: "mango" | "collage" = "mango") => (await createVideoRow(db.pool, { format: "short", kind, language: "en", topic: brief.topic })).id;
+const video = async () => (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: brief.topic })).id;
 const film = async () => {
   const v = await video();
   await createFilm(db.pool, v, brief, 400, crypto.randomUUID());
@@ -98,7 +98,7 @@ describe("a film made from the app", () => {
   });
 
   it("leaves other videos' script feedback as it was (the note only, so old hashes stay)", async () => {
-    const v = await video("collage");
+    const v = await video(); // no film row
     const who = await session();
     await plan(v, 1);
     await db.pool.query("update videos set status = 'waiting' where id = $1", [v]);

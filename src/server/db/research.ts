@@ -4,6 +4,7 @@ import {
   parsePlaylistVideoIds, parseSearchChannelIds, parseVideos, parseWikimediaTop, profileFrom, queriesFrom, scoreCandidate, uploadsPlaylistId, wikimediaUrl, words,
   type ChannelInfo, type Outlier, type TrendItem, type VideoInfo,
 } from "@/server/core/research";
+import { nicheWords } from "@/server/core/posting-times";
 import { safeReason } from "@/server/core/paid-call";
 import { parseChannelSubs, parseSearchVideoIds, rankWinners, winnerKeyword, winnerSearchParams, type ChannelSubs, type Winner } from "@/server/core/winners";
 import type { Keyring } from "@/server/core/vault-crypto";
@@ -86,6 +87,51 @@ async function openApi(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string,
   return { api: { db, http, auth: { headers: { authorization: `Bearer ${tok.accessToken}` } }, now }, owner: { rowId, channelId: c.channel_id, language: c.default_language.split("-")[0] || "en", title: c.title } };
 }
 const failure = (e: unknown): Failure => ({ ok: false, reason: e instanceof Stop ? e.message : `YouTube research failed (${safeReason(e)}).` });
+
+// ---- one search for idea evidence ----
+export type SearchShortsResult = { ok: true; videos: Array<VideoInfo & { subs: number | null }> } | Failure;
+
+/** One counted search for recent Shorts on a phrase, with each channel's size. Read only; the caller decides what is kept. */
+export async function searchShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, phrase: string, lang: string, safe: boolean, now: Date = new Date(), max = 25): Promise<SearchShortsResult> {
+  const opened = await openApi(db, ring, http, rowId, now);
+  if ("ok" in opened) return opened;
+  const { api } = opened;
+  try {
+    if (!(await reserveSearch(db, now))) return { ok: false, reason: "The daily search limit is reached." };
+    const params = { ...winnerSearchParams(phrase, lang, now), maxResults: String(max), ...(safe ? { safeSearch: "strict" } : {}) };
+    const ids = parseSearchVideoIds(await yt(api, "search.list", "search", params));
+    const videos = ids.length ? await videosByIds(api, ids) : [];
+    const subs = new Map((videos.length ? await subsByIds(api, [...new Set(videos.map((v) => v.channelId))]) : []).map((c) => [c.id, c.subs]));
+    return { ok: true, videos: videos.map((v) => ({ ...v, subs: subs.get(v.channelId) ?? null })) };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+// ---- what posting times learns from ----
+export type NicheResult = { ok: true; videos: Array<VideoInfo & { subs: number | null; watched: true }>; words: string[]; language: string } | Failure;
+
+/** The watched channels' recent uploads, and search words made from their titles and the owner's own. Read only. */
+export async function nicheShorts(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, now: Date = new Date()): Promise<NicheResult> {
+  const opened = await openApi(db, ring, http, rowId, now);
+  if ("ok" in opened) return opened;
+  const { api, owner } = opened;
+  const { rows } = await db.query<{ competitor_id: string; title: string }>("select competitor_id, title from research_watch where owner_channel_id = $1 order by added_at limit 10", [owner.channelId]);
+  try {
+    const theirs: VideoInfo[] = [];
+    for (const w of rows) theirs.push(...(await recentUploads(api, w.competitor_id, BATCH)));
+    const mine = await recentUploads(api, owner.channelId, 15);
+    const subs = new Map((rows.length ? await subsByIds(api, rows.map((r) => r.competitor_id)) : []).map((c) => [c.id, c.subs]));
+    return {
+      ok: true,
+      videos: theirs.map((v) => ({ ...v, subs: subs.get(v.channelId) ?? null, watched: true as const })),
+      words: nicheWords(profileFrom([...mine, ...theirs], owner.language).keywords, [owner.title, ...rows.map((r) => r.title)]),
+      language: owner.language,
+    };
+  } catch (e) {
+    return failure(e);
+  }
+}
 
 // ---- find winners ----
 export type WinnersResult = { ok: true; winners: Winner[]; searchesToday: number; checked: number } | Failure;
@@ -320,12 +366,15 @@ export async function setUseTrends(db: pg.Pool, rowId: string, on: boolean, sess
 }
 
 // ---- 30 day refresh-or-delete ----
-export interface PurgeResult { candidates: number; watch: number; videos: number; trends: number }
+export interface PurgeResult { candidates: number; watch: number; videos: number; trends: number; evidence: number }
 export async function purgeStaleResearch(db: pg.Pool): Promise<PurgeResult> {
   const del = async (table: string): Promise<number> =>
     (await db.query(`delete from ${table} where refreshed_at < now() - ($1::int * interval '1 day')`, [RETENTION_DAYS])).rowCount ?? 0; // table names are constants below
-  const out: PurgeResult = { candidates: await del("research_candidates"), watch: await del("research_watch"), videos: await del("research_videos"), trends: await del("research_trends") };
-  if (out.candidates + out.watch + out.videos + out.trends > 0) await recordAudit(db, "research.purged", { ...out });
+  const out: PurgeResult = { candidates: await del("research_candidates"), watch: await del("research_watch"), videos: await del("research_videos"), trends: await del("research_trends"), evidence: 0 };
+  const gone = await db.query<{ idea_id: string }>("delete from idea_evidence where fetched_at < now() - ($1::int * interval '1 day') returning idea_id", [RETENTION_DAYS]);
+  out.evidence = gone.rowCount ?? 0;
+  if (out.evidence) await db.query("update ideas set proof_score = null, score_parts = null, proof_expired = true, updated_at = now() where id = any($1::uuid[])", [gone.rows.map((r) => r.idea_id)]);
+  if (out.candidates + out.watch + out.videos + out.trends + out.evidence > 0) await recordAudit(db, "research.purged", { ...out });
   return out;
 }
 
@@ -347,7 +396,7 @@ export function throttledResearchPurge(db: pg.Pool, everyMs = 6 * 3600_000): () 
 // ---- the daily job ----
 const IST_OFFSET_MS = 5.5 * 3600_000;
 
-/** Every connected channel: find competitors (when nothing is watched yet, and on Mondays), refresh and mine; then trends; then purge. */
+/** Every connected channel: find competitors (when nothing is watched yet, and on Mondays), refresh and mine; then purge. The trend lists are no longer shown, so they are not fetched. */
 export async function runCompetitorsJob(db: pg.Pool, ring: Ring, http: GoogleHttp, now: Date = new Date()): Promise<string> {
   const { rows: chans } = await db.query<{ id: string; channel_id: string; title: string }>("select id, channel_id, title from youtube_channels where status = 'connected' order by created_at, id");
   const monday = new Date(now.getTime() + IST_OFFSET_MS).getUTCDay() === 1;
@@ -370,12 +419,10 @@ export async function runCompetitorsJob(db: pg.Pool, ring: Ring, http: GoogleHtt
       failed++; // one channel's problem (quota, expired login) must not stop the others
     }
   }
-  const t = await refreshTrends(db, http, by, { now });
   await purgeStaleResearch(db);
   if (chans.length > 0 && failed === chans.length) throw new Error("every channel failed");
   if (chans.length === 0) parts.push("no connected channel");
   if (failed) parts.push(`${failed} channel(s) failed`);
-  parts.push(`trends: ${t.hackernews} Hacker News, ${t.wikimedia} Wikimedia${t.failed.length ? ` (${t.failed.join(", ")} unavailable)` : ""}`);
   return parts.join(". ");
 }
 

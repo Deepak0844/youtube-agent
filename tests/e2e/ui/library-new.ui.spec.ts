@@ -16,18 +16,19 @@ const noPageScroll = async (page: Page) =>
 test("New video offers the film form, says the cost, and explains why a film cannot start yet", async ({ page }) => {
   await page.goto("/videos/new");
   await expect(page.getByRole("heading", { level: 1, name: "New video" })).toBeVisible();
-  await expect(page.getByTestId("film-cost")).toContainText("₹400");
+  await expect(page.getByTestId("film-cost")).toContainText("₹500");
   await expect(page.getByTestId("film-blocker")).toContainText("switched off");
-  await expect(page.getByRole("radiogroup", { name: "Length" }).getByRole("radio")).toHaveCount(3);
+  await expect(page.getByRole("radiogroup", { name: "Length" }).getByRole("radio")).toHaveCount(5);
   await expect(page.getByRole("radio", { name: "12 to 18 seconds (a quick hook)" })).toHaveCount(1);
   await expect(page.getByRole("radio", { name: "30 to 60 seconds" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "60 to 90 seconds" })).toHaveCount(1);
-  await expect(page.locator('input[name="style"]')).toHaveCount(14);
+  await expect(page.getByRole("radio", { name: "120 to 150 seconds" })).toHaveCount(1); // the default look is 2D
+  await expect(page.locator('input[name="style"]')).toHaveCount(38);
   expect(await page.locator('input[name="style"]').evaluateAll((all) => all.map((e) => (e as HTMLInputElement).value)).then((v) => v.slice(0, 4))).toEqual(["iso-infographic", "whiteboard", "blender-3d", "cartoon-world"]);
   // the search narrows the looks and says when nothing matches
   await page.getByLabel("Search looks").fill("cartoon");
-  await expect(page.getByRole("radiogroup", { name: "Look" }).locator("label:visible")).toHaveCount(4);
-  await expect(page.locator('input[name="style"]')).toHaveCount(14); // the others stay in the form, so the chosen look is always sent
+  await expect(page.getByRole("radiogroup", { name: "Look" }).locator("label:visible")).toHaveCount(5);
+  await expect(page.locator('input[name="style"]')).toHaveCount(38); // the others stay in the form, so the chosen look is always sent
   await page.getByLabel("Search looks").fill("zzzz");
   await expect(page.getByTestId("film-look-empty")).toBeVisible();
   await page.getByLabel("Search looks").fill("");
@@ -66,7 +67,7 @@ test("New video offers the film form, says the cost, and explains why a film can
 
 test("Videos filters narrow the list and an unmatched filter shows the empty state", async ({ page }) => {
   const topic = `Filter me ${stamp()}`;
-  await createVideoRow(db(), { format: "short", kind: "collage", language: "ml", topic });
+  await createVideoRow(db(), { format: "short", kind: "mango", language: "ml", topic });
 
   await page.goto("/videos?language=ml");
   await expect(page.locator("[data-video]", { hasText: topic })).toHaveCount(1);

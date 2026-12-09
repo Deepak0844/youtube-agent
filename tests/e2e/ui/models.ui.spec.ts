@@ -32,7 +32,7 @@ test("an unpriced model cannot be enabled; a priced one can, then it is routed",
   await expect(page.getByRole("heading", { name: `Paid ${id}` })).toBeVisible();
   await expect(page.getByText("$3.00 in / $15.00 out").first()).toBeVisible();
 
-  const outline = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Outline", exact: true }) });
+  const outline = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Titles and insights", exact: true }) });
   await outline.getByRole("combobox").selectOption(`Paid ${id} (anthropic)`);
   await outline.getByRole("button", { name: "Use" }).click();
   await expect(outline.getByRole("status")).toHaveText("Saved.");
@@ -87,7 +87,7 @@ test("AI source switch needs the tick, says which stages stay on their API model
   await box.getByRole("button", { name: "Switch" }).click();
   await expect(box.getByRole("status").first()).toHaveText("Switched.");
   await expect(box.getByText("Enabled", { exact: true })).toBeVisible();
-  const outline = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Outline", exact: true }) });
+  const outline = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Titles and insights", exact: true }) });
   await expect(outline.locator("option:checked")).toContainText("Claude Code (this machine)");
 
   await box.getByRole("radio", { name: "API keys" }).check();

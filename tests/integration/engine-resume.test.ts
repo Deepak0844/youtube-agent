@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { holdSingleWorkerLock } from "@/server/db/child-processes";
 import { finishEngineRun, startEngineRun } from "@/server/db/engine-runs";
 import { insertQueuedStage } from "@/server/db/stages";
 import { classifyError } from "@/server/core/error-class";
@@ -26,7 +27,7 @@ const queue = { enqueue: async (id: string, fence: number, seq: number) => (queu
 
 /** A tsx video whose draft step was stopped by the limit, resuming at `resumeAt`. */
 async function paused(resumeAt: Date): Promise<{ videoId: string }> {
-  const v = await createVideoRow(db.pool, { format: "short", kind: "tsx", language: "en", topic: "engine" });
+  const v = await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "engine" });
   const stageRunId = await insertQueuedStage(db.pool, { videoId: v.id, name: "draft", inputHash: "h0" });
   await db.pool.query("update stage_runs set status = 'failed', result = '{\"error\":\"Claude limit reached.\"}'::jsonb where id = $1", [stageRunId]);
   const r = await startEngineRun(db.pool, { videoId: v.id, stageRunId, kind: "research" });
@@ -45,6 +46,25 @@ describe("resumeLimitedSteps", () => {
     expect(queued).toHaveLength(1);
     expect(await resumeLimitedSteps(db.pool, queue, undefined, new Date("2026-11-13T15:00:00Z"))).toBe(0);
     expect(queued).toHaveLength(1);
+  });
+
+  it("a database blip during the resume gives the run back, so the next sweep resumes it", async () => {
+    const { videoId } = await paused(new Date("2026-11-13T14:30:00Z"));
+    const at = new Date("2026-11-13T14:31:00Z");
+    const blip = { query: (sql: string, params?: unknown[]) => (sql.startsWith("select name from stage_runs") ? Promise.reject(new Error("connection reset")) : db.pool.query(sql, params)) } as unknown as typeof db.pool;
+    expect(await resumeLimitedSteps(blip, queue, undefined, at)).toBe(0);
+    expect(await resumeLimitedSteps(db.pool, queue, undefined, at)).toBe(1);
+    expect(await draftRuns(videoId)).toEqual(["failed", "queued"]);
+  });
+
+  it("only one worker per database holds the single-worker lock, until it lets go", async () => {
+    const first = await holdSingleWorkerLock(db.pool);
+    expect(first).not.toBeNull();
+    expect(await holdSingleWorkerLock(db.pool)).toBeNull();
+    await first!.release();
+    const again = await holdSingleWorkerLock(db.pool);
+    expect(again).not.toBeNull();
+    await again!.release();
   });
 
   it("a cancelled video is not resumed (and not asked again)", async () => {

@@ -8,7 +8,7 @@ x-env: &env
   REDIS_URL: redis://redis:6379
   SEARXNG_URL: http://searxng:8080
   STORAGE_ROOT: /data
-  RENDER_IMAGE: ${RENDER_IMAGE:-aistudio-render:dev}
+  MANGO_RENDER_IMAGE: ${MANGO_RENDER_IMAGE:-aistudio-mango-render:dev} # also the image of a plain sandbox job and the tool check
   VAULT_MASTER_KEY: ${VAULT_MASTER_KEY}
   APP_URL: ${APP_URL:-http://localhost:3000}
   OWN_SERVICE_PORTS: ${WEB_PORT:-3000} # the published web port is this app: never a listable local service
@@ -91,6 +91,8 @@ services:
   worker:
     <<: *app
     command: ["npm", "run", "worker:container"]
+    init: true # a small init as PID 1 reaps the leftovers of stopped Claude runs
+    stop_grace_period: 30s # a stop drains for 10 s and tears down for up to 10 s more: never cut off mid-teardown
     networks: [default, render]
     environment:
       <<: *env
@@ -126,7 +128,6 @@ services:
     read_only: true
     tmpfs: ["/tmp"]
     environment:
-      RENDER_IMAGE: ${RENDER_IMAGE:-aistudio-render:dev}
       MANGO_SOUND_IMAGE: ${MANGO_SOUND_IMAGE:-aistudio-mango-sound:dev}
       MANGO_RENDER_IMAGE: ${MANGO_RENDER_IMAGE:-aistudio-mango-render:dev}
       HOST_STORAGE_ROOT: ${HOST_STORAGE_ROOT} # the host-side path of /data: the prefix of every render mount

@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { SuggestedTimes } from "@/app/(app)/_shell/suggested-times";
+import type { PostingTimes } from "@/server/core/posting-times";
 import { confirmText } from "@/server/core/instagram-rules";
 import type { IgAccountView } from "@/server/db/instagram-accounts";
 import type { PostView } from "@/server/db/instagram-posts";
@@ -76,9 +78,11 @@ function PostRow({ p, posts }: { p: PostView; posts: PostView[] }) {
   );
 }
 
-export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText, hasCover }: { videoId: string; accounts: IgAccountView[]; posts: PostView[]; hasVideo: boolean; hasText: boolean; hasCover: boolean }) {
+export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText, hasCover, times }: { times: PostingTimes | null; videoId: string; accounts: IgAccountView[]; posts: PostView[]; hasVideo: boolean; hasText: boolean; hasCover: boolean }) {
   const usable = accounts.filter((a) => a.status === "ok");
-  const [accountId, setAccountId] = useState(usable[0]?.id ?? "");
+  const [pickedId, setAccountId] = useState(usable[0]?.id ?? "");
+  // If the picked account is no longer usable (list changed after a refresh), the first one is shown AND used: the box and the post always agree.
+  const accountId = usable.some((a) => a.id === pickedId) ? pickedId : (usable[0]?.id ?? "");
   const [at, setAt] = useState("");
   // Uncontrolled: a time typed before the page finished loading is kept, then read here.
   const atBox = useRef<HTMLInputElement>(null);
@@ -106,7 +110,7 @@ export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText
     <div data-testid="instagram-post-panel" className="flex min-w-0 flex-col gap-3">
       {!hasVideo ? <p className="m-0 text-small text-muted">Posting opens once the video is made.</p> : null}
       {hasVideo && !hasText ? <p className="m-0 text-small text-muted">Write the Instagram text first.</p> : null}
-      {usable.length === 0 ? <p className="m-0 text-small text-negative">Every account needs reconnecting in Settings.</p> : null}
+      {usable.length === 0 ? <p className="m-0 text-small text-negative">No account is ready: confirm or reconnect one in Settings.</p> : null}
       <form action={action} className="flex flex-col gap-3">
         <input type="hidden" name="videoId" value={videoId} />
         <input type="hidden" name="when" value={asking === "schedule" ? at : ""} />
@@ -125,11 +129,13 @@ export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText
         {asking ? (
           <div role="alertdialog" aria-label="Confirm Instagram post" data-testid="instagram-confirm" className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-raised p-pad">
             <p className="m-0 text-body">{confirmText(username)}{before ? ` ${before}` : ""}</p>
+            {before ? <input type="hidden" name="again" value="1" /> : null}
             <Button type="submit" disabled={pending}>{asking === "now" ? "Yes, post now" : "Yes, schedule"}</Button>
             <Button type="button" variant="secondary" onClick={() => setAsking(null)}>Back</Button>
           </div>
         ) : null}
       </form>
+      <SuggestedTimes times={times} borrowed onPick={(v) => { if (atBox.current) atBox.current.value = v; setAt(v); setAsking(null); }} />
       <p className="m-0 text-small text-muted">{hasCover ? "Uses the cover you saved below." : "Uses the first frame as the cover, unless you save one below."} A scheduled post needs the app running at that time; if it is not, the post waits for you.</p>
       <Msg s={state} />
       {posts.length > 0 ? <ul className="m-0 flex list-none flex-col divide-y divide-border p-0">{posts.map((p) => <PostRow key={p.id} p={p} posts={posts} />)}</ul> : null}

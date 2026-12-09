@@ -14,16 +14,16 @@ import { approveGate, liveGateHash } from "@/server/db/approvals";
 import { recordBreakerEvent } from "@/server/db/breakers";
 import { advanceVideo, cancelVideo, readNextAction } from "@/server/db/pipeline";
 import { readUploadTarget, recheckPublishStart } from "@/server/db/publish";
-import { refuseDryRunVideos } from "@/worker/handlers";
 import { loadQueue } from "@/server/db/queue-data";
-import { cancelVideoById, decideGate, decideParkedStage, resetBreakerFor, sendUploadAgain, startDryRun, type Queues } from "@/server/db/queue-actions";
+import { cancelVideoById, decideGate, decideParkedStage, resetBreakerFor, sendUploadAgain, type Queues } from "@/server/db/queue-actions";
 import { reconcile } from "@/server/db/reconciler";
 import { runStage } from "@/server/db/stage-runner-adapter";
 import { claimStage, commitStage, getStage } from "@/server/db/stages";
-import { addContent, createVideoRow } from "@/server/db/videos";
+import { addContent } from "@/server/db/videos";
 import { ensureChannel } from "../support/channel-fixture";
 import { createFakeProvider, type FakeProvider } from "../support/fake-provider";
 import { withTestDb, type TestDb } from "../support/db";
+import { filmVideo } from "../support/film-video";
 
 let db: TestDb;
 let provider: FakeProvider;
@@ -85,10 +85,9 @@ const script = (title = "Why the sky is blue") => ({
   beats: [{ id: "hook", text: "hook" }],
   evidence: [{ text: "Air scatters blue light", kind: "sourced", source_url: "https://example.test/a", quote: "scatters blue light" }],
 });
-const plan = { providers_models: { llm: "m1" }, path: "collage", library_scene_versions: { a: 1 }, quote: { micro_usd: "2500000" }, items: [{ kind: "image", provider: "fakeimg", quoteMicroUsd: 2_500_000 }] };
 
 async function seedScriptVideo(): Promise<string> {
-  const v = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "Why the sky is blue", channelId: "UC1" });
+  const v = await filmVideo(db.pool, { format: "short", kind: "mango", language: "en", topic: "Why the sky is blue", channelId: "UC1" });
   await ensureChannel(db.pool, "UC1");
   await addContent(db.pool, v.id, "script", { body: script(), sha256: sha256Hex("script-1") });
   return v.id;
@@ -117,7 +116,7 @@ describe("approval readers (the pipeline's real view of the owner's decisions)",
     await draftDone(videoId, q);
     expect(await readNextAction(db.pool, videoId, approvalReaders)).toMatchObject({ kind: "wait_gate", gate: "script" });
     expect((await decideGate(db.pool, q, actor, await inputFor(videoId, "script"), "approve")).ok).toBe(true);
-    expect(await readNextAction(db.pool, videoId, approvalReaders)).toMatchObject({ kind: "wait_stage", stage: "pictures" });
+    expect(await readNextAction(db.pool, videoId, approvalReaders)).toMatchObject({ kind: "wait_stage", stage: "render" });
     await addContent(db.pool, videoId, "script", { body: script("A different title"), sha256: sha256Hex("script-2") });
     expect(await readNextAction(db.pool, videoId, approvalReaders)).toMatchObject({ kind: "wait_gate", gate: "script" });
   });
@@ -198,7 +197,6 @@ describe("decideGate: approve and send back", () => {
       expect((await cancelVideoById(db.pool, bad, videoId)).ok).toBe(false);
       expect((await resetBreakerFor(db.pool, bad, "draft")).ok).toBe(false);
       expect((await sendUploadAgain(db.pool, q, bad, "11111111-1111-4111-8111-111111111111")).ok).toBe(false);
-      expect((await startDryRun(db.pool, q, bad)).ok).toBe(false);
     }
     expect(await approvalsOf(videoId)).toEqual([]);
     expect((await db.pool.query("select status from videos where id = $1", [videoId])).rows[0].status).not.toBe("cancelled");
@@ -234,7 +232,7 @@ describe("decideGate: approve and send back", () => {
     const videoId = await seedScriptVideo();
     await draftDone(videoId, q);
     expect((await decideGate(db.pool, q, actor, await inputFor(videoId, "script"), "approve")).ok).toBe(true);
-    expect((await db.pool.query("select status from stage_runs where video_id = $1 and name = 'pictures'", [videoId])).rows[0].status).toBe("queued");
+    expect((await db.pool.query("select status from stage_runs where video_id = $1 and name = 'render'", [videoId])).rows[0].status).toBe("queued");
   });
 });
 
@@ -244,7 +242,7 @@ describe("decideGate: publish", () => {
     const root = mkdtempSync(path.join(tmpdir(), "queue-publish-"));
     mkdirSync(path.join(root, "v"), { recursive: true });
     writeFileSync(path.join(root, "v/1.mp4"), "video-1");
-    const v = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "Publish me", channelId: "UC1" });
+    const v = await filmVideo(db.pool, { format: "short", kind: "mango", language: "en", topic: "Publish me", channelId: "UC1" });
     await ensureChannel(db.pool, "UC1");
     await addContent(db.pool, v.id, "script", { body: script(), sha256: sha256Hex("script-1") });
     await addContent(db.pool, v.id, "video", { filePath: "v/1.mp4", sha256: sha256Hex("video-1") });
@@ -252,7 +250,7 @@ describe("decideGate: publish", () => {
     await addContent(db.pool, v.id, "metadata", { body: metaBody({ title: "Publish me" }), sha256: sha256Hex("meta-1") });
     for (const g of ["video", "evidence"] as const) await approveGate(db.pool, { videoId: v.id, gate: g, seenHash: (await liveGateHash(db.pool, v.id, g))!.hash, actor });
     // Every stage ran (as a worker would) and the script was approved: the pipeline now waits at the publish gate.
-    for (const stage of ["draft", "pictures", "build", "tts", "render", "voice", "sfx", "qa"]) {
+    for (const stage of ["draft", "render", "qa"]) {
       await advanceVideo(db.pool, q.stage, v.id, approvalReaders);
       const { rows } = await db.pool.query<{ id: string; input_hash: string }>("select id, input_hash from stage_runs where video_id = $1 and name = $2 and status = 'queued'", [v.id, stage]);
       const c = await claimStage(db.pool, { id: rows[0]!.id, inputHash: rows[0]!.input_hash, workerId: "w", ttlMs: 60_000 });
@@ -336,29 +334,14 @@ describe("loadQueue", () => {
     expect(item.content).toMatchObject({ kind: "script", title: "Why the sky is blue", words: 13 });
     expect(item.strip).toMatchObject({ openGate: "script", runs: { draft: "succeeded" } });
   });
-  it("shows the cost plan's dollar total", async () => {
-    const q = fakeQueues();
-    const videoId = await seedScriptVideo();
-    await addContent(db.pool, videoId, "cost_plan", { body: plan, sha256: sha256Hex("plan-1") });
-    await draftDone(videoId, q);
-    await decideGate(db.pool, q, actor, await inputFor(videoId, "script"), "approve");
-    // pictures and build succeed (as a worker would), then the cost gate opens because the plan has paid items
-    for (const stage of ["pictures", "build"]) {
-      const { rows } = await db.pool.query<{ id: string; input_hash: string }>("select id, input_hash from stage_runs where video_id = $1 and name = $2", [videoId, stage]);
-      const c = await claimStage(db.pool, { id: rows[0]!.id, inputHash: rows[0]!.input_hash, workerId: "w", ttlMs: 60_000 });
-      await commitStage(db.pool, c!, {});
-      await advanceVideo(db.pool, q.stage, videoId, approvalReaders);
-    }
-    const { items } = await loadQueue(db.pool);
-    expect(items[0]).toMatchObject({ kind: "gate", gate: "cost", content: { kind: "cost", totalMicroUsd: 2_500_000, path: "collage" } });
-  });
+
 });
 
 describe("parked stages", () => {
   const RESERVE = 400_000;
   const deps = (handler: StageHandler): StageRunnerDeps => ({ provider: { call: (key) => provider.call(key) }, ttlMs: 300, workerId: "w", handler, config });
   async function park(q: FakeQueues) {
-    const v = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "Parked video" });
+    const v = await filmVideo(db.pool, { format: "short", kind: "mango", language: "en", topic: "Parked video" });
     await advanceVideo(db.pool, q.stage, v.id, approvalReaders);
     const { rows } = await db.pool.query<{ id: string }>("select id from stage_runs where video_id = $1", [v.id]);
     const stageId = rows[0]!.id;
@@ -433,34 +416,7 @@ describe("breaker, cancel and dry run", () => {
     expect(await auditEvents()).toContain("video.cancelled");
     expect((await cancelVideoById(db.pool, actor, "11111111-1111-4111-8111-111111111111")).ok).toBe(false);
   });
-  it("startDryRun makes one marked video, queues its draft and audits it (throwaway database opt-in given)", async () => {
-    const q = fakeQueues();
-    expect((await startDryRun(db.pool, q, actor, { ENGINE_DRY_RUN: "1", NODE_ENV: "development", ENGINE_DRY_RUN_DB_OK: "1" })).ok).toBe(true);
-    expect((await db.pool.query("select count(*)::int as n from videos where notes = 'dry run'")).rows[0].n).toBe(1);
-    expect(q.stageCalls).toHaveLength(1);
-    expect(await auditEvents()).toContain("dryrun.started");
-  });
-});
 
-describe("dry run guard (development mode must not spend real money)", () => {
-  const env = { ENGINE_DRY_RUN: "1", NODE_ENV: "development", ENGINE_DRY_RUN_DB_OK: "1" };
-  it("is refused without ENGINE_DRY_RUN=1, in production, and on a database not marked throwaway", async () => {
-    const q = fakeQueues();
-    for (const bad of [{ ...env, ENGINE_DRY_RUN: "0" }, { ...env, NODE_ENV: "production" }, { NODE_ENV: "development", ENGINE_DRY_RUN: "1" }]) {
-      expect((await startDryRun(db.pool, q, actor, bad)).ok, JSON.stringify(bad)).toBe(false);
-    }
-    expect((await db.pool.query("select count(*)::int as n from videos")).rows[0].n).toBe(0);
-  });
-  it("the production worker refuses a dry-run video before any real provider is touched", async () => {
-    const v = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "dry", notes: "dry run" });
-    const real = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "real" });
-    let calls = 0;
-    const handler = refuseDryRunVideos(db.pool, async () => ((calls += 1), "ran"));
-    const ctx = (videoId: string) => ({ stage: { id: "s", name: "draft", inputHash: "h", videoId } }) as never;
-    await expect(handler(ctx(v.id))).rejects.toThrow(/dry-run video/);
-    expect(calls).toBe(0);
-    await expect(handler(ctx(real.id))).resolves.toBe("ran");
-  });
 });
 
 describe("a cancelled video does nothing more", () => {
@@ -469,7 +425,7 @@ describe("a cancelled video does nothing more", () => {
     const root = mkdtempSync(path.join(tmpdir(), "queue-cancel-"));
     mkdirSync(path.join(root, "v"), { recursive: true });
     writeFileSync(path.join(root, "v/1.mp4"), "video-1");
-    const v = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "Cancel me", channelId: "UC1" });
+    const v = await filmVideo(db.pool, { format: "short", kind: "mango", language: "en", topic: "Cancel me", channelId: "UC1" });
     await ensureChannel(db.pool, "UC1");
     await addContent(db.pool, v.id, "script", { body: script(), sha256: sha256Hex("script-1") });
     await addContent(db.pool, v.id, "video", { filePath: "v/1.mp4", sha256: sha256Hex("video-1") });
@@ -520,7 +476,7 @@ describe("a cancelled video does nothing more", () => {
   });
   it("cancelVideo does nothing to a finished or failed video", async () => {
     for (const status of ["done", "failed"]) {
-      const v = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: status });
+      const v = await filmVideo(db.pool, { format: "short", kind: "mango", language: "en", topic: status });
       await db.ownerPool.query("update videos set status = $2 where id = $1", [v.id, status]);
       expect(await cancelVideo(db.pool, v.id)).toEqual({ flagged: [] });
       expect((await db.pool.query("select status from videos where id = $1", [v.id])).rows[0].status).toBe(status);

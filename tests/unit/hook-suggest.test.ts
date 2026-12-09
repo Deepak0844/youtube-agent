@@ -70,6 +70,10 @@ describe("chooseHooks", () => {
 });
 
 describe("hooks name the topic early", () => {
+  it("asks for the surprise in the first 8 words", () => {
+    expect(hookPrompt({ topic: "How a microwave works", lang: "en" }).user).toContain("first 8 words");
+  });
+
   it("asks for the topic's search name in the first 3 seconds", () => {
     expect(hookPrompt({ topic: "How a microwave works", lang: "en" }).user).toContain("first 3 seconds");
   });
@@ -84,5 +88,17 @@ describe("hooks name the topic early", () => {
       { text: "A microwave heats water, not the plate.", textEn: "A microwave heats water, not the plate.", formula: "the-question" },
     ] });
     expect(chooseHooks(raw, "How a microwave works")[0]!.textEn).toContain("microwave");
+  });
+});
+
+describe("teaser hook rules", () => {
+  it("bans setup openers and does not ask a ladder film for an invention-ladder line", () => {
+    const p = hookPrompt({ topic: "How a borewell works", lang: "en", niche: "objects" }).user;
+    expect(p).toContain("Never open with a negation");
+    expect(p).toContain("Do not use invention-ladder for a line");
+    expect(p).not.toContain("at least one of the lines uses the formula invention-ladder");
+  });
+  it("the example teaser names the topic, so the topic check keeps it first", () => {
+    expect(namesTopic("Your borewell water comes out of a crack in solid rock. How?", "How a borewell works")).toBe(true);
   });
 });

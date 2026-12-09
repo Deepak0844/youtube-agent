@@ -20,29 +20,29 @@ test.afterAll(async () => {
   await db.end();
 });
 
-test("Ideas: Research now has a channel select and the add form and filter list the channel", async ({ page }) => {
+test("Ideas: the channel can be picked, shows its type, and the type can be changed", async ({ page }) => {
   await page.goto("/ideas");
-  await expect(page.getByRole("heading", { name: "Ideas", level: 1 })).toBeVisible();
-  const research = page.getByLabel("Channel", { exact: true });
-  await expect(research).toBeVisible();
-  await expect(research.locator("option", { hasText: "All channels" })).toHaveCount(1);
-  await expect(research.locator("option", { hasText: TITLE })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Research now" })).toBeEnabled();
-  await expect(page.getByLabel("Channel (optional)").locator("option", { hasText: TITLE })).toHaveCount(1);
-  await expect(page.getByLabel("Show channel").locator("option", { hasText: TITLE })).toHaveCount(1);
+  await expect(page.getByLabel("Channel", { exact: true }).locator("option", { hasText: TITLE })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Find new ideas" })).toBeEnabled();
+  await page.goto(`/ideas?channel=${CHANNEL}`);
+  await page.getByRole("button", { name: "Change type" }).click();
+  await page.getByLabel("Channel type").fill("Cooking");
+  await page.getByRole("button", { name: "Save type" }).click();
+  await expect(page.getByText("Channel type: Cooking")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("Ideas: a manual idea for a channel shows that channel and the filter keeps only it", async ({ page }) => {
+test("Ideas: a manual idea for a channel shows that channel and the picker keeps only it", async ({ page }) => {
   await page.goto("/ideas");
   const topic = `ca${stamp} cb${stamp} cc${stamp} cd${stamp}`;
+  await page.getByRole("button", { name: "Add my own" }).click();
   await page.getByLabel("Topic").fill(topic);
-  await page.getByLabel("Channel (optional)").selectOption(CHANNEL);
-  await page.getByRole("button", { name: "Add idea" }).click();
-  const card = page.getByRole("listitem").filter({ hasText: `ca${stamp}` });
-  await expect(card.getByText(`Channel: ${TITLE}`)).toBeVisible();
+  await page.getByLabel("For channel").selectOption(CHANNEL);
+  await page.getByRole("button", { name: "Check and add" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Added." })).toBeVisible();
   await page.goto(`/ideas?channel=${CHANNEL}`);
   await expect(page.getByRole("listitem").filter({ hasText: `ca${stamp}` })).toBeVisible();
+  await expect(page.getByTestId("idea-channel")).toHaveText(`Channel: ${TITLE}`);
   await page.goto("/ideas?channel=none");
   await expect(page.getByRole("listitem").filter({ hasText: `ca${stamp}` })).toHaveCount(0);
 });

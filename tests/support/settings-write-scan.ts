@@ -21,6 +21,8 @@ export type ImportAllow = Readonly<Record<string, readonly string[]>>;
 export const SETTINGS_IMPORT_ALLOW: ImportAllow = {
   // Read-only batch read of the engine numbers (getEngineConfig); never writes.
   "src/server/db/engine-config.ts": ["getStoredSettings"],
+  // Posting times: writes posting.search_words and posting.times (not safety keys) through setSessionSettings, from the Settings card after requireOwner.
+  "src/server/db/posting-times.ts": ["getSetting", "setSessionSettings"],
   // Reads network.local_services with getSetting to derive a model endpoint kind and uses the Actor type; never writes.
   "src/server/db/llm-models.ts": ["getSetting", "Actor"],
   // The AI source switch (setAiSource): writes ai.previous_routes and claude_code.enabled through setSessionSettings, in one

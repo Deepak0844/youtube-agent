@@ -1,20 +1,21 @@
 import type pg from "pg";
 import { captionsNeedTick, actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
 import { STALE_MESSAGE, versionsKey, type BreakerStage, type DecisionInput, type GateInput, type OutlineEditInput } from "@/server/core/queue-input";
-import { TSX_CHAPTER_MAX_S, validateOutline } from "@/server/core/long-form";
+import { validateOutline } from "@/server/core/long-form";
 import { addContentIfLatest, latestContent } from "@/server/db/videos";
 import { approvalReaders } from "@/server/db/approval-readers";
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
-import { approveGate, liveGateHash, readSnapshot, sendBack } from "@/server/db/approvals";
+import { approveGateWith, liveGateHash, readSnapshot, sendBack } from "@/server/db/approvals";
+import { makeVersions, versionSeed } from "@/server/db/film-create";
+import { prepareCast, saveCast } from "@/server/db/series-cast";
+import { storageRoot } from "@/server/storage/paths";
 import { recordAudit } from "@/server/db/audit";
 import { resetBreaker } from "@/server/db/breakers";
 import { getDecision, resolveDecision } from "@/server/db/decision";
 import { checkParkedJob } from "@/server/db/job-check";
 import type { JobCheckers } from "@/server/providers/media-types";
-import { DRY_RUN_NOTES } from "@/lib/dry-run";
-import { advanceVideo, cancelVideo, createVideo, readNextAction, type EnqueueOnly } from "@/server/db/pipeline";
+import { advanceVideo, cancelVideo, readNextAction, type EnqueueOnly } from "@/server/db/pipeline";
 import { approvePublish, requeueUpload } from "@/server/db/publish";
-import { dryRunRefusal } from "@/server/db/dry-run-guard";
 import type { UploadQueue } from "@/server/queue/job-queue";
 
 // What the /queue buttons do, minus the framework: the caller (actions.ts) has already run requireOwner() and passes the
@@ -114,8 +115,8 @@ export async function decideGate(db: pg.Pool, q: Queues, actor: GateActor, i: Ga
   if (kind === "send_back") {
     const r = await sendBack(db, { videoId: i.videoId, gate: i.gate, seenHash: i.seenHash, note: i.note ?? "", actor });
     if (!r.ok) return refuse(say(r.reason));
-    if (i.gate === "script" || i.gate === "outline" || i.gate === "look") await advance(db, q.stage, i.videoId);
-    return { ok: true, message: i.gate === "outline" ? "Sent back. A new outline will follow your note." : i.gate === "script" ? "Sent back. A new draft will follow your note." : i.gate === "look" ? "Sent back. New pictures will follow your note." : "Sent back. This video is held until it is rebuilt or cancelled." };
+    if (i.gate === "script" || i.gate === "outline" || i.gate === "look" || i.gate === "video") await advance(db, q.stage, i.videoId);
+    return { ok: true, message: i.gate === "outline" ? "Sent back. A new outline will follow your note." : i.gate === "script" ? "Sent back. A new draft will follow your note." : i.gate === "video" ? "Sent back. The film will be changed to your note and rendered again." : i.gate === "look" ? "Sent back. New pictures will follow your note." : "Sent back. This video is held until it is rebuilt or cancelled." };
   }
 
   if (i.gate === "publish") {
@@ -140,9 +141,19 @@ export async function decideGate(db: pg.Pool, q: Queues, actor: GateActor, i: Ga
     if (!t.ok) return refuse(t.message);
     if (t.hash) seenHash = t.hash;
   }
-  const r = await approveGate(db, { videoId: i.videoId, gate: i.gate, seenHash, actor });
+  // Approving a finished film also makes the other-language films it asked for, in the same transaction (a lost one is never made again).
+  const seed = i.gate === "video" ? await versionSeed(db, opts.root ?? storageRoot(), i.videoId) : null;
+  // Approving Part 1 of a series also saves its cast.
+  const cast = i.gate === "video" ? await prepareCast(db, opts.root ?? storageRoot(), i.videoId) : null;
+  const r = await approveGateWith(db, { videoId: i.videoId, gate: i.gate, seenHash, actor }, {
+    after: async (client) => {
+      await saveCast(client, cast);
+      return makeVersions(client, i.videoId, seed);
+    },
+  });
   if (!r.ok) return refuse(say(r.reason));
   await advance(db, q.stage, i.videoId);
+  for (const id of r.extra) await advance(db, q.stage, id);
   return { ok: true, message: i.gate === "look" ? "Approved. The long render starts now." : "Approved." };
 }
 
@@ -161,7 +172,7 @@ export async function editOutline(db: pg.Pool, q: Queues, actor: GateActor, i: O
   if (next?.kind !== "wait_gate" || next.gate !== "outline") return refuse(NOT_WAITING);
   const live = await liveGateHash(db, i.videoId, "outline");
   if (!live || live.hash !== i.seenHash || versionsKey(live.versions) !== i.seenVersions) return refuse(STALE_MESSAGE);
-  const ok = validateOutline({ chapters: i.chapters }, { min: row.length_min_minutes, max: row.length_max_minutes }, row.kind === "tsx" ? { maxChapterS: TSX_CHAPTER_MAX_S } : {});
+  const ok = validateOutline({ chapters: i.chapters }, { min: row.length_min_minutes, max: row.length_max_minutes });
   if (!ok.ok) return refuse(`${ok.problems[0]!.charAt(0).toUpperCase()}${ok.problems[0]!.slice(1)}${/[.!?]$/.test(ok.problems[0]!) ? "" : "."}`);
   const body = ok.outline;
   const sha = sha256Hex(canonicalJson(body));
@@ -221,14 +232,3 @@ export async function sendUploadAgain(db: pg.Pool, q: Queues, actor: GateActor, 
   return { ok: true, message: "Sent to the uploader again." };
 }
 
-/** Development helper: a plain short video the engine picks up. Real providers decide what it costs; the dry-run handlers (Task 20) make it free. */
-export async function startDryRun(db: pg.Pool, q: Queues, actor: GateActor, env: Record<string, string | undefined> = process.env): Promise<ActionResult> {
-  if (actorProblem(actor)) return refuse(ACTOR_REASON);
-  // Same guard the worker applies before it will use fake providers: opt-in, not production, throwaway database, no stored provider key.
-  const why = await dryRunRefusal(db, env as NodeJS.ProcessEnv).catch(() => "The dry run guard could not check the database.");
-  if (why) return refuse(why);
-  const v = await createVideo(db, { format: "short", kind: "collage", language: "en", topic: "Dry run: why the sky is blue", notes: DRY_RUN_NOTES });
-  await recordAudit(db, "dryrun.started", { videoId: v.id, sessionId: actor.sessionId });
-  await advance(db, q.stage, v.id);
-  return { ok: true, message: "Dry run started." };
-}

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -34,7 +34,7 @@ const deps = (over: Partial<EngineDeps> = {}): EngineDeps => ({
   env: { PATH: process.env.PATH, HOME: process.env.HOME, USER: "u", LANG: "C", TERM: "dumb", DATABASE_URL: "postgres://secret", ANTHROPIC_API_KEY: "sk-secret", VAULT_KEY: "v" },
   tools: () => [], now: () => new Date("2026-11-13T12:00:00Z"), killGraceMs: 200, ...over,
 });
-const video = async () => (await createVideoRow(db.pool, { format: "short", kind: "tsx", language: "en", topic: "engine" })).id;
+const video = async () => (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "engine" })).id;
 const req = (videoId: string, job: Record<string, unknown>, over: Record<string, unknown> = {}) => ({ videoId, stageRunId: STAGE, kind: "build" as const, prompt: JSON.stringify(job), long: false, signal: new AbortController().signal, ...over });
 const row = async (videoId: string) => (await db.pool.query("select status, input_tokens, output_tokens, cost_usd_equiv::text as cost, turns, resume_at, error from engine_runs where video_id = $1 order by started_at desc limit 1", [videoId])).rows[0];
 
@@ -43,6 +43,17 @@ describe("runEngine", () => {
     const v = await video();
     expect(await runEngine(deps({ config: { ...on, enabled: false } }), req(v, { mode: "ok" }))).toEqual({ ok: false, limit: false, message: "The new engine is switched off in Settings." });
     expect(await row(v)).toBeUndefined();
+  });
+
+  it("a work folder holding a shortcut is refused before anything starts", async () => {
+    const v = await video();
+    const seed = realpathSync(mkdtempSync(path.join(tmpdir(), "eng-link-")));
+    mkdirSync(path.join(seed, "brand"));
+    symlinkSync("/etc/hosts", path.join(seed, "brand", "x"));
+    const r = await runEngine(deps({ command: { cmd: "/nonexistent-cli", prefix: [] }, seeds: { refDirs: [{ from: path.join(seed, "brand"), to: "brand" }] } }), req(v, { mode: "ok" }));
+    rmSync(seed, { recursive: true, force: true });
+    expect(r).toEqual({ ok: false, limit: false, message: "The film folder holds a shortcut (work/ref/brand/x), so the run was not started." });
+    expect(await row(v)).toMatchObject({ status: "failed" });
   });
 
   it("runs inside work/ with the build flags and records usage", async () => {
@@ -89,6 +100,16 @@ describe("runEngine", () => {
     expect(seen[0]).toMatchObject({ model: "claude-sonnet-5-5" });
     expect(seen[0]!.chars).toBeGreaterThan(0);
     expect(await row(v)).toMatchObject({ status: "killed", error: "Stopped: over the limit." });
+  });
+
+  it("a stopped run records what it used from the replies seen, not $0", async () => {
+    const v = await video();
+    let n = 0;
+    await runEngine(deps(), req(v, { mode: "spend" }, { kind: "film", watch: () => (++n >= 2 ? "Stopped: over the limit." : null) }));
+    const r = await row(v);
+    expect(r.status).toBe("killed");
+    expect(Number(r.input_tokens) + Number(r.output_tokens)).toBeGreaterThan(0);
+    expect(Number(r.cost)).toBeGreaterThan(0);
   });
 
   // Captured from Claude Code 2.1.332 against a fake API that reports 50,000 output tokens. The `assistant` lines carry only

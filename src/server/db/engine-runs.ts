@@ -62,6 +62,11 @@ export async function markResumed(db: Q, runId: string): Promise<boolean> {
   return res.rowCount === 1;
 }
 
+/** Gives a paused run back to the next sweep: its resume did not get as far as queueing the step. */
+export async function unmarkResumed(db: Q, runId: string): Promise<void> {
+  await db.query("update engine_runs set resumed_at = null where id = $1 and status = 'limit'", [runId]);
+}
+
 /** Usage of runs that ended at or after `since`. */
 export async function usageWindow(db: Q, since: Date): Promise<{ runs: number; inputTokens: number; outputTokens: number; costUsdEquiv: number }> {
   const res = await db.query<{ runs: number; i: string; o: string; c: string }>(

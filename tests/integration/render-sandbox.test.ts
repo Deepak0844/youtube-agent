@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { removeJobContainers, startRenderJob, type RenderJobSpec } from "@/server/render/runner";
+import { RENDER_IMAGE, removeJobContainers, startRenderJob, type RenderJobSpec } from "@/server/render/runner";
 import { assertDockerUp } from "../support/infra";
 import { removeStorageRoot } from "../support/storage";
 
 const run = promisify(execFile);
-const IMAGE = "aistudio-render:dev";
+const IMAGE = RENDER_IMAGE; // the film drawing image: CI builds it before the integration suites
 
 let storageRoot: string;
 const started: string[] = [];
@@ -35,7 +35,7 @@ function spec(over: Partial<RenderJobSpec> & { command: string[] }): RenderJobSp
 beforeAll(async () => {
   await assertDockerUp();
   await run("docker", ["image", "inspect", IMAGE]).catch(async () => {
-    await run("docker", ["build", "-f", "infra/Dockerfile.render", "-t", IMAGE, "."]);
+    await run("docker", ["build", "-f", "infra/Dockerfile.mango-render", "-t", IMAGE, "."]);
   });
   storageRoot = realpathSync(mkdtempSync(path.join(tmpdir(), "aistudio-sbx-")));
   chmodSync(storageRoot, 0o755);

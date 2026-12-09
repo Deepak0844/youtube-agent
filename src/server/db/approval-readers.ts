@@ -50,10 +50,10 @@ export const approvalReaders: PipelineReaders = {
     const row = r.rows[0];
     return row?.note ? `${Number(row.n)}:${row.note}` : null;
   },
-  /** "<count>:<newest note>" of the outline send-backs (long videos), or null. It changes the outline step's input hash, so a new outline is written once per send-back; the count keeps a repeated note from being ignored. */
-  async outlineFeedback(db: pg.PoolClient, videoId: string): Promise<string | null> {
+  /** The same for a finished film sent back: it is part of the render step's input. */
+  async videoFeedback(db: pg.PoolClient, videoId: string): Promise<string | null> {
     const r = await db.query<{ note: string | null; n: string }>(
-      "select (select note from approvals where video_id = $1 and gate = 'outline' and decision = 'sent_back' order by seq desc limit 1) as note, (select count(*) from approvals where video_id = $1 and gate = 'outline' and decision = 'sent_back') as n",
+      "select (select note from approvals where video_id = $1 and gate = 'video' and decision = 'sent_back' order by seq desc limit 1) as note, (select count(*) from approvals where video_id = $1 and gate = 'video' and decision = 'sent_back') as n",
       [videoId],
     );
     const row = r.rows[0];

@@ -43,9 +43,8 @@ export async function saveChannelSettingsAction(_: ChannelSettingsState, form: F
   const { sessionId } = await requireOwner();
   const id = uuid(form);
   const kids = form.get("madeForKids");
-  const style = form.get("defaultStyle");
   const lang = form.get("language");
-  if (!id || (kids !== "yes" && kids !== "no") || typeof lang !== "string" || typeof style !== "string") {
+  if (!id || (kids !== "yes" && kids !== "no") || typeof lang !== "string") {
     return { ok: false, message: "Not saved: choose made for kids yes or no, and try again." };
   }
   const r = await saveChannelSettings(
@@ -54,7 +53,6 @@ export async function saveChannelSettingsAction(_: ChannelSettingsState, form: F
       production: form.get("production") === "on", allowPublic: form.get("allowPublic") === "on", madeForKids: kids === "yes",
       synthetic: form.get("synthetic") === "on", maxUploadsPerDay: whole(form.get("maxUploadsPerDay")),
       minHoursBetweenUploads: whole(form.get("minHoursBetweenUploads")), language: lang, categoryId: whole(form.get("categoryId")),
-      defaultStyle: style === "" ? null : style,
     },
     { kind: "session", sessionId },
   );

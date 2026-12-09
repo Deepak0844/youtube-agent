@@ -21,7 +21,6 @@ export const FLAGS: Record<string, boolean> = {
   ideas: true, // Phase 6.3
   series: true, // Phase 6b.1
   "plan.calendar": true, // Phase 6.7
-  "plan.research": true, // Phase 6.4
   "plan.targets": true, // Phase 6
   "publish.uploads": false,
   "publish.engagement": true, // Phase 5 slice 5b

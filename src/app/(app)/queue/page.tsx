@@ -1,11 +1,10 @@
+import { formatIst } from "@/server/core/display-format";
 import Link from "next/link";
 import { ChevronLeft, Inbox } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
-import { dryRunAllowed } from "@/lib/dry-run";
 import { requireOwner } from "@/lib/auth/require-owner";
 import { jobCheckers } from "./job-checkers";
 import { getPool } from "@/server/db/pool";
-import { dryRunRefusal } from "@/server/db/dry-run-guard";
 import { loadInrRate } from "@/server/db/system-settings";
 import { loadQueue } from "@/server/db/queue-data";
 import { listUploads } from "@/server/db/upload-actions";
@@ -20,7 +19,7 @@ import { clampPage, pageHref, parsePage } from "@/server/core/paging";
 import { parseQueueTab, pickItem } from "@/server/core/queue-inbox";
 import { loadActive, loadAttention } from "@/server/db/home-data";
 import { DecisionCard } from "./decision-card";
-import { BreakerForm, DryRunForm, RequeueForm } from "./forms";
+import { BreakerForm, RequeueForm } from "./forms";
 import { GateCard, ageLabel } from "./gate-card";
 import { LiveFeed } from "./live-feed";
 import { UploadsSection } from "./uploads-section";
@@ -47,7 +46,6 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
   const tab = parseQueueTab(sp.tab);
   const q = await loadQueue(getPool(), new Set(Object.keys(jobCheckers())));
   // The starter shows only when the opt-in is set AND the database guard agrees (throwaway database, no provider key).
-  const dryRun = dryRunAllowed() && (await dryRunRefusal(getPool(), process.env).catch(() => "unchecked")) === null;
   const uploads = await listUploads(getPool());
   const rate = await loadInrRate(getPool());
   const running = await loadActive(getPool(), 100).catch(() => []);
@@ -67,7 +65,6 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
           <h1 className="text-page-title font-semibold tracking-tight">Queue</h1>
           <p data-testid="queue-count" className="m-0 text-body text-muted">{waiting === 0 ? "Nothing is waiting on you." : `${waiting} waiting on you, oldest first.`}</p>
         </div>
-        {dryRun ? <DryRunForm /> : null}
       </div>
       <LiveFeed everyMs={uploads.some((u) => u.status === "uploading") ? LIVE_REFRESH_MS : undefined} />
 
@@ -76,7 +73,7 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
           <h2 id="paused-h" className="text-title font-semibold">Paused steps</h2>
           {q.breakers.map((b) => (
             <div key={b.stage} className="flex flex-wrap items-center justify-between gap-3">
-              <p className="m-0 text-body">The {b.stage} step is paused after repeated failures{b.until ? ` until ${new Date(b.until).toISOString().slice(11, 16)} UTC` : ""}. New videos wait.</p>
+              <p className="m-0 text-body">The {b.stage} step is paused after repeated failures. New videos wait.{b.until ? ` Try again after ${formatIst(new Date(b.until))}.` : ""}</p>
               <BreakerForm stage={b.stage} />
             </div>
           ))}

@@ -53,12 +53,12 @@ test("a paid provider cannot be switched on without its key", async ({ page }) =
   expect((await db.query("select enabled from media_providers where id = 'google_tts'")).rows[0].enabled).toBe(false);
 });
 
-test("set the default voice for shorts and for code-scene videos", async ({ page }) => {
+test("set the default voice for shorts and for long videos", async ({ page }) => {
   await open(page);
   await row(page, "edge").getByRole("switch").click();
   await expect(row(page, "edge").getByText("On", { exact: true })).toBeVisible();
 
-  for (const [scope, voice] of [["Shorts", "en-US-AriaNeural"], ["Code-scene videos", "hi-IN-SwaraNeural"]]) {
+  for (const [scope, voice] of [["Shorts", "en-US-AriaNeural"], ["Long videos", "hi-IN-SwaraNeural"]]) {
     await page.getByLabel("Provider", { exact: true }).selectOption({ label: "Edge voices (voice)" });
     await page.getByLabel("Used for", { exact: true }).selectOption({ label: scope! });
     await page.getByLabel(/Narration voice/).fill(voice!);
@@ -67,11 +67,11 @@ test("set the default voice for shorts and for code-scene videos", async ({ page
   }
   const table = page.getByTestId("route-table");
   await expect(table.getByRole("row", { name: /Shorts.*Edge voices.*en-US-AriaNeural/ })).toBeVisible();
-  await expect(table.getByRole("row", { name: /Code-scene videos.*Edge voices.*hi-IN-SwaraNeural/ })).toBeVisible();
+  await expect(table.getByRole("row", { name: /Long videos.*Edge voices.*hi-IN-SwaraNeural/ })).toBeVisible();
   const routes = await db.query("select scope, provider, voice from media_routes order by scope");
   expect(routes.rows).toEqual([
+    { scope: "format:long", provider: "edge", voice: "hi-IN-SwaraNeural" },
     { scope: "format:short", provider: "edge", voice: "en-US-AriaNeural" },
-    { scope: "kind:tsx", provider: "edge", voice: "hi-IN-SwaraNeural" },
   ]);
   const audit = await db.query("select count(*)::int as n from audit_log where event in ('route.changed', 'provider.toggled') and at > now() - interval '1 minute'");
   expect(audit.rows[0].n).toBeGreaterThanOrEqual(3);

@@ -18,10 +18,20 @@ export function FilmLook({ c }: { c: Look }) {
                 {/* eslint-disable-next-line @next/next/no-img-element -- a signed, private media link: not for the image optimiser */}
                 <img src={src} alt={`Test picture ${i + 1}`} className="aspect-[9/16] w-full rounded-card bg-raised object-contain" />
               </a>
+              {c.captions[i] ? <p className="m-0 mt-1 text-small text-muted [overflow-wrap:anywhere]">{c.captions[i]}</p> : null}
             </li>
           ))}
         </ul>
       )}
+      {c.check && !c.check.checked ? <p data-testid="film-check" className="m-0 text-body text-muted">The pictures were not checked by the second AI.</p> : null}
+      {c.check && c.check.open.length > 0 ? (
+        <div data-testid="film-check" className="text-body">
+          <p className="m-0 font-medium">Still wrong after one redraw:</p>
+          <ul className="m-0 mt-1 pl-5 [overflow-wrap:anywhere]">
+            {c.check.open.map((line) => <li key={line}>{line}</li>)}
+          </ul>
+        </div>
+      ) : null}
       {c.objects.length > 0 ? <p data-testid="film-new-objects" className="m-0 text-body [overflow-wrap:anywhere]">New in this film: {c.objects.join(", ")}</p> : null}
       {c.memory ? <p data-testid="film-memory" className="m-0 max-w-[68ch] text-small text-muted">{c.memory}</p> : null}
       <p className="m-0 text-small text-muted tabular-nums">₹{c.usedInr} of ₹{c.limitInr} used so far (list price; your subscription, nothing is billed).</p>

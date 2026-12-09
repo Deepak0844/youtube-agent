@@ -8,6 +8,10 @@ import { startFilm, type FilmChecks } from "@/server/db/film-create";
 import { loadFilm } from "@/server/db/films";
 import { saveFilm3dCheck } from "@/server/db/worker-film3d";
 import { setSetting } from "@/server/db/settings";
+import { randomBytes } from "node:crypto";
+import { makeKeyring } from "@/server/core/vault-crypto";
+import { putSecret } from "@/server/db/vault";
+import { secretName } from "@/server/core/provider-keys";
 import { withTestDb, type TestDb } from "../support/db";
 
 // The New video form's side of a film: the only place a film is started. Starting one spends money, so everything that
@@ -274,6 +278,48 @@ describe("parseFilmForm", () => {
   });
 });
 
+describe("a film that also asks for another language", () => {
+  const withTamil = (over: Partial<FilmRequest> = {}) => request({ style: "cartoon-world", size: "720x1280", also: [{ lang: "ta", channelId: null }], ...over });
+
+  it("keeps the voice chosen for the other language", async () => {
+    const r = await startFilm(db.pool, queue(), OWNER, withTamil({ voice: "Arjun", also: [{ lang: "ta", channelId: null, voice: "Mahesh" }] }), ready);
+    if (!r.ok) throw new Error(r.message);
+    expect((await loadFilm(db.pool, r.videoId))!.also).toEqual([{ lang: "ta", channelId: null, voice: "Mahesh" }]);
+  });
+
+  it("keeps the other language on the film row and not in the brief", async () => {
+    const r = await startFilm(db.pool, queue(), OWNER, withTamil(), ready);
+    if (!r.ok) throw new Error(r.message);
+    const film = (await loadFilm(db.pool, r.videoId))!;
+    expect(film.also).toEqual([{ lang: "ta", channelId: null }]);
+    expect(film.brief).not.toHaveProperty("also");
+    expect(film.sourceVideoId).toBeNull();
+  });
+
+  it("checks the voice of the other language before anything is made", async () => {
+    const asked: Array<[string, string]> = [];
+    const checks: FilmChecks = { voiceProblem: async (lang, format) => (asked.push([lang, format]), lang === "ta" ? "No Tamil voice is routed." : null) };
+    expect(await startFilm(db.pool, queue(), OWNER, withTamil(), checks)).toEqual({ ok: false, message: "No Tamil voice is routed." });
+    expect(asked).toEqual([["en", "short"], ["ta", "short"]]);
+    expect(await counts()).toEqual(none);
+  });
+
+  it("saves a channel that is not connected as no channel, not as an error", async () => {
+    const r = await startFilm(db.pool, queue(), OWNER, withTamil({ also: [{ lang: "ta", channelId: "UCnotconnected" }] }), ready);
+    if (!r.ok) throw new Error(r.message);
+    expect((await loadFilm(db.pool, r.videoId))!.also).toEqual([{ lang: "ta", channelId: null }]);
+  });
+
+  it("one request id makes one film, and the same id with another extra language is refused", async () => {
+    const asked = withTamil();
+    const first = await startFilm(db.pool, queue(), OWNER, asked, ready);
+    expect(first.ok).toBe(true);
+    expect(await startFilm(db.pool, queue(), OWNER, asked, ready)).toEqual(first);
+    expect(await startFilm(db.pool, queue(), OWNER, { ...asked, also: undefined }, ready)).toMatchObject({ ok: false, message: expect.stringContaining("already used") });
+    expect((await counts()).films).toBe(1);
+  });
+});
+
 // SAFETY: a films row is what lets the worker spend on a film, so only the New video form's code may make one.
 describe("who can make a film row", () => {
   const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(path.join(d, n)).isDirectory() ? walk(path.join(d, n)) : [path.join(d, n)]));
@@ -281,5 +327,36 @@ describe("who can make a film row", () => {
   it("is only the film form's database code", () => {
     expect(sources("src", /\bcreateFilm\b|insert into films\b/i)).toEqual(["src/server/db/film-create.ts", "src/server/db/films.ts"]);
     expect(sources("src", /\bstartFilm\b/)).toEqual(["src/app/(app)/videos/new/actions.ts", "src/server/db/film-create.ts"]);
+  });
+});
+
+describe("a stop-motion film from the form", () => {
+  const clay = (over: Partial<FilmRequest> = {}) => request({ style: "clay", pictureBudgetInr: 600, ...over });
+  // the test database is emptied between tests: the row is put back from the migration's own text
+  const row = readFileSync("src/server/db/migrations/0131_stop_motion_pictures.sql", "utf8").match(/insert into media_providers[\s\S]*?;/)![0];
+  const seed = async (enabled: boolean) => {
+    await db.ownerPool.query(row);
+    if (enabled) await db.ownerPool.query("update media_providers set enabled = true where id = 'openai_puppet'");
+  };
+
+  it("the picture maker's row is off, an image row with a per-picture ceiling", async () => {
+    await seed(false);
+    const { rows } = await db.pool.query("select kind, enabled, price from media_providers where id = 'openai_puppet'");
+    expect(rows[0]).toMatchObject({ kind: "image", enabled: false, price: { unit: "per_image", microUsd: 250000 } });
+  });
+  it("is refused before anything is made while the picture maker is off, then while the key is missing", async () => {
+    await seed(false);
+    const off = await startFilm(db.pool, queue(), OWNER, clay(), ready);
+    expect(off).toMatchObject({ ok: false, message: expect.stringMatching(/off or have no price/) });
+    await seed(true);
+    expect(await startFilm(db.pool, queue(), OWNER, clay(), ready)).toMatchObject({ ok: false, message: expect.stringMatching(/OpenAI key/) });
+    expect(await counts()).toEqual(none);
+  });
+  it("is made, with its picture budget in the brief, once the maker is on and the key is saved", async () => {
+    await seed(true);
+    await putSecret(db.pool, makeKeyring(randomBytes(32).toString("base64")), secretName("openai"), "sk-test", { hint: false });
+    const r = await startFilm(db.pool, queue(), OWNER, clay({ pictureBudgetInr: 450 }), ready);
+    if (!r.ok) throw new Error(r.message);
+    expect((await loadFilm(db.pool, r.videoId))!.brief).toMatchObject({ style: "clay", pictureBudgetInr: 450 });
   });
 });

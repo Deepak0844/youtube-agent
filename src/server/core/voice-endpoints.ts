@@ -40,6 +40,18 @@ export function assertVoiceStudioUrl(url: string, hasKey: boolean): void {
   }
 }
 
+/**
+ * The "local" voice is priced at nothing, so it must really be local: this computer or a service listed under Local services.
+ * A hosted address (api.openai.com) would be spent on with no limit, and an unclear call could be sent and paid for twice.
+ */
+export function assertLocalVoiceUrl(url: string, localServices: readonly string[]): void {
+  const u = new URL(url);
+  if (isLoopbackHost(u.hostname)) return;
+  const port = u.port || (u.protocol === "https:" ? "443" : "80");
+  if (localServices.includes(`${u.hostname.toLowerCase()}:${port}`)) return;
+  throw new VoiceUrlError("The local voice server must be on this computer or listed under Local services. A paid online voice needs its own provider, which has a spending limit.");
+}
+
 export const REGION = /^[a-z0-9-]{3,30}$/;
 
 

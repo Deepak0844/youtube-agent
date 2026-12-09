@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { addContent } from "@/server/db/videos";
 import { sha256Hex } from "@/server/core/content-hash";
-import { advance, db, endQueuePool, script, seedParked, seedPublishGate, seedScriptGate, workerFinishes } from "../fixtures/queue";
+import { db, endQueuePool, script, seedParked, seedPublishGate, seedScriptGate } from "../fixtures/queue";
 
 // Runs with the seeded owner's session at 1440 and 390 wide. There is no worker in the e2e run: a "worker" step is played by
 // claiming and committing the queued stage row in the database, exactly the rows the real worker would write. Every test
@@ -47,9 +47,9 @@ test("empty state and the nav entry", async ({ page }) => {
   await noPageScroll(page);
 });
 
-test("script gate: shows the text, word count, evidence and the review reference; approve advances to the cost gate live, without a reload", async ({ page }) => {
+test("script gate: shows the text, word count, evidence and the review reference; approve moves the film on, without a reload", async ({ page }) => {
   const topic = `journey ${stamp()}`;
-  const { videoId } = await seedScriptGate(topic, { withCost: true });
+  const { videoId } = await seedScriptGate(topic);
   await open(page, topic);
   const c = card(page, topic);
   await expect(c).toBeVisible();
@@ -64,22 +64,9 @@ test("script gate: shows the text, word count, evidence and the review reference
   await expect(page.getByTestId("live-feed")).toHaveAttribute("data-state", "live");
   await c.getByRole("button", { name: /^Approve script/ }).click();
   await expect(c).toHaveCount(0); // approved: the video moved on, the card goes
-
-  // The worker finishes the build stage; the page learns about it through the live feed and shows the cost gate.
-  expect(await workerFinishes(videoId, "pictures")).toBe(true);
-  await advance(videoId);
-  expect(await workerFinishes(videoId, "build")).toBe(true);
-  await advance(videoId);
-  const cost = card(page, topic);
-  await expect(cost).toContainText("Cost gate", { timeout: 20_000 });
-  await expect(cost.getByTestId("cost-total")).toHaveText("$2.50");
-  await expect(cost).toContainText("Held at the cost gate");
   expect(await page.evaluate(() => (window as unknown as { __marker?: string }).__marker)).toBe("same-page"); // no reload happened
   expect(await count("select count(*)::int as n from approvals where video_id = $1 and gate = 'script' and decision = 'approved'", [videoId])).toBe(1);
-
-  await cost.getByRole("button", { name: /^Approve cost/ }).click();
-  await expect(cost).toHaveCount(0);
-  expect(await count("select count(*)::int as n from approvals where video_id = $1 and gate = 'cost'", [videoId])).toBe(1);
+  expect(await count("select count(*)::int as n from stage_runs where video_id = $1 and name = 'render' and status = 'queued'", [videoId])).toBe(1);
 });
 
 test("send back needs a note, keeps what was typed when it is too short, and reruns the draft with the note", async ({ page }) => {
@@ -184,7 +171,7 @@ test("accessibility: no axe violations with the inbox list and an open card; no 
   const p = `axe-p ${stamp()}`;
   const d = `axe-d ${stamp()}`;
   await seedScriptGate(a);
-  await seedScriptGate(b, { withCost: true });
+  await seedScriptGate(b);
   await seedPublishGate(p);
   await seedParked(d);
   await open(page);

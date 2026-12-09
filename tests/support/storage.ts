@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { docker, HARDENING } from "./docker";
 
-const RENDER_IMAGE = "aistudio-render:dev";
+const RENDER_IMAGE = "aistudio-mango-render:dev";
 
 /**
  * Removes a test storage root that render jobs wrote into. Renders create out/ and bundle/ as uid 10001 with

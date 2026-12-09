@@ -43,7 +43,7 @@ describe("the drawing job", () => {
     for (const film of [undefined, { size: "640x480", job: { kind: "events" } }, { size: "1080x1920", job: { kind: "shell" } }, { size: "1080x1920", job: { kind: "events" }, args: [] }]) {
       expect(renderJobSchema.safeParse({ ...job(), film }).success, JSON.stringify(film)).toBe(false);
     }
-    expect(renderJobSchema.safeParse(job({ kind: "thumbnail" })).success).toBe(false);
+    expect(renderJobSchema.safeParse(job({ kind: "mango-sound" })).success).toBe(false); // film settings belong to the drawing job only
   });
   it("has its own image", () => {
     expect(imageFor("mango-render", {})).toBe("aistudio-mango-render:dev");

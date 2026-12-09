@@ -1,5 +1,4 @@
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
-import { styleHashParts } from "../../../remotion/kit/presets";
 import type { GateId } from "@/server/core/gates";
 
 // The route a video takes (Doc 2 4.1), and the pure decision "what happens next". No IO: the db layer builds the
@@ -7,10 +6,10 @@ import type { GateId } from "@/server/core/gates";
 // covers the hash of the stage before it, so rerunning an early stage makes every later one stale automatically.
 
 export type VideoFormat = "short" | "long";
-export type VideoKind = "tsx" | "collage" | "mango";
+export type VideoKind = "mango";
 export type ContentKindName = "outline" | "script" | "beats" | "evidence" | "cost_plan" | "video" | "metadata" | "titles" | "narration" | "captions" | "scenes" | "tsx" | "thumbnail" | "clips" | "chapter_scene" | "look_frames";
 
-export const STAGE_NAMES = ["outline", "draft", "look", "pictures", "build", "generate", "tts", "render", "tsx_author", "voice", "sfx", "qa", "thumbnail", "seo", "reply_drafts"] as const; // seo = titles, description, tags: on demand, off the hash chain; reply_drafts = drafts for new comments, on demand
+export const STAGE_NAMES = ["draft", "look", "render", "qa", "thumbnail", "seo", "reply_drafts"] as const; // thumbnail (long videos), seo (titles, description, tags) and reply_drafts (comment replies): on demand, off the hash chain
 export type StageName = (typeof STAGE_NAMES)[number];
 
 export interface PlanStep {
@@ -22,79 +21,19 @@ export interface PlanStep {
 
 export interface PlanFlags {
   requireEvidence: boolean;
-  /** true when the cost plan has paid items; only then does the generate stage (and the cost gate) exist */
-  paidGeneration: boolean;
-  /**
-   * PLACEHOLDER until Phase 9 (imported projects): the script and scenes already exist, so the authoring stages (draft,
-   * build) and the script gate are skipped. Nothing sets it yet.
-   */
-  imported?: boolean;
-  /**
-   * A short cut from a long video (Phase 6b.4): its script, beats, scenes, narration and captions come from the long video by the free `derive`
-   * step (no model, no voice), the owner still approves the script, and the video goes on through Render, Voice, Sound and QA.
-   */
-  derived?: boolean;
   /** A 3D film: test pictures are made and approved by the owner before the long render. */
   film3d?: boolean;
 }
 
-export function stagePlan(kind: VideoKind, format: VideoFormat, flags: PlanFlags): PlanStep[] {
-  // Mango film, tall (short) and wide (long) alike: research and plan, the owner's approval of the plan, the film, the check.
-  if (kind === "mango") {
-    return [
-      { stage: "draft", gateAfter: "script", resource: "net" },
-      ...(flags.film3d ? [{ stage: "look", gateAfter: "look", resource: "net" } satisfies PlanStep] : []),
-      { stage: "render", resource: "render" },
-      { stage: "qa", gateAfter: "video", resource: "cpu" },
-    ];
-  }
-  // Derived short (Phase 6b.4) was made with the scene kit, which is removed: refused.
-  if (flags.derived) throw new Error("clips from a long video are not available: they were made with the scene kit, which is removed");
-  // Long code-scene video: the outline (the owner approves the chapters), the script that follows them (the owner approves it), the narration of the whole
-  // script, one code scene per chapter joined into one video (L3), then voice, sound and QA exactly as for a Short. The New video screen keeps refusing a
-  // long video until a real run passes (L6), so this route is only reached by a developer script today.
-  if (format === "long" && kind === "tsx" && !flags.imported) {
-    return [
-      { stage: "outline", gateAfter: "outline", resource: "net" },
-      { stage: "draft", gateAfter: "script", resource: "net" },
-      { stage: "tts", resource: "net" },
-      { stage: "tsx_author", resource: "render" }, // one engine run per chapter, joined (stages/engine-build-long.ts)
-      { stage: "voice", resource: "cpu" },
-      { stage: "sfx", resource: "cpu" },
-      { stage: "qa", gateAfter: "video", resource: "cpu" },
-    ];
-  }
-  // Every other long video (scene kit, imported, AI) is refused: only the code-scene route above exists.
-  if (format === "long") throw new Error("long videos are not available: they were made with the scene kit, which is removed");
-  // tsx: the model writes one Remotion file after narration exists (word times), then it is checked, previewed and rendered
-  // in one stage that replaces build + render. It never uses pictures, so tsx has no pictures step. Every other kind keeps the route below exactly as it was.
-  if (kind === "tsx") {
-    const head: PlanStep[] = flags.imported ? [] : [{ stage: "draft", gateAfter: "script", resource: "net" }];
-    return [
-      ...head,
-      { stage: "tts", resource: "net" },
-      { stage: "tsx_author", resource: "render" },
-      { stage: "voice", resource: "cpu" },
-      { stage: "sfx", resource: "cpu" },
-      { stage: "qa", gateAfter: "video", resource: "cpu" },
-    ];
-  }
-  const steps: PlanStep[] = flags.imported
-    ? []
-    : [
-        { stage: "draft", gateAfter: "script", resource: "net" },
-        { stage: "pictures", resource: "net" },
-        { stage: "build", resource: "cpu" },
-      ];
-  if (flags.paidGeneration) steps.push({ stage: "generate", gateBefore: "cost", resource: "net" });
-  steps.push(
-    { stage: "tts", resource: "net" },
+/** The one route: a Mango film, tall (short) and wide (long) alike. Research and plan, the owner's approval of the plan, the 3D
+ *  test pictures when asked for, the film, the check. */
+export function stagePlan(_kind: VideoKind, _format: VideoFormat, flags: PlanFlags): PlanStep[] {
+  return [
+    { stage: "draft", gateAfter: "script", resource: "net" },
+    ...(flags.film3d ? [{ stage: "look", gateAfter: "look", resource: "net" } satisfies PlanStep] : []),
     { stage: "render", resource: "render" },
-    { stage: "voice", resource: "cpu" },
-    { stage: "sfx", resource: "cpu" },
     { stage: "qa", gateAfter: "video", resource: "cpu" },
-  );
-  return steps;
+  ];
 }
 
 /** Owner gates after the last stage, in order: the stage's own gateAfter (video), evidence when required, publish. */
@@ -108,41 +47,26 @@ export function postStageGates(plan: readonly PlanStep[], flags: PlanFlags): Gat
 }
 
 /** Content a stage reads, beyond the previous stage's hash. A new version of any of these makes the stage stale. */
-// Render reads beats, narration and the scenes (scenes.json from Build): a new scenes version makes Render stale.
+// render keeps the inputs it had when other video kinds existed (beats, narration, scenes): changing them would change every
+// Mango film's hash and run it again.
 export const STAGE_CONTENT_INPUTS: Readonly<Record<StageName, readonly ContentKindName[]>> = {
-  outline: [],
   draft: [],
   look: ["script"],
-  pictures: ["script", "beats"],
-  build: ["script"],
-  generate: ["cost_plan"],
-  tts: ["script"],
   render: ["beats", "narration", "scenes"],
-  tsx_author: ["script", "narration"],
-  voice: [],
-  sfx: [],
   qa: [],
   thumbnail: [],
   seo: ["script"],
   reply_drafts: [],
 };
 
-/**
- * Stages that are NOT part of the hash chain: the next stage's hash is built on the last on-chain stage, as if they were
- * not there. Pictures is one: Build's hash stays exactly what it was before the stage existed, so no finished video turns stale.
- */
-export const OFF_CHAIN_STAGES: readonly StageName[] = ["pictures"];
-
-/** The route for one video. A video whose Build already started never gets the (newer) pictures stage queued late. */
+/** The route for one video. */
 export function routeFor(view: PipelineView): PlanStep[] {
-  const plan = stagePlan(view.kind, view.format, view.flags);
-  return !view.runs.pictures && view.runs.build ? plan.filter((s) => s.stage !== "pictures") : plan;
+  return stagePlan(view.kind, view.format, view.flags);
 }
 
-/** The nearest earlier step whose hash chains into plan[idx], or undefined for the first. */
+/** The step before plan[idx] (its hash chains into it), or undefined for the first. */
 export function chainPrev(plan: readonly PlanStep[], idx: number): PlanStep | undefined {
-  for (let i = idx - 1; i >= 0; i--) if (!OFF_CHAIN_STAGES.includes(plan[i]!.stage)) return plan[i];
-  return undefined;
+  return idx > 0 ? plan[idx - 1] : undefined;
 }
 
 export function stageInputHash(stage: StageName, upstream: Record<string, string>, settingsSnapshot: Record<string, unknown>): string {
@@ -160,16 +84,11 @@ export interface PipelineView {
   film?: boolean;
   /** hash of the video's own parameters (topic, language, notes, kind, format) */
   paramsHash: string;
-  /** chosen look and caption layer; absent when none was chosen (then no hash changes) */
-  style?: { style: string | null; captionStyle: string | null };
   /** latest owner send-back note for the script, or null */
   feedback: string | null;
-  /** derived shorts only: a hash of the long video's scenes, beats, narration and captions the clip is made from. Absent = not derived (no hash changes). */
-  derivedSource?: string;
-  /** long videos only: latest owner send-back note for the outline. Absent or null = never sent back, and then no hash changes. */
-  outlineFeedback?: string | null;
   /** 3D films only: the send-backs of the test pictures. */
   lookFeedback?: string | null;
+  videoFeedback?: string | null;
   /** sha256 of the latest version of each content kind that exists */
   content: Partial<Record<ContentKindName, string>>;
   /** newest run per stage */
@@ -180,32 +99,8 @@ export interface PipelineView {
   nonces?: Partial<Record<StageName, string>>;
 }
 
-/** Steps the owner may force to run again. tts is paid for some voices, so it is only allowed while the voice route is free (ttsRerunProblem). Never a model step. */
-export const FORCE_RERUN_STAGES: readonly StageName[] = ["tts", "render", "voice", "sfx", "qa", "tsx_author"];
-
-/** tsx_author is a model step, but for a LONG video it only redraws a chapter whose inputs changed: saved chapters are reused, so a forced rerun re-renders them locally (free). A short video's code scene has no saved chapters and would call the engine, so it is not offered. */
-export const FORCE_RERUN_LONG_ONLY: readonly StageName[] = ["tsx_author"];
-
-/** Voice providers that run on the owner's own machine or free service. custom_http is not here: it can bill. */
-export const FREE_VOICE_PROVIDERS: readonly string[] = ["voicestudio", "local_openai", "edge"]; // local_openai also needs a loopback address (ttsRerunProblem)
-
-/** True only for an http(s) address whose host is 127.0.0.1, localhost or ::1. Anything unparsable is not loopback. */
-export function isLoopbackUrl(value: string | null | undefined): boolean {
-  try {
-    const u = new URL(value ?? "");
-    return (u.protocol === "http:" || u.protocol === "https:") && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname.toLowerCase());
-  } catch {
-    return false;
-  }
-}
-
-/** Why narration may not be forced to run again with this voice route, or null when it may (free voice). */
-export function ttsRerunProblem(routeProviderId: string | null | undefined, localUrl?: string | null): string | null {
-  if (!routeProviderId) return "No narration voice is chosen. Pick one in Settings > Providers first.";
-  // local_openai is free only when its server is on this computer: a remote address may bill, and the adapter records $0.
-  if (routeProviderId === "local_openai" ? isLoopbackUrl(localUrl) : FREE_VOICE_PROVIDERS.includes(routeProviderId)) return null;
-  return `This voice is paid (${routeProviderId}). Re-running narration would be charged. Switch to a free voice, or ask for a paid re-run later.`;
-}
+/** Steps the owner may force to run again: only the free local check. A Mango film's render is its AI run, never forced. */
+export const FORCE_RERUN_STAGES: readonly StageName[] = ["qa"];
 
 export type Action =
   | { kind: "enqueue"; stage: StageName; inputHash: string }
@@ -216,14 +111,10 @@ export type Action =
 /** The hash a stage must have to be up to date, given the previous stage's run hash. */
 export function expectedInputHash(view: PipelineView, stage: StageName, prevHash: string | null): string {
   const upstream: Record<string, string> = {};
-  if (stage === "outline") {
-    upstream.params = view.paramsHash;
-    upstream.feedback = view.outlineFeedback ?? "";
-  } else if (stage === "draft") {
+  if (stage === "draft") {
     upstream.params = view.paramsHash;
     upstream.feedback = view.feedback ?? "";
-    // A long script is written against the approved outline: the outline step's hash and the outline content both count, so editing or
-    // regenerating the outline makes the draft (and everything after it) stale. Short videos add nothing here.
+    // Kept from when long videos had an outline step: a wide film's draft hash still holds these two (outline is "none").
     if (view.format === "long") {
       upstream.prev = prevHash ?? "";
       upstream.outline = view.content.outline ?? "none";
@@ -233,11 +124,10 @@ export function expectedInputHash(view: PipelineView, stage: StageName, prevHash
   }
   if (stage === "look") upstream.feedback = view.lookFeedback ?? "";
   if (stage === "render" && view.flags.film3d) upstream.look = view.content.look_frames ?? "none"; // new pictures, new film
+  if (stage === "render" && view.videoFeedback) upstream.change = view.videoFeedback; // only when set: older hashes stay
   for (const k of STAGE_CONTENT_INPUTS[stage]) upstream[k] = view.content[k] ?? "none";
-  if (view.kind === "mango" && stage === "qa") upstream.film = view.content.script ?? "none"; // the script carries the film's own hash, so a new film is checked again
+  if (stage === "qa") upstream.film = view.content.script ?? "none"; // the script carries the film's own hash, so a new film is checked again
   const nonce = view.nonces?.[stage];
-  if (view.style && (stage === "build" || stage === "render")) Object.assign(upstream, styleHashParts(view.style.style, view.style.captionStyle)); // only when chosen: older hashes stay identical
-  if (view.style?.style && stage === "tsx_author") upstream.style = view.style.style; // only when chosen: a tsx video with no style keeps its old hash
   if (nonce) upstream.nonce = nonce; // only when set: every hash made before forced reruns existed stays identical
   return stageInputHash(stage, upstream, {});
 }
@@ -246,7 +136,7 @@ export function expectedInputHash(view: PipelineView, stage: StageName, prevHash
  *  touches anything after the last stage except to say which owner gate is open. */
 export function nextActions(view: PipelineView): Action[] {
   // SAFETY: a Mango video without a films row (made earlier by the terminal command) gets no job and no gate: work on it spends money.
-  if (view.kind === "mango" && !view.film) return [];
+  if (!view.film) return [];
   const plan = routeFor(view);
   let prevHash: string | null = null;
   let prev: PlanStep | undefined;
@@ -258,7 +148,7 @@ export function nextActions(view: PipelineView): Action[] {
     if (run && ACTIVE_STATUSES.includes(run.status)) return [{ kind: "wait_stage", stage: step.stage, status: run.status }];
     if (!run || run.inputHash !== want) return [{ kind: "enqueue", stage: step.stage, inputHash: want }];
     if (run.status !== "succeeded") return [{ kind: "wait_stage", stage: step.stage, status: run.status }]; // failed or cancelled: a human reruns it
-    if (!OFF_CHAIN_STAGES.includes(step.stage)) prevHash = run.inputHash;
+    prevHash = run.inputHash;
     prev = step;
   }
   for (const g of postStageGates(plan, view.flags)) if (!view.approved.has(g)) return [{ kind: "wait_gate", gate: g }];

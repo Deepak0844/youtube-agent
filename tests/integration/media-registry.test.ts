@@ -104,6 +104,11 @@ describe("providers page data layer", () => {
     await expect(setProviderEnabled(db.pool, "edge", false, "token")).rejects.toBeInstanceOf(RegistryError);
   });
 
+  it("the stop-motion picture maker is never a route, even on and priced", async () => {
+    await db.ownerPool.query(`insert into media_providers (id, kind, label, enabled, price) values ('openai_puppet', 'image', 'P', true, '{"unit":"per_image","microUsd":250000}') on conflict (id) do update set enabled = true`);
+    await expect(setMediaRoute(db.pool, { scope: "default", provider: "openai_puppet" }, "session")).rejects.toThrow("not a route");
+  });
+
   it("disabled_provider_cannot_be_a_route_target", async () => {
     const r = { scope: "default", provider: "edge" };
     await expect(setMediaRoute(db.pool, r, "session")).rejects.toThrow("Switch the provider on first");
@@ -130,9 +135,9 @@ describe("providers page data layer", () => {
 
   it("route_change_writes_audit_row", async () => {
     await setProviderEnabled(db.pool, "edge", true, "session");
-    await setMediaRoute(db.pool, { scope: "kind:tsx", provider: "edge", voice: " en-US-AriaNeural " }, "session");
-    expect(await audits("route.changed")).toEqual([{ kind: "voice", scope: "kind:tsx", from: null, to: "edge", voice: "en-US-AriaNeural" }]);
-    expect(await resolveRoute(db.pool, "voice", { format: "short", videoKind: "tsx" })).toEqual({ provider: "edge", voice: "en-US-AriaNeural" });
+    await setMediaRoute(db.pool, { scope: "format:long", provider: "edge", voice: " en-US-AriaNeural " }, "session");
+    expect(await audits("route.changed")).toEqual([{ kind: "voice", scope: "format:long", from: null, to: "edge", voice: "en-US-AriaNeural" }]);
+    expect(await resolveRoute(db.pool, "voice", { format: "long", videoKind: "mango" })).toEqual({ provider: "edge", voice: "en-US-AriaNeural" });
   });
 });
 

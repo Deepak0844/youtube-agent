@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkFilm, filmEvents, locked, tubeRings } from "../../engine-kit/mango-world/kit/maths.js";
+import { applyLabels, checkFilm, checkWarp, filmEvents, locked, roomAt, tubeRings, warpMap } from "../../engine-kit/mango-world/kit/maths.js";
 
 // What the app's film page does with film.js before anything is drawn. Drawing itself is checked by looking.
 
@@ -70,5 +70,39 @@ describe("a tube", () => {
       expect(Math.hypot(point[0]!, point[1]!)).toBeLessThan(0.5);
       expect(Math.hypot(...normal)).toBeCloseTo(1);
     }
+  });
+});
+
+// A film made again in another language keeps its pictures, and the app moves its time to the new voice.
+describe("a film's time warped to another voice", () => {
+  const anchors: Array<[number, number]> = [[0, 0], [10, 5], [20, 15]];
+  it("maps new seconds to the old ones piece by piece, and back", () => {
+    const { toOld, toNew } = warpMap(anchors);
+    expect([toOld(0), toOld(10), toOld(20), toOld(5), toOld(15)]).toEqual([0, 5, 15, 2.5, 10]);
+    expect([toNew(5), toNew(15), toNew(10)]).toEqual([10, 20, 15]);
+  });
+  it("goes on at the same pace outside its first and last point", () => {
+    const { toOld, toNew } = warpMap(anchors);
+    expect([toOld(25), toOld(-1), toNew(16), toNew(-2)]).toEqual([20, -1, 21, -2]);
+  });
+  it("leaves time alone with no anchors", () => {
+    const { toOld, toNew } = warpMap([]);
+    expect([toOld(7.5), toNew(7.5)]).toEqual([7.5, 7.5]);
+  });
+  it("takes only a list of ascending [new, old] pairs", () => {
+    expect(checkWarp({ anchors })).toEqual(anchors);
+    for (const bad of [null, {}, { anchors: [[0, 0]] }, { anchors: [[0, 0], [0, 1]] }, { anchors: [[0, 0], [1, 0]] }, { anchors: [[0, 0], [1, "2"]] }, { anchors: [[0, 0], [1, Infinity]] }, { anchors: [[0, 0, 1], [1, 1]] }, { anchors: Array.from({ length: 401 }, (_, i) => [i, i]) }]) {
+      expect(() => checkWarp(bad)).toThrow("warp.json is { anchors: [[newSeconds, oldSeconds], ...] }");
+    }
+  });
+  it("puts translated labels on the texts with the same id, and nothing else", () => {
+    const texts = [{ id: "tap", text: "Tap", t0: 1, t1: 2 }, { id: "pump", text: "Pump", t0: 3, t1: 4 }];
+    expect(applyLabels(texts, { tap: "குழாய்", unknown: "x", pump: 7 })).toEqual([{ id: "tap", text: "குழாய்", t0: 1, t1: 2, translated: true }, { id: "pump", text: "Pump", t0: 3, t1: 4 }]);
+    expect(applyLabels(texts, null)).toEqual(texts);
+    expect(applyLabels(texts, { tap: "x".repeat(201) })).toEqual(texts);
+  });
+  it("gives a translated card only the room that is left where it stands", () => {
+    expect(roomAt(0)).toBe(960);
+    expect(roomAt(-0.5)).toBe(507);
   });
 });

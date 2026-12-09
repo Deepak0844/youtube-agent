@@ -190,7 +190,17 @@ export interface AnalyticsRow {
   biggestDrop: number | null;
   hasCurve: boolean;
 }
+/** A channel's newest good subscriber week (the pull's 7-day window), for the Analytics page. */
+export interface ChannelSubs {
+  channelId: string;
+  title: string;
+  gained: number | null;
+  lost: number | null;
+  startDay: string;
+  endDay: string;
+}
 export interface AnalyticsView {
+  channels: ChannelSubs[];
   rows: AnalyticsRow[];
   shortsWithCurve: number;
   noise: boolean;
@@ -234,5 +244,13 @@ export async function loadAnalytics(db: Pick<pg.Pool, "query">): Promise<Analyti
       retentionAt10: d.retentionAt10, biggestDropBeat: d.biggestDropBeat, biggestDrop: d.biggestDrop, hasCurve: curve.length > 0,
     };
   });
-  return { rows: out, shortsWithCurve, noise: isNoise(shortsWithCurve) };
+  const subs = await db.query<{ channel_id: string; title: string; gained: string | null; lost: string | null; start_day: string; end_day: string }>(
+    `select distinct on (a.channel_id) a.channel_id, c.title, a.subscribers_gained::text as gained, a.subscribers_lost::text as lost, a.start_day::text, a.end_day::text
+       from channel_analytics a join youtube_channels c on c.channel_id = a.channel_id
+      where a.error is null order by a.channel_id, a.day desc`,
+  );
+  const channels = subs.rows
+    .map((r): ChannelSubs => ({ channelId: r.channel_id, title: r.title, gained: n(r.gained), lost: n(r.lost), startDay: r.start_day, endDay: r.end_day }))
+    .sort((a, b) => a.title.localeCompare(b.title));
+  return { channels, rows: out, shortsWithCurve, noise: isNoise(shortsWithCurve) };
 }

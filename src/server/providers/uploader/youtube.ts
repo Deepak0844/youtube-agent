@@ -331,7 +331,7 @@ export function createYouTubeUploader(deps: YouTubeUploaderDeps): Uploader {
             for (let i = 0; ; i++) {
               const left = budgetFrom + RESUME_BUDGET_MS - now();
               if (left <= 0) throw new Unclear("YouTube did not confirm the upload for 30 minutes (network or server trouble)");
-              if (i === 0) await report(reported, { waitingUntil: new Date(Date.now() + left) });
+              if (i === 0) await report(reported, { waitingUntil: new Date(now() + left) });
               await sleep(Math.min(RESUME_BACKOFF_MS[i] ?? RESUME_BACKOFF_MS.at(-1)!, left), signal);
               const st = await askYouTube(http, sess, total, signal);
               if (signal.aborted) throw new Unclear();

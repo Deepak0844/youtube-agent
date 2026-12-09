@@ -78,6 +78,8 @@ export interface Drawn {
 
 const OUTPUT: Record<MangoJob["kind"], string | null> = { video: "video.mp4", events: "events.json", stills: "stills", readcheck: null };
 const STILL = /^t_[0-9.]{1,12}\.jpg$/;
+/** A still is named from its time (t_<time>.jpg): two decimals keep every name short and plain, so none is dropped. */
+export const stillTime = (t: number): number => Math.round(t * 100) / 100;
 
 export function mangoRenderer(deps: { root: string; helper: Helper | null; runner: ContainerRunner; workerId?: string }) {
   async function where(): Promise<{ where: "gpu" | "cpu"; reason: string }> {

@@ -225,7 +225,7 @@ export function startRuntime(opts: WorkerOptions = {}) {
     const hasHandlers = Object.keys(handlers).length > 0;
     if (!hasHandlers) log("no stage handlers registered; stages stay queued and are not consumed or advanced");
     const dispatch = createStageDispatcher(handlers, settings.concurrentRenders);
-    const renderStageNames = [...stagePlan("collage", "short", { paidGeneration: true, requireEvidence: true }), ...stagePlan("tsx", "short", { paidGeneration: false, requireEvidence: false })].filter((s) => s.resource === "render").map((s) => s.stage);
+    const renderStageNames = stagePlan("mango", "short", { requireEvidence: false, film3d: true }).filter((s) => s.resource === "render").map((s) => s.stage);
     // Reconciler paths that park (unknown paid outcome) or fail (too many attempts) a stage tell the owner too.
     // Same (stage id, fence) key as the runner path, so one stage state notifies once.
     // Worker-side delivery: the hook adds the real desktop and webhook senders.
@@ -341,7 +341,8 @@ export function startRuntime(opts: WorkerOptions = {}) {
               if (stopping) { void Promise.resolve().then(() => iq.close(true)).catch(() => {}); return; }
               ingestQueue = iq;
               // One worker holds the lock, so a row still `running` belongs to a dead one: finished, requeued or ended.
-              await recoverRunningIngest(db, opts.storageRoot ?? storageRoot());
+              // A failed recovery must not leave new uploads with no consumer: it is logged and the consumer still starts.
+              await recoverRunningIngest(db, opts.storageRoot ?? storageRoot()).catch(() => log("could not recover unfinished ingest jobs; they are checked again at the next restart"));
               ingestConsumer = iq.startWorker(async (jobId) => {
                 if (stopping) throw new Error("worker is stopping; the ingest job was not started");
                 const whole = handleIngestJob(db, { root: opts.storageRoot ?? storageRoot(), runChild: (spec) => runChild(spec, { registry: childRegistry }) }, jobId).then(() => undefined);

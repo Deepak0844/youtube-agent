@@ -42,6 +42,8 @@ describe("settings registry", () => {
       "backup.extra_dir": "",
       scheduler: SCHEDULER_DEFAULTS,
       "targets.rpm_usd": 0,
+      "posting.search_words": [],
+      "posting.times": null,
       "jobs.concurrent_renders": 1,
       "jobs.concurrent_jobs": 2,
       "storage.warn_gb": 50,
@@ -54,7 +56,6 @@ describe("settings registry", () => {
       "assets.unused_days": 30,
       "assets.trash_days": 7,
       "video.max_long_minutes": 15,
-      "tracks.enabled": { tsx: true, collage: true, ai: true },
       "policy.require_evidence": true,
       "policy.allow_public": false,
       "uploads.kill_switch": false,
@@ -72,19 +73,16 @@ describe("settings registry", () => {
       "display.inr_auto": true,
       "display.inr_meta": null,
       "display.inr_rate": 95.05,
-      "film.stop_inr": 400,
+      "film.stop_inr": 500,
     });
   });
 
   it("budget_defaults_equal_doc_02_4_5_in_micro_usd", () => {
     expect(BUDGET_DEFAULTS).toEqual({
-      "video:tsx": 5_000_000,
-      "video:collage": 5_000_000,
       "video:mango": 5_000_000,
       "video:long": 8_000_000,
       day: 15_000_000,
       month: 100_000_000,
-      draft_run: 3_000_000,
     });
   });
 });

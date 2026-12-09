@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FONT_FAMILIES } from "@/server/mango/fonts";
-import { briefText, PROMPTS, SOUND_REFERENCE } from "@/server/mango/prompts";
+import { briefText, OPENING_SHOT, PROMPTS, SOUND_REFERENCE, THING_FOCUS } from "@/server/mango/prompts";
 
 // The film works the way the terminal's did (plan 2026-11-30, option A): one director who reads the guide, searches for what
 // the film can show, writes a short treatment and draws the whole film in one go.
@@ -95,7 +95,7 @@ describe("film styles", () => {
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
   const brief = { topic: "T", size: "1080x1920" as const, seconds: [60, 90] as [number, number], lang: "en" as const };
   it("isometric prompts are pinned byte for byte", () => {
-    const pinned = ["4be254b7b928ff3b1eed56e0f5ca2edcb15ce6deb9c3fdd353d7b29cd04a42c4", "dc16c4b2b1e1fb05a21e12a29e69db0739ed455b69d4dd861ffb3ba3792d43a6", "baa2fbc6658155d5791f1cd9ede52238c78e63d51cf678b0cc5cbaa297057515", "50acbce6f4fd98ef3ad460c2dedd0afc130a704a4fd14004f629ac4fcb1a6d75", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "c79776dbf2854583af59aefd539db7113fc8240118557b5dc164d8f6a18af4e2"];
+    const pinned = ["e841a54174021e68350a542ce58c4428c818dd4c8c26e5507cfecbf6e1740a9f", "7857c3f4aef10203862b49f437581e5a5cac0d9b1891db1157d9783e7d9e2bcb", "e938b4b3947ac71b8b3525d995d645c962a46f07210c18d86ce036cc36ff05b6", "aa6f1d1d684f538127fb081916cadbff2a9456509c217f562a68e979f1e359b0", "9365d7c858c340a9709bc0d65dd06d29768fa4e278f00bfda8452243226f5cd1", "f2b0e0ff18c895e016f60e36a4bf41600839e9f0d9aa32d149f22727e59747bb"];
     for (const style of [undefined, "iso-infographic"] as const) {
       expect([PROMPTS.treatment(), PROMPTS.look(style), PROMPTS.build(true, style), PROMPTS.build(false, style), PROMPTS.fix(), briefText({ ...brief, ...(style && { style }) })].map(hash)).toEqual(pinned);
     }
@@ -184,6 +184,11 @@ describe("web drawing runs", () => {
     }
     expect(PROMPTS.here()).not.toContain("use few replies");
   });
+  // A fresh drawing session (2026-12-07 film 32b8a81d) took 37 replies: reads one by one, and looking for app files it cannot see.
+  it("batch reads and checks, and say which app files are not in the folder", () => {
+    for (const need of ["read every file you need in one reply", "call the checks together", "make all the edits one look asks for in the same reply"]) expect(PROMPTS.here()).toContain(need);
+    expect(PROMPTS.here()).toContain("film/events.json and film/voice/ are kept outside your folder: do not look for them");
+  });
   it("plan each shot's size and camera in TIMING.md, not in thinking", () => {
     for (const p of drawing()) for (const need of ["one plain line per shot", "its subject", "share of the frame height", "the camera", "the one new part", "Plan in this file, not in your head"]) expect(p).toContain(need);
     expect(PROMPTS.build(false, "blender-3d")).not.toContain("Plan in this file");
@@ -217,11 +222,17 @@ describe("the 3D world's animals in the treatment", () => {
 
 describe("the browser cartoon world", () => {
   const shape = { shape: "ladder" as const, niche: "objects" as const, seconds: [60, 90] as [number, number] };
-  const without = (style: "blender-3d" | "cartoon-world", p: string) => p.replace(PROMPTS.here(style), "");
+  const without = (style: "blender-3d" | "cartoon-world", p: string) => p.replace(PROMPTS.here(style), "").replace(`\n${THING_FOCUS}`, "");
 
   it("researches and writes its script exactly as a Blender film does: only the tool lines differ", () => {
     expect(without("cartoon-world", PROMPTS.treatment("cartoon-world", shape))).toBe(without("blender-3d", PROMPTS.treatment("blender-3d", shape)));
     expect(without("cartoon-world", PROMPTS.treatment("cartoon-world"))).toBe(without("blender-3d", PROMPTS.treatment("blender-3d")));
+  });
+  it("gives only the cartoon world the film-about-a-thing rule, and never to the script or a Blender film", () => {
+    expect(PROMPTS.treatment("cartoon-world", shape)).toContain(THING_FOCUS);
+    expect(PROMPTS.treatment("blender-3d", shape)).not.toContain(THING_FOCUS);
+    expect(THING_FOCUS).toMatch(/never its facts or its lines/);
+    expect(THING_FOCUS).toMatch(/built structure.*no hero.*problem it solves.*no road or bridge across/);
   });
   it("is asked for a film.js, with no word of Blender, fonts or object checks", () => {
     const all = [PROMPTS.here("cartoon-world"), PROMPTS.look("cartoon-world"), PROMPTS.build(false, "cartoon-world"), PROMPTS.build(true, "cartoon-world")];
@@ -252,5 +263,14 @@ describe("a 720p browser cartoon film", () => {
     const text = briefText({ topic: "wells", size: "720x1280", seconds: [30, 60], lang: "en", style: "cartoon-world" });
     expect(text).toContain("Build it exactly as for 1080x1920");
     expect(text).not.toContain("--size");
+  });
+});
+
+describe("the moving opening", () => {
+  it("is asked of every drawing run, and never of the research and script step", () => {
+    for (const style of ["whiteboard", "blender-3d", "cartoon-world"] as const) {
+      for (const p of [PROMPTS.look(style), PROMPTS.build(false, style)]) expect(p).toContain(OPENING_SHOT);
+      expect(PROMPTS.treatment(style)).not.toContain(OPENING_SHOT);
+    }
   });
 });

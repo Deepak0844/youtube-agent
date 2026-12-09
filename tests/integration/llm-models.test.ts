@@ -41,7 +41,7 @@ describe("catalog on the app role", () => {
   it("only_a_session_may_write", async () => {
     for (const actor of ["token", "system"] as const) {
       await refused(createModel(db.pool, paid, { actor }));
-      await refused(setRoute(db.pool, "outline", null, { actor }));
+      await refused(setRoute(db.pool, "titles", null, { actor }));
     }
     expect(await listModels(db.pool)).toEqual([]);
   });
@@ -151,13 +151,13 @@ describe("routes", () => {
     const good = await createModel(db.pool, paid, session);
     const off = await createModel(db.pool, { ...paid, modelId: "off", enabled: false }, session);
     const noVision = good;
-    await setRoute(db.pool, "outline", good.id, session);
-    expect(await listRoutes(db.pool)).toEqual({ outline: good.id });
-    await refused(setRoute(db.pool, "outline", off.id, session));
+    await setRoute(db.pool, "titles", good.id, session);
+    expect(await listRoutes(db.pool)).toEqual({ titles: good.id });
+    await refused(setRoute(db.pool, "titles", off.id, session));
     await refused(setRoute(db.pool, "qa_vision", noVision.id, session)); // lacks image input
     await refused(setRoute(db.pool, "nope", good.id, session));
-    await refused(setRoute(db.pool, "outline", "not-a-uuid", session));
-    await refused(setRoute(db.pool, "outline", "00000000-0000-4000-8000-000000000000", session));
+    await refused(setRoute(db.pool, "titles", "not-a-uuid", session));
+    await refused(setRoute(db.pool, "titles", "00000000-0000-4000-8000-000000000000", session));
   });
 
   it("the_picker_offers_only_satisfying_models", async () => {
@@ -165,14 +165,14 @@ describe("routes", () => {
     await createModel(db.pool, { ...paid, modelId: "nostruct", capabilities: { ...caps, structuredOutput: false } }, session);
     await createModel(db.pool, { ...paid, modelId: "draft", enabled: false, prices: null }, session);
     const local = await createModel(db.pool, freeLocal, session);
-    const offered = modelsForStage("build_scene_kit", await listModels(db.pool), []).map((x) => x.model.id);
-    expect(offered.sort()).toEqual([a.id, local.id].sort()); // scene build sends no tools; the others fail structured output or are unusable
-    expect(modelsForStage("draft", await listModels(db.pool), []).map((x) => x.model.id).sort()).toEqual([a.id, local.id].sort());
+    const offered = modelsForStage("titles", await listModels(db.pool), []).map((x) => x.model.id);
+    expect(offered.sort()).toEqual([a.id, local.id].sort()); // the others fail structured output or are unusable
+    expect(modelsForStage("comment_replies", await listModels(db.pool), []).map((x) => x.model.id).sort()).toEqual([a.id, local.id].sort());
   });
 
   it("a_routed_model_cannot_be_deleted_disabled_unpriced_or_stripped_of_a_capability", async () => {
     const m = await createModel(db.pool, paid, session);
-    await setRoute(db.pool, "build_scene_kit", m.id, session);
+    await setRoute(db.pool, "titles", m.id, session);
     await refused(deleteModel(db.pool, m.id, session));
     await refused(updateModel(db.pool, m.id, { ...paid, enabled: false }, session));
     await refused(updateModel(db.pool, m.id, { ...paid, prices: null, enabled: false }, session));
@@ -180,7 +180,7 @@ describe("routes", () => {
     // Raw SQL cannot delete it either (foreign key).
     await expect(db.pool.query("delete from llm_models where id = $1", [m.id])).rejects.toMatchObject({ code: "23503" });
     expect((await listModels(db.pool)).length).toBe(1);
-    await setRoute(db.pool, "build_scene_kit", null, session);
+    await setRoute(db.pool, "titles", null, session);
     await deleteModel(db.pool, m.id, session);
   });
 
@@ -188,20 +188,20 @@ describe("routes", () => {
     await setSetting(db.pool, "network.local_services", ["192.168.1.20:11434"], session);
     const lan = { ...freeLocal, modelId: "lan", baseUrl: "http://192.168.1.20:11434/v1", capabilities: { ...caps, toolUse: false } };
     const m = await createModel(db.pool, lan, session);
-    await setRoute(db.pool, "outline", m.id, session);
+    await setRoute(db.pool, "titles", m.id, session);
     await refused(updateModel(db.pool, m.id, { ...lan, baseUrl: "https://api.x.test/v1" }, session)); // free but hosted
     await refused(updateModel(db.pool, m.id, { ...lan, baseUrl: "http://192.168.1.99:11434/v1" }, session)); // other LAN host, not listed
     await setSetting(db.pool, "network.local_services", [], session);
     await refused(updateModel(db.pool, m.id, lan, session)); // no longer local
     await refused(setRoute(db.pool, "titles", m.id, session)); // and no new route to it
-    expect(modelsForStage("outline", await listModels(db.pool), [])).toEqual([]);
+    expect(modelsForStage("titles", await listModels(db.pool), [])).toEqual([]);
   });
 
   it("setRoute_and_updateModel_racing_never_leave_a_route_on_a_disabled_model", async () => {
     for (let i = 0; i < 15; i++) {
       await db.ownerPool.query("truncate llm_routes, llm_models cascade");
       const m = await createModel(db.pool, paid, session);
-      await Promise.allSettled([setRoute(db.pool, "outline", m.id, session), updateModel(db.pool, m.id, { ...paid, enabled: false }, session)]);
+      await Promise.allSettled([setRoute(db.pool, "titles", m.id, session), updateModel(db.pool, m.id, { ...paid, enabled: false }, session)]);
       const bad = await db.pool.query("select 1 from llm_routes r join llm_models m on m.id = r.model_id where not m.enabled");
       expect(bad.rowCount, `round ${i}`).toBe(0);
     }

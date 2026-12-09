@@ -36,22 +36,14 @@ async function postAction(request: APIRequestContext, name: string, fields: Reco
 
 const ok = async (response: Awaited<ReturnType<typeof postAction>>) => (await response.text()).includes('"ok":true');
 
-test("the owner advances one new short through every gate and publish approval over HTTP", async ({ request }) => {
+test("the owner advances one new film through every gate and publish approval over HTTP", async ({ request }) => {
   const topic = `api-engine-${Date.now()}`;
-  const { videoId } = await seedScriptGate(topic, { withCost: true });
+  const { videoId } = await seedScriptGate(topic);
   const token = await mintSession();
 
   expect(await ok(await postAction(request, "approveGateAction", await liveFields(videoId, "script"), token))).toBe(true);
-  expect(await workerFinishes(videoId, "pictures")).toBe(true);
+  expect(await workerFinishes(videoId, "render")).toBe(true);
   await advance(videoId);
-  expect(await workerFinishes(videoId, "build")).toBe(true);
-  await advance(videoId);
-  expect(await ok(await postAction(request, "approveGateAction", await liveFields(videoId, "cost"), token))).toBe(true);
-
-  for (const stage of ["generate", "tts", "render", "voice", "sfx"] as const) {
-    expect(await workerFinishes(videoId, stage)).toBe(true);
-    await advance(videoId);
-  }
 
   const root = process.env.E2E_STORAGE_ROOT!;
   const relativeVideo = `engine-e2e/${videoId}.mp4`;
@@ -72,7 +64,7 @@ test("the owner advances one new short through every gate and publish approval o
   }
 
   const approvals = await db().query<{ gate: string }>("select gate from approvals where video_id = $1 and decision = 'approved' order by seq", [videoId]);
-  expect(approvals.rows.map((row) => row.gate)).toEqual(["script", "cost", "video", "evidence", "publish"]);
+  expect(approvals.rows.map((row) => row.gate)).toEqual(["script", "video", "evidence", "publish"]);
   const uploads = await db().query<{ status: string }>("select status from uploads where video_id = $1", [videoId]);
   expect(uploads.rows).toEqual([{ status: "publish_approved" }]);
 });

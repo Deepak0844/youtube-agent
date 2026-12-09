@@ -1,0 +1,106 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const KIT = path.resolve("engine-kit/anything-3d/kit");
+const real = () => readFileSync(path.join(KIT, "real.js"), "utf8");
+
+describe("the real-look kit", () => {
+  it("exports_the_names_the_guide_promises", () => {
+    for (const n of ["stage", "mat", "shapes", "add", "people"]) expect(real()).toMatch(new RegExp(`export (const|async function|function) ${n}\\b`));
+    for (const n of ["rbox", "lathe", "tube", "extrude", "airfoilWing"]) expect(real()).toContain(n);
+    for (const n of ["hands", "silhouette", "far"]) expect(real()).toContain(n);
+  });
+  it("has_no_face_helper_for_people", () => {
+    expect(real()).not.toMatch(/\bface\s*[:(]/i);
+  });
+  it("every_asset_it_names_is_bundled_and_licensed", () => {
+    const named = [...real().matchAll(/['"`]([\w-]+\.(?:hdr|jpg))['"`]/g)].map((m) => m[1] as string);
+    expect(named.length).toBeGreaterThan(5);
+    const lic = readFileSync(path.join(KIT, "assets", "LICENSES.md"), "utf8");
+    expect(lic).toContain("CC0");
+    for (const f of new Set(named)) {
+      expect(existsSync(path.join(KIT, "assets", f)), f).toBe(true);
+      expect(lic, f).toContain(f.replace(/\.\w+$/, "").replace(/_[dn]$/, ""));
+    }
+  });
+  it("names_the_file_when_an_asset_is_missing", () => {
+    expect(real()).toContain("kit asset missing: ");
+  });
+  it("sets_colour_space_on_colour_maps_only", () => {
+    expect(real()).toMatch(/srgb/i);
+    expect(real()).toMatch(/normalMap/);
+  });
+});
+
+describe("the starter page and the guide", () => {
+  const page = () => readFileSync(path.resolve("engine-kit/anything-3d/starter/index.html"), "utf8");
+  const guide = () => readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+  it("starter_imports_the_kit_and_keeps_the_page_contract", () => {
+    expect(page()).toContain("./app/real.js");
+    for (const k of ["window.DUR", "window.EV", "window.render", "window.READY"]) expect(page()).toContain(k);
+  });
+  it("guide_says_start_from_the_kit", () => {
+    expect(guide()).toContain("Start from the kit");
+    expect(guide()).toContain("./app/real.js");
+  });
+  it("guide_says_how_to_find_and_load_a_real_model", () => {
+    for (const k of ["api.polyhaven.com/assets?t=models", "/files/<id>", "GLTFLoader", "assets.json", "box_get"]) expect(guide(), k).toContain(k);
+  });
+  it("guide_has_the_people_organic_and_simplify_rules", () => {
+    expect(guide()).toContain("never a close face");
+    expect(guide()).toContain("Never a hand-built full body");
+    expect(guide()).toContain("simplify");
+  });
+  it("guide_keeps_the_look_rules_from_523", () => {
+    expect(guide()).toContain("Look rules");
+    expect(guide()).toContain("One idea per picture");
+  });
+});
+
+describe("the guide and kit after the airplane test", () => {
+  it("guide_forbids_hand_made_materials_and_flat_clouds", () => {
+    const g = readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+    expect(g).toContain("Build every material with `mat.*`");
+    expect(g).toContain("Never draw your own flat clouds");
+  });
+  it("stage_shows_the_real_sky_by_default", () => {
+    expect(readFileSync(path.join(KIT, "real.js"), "utf8")).toMatch(/export async function stage\(\{ bg = "sky"/);
+  });
+  it("guide_asks_for_a_real_setting_and_camera_variety", () => {
+    const g = readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+    expect(g).toContain("Every shot has a real setting");
+    expect(g).toContain("Vary the camera");
+  });
+  it("textures_are_loaded_before_stage_returns_so_a_still_never_catches_them_empty", () => {
+    const r = real();
+    expect(r).toMatch(/loadAsync\(ASSETS \+ f\)/);
+    expect(r).toMatch(/await Promise\.all/);
+    expect(r).toContain("kit textures are not loaded");
+    // tex() never starts its own load: it only clones what stage() already loaded
+    expect(r).not.toMatch(/loader\.load\(/);
+  });
+
+  describe("ready-made sets", () => {
+    const page = () => readFileSync(path.resolve("engine-kit/anything-3d/starter/index.html"), "utf8");
+    const guide = () => readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+    const sets = () => readFileSync(path.join(KIT, "sets.js"), "utf8");
+    it("exports_studio_room_outdoor_palettes_and_widen", () => {
+      for (const n of ["studio", "room", "outdoor", "palettes", "widen"]) expect(sets()).toMatch(new RegExp(`export (const|function) ${n}\\b`));
+      for (const n of ["warm", "cool", "fresh"]) expect(sets()).toContain(n + ":");
+    });
+    it("sets_use_the_kit_not_their_own_texture_loader", () => {
+      expect(sets()).toContain('from "./real.js"');
+      expect(sets()).not.toMatch(/TextureLoader/);
+      expect(sets()).toMatch(/mat\.wood|mat\.stone/);
+    });
+    it("the_guide_tells_the_film_ai_to_start_from_a_set", () => {
+      const g = guide();
+      expect(g).toContain("./app/sets.js");
+      expect(g).toMatch(/studio\(|room\(|outdoor\(/);
+    });
+    it("the_starter_page_stands_its_subject_on_a_set", () => {
+      expect(page()).toContain("./app/sets.js");
+    });
+  });
+});

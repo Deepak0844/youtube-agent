@@ -94,7 +94,9 @@ describe("docker-compose.yml", () => {
     });
     it("holds only what it needs: the image, the host path, the token; no database, vault or Claude login", () => {
       const e = rr().environment!;
-      expect(e.RENDER_IMAGE).toBe("${RENDER_IMAGE:-aistudio-render:dev}");
+      expect(e.MANGO_RENDER_IMAGE).toBe("${MANGO_RENDER_IMAGE:-aistudio-mango-render:dev}");
+      expect(e.MANGO_SOUND_IMAGE).toBe("${MANGO_SOUND_IMAGE:-aistudio-mango-sound:dev}");
+      expect(e.RENDER_IMAGE).toBeUndefined();
       expect(e.HOST_STORAGE_ROOT).toBe("${HOST_STORAGE_ROOT}");
       expect(e.RENDER_MOUNT_ROOT).toBe("${RENDER_MOUNT_ROOT:-${HOST_STORAGE_ROOT}}"); // Windows writes the form Docker accepts; elsewhere it is the same folder
       expect(e.RENDER_RUNNER_TOKEN).toBe("${RENDER_RUNNER_TOKEN}");

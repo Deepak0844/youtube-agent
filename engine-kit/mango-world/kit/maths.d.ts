@@ -60,3 +60,8 @@ export function lengths(line: Place[]): number[];
 export function partOf(line: Place[], amount: number, count: number): Place[];
 export function takeGround(by: string | null | undefined, who: "ground" | "borewell" | "water"): string;
 export function checkWaterHome(place: { cut: number; around: number[]; size: number } | null | undefined): void;
+
+export function checkWarp(raw: unknown): Array<[number, number]>;
+export function warpMap(anchors: Array<[number, number]>): { toOld(t: number): number; toNew(t: number): number };
+export function applyLabels<T extends { id: string; text: string }>(texts: T[], labels: unknown): T[];
+export function roomAt(x: number): number;

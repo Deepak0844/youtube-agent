@@ -260,30 +260,7 @@ export interface StageDef {
 }
 
 export const STAGES: readonly StageDef[] = [
-  { id: "outline", label: "Outline", hint: "Structured output.", requires: ["structuredOutput"], requiresAny: [], prefers: [] },
-  {
-    id: "draft",
-    label: "Draft",
-    hint: "Script, beats and evidence proposal. Structured output; tool use for agent mode.",
-    requires: ["structuredOutput"],
-    requiresAny: [],
-    prefers: [{ flag: "toolUse", warning: "No tool use: Draft runs in search-then-write mode, where the app does the searching." }],
-  },
-  // Sends no tools (tools: []), so a text-only model (local, Claude Code) can fill scene JSON.
-  { id: "build_scene_kit", label: "Build, scene kit", hint: "Fills scene JSON. Built for cheap and local models.", requires: ["structuredOutput"], requiresAny: [], prefers: [] },
-  // Free-form text (one tsx code block back), no tools sent: needs neither structured output nor tool use, so Claude Code works too.
-  {
-    id: "build_tsx",
-    label: "Build, Remotion TSX",
-    hint: "Writes one animation file as plain text. Strong coding helps; used only for custom-animation videos.",
-    requires: [],
-    requiresAny: [],
-    prefers: [],
-    localWarning: "Small local models are not recommended for custom animation.",
-  },
   { id: "qa_vision", label: "QA, vision review", hint: "Optional review of frames. Leave unset to skip.", requires: ["vision"], requiresAny: [], prefers: [], optional: true },
-  // Reads rendered key frames of a code scene (images in, strict JSON out). Unrouted = the review is skipped, never the video.
-  { id: "review_frames", label: "Frame check, code scenes", hint: "Reads key frames of a custom animation and says what looks wrong. Leave unset to skip.", requires: ["vision"], requiresAny: [], prefers: [], optional: true },
   { id: "research", label: "Research and ideas", hint: "Native web search, or tool use with our own search tool.", requires: [], requiresAny: ["nativeWebSearch", "toolUse"], prefers: [] },
   { id: "titles", label: "Titles and insights", hint: "Structured output. Cheapest adequate model.", requires: ["structuredOutput"], requiresAny: [], prefers: [] },
   { id: "comment_replies", label: "Comment replies", hint: "Structured output. You approve before anything is sent.", requires: ["structuredOutput"], requiresAny: [], prefers: [] },

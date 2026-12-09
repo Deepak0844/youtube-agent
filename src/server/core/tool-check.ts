@@ -18,7 +18,7 @@ const FIX: Readonly<Record<ToolId, string>> = {
   ffmpeg: "Install ffmpeg (on a Mac: brew install ffmpeg), then check again.",
   ffprobe: "Install ffmpeg, which includes ffprobe (on a Mac: brew install ffmpeg), then check again.",
   docker: "Start OrbStack (or Docker) and check again. Videos cannot be drawn without it.",
-  render_image: "Build the render image: npm run image:render. Videos cannot be drawn without it.",
+  render_image: "Build the film drawing image: npm run image:mango-render. Films cannot be drawn without it.",
   film_drawing: "Install the render helper: helper/mac/setup.sh",
 };
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { CAPTION_STYLE_IDS, STYLE_IDS } from "../../../remotion/kit/presets";
 import { cleanText } from "@/server/core/ideas";
+import { GENRES, type GenreId } from "@/server/core/film-form";
 import { LANGS } from "@/server/core/lang";
 
 // Series rules. Pure: no IO. Everything typed or pasted is untrusted text: cleaned and length-limited here.
@@ -8,11 +8,11 @@ import { LANGS } from "@/server/core/lang";
 export const SERIES_LIMITS = { titleMin: 3, title: 80, premise: 1000, partTitle: 200, oneLine: 400, parts: 50, capUsdMax: 1_000_000 } as const;
 export const SERIES_FORMATS = ["short", "long", "mixed"] as const;
 
-/** Only keys the app already knows: the voice id the voice stage takes, the scene-kit style and the caption style. */
+/** Only keys the app already knows: the voice id. `style` and `captionStyle` belonged to the removed scene kit: old series may still carry them, nothing reads them. */
 export const seriesSettingsSchema = z.strictObject({
   voice: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "Use letters, numbers, - and _ for the voice id.").optional(),
-  style: z.enum(STYLE_IDS, "Pick one of the listed styles.").optional(),
-  captionStyle: z.enum(CAPTION_STYLE_IDS, "Pick a listed caption style.").optional(),
+  style: z.string().max(64).optional(),
+  captionStyle: z.string().max(64).optional(),
 });
 export type SeriesSettings = z.infer<typeof seriesSettingsSchema>;
 
@@ -24,6 +24,8 @@ const newSeriesSchema = z.object({
   formats: z.enum(SERIES_FORMATS, "Pick the formats the series allows."),
   capMicroUsd: z.number().int().min(0).max(SERIES_LIMITS.capUsdMax * 1_000_000).nullable(),
   settings: seriesSettingsSchema,
+  /** Null or absent: not a story series. */
+  genre: z.enum(GENRES.map((g) => g.id) as [GenreId, ...GenreId[]], "Pick a genre from the list.").nullable().optional(),
 });
 export type NewSeriesInput = z.infer<typeof newSeriesSchema>;
 
@@ -38,16 +40,15 @@ export function parseSeriesForm(form: FormData): Parsed<NewSeriesInput> {
     if (!Number.isFinite(usd) || usd < 0 || usd > SERIES_LIMITS.capUsdMax) return { ok: false, message: "The spend cap must be a dollar amount of 0 or more, or empty for no limit." };
     cap = Math.round(usd * 1_000_000);
   }
-  const settings: Record<string, string> = {};
-  for (const k of ["voice", "style", "captionStyle"]) if (g(k).trim()) settings[k] = g(k).trim();
   const r = newSeriesSchema.safeParse({
     title: cleanText(g("title"), 1000),
     premise: cleanText(g("premise"), SERIES_LIMITS.premise),
     channelId: g("channel").trim() || null,
     language: g("language") || "en",
-    formats: g("formats") || "short",
+    formats: "short", // a series is made of 2D Shorts
     capMicroUsd: cap,
-    settings,
+    settings: {},
+    genre: g("genre") || null,
   });
   return r.success ? { ok: true, value: r.data } : { ok: false, message: r.error.issues[0]?.message ?? "Check the series details." };
 }

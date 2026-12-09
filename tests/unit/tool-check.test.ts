@@ -25,7 +25,7 @@ describe("summary", () => {
   });
   it("a failing check carries a plain fix, a working one carries none", () => {
     expect(badCheck("ffmpeg", "Not found.").fix).toMatch(/brew install ffmpeg/);
-    expect(badCheck("render_image", "x").fix).toMatch(/npm run image:render/);
+    expect(badCheck("render_image", "x").fix).toMatch(/npm run image:mango-render/);
     expect(okCheck("ffmpeg", "version 1").fix).toBeNull();
   });
 });
@@ -48,7 +48,7 @@ const ALL = {
   "ffmpeg -version": "ffmpeg version 7.1.1 Copyright",
   "ffprobe -version": "ffprobe version 7.1.1 Copyright",
   "docker info --format {{.ServerVersion}}": "27.1.0\n",
-  "docker image inspect aistudio-render:dev --format {{.Id}}": `sha256:${"a".repeat(64)}\n`,
+  "docker image inspect aistudio-mango-render:dev --format {{.Id}}": `sha256:${"a".repeat(64)}\n`,
 };
 
 describe("runToolChecks", () => {
@@ -72,7 +72,7 @@ describe("runToolChecks", () => {
     expect(calls.some((c) => c.includes("image inspect"))).toBe(false);
   });
   it("image not built: only the image row fails", async () => {
-    const { ex } = scripted({ ...ALL, "docker image inspect aistudio-render:dev --format {{.Id}}": new Error("No such image") });
+    const { ex } = scripted({ ...ALL, "docker image inspect aistudio-mango-render:dev --format {{.Id}}": new Error("No such image") });
     const r = await runToolChecks({ exec: ex, env: {} });
     expect(r.filter((c) => !c.ok).map((c) => [c.id, c.detail])).toEqual([["render_image", "Not built on this computer."]]);
   });
@@ -117,7 +117,7 @@ describe("tool checks through the render service", () => {
     expect(dockerAsked).toBe(false);
   });
   it("an image the service cannot resolve is not built; a service without docker is not running docker", async () => {
-    const unpinned = await runToolChecks({ exec: exec as never, runner: runner(async () => ({ host: { cpus: 2, memoryMb: 3000 }, image: { ref: "aistudio-render:dev", pinned: false }, dockerVersion: "27.3.1" })) });
+    const unpinned = await runToolChecks({ exec: exec as never, runner: runner(async () => ({ host: { cpus: 2, memoryMb: 3000 }, image: { ref: "aistudio-mango-render:dev", pinned: false }, dockerVersion: "27.3.1" })) });
     expect(row(unpinned, "render_image").ok).toBe(false);
     const noDocker = await runToolChecks({ exec: exec as never, runner: runner(async () => ({ host: { cpus: 2, memoryMb: 3000 }, image: { ref: "x", pinned: false }, dockerVersion: null })) });
     expect(row(noDocker, "docker")).toMatchObject({ ok: false, detail: "The render service cannot reach Docker." });

@@ -98,3 +98,13 @@ describe("ladder prompts", () => {
     expect(PROMPTS.build(false, "iso-infographic")).not.toContain("word captions");
   });
 });
+
+describe("teaser line 1", () => {
+  it("line 1 is the teaser, line 2 the setup, and the short film has no separate setup line", () => {
+    const full = ladderBlock("objects", false);
+    expect(full).toContain("Line 1 is the hook");
+    expect(full).toContain("Line 2 then sets up the simplest version");
+    expect(full).toContain("Line 2 calls the simple version");
+    expect(ladderBlock("objects", true)).toContain("no separate \"If you...\" setup line");
+  });
+});

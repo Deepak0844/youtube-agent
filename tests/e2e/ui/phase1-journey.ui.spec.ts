@@ -141,7 +141,7 @@ test("Phase 1 journey: from setup link to a fully configured, audited studio", a
     await form.getByLabel("Enabled").check();
     await form.getByRole("button", { name: "Add model" }).click();
     await expect(page.getByRole("heading", { name: `Journey ${uid}` })).toBeVisible();
-    const outline = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Outline", exact: true }) });
+    const outline = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Titles and insights", exact: true }) });
     await outline.getByRole("combobox").selectOption(`Journey ${uid} (anthropic)`);
     await outline.getByRole("button", { name: "Use" }).click();
     await expect(outline.getByRole("status")).toHaveText("Saved.");

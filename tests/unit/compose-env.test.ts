@@ -16,7 +16,7 @@ describe("renderComposeEnv", () => {
     expect(env.APP_GID).toBe("1000");
     expect(env.DOCKER_GID).toBe("999");
     expect(env.APP_URL).toBe("http://localhost:3000");
-    expect(env.RENDER_IMAGE).toBe("aistudio-render:dev");
+    expect(env.RENDER_IMAGE).toBeUndefined();
     expect(new Set([env.POSTGRES_PASSWORD, env.AISTUDIO_OWNER_PASSWORD, env.AISTUDIO_APP_PASSWORD, env.AISTUDIO_BACKUP_PASSWORD]).size).toBe(4);
     expect(env.AISTUDIO_BACKUP_PASSWORD).toHaveLength(32);
     expect(env.RENDER_RUNNER_TOKEN).toHaveLength(32);

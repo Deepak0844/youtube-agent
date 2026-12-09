@@ -17,7 +17,7 @@ const PAGE_TOKEN_EXPIRES_MS = 10 * 365 * 86_400_000;
 
 export type StartMetaResult = { ok: true; url: string } | { ok: false; reason: "no_app" | "bad_app_url" };
 export type CompleteMetaResult = { ok: true; added: string[] } | { ok: false; reason: "state" | "no_app" | "bad_app_url" | "exchange" | "no_account" };
-export interface IgAccountView { id: string; username: string; way: IgWay; expiresAt: Date; status: "ok" | "reconnect" }
+export interface IgAccountView { id: string; username: string; way: IgWay; expiresAt: Date; status: "ok" | "reconnect" | "unconfirmed" }
 
 /** Step 1: a hashed one-time state bound to the session, then the login address for that way. */
 export async function startMetaConnect(pool: pg.Pool, ring: Ring, a: { sessionId: string; appUrl: string | undefined; way: IgWay }): Promise<StartMetaResult> {
@@ -104,10 +104,14 @@ export async function completeMetaConnect(
       const name = igTokenSecretName(f.igUserId);
       await putSecret(c, keyringOf(ring), name, f.token, { hint: false });
       await c.query(
-        `insert into instagram_accounts (ig_user_id, username, way, page_id, token_secret_name, token_expires_at, status) values ($1,$2,$3,$4,$5,$6,'ok')
+        // A Facebook login brings in every Page-linked account: a new one waits for the owner to confirm it before it can be
+        // posted to. An account already confirmed (ok, or needing reconnect) is simply reconnected. Instagram login names one
+        // account the owner logged into, so it is ready at once.
+        `insert into instagram_accounts (ig_user_id, username, way, page_id, token_secret_name, token_expires_at, status) values ($1,$2,$3,$4,$5,$6,$7)
          on conflict (ig_user_id) do update set username = excluded.username, way = excluded.way, page_id = excluded.page_id,
-           token_secret_name = excluded.token_secret_name, token_expires_at = excluded.token_expires_at, status = 'ok', updated_at = now()`,
-        [f.igUserId, f.username, a.way, f.pageId, name, f.expiresAt],
+           token_secret_name = excluded.token_secret_name, token_expires_at = excluded.token_expires_at,
+           status = case when instagram_accounts.status in ('ok', 'reconnect') then 'ok' else excluded.status end, updated_at = now()`,
+        [f.igUserId, f.username, a.way, f.pageId, name, f.expiresAt, a.way === "facebook" ? "unconfirmed" : "ok"],
       );
       await recordAudit(c, "instagram.connected", { username: f.username, way: a.way });
     }
@@ -122,10 +126,17 @@ export async function completeMetaConnect(
 }
 
 export async function listAccounts(pool: Pick<pg.Pool, "query">): Promise<IgAccountView[]> {
-  const { rows } = await pool.query<{ id: string; username: string; way: IgWay; token_expires_at: Date; status: "ok" | "reconnect" }>(
+  const { rows } = await pool.query<{ id: string; username: string; way: IgWay; token_expires_at: Date; status: "ok" | "reconnect" | "unconfirmed" }>(
     "select id, username, way, token_expires_at, status from instagram_accounts where status <> 'disconnected' order by username",
   );
   return rows.map((r) => ({ id: r.id, username: r.username, way: r.way, expiresAt: r.token_expires_at, status: r.status }));
+}
+
+/** The owner confirms an account a Facebook login found: only then can it be posted to. */
+export async function confirmAccount(pool: pg.Pool, id: string): Promise<boolean> {
+  const r = await pool.query<{ username: string }>("update instagram_accounts set status = 'ok', updated_at = now() where id = $1 and status = 'unconfirmed' returning username", [id]);
+  if (r.rows[0]) await recordAudit(pool, "instagram.confirmed", { username: r.rows[0].username });
+  return (r.rowCount ?? 0) > 0;
 }
 
 /** Removes the login key, marks the account disconnected, and cancels its waiting posts. One transaction. */

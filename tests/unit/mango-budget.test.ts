@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMeter, SEARCH_USD, usdOf } from "@/server/mango/budget";
+import { createMeter, overLimit, SEARCH_USD, usdOf } from "@/server/mango/budget";
 
 const U = (over: Record<string, unknown> = {}) => ({ input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, ...over });
 
@@ -52,5 +52,13 @@ describe("the rupee stop", () => {
   it("stops on a model it has no price for, but not on Claude Code's own placeholder", () => {
     expect(meter().watch(msg("s", {}, 0, "<synthetic>"))).toBeNull();
     expect(meter().watch(msg("a", { output_tokens: 1 }, 0, "claude-new-1"))).toBe("Stopped: the app has no price for the model claude-new-1, so it cannot hold the rupee limit.");
+  });
+});
+
+describe("overLimit, before a run starts", () => {
+  it("refuses a film already over its limit, with the message the Allow-more button looks for", () => {
+    expect(overLimit(5, 95, 400)).toBe("Stopped: this film reached about ₹475, over its ₹400 limit.");
+    expect(overLimit(4, 95, 400)).toBeNull();
+    expect(overLimit(4, 95, 500)).toBeNull();
   });
 });

@@ -14,7 +14,7 @@ const IMAGE = "sha256:" + "c".repeat(64);
 const HOST = { cpus: 2, memoryMb: 3000 };
 const HOST_ROOT = "/host/data";
 const job: RenderJob = {
-  kind: "thumbnail", name: "aistudio-render-run1-abcd1234", inDir: "videos/v1/a1/render-in", outDir: "videos/v1/a1/render-out",
+  kind: "mango-sound", sound: { fps: 30, grain: 0 }, name: "aistudio-render-run1-abcd1234", inDir: "videos/v1/a1/render-in", outDir: "videos/v1/a1/render-out",
   worker: "w-1", config: { timeoutS: 600, cpus: 2, memoryMb: 3000, pids: 512 },
 };
 type ExecOpts = { onLine?(l: string): void; signal?: AbortSignal; timeoutMs: number; maxOutputBytes: number };
@@ -245,11 +245,12 @@ describe("info, list, remove", () => {
 });
 
 describe("loadRunnerConfig refuses to start without what it needs", () => {
-  const good = { RENDER_RUNNER_TOKEN: TOKEN, RENDER_IMAGE: "aistudio-render:dev", HOST_STORAGE_ROOT: "/srv/data" };
-  it("accepts a full environment, with defaults", () => {
-    expect(loadRunnerConfig(good)).toEqual({ ok: true, config: { token: TOKEN, image: "aistudio-render:dev", hostRoot: "/srv/data", root: "/data", port: 4100 } });
+  const good = { RENDER_RUNNER_TOKEN: TOKEN, HOST_STORAGE_ROOT: "/srv/data" };
+  it("accepts a full environment, with defaults (the film drawing image's local build)", () => {
+    expect(loadRunnerConfig(good)).toEqual({ ok: true, config: { token: TOKEN, image: "aistudio-mango-render:dev", hostRoot: "/srv/data", root: "/data", port: 4100 } });
+    expect(loadRunnerConfig({ ...good, MANGO_RENDER_IMAGE: "reg.example/m:1" })).toMatchObject({ ok: true, config: { image: "reg.example/m:1" } });
   });
-  it.each([["RENDER_RUNNER_TOKEN"], ["RENDER_IMAGE"], ["HOST_STORAGE_ROOT"]])("refuses when %s is missing or empty", (key) => {
+  it.each([["RENDER_RUNNER_TOKEN"], ["HOST_STORAGE_ROOT"]])("refuses when %s is missing or empty", (key) => {
     for (const v of [undefined, "", "  "]) {
       const r = loadRunnerConfig({ ...good, [key]: v });
       expect(r.ok, `${key}=${JSON.stringify(v)}`).toBe(false);
@@ -259,7 +260,7 @@ describe("loadRunnerConfig refuses to start without what it needs", () => {
   it("refuses a short token or one with odd characters, a relative or unsafe host root, and a bad image reference", () => {
     for (const t of ["short", "has space in it 123456", "ünicode-token-1234567", "a/b/c-token-1234567"]) expect(loadRunnerConfig({ ...good, RENDER_RUNNER_TOKEN: t }).ok, t).toBe(false);
     for (const h of ["relative", "C:\\Users\\x", "/srv/a,ro", '/srv/a"b']) expect(loadRunnerConfig({ ...good, HOST_STORAGE_ROOT: h }).ok, h).toBe(false);
-    for (const i of ["a b", "--rm", "x;y"]) expect(loadRunnerConfig({ ...good, RENDER_IMAGE: i }).ok, i).toBe(false);
+    for (const i of ["a b", "--rm", "x;y"]) expect(loadRunnerConfig({ ...good, MANGO_RENDER_IMAGE: i }).ok, i).toBe(false);
   });
   it("RENDER_MOUNT_ROOT wins over HOST_STORAGE_ROOT and works alone (a Windows drive form is allowed)", () => {
     expect(loadRunnerConfig({ ...good, RENDER_MOUNT_ROOT: "/run/desktop/mnt/host/c/x" })).toMatchObject({ ok: true, config: { hostRoot: "/run/desktop/mnt/host/c/x" } });

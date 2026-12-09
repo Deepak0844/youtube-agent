@@ -2,6 +2,7 @@ import path from "node:path";
 import { z } from "zod";
 import { KnownFailure } from "@/server/core/paid-call";
 import { MANGO_SIZES, mangoJobSchema, toolRun } from "@/server/mango/jobs";
+import { animiArgs, animiJobSchema, animiTimeoutMs } from "@/server/animi/jobs";
 import { JOB_LABEL, lockFlags, renderImageName, type HostLimits } from "./runner";
 
 // The pure part of a render: how a job becomes the exact `docker run` arguments of the locked-down render container (ADR 0003, 0009).
@@ -24,17 +25,16 @@ export interface RenderArgsInput {
   /** Mount sources: absolute, already checked with mountable() and realDir(). */
   inDir: string;
   outDir: string;
-  kitDir?: string;
   /** Rewrites /in and /out mount sources to host paths (worker in a container). */
   hostPath?: (p: string) => string;
-  /** What runs inside the image; default: the thumbnail card. `extra` flags may only add limits to the shared locks. */
-  command?: { entrypoint: string; args: readonly string[]; extra?: readonly string[] };
+  /** What runs inside the image. `extra` flags may only add limits to the shared locks. */
+  command: { entrypoint: string; args: readonly string[]; extra?: readonly string[] };
 }
 
 /** The `docker run` argument list of one render. Builds only; runs nothing. */
 const same = (p: string) => p;
 export function renderArgs(o: RenderArgsInput): string[] {
-  const cmd = o.command ?? { entrypoint: "node", args: ["/opt/render/kit/render-entry.mjs", "/in", "/out/out.png"] };
+  const cmd = o.command;
   return [
     "run", "--rm", "--name", o.name,
     ...lockFlags(o.limits, o.host),
@@ -44,7 +44,6 @@ export function renderArgs(o: RenderArgsInput): string[] {
     "--label", `${WORKER_LABEL}=${o.workerId && WORKER_ID.test(o.workerId) ? o.workerId : "unknown"}`,
     "--mount", `type=bind,source=${(o.hostPath ?? same)(o.inDir)},target=/in,readonly`,
     "--mount", `type=bind,source=${(o.hostPath ?? same)(o.outDir)},target=/out`,
-    ...(o.kitDir === undefined ? [] : ["--mount", `type=bind,source=${o.kitDir},target=/opt/render/kit,readonly`]),
     "-w", "/tmp",
     "--entrypoint", cmd.entrypoint,
     o.imageRef,
@@ -72,7 +71,7 @@ export function mountable(p: string): string {
 
 // ---- the job: what the worker hands over, and what the render service validates ----
 
-export const RENDER_KINDS = ["thumbnail", "mango-sound", "mango-render"] as const;
+export const RENDER_KINDS = ["mango-sound", "mango-render", "mango-animi"] as const;
 export type RenderKind = (typeof RENDER_KINDS)[number];
 
 /** Added for film jobs, whose code a model writes: a cap on every file written, and no core dumps. */
@@ -80,9 +79,9 @@ const FILM_FLAGS: readonly string[] = ["--ulimit", `fsize=${1024 ** 3}:${1024 **
 
 /** The image of a kind, from the settings of whoever runs it. A job never names an image. */
 export function imageFor(kind: RenderKind, env: Record<string, string | undefined>): string {
-  if (kind === "mango-sound") return renderImageName({ RENDER_IMAGE: env.MANGO_SOUND_IMAGE ?? "aistudio-mango-sound:dev" });
-  if (kind === "mango-render") return renderImageName({ RENDER_IMAGE: env.MANGO_RENDER_IMAGE ?? "aistudio-mango-render:dev" });
-  return renderImageName(env);
+  // The stop-motion tools live in the sound image (ADR 0018: the one image with Python).
+  if (kind === "mango-sound" || kind === "mango-animi") return renderImageName({ RENDER_IMAGE: env.MANGO_SOUND_IMAGE ?? "aistudio-mango-sound:dev" });
+  return renderImageName({ RENDER_IMAGE: env.MANGO_RENDER_IMAGE ?? "aistudio-mango-render:dev" });
 }
 
 /** A folder inside the storage root, relative to it: no `..`, no `.` segments, no absolute path, no characters that could add mount options. */
@@ -107,10 +106,13 @@ export const renderJobSchema = z
     sound: z.object({ fps: z.union([z.literal(24), z.literal(30)]), grain: z.number().int().min(0).max(4) }).strict().optional(),
     /** mango-render only: which of the four tools, on a film folder that is mounted read-only. */
     film: z.object({ size: z.enum(MANGO_SIZES), job: mangoJobSchema }).strict().optional(),
+    /** mango-animi only: which of the fixed stop-motion tools, on a copy of the film folder. */
+    animi: animiJobSchema.optional(),
   })
   .strict()
   .superRefine((j, ctx) => {
     if ((j.kind === "mango-render") !== (j.film !== undefined)) ctx.addIssue({ code: "custom", message: "film settings belong to the drawing job", path: ["film"] });
+    if ((j.kind === "mango-animi") !== (j.animi !== undefined)) ctx.addIssue({ code: "custom", message: "stop-motion settings belong to the stop-motion job", path: ["animi"] });
     if ((j.kind === "mango-sound") !== (j.sound !== undefined)) ctx.addIssue({ code: "custom", message: "sound settings belong to the sound job", path: ["sound"] });
   });
 export type RenderJob = z.infer<typeof renderJobSchema>;
@@ -126,10 +128,10 @@ export interface RenderPlan {
 
 /**
  * The exact `docker run` arguments, wall-clock limit and output cap of one job. `at` holds what only the caller knows: the daemon's
- * limits, the image reference, the absolute folders it resolved, and (native dev only) a kit folder and a host-path rewrite. The job
+ * limits, the image reference, the absolute folders it resolved, and (worker in a container) a host-path rewrite. The job
  * never names an image, a mount, or a flag: nothing it contains can change what runs.
  */
-export function renderPlan(job: Omit<RenderJob, "inDir" | "outDir">, at: { host: HostLimits; imageRef: string; inDir: string; outDir: string; kitDir?: string; hostPath?: (p: string) => string }): RenderPlan {
+export function renderPlan(job: Omit<RenderJob, "inDir" | "outDir">, at: { host: HostLimits; imageRef: string; inDir: string; outDir: string; hostPath?: (p: string) => string }): RenderPlan {
   const c = job.config;
   const tool = job.kind === "mango-render" ? toolRun("/opt/mango", "/in", "/out", job.film!) : null;
   // umask 000: what uid 10001 makes inside /out (a stills folder) must be removable by the worker.
@@ -137,22 +139,23 @@ export function renderPlan(job: Omit<RenderJob, "inDir" | "outDir">, at: { host:
   const run = job.film?.job.kind === "readcheck"
     ? `out=$(node "$@"); c=$?; printf '%s\\n' "$out" | grep -v '^BAD'; printf '%s\\n' "$out" | awk -F' at ' '/^BAD/ && !seen[$1]++' | head -n 8; exit $c`
     : 'exec node "$@"';
-  const film = tool
-    ? { command: { entrypoint: "sh", args: ["-c", `umask 000; ${run}`, "node", ...tool.args], extra: FILM_FLAGS } }
-    : job.kind === "mango-sound"
-      ? { command: { entrypoint: "sh", args: ["/opt/mango/sound.sh", String(job.sound!.fps), String(job.sound!.grain)], extra: FILM_FLAGS } }
-      : { kitDir: at.kitDir };
-  const args = renderArgs({ name: job.name, host: at.host, imageRef: at.imageRef, workerId: job.worker, inDir: at.inDir, outDir: at.outDir, hostPath: at.hostPath, limits: { cpus: c.cpus, memoryMb: c.memoryMb, pids: c.pids }, ...film });
+  const command = tool
+    ? { entrypoint: "sh", args: ["-c", `umask 000; ${run}`, "node", ...tool.args], extra: FILM_FLAGS }
+    : job.kind === "mango-animi"
+      ? { entrypoint: "sh", args: ["-c", 'umask 000; exec sh /opt/animi/run.sh "$@"', "sh", ...animiArgs(job.animi!)], extra: FILM_FLAGS } // umask 000: what uid 10001 makes inside /out must be removable by the worker
+      : { entrypoint: "sh", args: ["/opt/mango/sound.sh", String(job.sound!.fps), String(job.sound!.grain)], extra: FILM_FLAGS };
+  const args = renderArgs({ name: job.name, host: at.host, imageRef: at.imageRef, workerId: job.worker, inDir: at.inDir, outDir: at.outDir, hostPath: at.hostPath, limits: { cpus: c.cpus, memoryMb: c.memoryMb, pids: c.pids }, command });
   const limits = renderLimits(job.kind, c);
-  return { args, ...limits, ...(tool && { timeoutMs: Math.min(limits.timeoutMs, tool.timeoutMs) }) };
+  const cap = tool ? tool.timeoutMs : job.kind === "mango-animi" ? animiTimeoutMs(job.animi!) : null;
+  return { args, ...limits, ...(cap !== null && { timeoutMs: Math.min(limits.timeoutMs, cap) }) };
 }
 
 /** The four engine settings a job carries, picked by name (the wire schema is strict: nothing else may ride along). */
 export const renderConfig = (c: { timeoutS: number; cpus: number; memoryMb: number; pids: number }) => ({ timeoutS: c.timeoutS, cpus: c.cpus, memoryMb: c.memoryMb, pids: c.pids });
 
-/** The longest a kind may take (thumbnail 5 min, sound 30 min, drawing 45 min; a drawing tool may have less) and output cap of a job, without building the command. */
+/** The longest a kind may take (sound 30 min, drawing 45 min; a drawing tool may have less) and output cap of a job, without building the command. */
 export function renderLimits(kind: RenderKind, c: RenderJob["config"]): { timeoutMs: number; maxOutputBytes: number } {
-  return { timeoutMs: Math.min(c.timeoutS, { thumbnail: 300, "mango-sound": 1800, "mango-render": 2700 }[kind]) * 1000, maxOutputBytes: MAX_OUTPUT_BYTES };
+  return { timeoutMs: Math.min(c.timeoutS, { "mango-sound": 1800, "mango-render": 2700, "mango-animi": 2700 }[kind]) * 1000, maxOutputBytes: MAX_OUTPUT_BYTES };
 }
 
 /** The name of a render container: the render prefix and a short safe tail (the same pattern a job's name must match). */

@@ -60,3 +60,16 @@ describe("word captions", () => {
     expect(texts(one("Water — finally", heard("Water finally")))).toEqual(["Water finally"]);
   });
 });
+
+describe("one word at a time", () => {
+  const input = { lines: [{ id: "a", text: "the lift stops here." }], starts: { a: 1 }, words: {}, durations: { a: 2 } };
+
+  it("gives one word per caption when asked", () => {
+    expect(wordCaptions({ ...input, most: 1 }).map((c) => c.text)).toEqual(["the", "lift", "stops", "here."]);
+  });
+
+  it("is unchanged when not asked", () => {
+    expect(wordCaptions(input)).toEqual(wordCaptions({ ...input, most: 3 }));
+    expect(wordCaptions(input).length).toBeLessThan(4);
+  });
+});

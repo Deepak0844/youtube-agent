@@ -4,7 +4,7 @@ import type { LadderNiche } from "./prompts";
 // rule per topic area. Prompt text only: it goes into PROMPTS.treatment when the brief asks for a ladder.
 
 export const LADDER_RULES = `This film is a LADDER, not a plain explainer. Build the whole narration as one chain:
-- Line 1 sets up the simplest version: "If you [do one trivial everyday thing], you have a [rough version of the thing]." It confirms the topic at once. If input/brief.md gives an Opening hook, line 1 of film/lines.json is exactly that text; if that text is not itself the "If you..." setup, the setup comes right after it.
+- Line 1 is the hook: it teases the surprising end result in plain words and says the topic's common name (\"Your borewell water comes out of a crack in solid rock. How?\"), never a setup or a negation. Line 2 then sets up the simplest version: "If you [do one trivial everyday thing], you have a [rough version of the thing]." If input/brief.md gives an Opening hook, line 1 of film/lines.json is exactly that text; if that text is not itself the "If you..." setup, the setup comes right after it.
 - Then 5 to 8 turns. Each turn is "But [one concrete problem with the version so far]." then "So [one fix]." The fix must cause or reveal the next problem. One or two short lines per turn.
 - Make it matter to the viewer within 5 seconds: the first "But" is a loss they would feel (their photos, money, time, safety), said in everyday words, not a part failing.
 - Every problem is something that can be drawn happening (it burns, floods, goes dark, snaps, vanishes), and the picture shows it happening.
@@ -15,12 +15,12 @@ export const LADDER_RULES = `This film is a LADDER, not a plain explainer. Build
 - Just before the payoff, one surprising fact about the thing that most people do not know, with its source in film/FACTS.md. A well-known story with no reliable source is left out, however good it sounds.
 - Name each new part the moment it appears ("This is a jib."), and show it on screen at that moment, not later. Each line's picture shows the problem or the fix.
 - The last turn arrives at the real thing and says so. End on that payoff. No intro, no "in this video", no call to action (no subscribe, no comment below).
-- Keep the narration brisk: spoken fast and plain, within the length in the brief.
+- Keep the narration brisk: spoken fast and plain, within the length in the brief. Use only words a 12-year-old knows; name a real part once and say what it does in the same line.
 The owner should approve the narration the first time. Before you finish, check the narration once as a viewer who knows nothing about the topic and hears each line only once, and fix it yourself:
 - Simple words that already mean something else are not used for the thing (a "water hole" is where animals drink; say "tiny well").
 - A line holds one idea. A line with two commas or more than about 18 words is split or cut down (the 12 to 18 second film keeps its own limit).
 - A fix and the next problem never share words that mean different things (a protector that "cuts the power", then "a power cut"): reword one.
-- Line 1 calls the simple version by a smaller, different word, never by the name of the payoff, and what it says is true.
+- Line 2 calls the simple version by a smaller, different word, never by the name of the payoff, and what it says is true.
 - Each "So" line answers the problem in the line just before it; nothing (a real event, a joke, a fact) stands between a problem and its fix.
 - No line only repeats the line before it, and the joke makes plain sense on first hearing.
 - A problem line says plainly what physically happened ("the water slid back down the pipe"); a joke is added to that fact, never put in its place.
@@ -35,7 +35,7 @@ export const LADDER_PACKS: Record<LadderNiche, string> = {
   money: "Topic area: how a money system works (UPI, tax, loans). Explain how it works and give no advice: no \"you should\", no guaranteed returns. Every rule, rate or limit needs a source in film/FACTS.md and is stated as of its date. A legal or safety claim must be sourced from an official body.",
 };
 
-const SHORT_LADDER = "This film is only 12 to 18 seconds, which overrides the turn counts above: the hook line, then exactly 2 turns, then a payoff of one short line. Keep the whole narration under about 40 spoken words. Leave out the real-event line, the joke and the surprising fact; keep the one person and place. film/TURNS.json has those 2 turns.";
+const SHORT_LADDER = "This film is only 12 to 18 seconds, which overrides the turn counts above: the hook line only as the opening (no separate \"If you...\" setup line), then exactly 2 turns, then a payoff of one short line. Keep the whole narration under about 40 spoken words. Leave out the real-event line, the joke and the surprising fact; keep the one person and place. film/TURNS.json has those 2 turns.";
 
 /** The build rule for a ladder film's burned captions: a few words at a time, on the voice. */
 export const WORD_CAPTIONS = `Captions: this film is a ladder Short, so its burned captions are word captions, which replace the style's caption box and any caption design in the treatment.

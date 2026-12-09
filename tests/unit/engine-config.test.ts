@@ -27,7 +27,7 @@ describe("engine numbers", () => {
       heartbeatS: 5,
       logCapBytes: 5_000_000,
       cheapTextRunBudgetMicroUsd: 50_000,
-      breaker: { threshold: 3, cooldownS: 900, stages: ["draft", "build", "voice"] },
+      breaker: { threshold: 3, cooldownS: 900, stages: ["draft", "look", "render"] },
       uploadsConcurrent: 1,
       qa: {
         short: { width: 1080, height: 1920, minS: 15, maxS: 60 },
@@ -39,7 +39,7 @@ describe("engine numbers", () => {
       },
       render: { timeoutS: 600, cpus: 4, memoryMb: 4096, pids: 512 },
       film3dRenderTimeoutS: 25_200,
-      engine: { enabled: false, buildTimeoutS: 2700, longBuildTimeoutS: 5400, maxTurns: 150, limitRetryS: 1800, model: "sonnet" },
+      engine: { enabled: false, buildTimeoutS: 2700, longBuildTimeoutS: 5400, maxTurns: 150, limitRetryS: 1800, model: "sonnet", researchRunner: "claude_code", buildRunner: "claude_code", openCodeResearchModel: "opencode/big-pickle", openCodeBuildModel: "opencode/mimo-v2.6-flash-free", openCodePath: "" },
     });
     expect(d("engine.retry_backoff_seconds")).toEqual([30, 120, 480]);
   });

@@ -91,11 +91,12 @@ npm run vault:init                  # creates the vault master key (back it up)
 npm run db:bootstrap                # once per database, see "Database roles" below
 npm run db:migrate
 npm run owner:create                # prints a one-time setup link for the owner account
-npm run image:render                # builds the render container (thumbnails) once
+npm run image:mango-render          # builds the film drawing container once
+npm run image:mango-sound           # builds the film sound container once
 npm run dev:all                     # web app (http://127.0.0.1:3000) and worker together
 ```
 
-Start Redis and SearXNG before `dev:all`, and your voice server before the first narration. `npm run check:phase4 -- --preflight` prints what is missing.
+Start Redis and SearXNG before `dev:all`, and your voice server before the first narration.
 
 ### First-time setup in the browser
 
@@ -142,7 +143,7 @@ npm run compose:up
 - Backups run as before (a read-only database role is created for them).
 - Web listens on `127.0.0.1` only. To use another port, set `WEB_PORT` and `APP_URL` in `.env`.
 - `.env` holds your database passwords and the vault key (mode 600). Keep it private; database passwords may only use letters, digits and `- _ . ~`.
-- After pulling new code, or editing `remotion/kit`, run `npm run compose:up` again: it rebuilds the images and adds any new setting to `.env` (for example the render service's token), leaving your existing values alone.
+- After pulling new code, run `npm run compose:up` again: it rebuilds the images and adds any new setting to `.env` (for example the render service's token), leaving your existing values alone.
 
 **One trade-off to know:** starting the render containers needs the machine's Docker socket, and a socket is a root-level handle on the machine. Only one small container has it: the `render-runner` service. It accepts a short description of a render job (never docker commands), checks it, and starts the locked-down render container itself; it holds no passwords, keys or logins and sits on a private network that only the worker shares. The worker and the web app have no Docker access at all. Details: `docs/adr/0017-render-service.md`.
 
@@ -170,7 +171,6 @@ Put them in `.env.local` (git-ignored; copy `.env.example`, which lists the same
 | `TRUST_PROXY` | unset (default) | no | Set to `1` only behind a reverse proxy you run. Then the client address is the RIGHTMOST `x-forwarded-for` entry and `x-forwarded-proto` decides the `Secure` cookie flag. |
 | `AUTH_MAX_IN_FLIGHT` | `3` (default) | no | Most login attempts handled at once; more get 503 with `Retry-After`. |
 | `AUTH_MAX_PER_IP` | `1` (default) | no | Most login attempts at once from one address. |
-| `ENGINE_DRY_RUN` | `1` | no | Fake providers: no network, no real spend (used with `npm run dry-run`). |
 
 With `TRUST_PROXY` unset, Next.js gives the app no trustworthy client address, so all clients share one lockout bucket. That is fine on localhost. If it is ever exposed beyond localhost, it needs a reverse proxy with `TRUST_PROXY=1`, rate limiting at the proxy, and a reserved admission slot for known-good addresses so a flood cannot lock the owner out.
 
@@ -221,7 +221,7 @@ Money is never spent twice: a paid call that may have been charged and nobody ca
 | `npm run auth:purge` | Delete old sessions, login attempts and audit rows (run daily). |
 | `npm run helper:install` / `helper:uninstall` | macOS only: add or remove the render helper, a background service that draws films with the graphics chip (run `npm run compose:up` first). |
 | `npm run helper:install:windows` / `helper:uninstall:windows` | Windows only, experimental: the same render helper as a start-at-sign-in task. |
-| `npm run image:render` | Build the sandboxed render container (once, and after render changes). |
+| `npm run image:mango-render`, `npm run image:mango-sound` | Build the sandboxed film containers (once, and after `engine-kit/mango` changes). |
 | `npm run check` | Check that the required tools (ffmpeg, Docker, ...) are installed. |
 | `npm run lint` / `npm run typecheck` | ESLint / TypeScript checks. |
 | `npm test` | Unit tests (Vitest). |
@@ -237,15 +237,8 @@ After migrating the local database and configuring `.env.local`:
 |---|---|
 | `npm run dev:all` | Run the Next app and background worker together. |
 | `npm run worker` | Run only the Postgres/Redis-backed worker. |
-| `ENGINE_DRY_RUN=1 npm run dry-run -- "a topic"` | Run one fake-provider video until its next owner gate; no network, real key or real spend. Add `--auto-approve` only on a throwaway database. |
-| `npm run eval:llm -- --model <catalog-id> --mode agent --topics 10 --max-usd 2` | Print the hosted-model evaluation plan and cost ceiling without spending. Add `--yes` only after approving the capped real spend. |
 | `npm run smoke:providers -- --providers elevenlabs,pixabay --cap 0.50 --lang en,hi,ta` | Owner-run live check of the voice, sound and stock providers on a local database. Prints every quote and asks y/N; `--dry-plan` calls nothing, `--yes-spend` is needed without a terminal, hard cap 2 USD. Saves raw responses (keys stripped) under `.data/smoke/`. |
 | `npm run check:phase3` | Owner-run listening sheet: prints the produced audio files, captions with their flags and the mix to check by ear, from the local database and storage. No network, no paid call. |
-| `npm run check:phase4` | Owner-run Phase 4 exit helper: `-- --preflight` (default) readiness checklist, `-- --plan [--lang hi]` what a real run would do and cost, `-- --check <videoId>` read-only report on a finished run. Local checks only, no spend, starts no video. |
-
-### Render image (needs `npm run image:render` once, Docker/OrbStack running)
-
-The thumbnail card is drawn in the render image from `remotion/kit`. After editing it, run `npm run image:render` again.
 
 ## Database
 

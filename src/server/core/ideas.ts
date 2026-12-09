@@ -7,7 +7,7 @@ export const IDEA_LIMITS = { topicMin: 8, topic: 200, hook: 300, why: 400, sourc
 
 /** Ported from the old app: lowercase words, stop words and one-letter words dropped. */
 export function tokens(text: string): Set<string> {
-  return new Set((text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => !STOP.has(w) && w.length > 1));
+  return new Set((text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).filter((w) => !STOP.has(w) && w.length > 1));
 }
 
 /** Ported from the old app: Jaccard >= 0.5, or the smaller topic is 80% inside the other. */

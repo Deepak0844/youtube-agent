@@ -45,11 +45,18 @@ export const SPOKEN_TAMIL =
 /** The same for English: without it the AI writes essay sentences, which sound read out rather than told. */
 export const SPOKEN_ENGLISH =
   "Write English as a person tells it aloud to a friend, never as an essay. " +
+  "Write American English, the way an American talks: American words and spelling (truck, faucet, color) and US units (feet, miles, pounds), converted correctly from the sourced figure. No heavy slang. " +
   "Use contractions (it's, don't, they'd) and short everyday words (so, not therefore; use, not utilize). " +
+  "Write for anyone, including a child or a person who speaks English as a second language: plain words a 12-year-old knows, no jargon or textbook terms (if a real part name is needed, say it once with what it does, like \"a pump, it pushes the water up\"). " +
   "Keep sentences short and mix their lengths, with one idea in each. " +
-  "Put a comma or a full stop where a speaker would breathe, and \"...\" only for a real pause before a turn. " +
+  "Put a comma or a full stop where a speaker would breathe, and \"...\" only for a real pause before a turn. A \"?\" or \"!\" where the speaker would really ask or be surprised, so the voice does not read flat. " +
   "In a story, let the characters speak a short line or two in quotes. " +
   "Read every line aloud in your head: if nobody would say it, rewrite it.";
+
+/** The spoken-style rule a film language is written under; the other languages have none. */
+export function spokenRule(lang: Lang): string {
+  return lang === "en" ? SPOKEN_ENGLISH : lang === "ta" ? SPOKEN_TAMIL : "";
+}
 
 export function draftInstruction(lang: Lang): string {
   if (lang === "en") return SPOKEN_ENGLISH;
@@ -60,6 +67,6 @@ export function draftInstruction(lang: Lang): string {
     `LANGUAGE: write ALL viewer-facing text (narration, on-screen words, the title) in ${name} using the ${script} script. ` +
     `Keep beat ids and file names in English. Aim for about ${target} spoken words (${min}-${max}); ${name} words are longer than English ones. ` +
     "Do not transliterate into Latin letters. Evidence claim text may be written in English." +
-    (lang === "ta" ? ` ${SPOKEN_TAMIL}` : "")
+    (spokenRule(lang) ? ` ${spokenRule(lang)}` : "")
   );
 }

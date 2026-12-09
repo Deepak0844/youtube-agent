@@ -27,7 +27,8 @@ export async function startFilmAction(_prev: NewFilmState, form: FormData): Prom
   if (origin) return { error: origin };
   const parsed = parseFilmForm(form);
   if (!parsed.ok) return { error: parsed.message };
-  const r = await startFilm(getPool(), webStageQueue(), { kind: "session", sessionId: owner.sessionId }, parsed.value);
+  const r = await startFilm(getPool(), webStageQueue(), { kind: "session", sessionId: owner.sessionId }, parsed.value, undefined,
+    form.get("series") ? { seriesId: form.get("series"), partNo: form.get("part"), title: form.get("partTitle"), oneLine: form.get("partLine") } : undefined);
   if (!r.ok) return { error: r.message };
   const idea = form.get("idea");
   // The film exists either way: a failed mark only leaves the idea (or series part) waiting.

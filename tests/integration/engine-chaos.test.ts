@@ -20,7 +20,7 @@ import {
 const N = Number(process.env.ENGINE_CHAOS_SEEDS ?? (process.env.CI ? 60 : 200));
 const ONLY = process.env.ENGINE_CHAOS_SEED_ONLY ? Number(process.env.ENGINE_CHAOS_SEED_ONLY) : null;
 const POINTS = ["a", "b", "c", "d", "e"] as const;
-const PAID: Array<[string, number]> = [["draft", 0], ["draft", 1], ["generate", 0], ["tts", 0]];
+const PAID: Array<[string, number]> = [["draft", 0], ["draft", 1], ["render", 0], ["render", 2]];
 
 let db: TestDb;
 let w: World | undefined;
@@ -58,8 +58,8 @@ export function planFor(seed: number): SeedPlan {
   const crashes = seed % 7 !== 0;
   const point = POINTS[seed % POINTS.length]!;
   // An unknown outcome in the middle of a multi-call stage is intentionally not auto-runnable: earlier settled calls
-  // would be bought twice. Exercise ambiguous outcomes on the single-call TTS step; multi-call stages still take a/d/e.
-  const [stage, nth] = point === "b" || point === "c" ? ["tts", 0] : PAID[Math.floor(rnd() * PAID.length)]!;
+  // would be bought twice. Exercise ambiguous outcomes on the render's FIRST call (nothing settled before it); a/d/e take any.
+  const [stage, nth] = point === "b" || point === "c" ? ["render", 0] : PAID[Math.floor(rnd() * PAID.length)]!;
   return {
     seed,
     crash: crashes ? { stage, point, nth } : undefined,
@@ -124,7 +124,7 @@ describe("mutation checks: the harness fails when a guard is removed", () => {
   it("a_fresh_call_key_per_attempt_is_caught_by_the_logical_step_check", async () => {
     const world = await fresh();
     // crash after settle, before commit -- with the guard (stable keys) the restart replays the stored result; with a fresh key per attempt it buys the narration again
-    const sup = supervise(world, { crash: { stage: "tts", point: "d", nth: 0 }, freshKey: true });
+    const sup = supervise(world, { crash: { stage: "render", point: "d", nth: 0 }, freshKey: true });
     const videoId = await world.newVideo();
     try { await runToUploaded(world, videoId, {}, 120_000); } finally { await sup.stop(); }
     const v = await violations(db.pool);

@@ -3,7 +3,7 @@ import { ageLabel, libraryHref, parseLibraryQuery } from "@/server/core/videos-v
 
 describe("parseLibraryQuery", () => {
   it("reads known filters and the page", () => {
-    expect(parseLibraryQuery({ format: "short", status: "waiting", language: "ta", kind: "collage", page: "3" })).toEqual({ format: "short", status: "waiting", language: "ta", kind: "collage", page: 3 });
+    expect(parseLibraryQuery({ format: "short", status: "waiting", language: "ta", kind: "mango", page: "3" })).toEqual({ format: "short", status: "waiting", language: "ta", kind: "mango", page: 3 });
   });
   it("ignores unknown values, arrays take the first, bad pages become 1", () => {
     expect(parseLibraryQuery({ status: "nope", language: ["hi", "en"], page: "-2" })).toEqual({ format: undefined, status: undefined, language: "hi", kind: undefined, page: 1 });

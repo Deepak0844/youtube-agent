@@ -67,7 +67,7 @@ const untouchable = (): pg.Pool => {
   };
   return { connect: boom, query: boom } as unknown as pg.Pool;
 };
-const input = { production: false, allowPublic: true, madeForKids: false, synthetic: false, maxUploadsPerDay: 2, minHoursBetweenUploads: 6, language: "en", categoryId: 27, defaultStyle: null };
+const input = { production: false, allowPublic: true, madeForKids: false, synthetic: false, maxUploadsPerDay: 2, minHoursBetweenUploads: 6, language: "en", categoryId: 27 };
 
 describe("human gate: switches change only for the owner session", () => {
   it("saveChannelSettings refuses any actor that is not exactly a session, before touching the database", async () => {
@@ -84,6 +84,5 @@ describe("human gate: switches change only for the owner session", () => {
   it("made for kids must be stated: the schema has no default", () => {
     expect(channelSettingsSchema.safeParse({ ...input, madeForKids: undefined }).success).toBe(false);
     expect(channelSettingsSchema.safeParse(input).success).toBe(true);
-    expect(channelSettingsSchema.safeParse({ ...input, defaultStyle: "legacy_default" }).success).toBe(false);
   });
 });

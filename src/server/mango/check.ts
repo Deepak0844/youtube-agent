@@ -4,11 +4,14 @@ import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import type { Transcriber } from "@/server/providers/stt/voicestudio-stt";
 import { RendererUnavailable } from "./blender-renderer";
+import { NotProcessedError } from "@/server/core/error-class";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import type { MangoSize } from "./jobs";
+import { notSpoken } from "./read-time";
 import { syncFilm } from "./sync";
 import type { Ffmpeg, FilmToolDeps } from "./tools";
 import { approvedProblem, parseLines, type FilmLine } from "./voice";
+import { filmOverlaps } from "./overlap";
 
 // The app renders the finished film itself and checks it (DIRECTOR.md section 11): length, loudness, black stretches,
 // reading time, the narration as heard on the final mix, and no sign-off. What fails goes to the AI's one fix round.
@@ -27,6 +30,10 @@ export interface CheckDeps {
   narration: string;
   /** The narration the owner approved. When given, it is what the speech is compared with, and film/lines.json must match it. */
   approvedLines?: readonly FilmLine[];
+  /** Limits for copying the AI's folder to the film folder, where the default is too small (a stop-motion film holds many pictures). */
+  sync?: Parameters<typeof syncFilm>[2];
+  /** Lines added to the film's credits file (a toolkit's licence asks for its name). */
+  credits?: readonly string[];
   /** Lays the channel's watermark on the finished file. Absent = the channel has none. */
   stamp?(file: string): Promise<void>;
   /** What the studio's final Check would block in the finished file: the AI's fix round has to hear of it. */
@@ -44,6 +51,9 @@ const HEARD_SHARE = 0.8;
 const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** An .srt from the film's cues ([{t0, t1, text}]), overlaps cut at the next line's start; null when the list is not usable. */
+/** Letters, vowel signs and digits only, so punctuation and line breaks never count. */
+const letters = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+
 export function srtOf(text: string): string | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
@@ -87,18 +97,21 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
   await rm(out, { force: true });
   let dur: number;
   try {
-    await syncFilm(d.workDir, d.filmDir);
+    await syncFilm(d.workDir, d.filmDir, d.sync);
     await job({ kind: "events" });
     dur = Number((JSON.parse((await readPlain(path.join(d.filmDir, "events.json"))) ?? "{}") as { dur?: unknown }).dur);
     if (!(dur > 0 && dur <= 600)) throw new KnownFailure("window.DUR must be the film's length in seconds (at most 600).");
     await job({ kind: "video", fps: FPS, workers: 3 });
     const read = await job({ kind: "readcheck" });
-    if (read.code !== 0) failures.push(`reading time: ${read.lines.filter((l) => l.startsWith("BAD")).slice(0, 10).join("; ") || read.lines.slice(-3).join(" | ")}`.slice(0, 900));
+    const bad = read.lines.filter((l) => l.startsWith("BAD"));
+    const late = notSpoken(bad, d.approvedLines);
+    if (read.code !== 0 && (late.length || !bad.length)) failures.push(`reading time: ${late.slice(0, 10).join("; ") || read.lines.slice(-3).join(" | ")}`.slice(0, 900));
     const { finalPath } = await d.renderer.finish(d.ctx, d.videoId, { fps: FPS, grain: 0 });
     await copyRegular(finalPath, out);
   } catch (e) {
     // A Mac that cannot draw is no fault of the film: it must not reach the AI's fix round.
-    if (!(e instanceof KnownFailure) || e instanceof RendererUnavailable) throw e;
+    // A helper that stopped or could not run the job is no fault of the film: no AI fix round is paid for it.
+    if (!(e instanceof KnownFailure) || e instanceof RendererUnavailable || e instanceof NotProcessedError) throw e;
     return { finalPath: "", failures: [e.message] };
   }
 
@@ -118,6 +131,7 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
     if (why) failures.push(`film/lines.json does not match the approved lines: ${why}`);
   }
   if (dur < d.seconds[0] - LENGTH_SLACK_S || dur > d.seconds[1] + LENGTH_SLACK_S) failures.push(`the film is ${Math.round(dur)} s long; the brief asks for ${d.seconds[0]} to ${d.seconds[1]} s`);
+  failures.push(...(await filmOverlaps(d.filmDir)).slice(0, 5));
   const loud = await d.ffmpeg(["-nostats", "-i", out, "-vn", "-af", "ebur128", "-f", "null", "-"]);
   const lufs = Number([...loud.matchAll(/\bI:\s+(-?[\d.]+) LUFS/g)].at(-1)?.[1]);
   if (!(lufs >= -15 && lufs <= -13)) failures.push(`loudness is ${Number.isFinite(lufs) ? lufs : "unknown"} LUFS; it must be about -14`);
@@ -142,10 +156,16 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
   const srt = cues === null ? null : srtOf(cues);
   if (srt) await writeFile(path.join(d.outDir, "subtitles.srt"), srt);
   else failures.push("film/cues.json is missing or not a list of {t0, t1, text}: the subtitle file cannot be made");
+  // The drawing code types its own captions: they must say what the voice says.
+  if (srt && d.approvedLines) {
+    const shown = letters((JSON.parse(cues!) as Array<{ t0: number; text: string }>).sort((a, b) => a.t0 - b.t0).map((c) => c.text).join(""));
+    const lost = d.approvedLines.find((l) => !shown.includes(letters(l.text)));
+    if (lost) failures.push(`the captions do not match the approved line ${lost.id}: show "${lost.text}" word for word, in the page and in film/cues.json`);
+  }
   const treatment = await readPlain(path.join(d.filmDir, "TREATMENT.md"));
   if (treatment !== null) await writeFile(path.join(d.outDir, "TREATMENT.md"), treatment);
   const fontCredits = await Promise.all((await readdir(path.join(d.filmDir, "fonts")).catch(() => [])).filter((f) => /^CREDITS-[A-Za-z0-9]+\.txt$/.test(f)).sort().map((f) => readPlain(path.join(d.filmDir, "fonts", f))));
-  await writeFile(path.join(d.outDir, "CREDITS"), [(await readPlain(path.join(d.filmDir, "CREDITS"))) ?? "", ...fontCredits.filter((c): c is string => !!c)].join("\n").trim() + "\n");
+  await writeFile(path.join(d.outDir, "CREDITS"), [(await readPlain(path.join(d.filmDir, "CREDITS"))) ?? "", ...fontCredits.filter((c): c is string => !!c), ...(d.credits ?? [])].join("\n").trim() + "\n");
   try {
     const t = Math.round(dur * 0.35 * 10) / 10;
     const poster = (await job({ kind: "stills", times: [t] })).files[0];

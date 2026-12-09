@@ -3,6 +3,9 @@
 import { refresh } from "next/cache";
 import { assertActionOrigin } from "@/lib/auth/action-origin";
 import { requireOwner } from "@/lib/auth/require-owner";
+import { loadKeyring } from "@/server/db/master-key";
+import { refreshPostingTimes, saveSearchWords } from "@/server/db/posting-times";
+import { defaultGoogleHttp } from "@/server/db/youtube-channels";
 import { getPool } from "@/server/db/pool";
 import { saveSchedulerSettings } from "@/server/db/system-settings";
 
@@ -37,4 +40,16 @@ export async function saveScheduleAction(_prev: ScheduleFormState, form: FormDat
   );
   if (r.ok) refresh();
   return r.ok ? { ok: true } : { error: r.error };
+}
+
+export async function refreshTimesAction(_prev: ScheduleFormState, form: FormData): Promise<ScheduleFormState> {
+  await requireOwner();
+  const origin = await assertActionOrigin();
+  if (origin) return { error: origin };
+  const db = getPool();
+  const words = ["word1", "word2", "word3"].map((k) => String(form.get(k) ?? ""));
+  if (!(await saveSearchWords(db, words))) return { error: "Each search word needs 3 to 80 characters." };
+  const r = await refreshPostingTimes(db, loadKeyring, defaultGoogleHttp);
+  refresh();
+  return r.ok ? { ok: true } : { error: r.reason };
 }

@@ -3,7 +3,7 @@ import { BUDGET_DEFAULTS } from "@/server/core/settings-registry";
 import { recordAudit } from "./audit";
 import { atomic, toNumber } from "./stages";
 
-// Budget scopes that limit one run, one video, one UTC day or one UTC month. The seeded rows (`draft_run`, `video:<kind>`,
+// Budget scopes that limit one run, one video, one UTC day or one UTC month. The seeded rows (`video:<kind>`,
 // `day`, `month`, ...) are TEMPLATES: each scope below is a copy with the template's cap. Every stage that reserves money
 // must get its scopes from here (not use the template rows directly: they would add up forever).
 //

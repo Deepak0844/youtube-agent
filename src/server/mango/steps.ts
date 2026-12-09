@@ -1,9 +1,16 @@
+import { isCartoonWorld, isOpen3d } from "@/server/core/film-form";
+import { parseFindings, redrawPrompt, reviewPrompt, type Finding } from "./review";
 import type { EngineUsage } from "@/server/db/engine-runs";
 import { minTurnsFor } from "./ladder";
 import type { EngineSession } from "@/server/engine/args";
 import { KnownFailure } from "@/server/core/paid-call";
+import { castTask } from "./cast";
 import { shapeProblems, SIDECAR } from "./shape-check";
-import { briefText, PROMPTS, type FilmBrief } from "./prompts";
+import { ANIMI_PROMPTS } from "@/server/animi/prompts";
+import { isAnimiStyle } from "@/server/animi/jobs";
+import { briefText, PROMPTS as MANGO_PROMPTS, type FilmBrief } from "./prompts";
+import type { FilmSeed } from "@/server/db/films";
+import { parseLabels, translationProblems } from "./translation-check";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
 
 // The order of a film: research and treatment (owner), voice, sample frames (owner, only if asked for), build, render and
@@ -11,31 +18,42 @@ import { parseLines, type FilmLine, type Voiced } from "./voice";
 // touches is handed in, and its whole progress is one plain record that is saved after every change, so a film continues
 // where it stopped.
 
-export type AiStep = "treatment" | "look" | "build" | "fix";
+export type AiStep = "treatment" | "look" | "build" | "review" | "fix" | "change";
 export interface AiRequest {
   step: AiStep;
   prompt: string;
   session: EngineSession;
   /** Which read-only files it gets: the treatment's (no demo), or all of the film's. */
-  seed: "treatment" | "film";
+  seed: "treatment" | "film" | "review";
   /** Claude's built-in web search: the research and treatment step only. */
   search: boolean;
   inputs: Record<string, string>;
   keepWork: boolean;
 }
 export type AiOutcome =
-  | { ok: true; usd: number; usage: EngineUsage; turns: number }
+  | { ok: true; usd: number; usage: EngineUsage; turns: number; text?: string }
   | { ok: false; limit: true; resumeAt: Date; usd: number; usage?: EngineUsage; turns?: number }
-  | { ok: false; limit: false; message: string; noSession?: boolean; usd: number; usage?: EngineUsage; turns?: number };
+  | { ok: false; limit: false; message: string; noSession?: boolean; notStarted?: boolean; usd: number; usage?: EngineUsage; turns?: number };
 
 export interface FilmDeps {
   ai(r: AiRequest): Promise<AiOutcome>;
   /** A file the AI wrote (path relative to its work folder), or null. */
   readWork(rel: string): Promise<string | null>;
   voice(lines: FilmLine[]): Promise<Voiced>;
+  /** A language version only: what its main film was approved with. */
+  seed?: FilmSeed | null;
+  /** A language version only: puts the main film's facts, plan and sidecar into film/ once its lines are translated. */
+  useSeed?(): Promise<void>;
+  /** A language version only: brings the main film's drawing over, and moves its time and labels to the new voice (no AI). */
+  retime?(durations: Record<string, number>): Promise<void>;
   /** Draws the sample frames for the owner to look at; returns their files. */
   frames(times: number[]): Promise<string[]>;
-  render(): Promise<{ finalPath: string; failures: string[] }>;
+  /** `warnings` are for the owner only: they never start a fix round. */
+  render(): Promise<{ finalPath: string; failures: string[]; warnings?: string[] }>;
+  /** Draws the director check's pictures (all lines, or only these); false when they cannot be made. */
+  reviewSheet?(durations: Record<string, number>, only?: string[]): Promise<boolean>;
+  /** Anything in 3D only: a free look at the page's own text for a page that bypasses the kit. */
+  kitBypass?(): Promise<Finding | null>;
   save(state: FilmState): Promise<void>;
   now(): number;
   newId(): string;
@@ -47,12 +65,14 @@ export interface FilmState {
   brief: FilmBrief;
   /** The shape problems (ladder or story) a repair run is working on. Set only while that run is open, so a stopped repair resumes as a repair. */
   shapeFix?: string[];
-  done: Array<"treatment" | "voice" | "look" | "build" | "render">;
+  done: Array<"treatment" | "voice" | "look" | "build" | "retime" | "render">;
   gate: { id: Gate; files: string[] } | null;
   /** The owner's words for the next run. */
   notes: string | null;
-  /** The film's one AI session. */
+  /** The film's AI session: the research's, then the drawing's. */
   session?: string;
+  /** The drawing runs have their own session: the research conversation is not carried into every drawing reply. */
+  drawing?: true;
   /** The id of the last send-back whose note was given to the AI, so each one is applied once. */
   appliedSendBack?: string;
   /** The same for the test pictures of a 3D film. */
@@ -64,6 +84,16 @@ export interface FilmState {
   voice: { durations: Record<string, number>; words: Voiced["words"] } | null;
   checks: string[] | null;
   fixed: boolean;
+  /** What the owner should check before publishing (a downloaded file with an unclear source). */
+  warnings?: string[];
+  /** A finished film sent back: the note is still to be applied, or applied and waiting for its render. */
+  changing?: "drawing" | "rendering";
+  /** The id of the last such send-back, so each one is applied once. */
+  appliedVideoSendBack?: string;
+  /** What the owner asked after seeing pictures or the video, and what the AI said it did. */
+  chat?: Array<{ gate: "look" | "video"; note: string; reply: string }>;
+  /** The director check: done once a film. `open` is what it still found wrong. */
+  review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[] };
   finalPath: string | null;
   spentUsd: number;
   rows: ReportRow[];
@@ -80,28 +110,46 @@ class Stop extends Error {
   constructor(readonly outcome: FilmOutcome) { super("stop"); }
 }
 
-export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve: true } | { notes: string }): Promise<FilmOutcome> {
+export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve: true } | { notes: string } | { change: string }): Promise<FilmOutcome> {
   if ("sessions" in s) return { status: "failed", message: "This film was started before the one-session change and cannot be continued. Start a new one." };
-  if (decision) {
+  if (decision && "change" in decision) {
+    if (!s.done.includes("render")) throw new Error("only a finished film can be changed");
+    s.notes = decision.change.slice(0, 4000);
+    s.changing = "drawing";
+    s.done = s.done.filter((x) => x !== "render");
+    s.checks = null;
+    s.finalPath = null;
+    s.fixed = false;
+    await deps.save(s);
+  } else if (decision) {
     if (!s.gate) throw new Error("nothing is waiting for an answer");
     if ("approve" in decision) {
       s.done.push(s.gate.id);
       s.notes = null;
-    } else s.notes = decision.notes.slice(0, 4000);
+    } else {
+      s.notes = decision.notes.slice(0, 4000);
+      // The owner's redraw is not checked again, and the old faults are not shown beside it.
+      if (s.gate.id === "look" && s.review) s.review = { stage: "done", checked: false, open: [] };
+    }
     s.gate = null;
     await deps.save(s);
   }
   if (s.gate) return { status: "waiting", gate: s.gate.id, files: s.gate.files };
+  // A stop-motion film is asked in its own words, and has no sample-frame step.
+  const animi = isAnimiStyle(s.brief.style);
+  const PROMPTS = animi ? ANIMI_PROMPTS : MANGO_PROMPTS;
 
   const inputs = (): Record<string, string> => ({
     "brief.md": briefText(s.brief),
     ...(s.voice ? { "durations.json": JSON.stringify(s.voice.durations), "words.json": JSON.stringify(s.voice.words) } : {}),
+    ...(s.brief.source && deps.seed ? { "source-lines.json": JSON.stringify(deps.seed.lines), "source-texts.json": JSON.stringify(deps.seed.texts), "source-treatment.md": deps.seed.treatment } : {}),
+    ...(s.brief.series ? { "series.md": s.brief.series.story } : {}),
     ...(s.notes ? { "notes.md": s.notes } : {}),
     ...(s.checks?.length ? { "checks.md": s.checks.map((c) => `- ${c}`).join("\n") } : {}),
   });
 
   /** One AI run in the film's session: the first one starts it, every later one continues it. */
-  const ai = async (step: AiStep, task: string) => {
+  const ai = async (step: AiStep, task: string, o: { search?: boolean; optional?: boolean } = {}) => {
     const resume = s.session !== undefined;
     const session = { id: s.session ?? deps.newId(), resume };
     const interrupted = s.open === step;
@@ -111,15 +159,27 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     const from = deps.now();
     // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
     const asked = !resume && step !== "treatment" ? `${PROMPTS.here(s.brief.style)}\n\n${PROMPTS.reread}\n\n${task}` : task;
-    const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: step === "treatment", inputs: inputs(), keepWork: resume });
+    // Only the film's first run starts from an empty folder: every later one needs the files the earlier runs wrote.
+    const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: o.search ?? step === "treatment", inputs: inputs(), keepWork: resume || step !== "treatment" });
+    // Refused before anything started (the film is over its limit): nothing changed, so the open step and its session stay
+    // as they were and the next try still carries on where the cut-off run stopped.
+    if (!r.ok && !r.limit && r.notStarted) {
+      if (!resume) delete s.session;
+      s.open = interrupted ? step : null;
+      await deps.save(s);
+      if (o.optional) return;
+      throw new Stop({ status: "failed", message: r.message });
+    }
     s.spentUsd += r.usd;
     const u = r.usage; // a stopped run reports what it used too
     s.rows.push({ step, minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
     if (!r.ok) {
       if (!r.limit) {
         s.open = null;
-        // A first run that failed may have saved no session, and Claude says when a saved one is gone: the next try starts a new one.
-        if (!resume || r.noSession) delete s.session;
+        // Claude saves the session even for a run cut off part way (limit, time, error): only when it says the session is gone
+        // does the next try start a new one. Keeping it means Retry does not pay for the research again.
+        // A first run with no turn and no usage never reached Claude, so it saved no session either.
+        if (r.noSession || (!resume && !r.turns && !r.usage)) delete s.session;
         await deps.save(s);
         throw new Stop({ status: "failed", message: r.message });
       }
@@ -127,6 +187,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       throw new Stop({ status: "paused", until: r.resumeAt });
     }
     s.open = null;
+    // The notes of these two steps are always the owner's answer to something seen.
+    if (s.notes && (step === "look" || step === "change")) s.chat = [...(s.chat ?? []), { gate: step === "look" ? "look" as const : "video" as const, note: s.notes, reply: (r.text ?? "").trim().slice(0, 1000) }].slice(-30);
     await deps.save(s);
   };
   const need = async (rel: string): Promise<string> => {
@@ -139,6 +201,59 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     await deps.save(s);
     throw new Stop({ status: "waiting", gate: id, files });
   };
+  /** The first drawing run starts its own session from the approved files. A film that already drew in its old session (saved
+   *  before this rule, or cut off part way) carries on in it. */
+  const drawingSession = async (step: "look" | "build") => {
+    if (s.drawing || s.open === step || s.done.includes("look")) return;
+    delete s.session;
+    s.drawing = true;
+    await deps.save(s);
+  };
+  /** One look by a fresh AI, outside the film's session. Anything that goes wrong means "not checked", never a failed film. */
+  const judge = async (only?: string[]): Promise<Finding[] | null> => {
+    const drawn = await deps.reviewSheet!(s.voice!.durations, only);
+    if (!drawn) return null;
+    const from = deps.now();
+    const r = await deps.ai({ step: "review", prompt: reviewPrompt(s.brief.topic, s.brief.style), session: { id: deps.newId(), resume: false }, seed: "review", search: false, inputs: {}, keepWork: false });
+    s.spentUsd += r.usd;
+    const u = r.usage;
+    if (r.usd || u) s.rows.push({ step: "review", minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
+    return r.ok ? parseFindings(r.text) : null;
+  };
+  /** A drawing run, then the director check with at most one redraw and one second look. The stage is saved before each
+   *  run, so a restart never repeats a check, and a paused redraw carries on without drawing the film again. */
+  const drawAndReview = async (step: "look" | "build", task: string) => {
+    if (!s.review || s.review.stage === "done") await ai(step, task);
+    if (!deps.reviewSheet || !(isCartoonWorld(s.brief.style) || isOpen3d(s.brief.style)) || s.review?.stage === "done") return;
+    const done = async (checked: boolean, open: Finding[]) => {
+      s.review = { stage: "done", checked, open };
+      await deps.save(s);
+    };
+    const at = async (stage: "checking" | "redraw" | "rechecking", open: Finding[]) => {
+      s.review = { stage, checked: false, open };
+      await deps.save(s);
+    };
+    // Found still checking: that run's end was never seen, and it is not run again.
+    if (s.review?.stage === "checking") return done(false, []);
+    if (s.review?.stage === "rechecking") return done(true, s.review.open);
+    if (!s.review) {
+      await at("checking", []);
+      const bypass = isOpen3d(s.brief.style) && deps.kitBypass ? await deps.kitBypass() : null;
+      const looked = await judge();
+      const found = [...(bypass ? [bypass] : []), ...(looked ?? [])];
+      if (!found.length) return done(looked !== null, []);
+      await at("redraw", found);
+    }
+    const found = s.review!.open;
+    const before = s.rows.length;
+    await ai(step, redrawPrompt(found), { optional: true });
+    if (s.rows.length === before) return done(true, found); // no room for the redraw: the faults are shown instead
+    await at("rechecking", found);
+    const lines = [...new Set(found.filter((f) => f.line !== "kit").map((f) => f.line))];
+    const left = await judge(lines.length ? lines : undefined); // a kit-only redraw rewrote the page: look at every picture once
+    const again = found.some((f) => f.line === "kit") && deps.kitBypass ? await deps.kitBypass() : null;
+    await done(true, [...(again ? [again] : []), ...(left ?? found.filter((f) => f.line !== "kit"))]);
+  };
   const finish = async (step: FilmState["done"][number]) => {
     s.done.push(step);
     await deps.save(s);
@@ -149,12 +264,40 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     s.rows.push({ step: "render and check", minutes: (deps.now() - from) / 60_000, turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, usd: 0 });
     s.checks = r.failures;
     s.finalPath = r.finalPath;
+    if (r.warnings?.length) s.warnings = r.warnings;
+    else delete s.warnings;
     await deps.save(s);
   };
 
+  // A language version has the main film's pictures: it translates the narration and labels, voices them, and moves the
+  // main film's time to the new voice. It never researches, never draws, and has no fix round (the voice set the length).
+  const version = s.brief.source ? s.brief.source : null;
+  if (version && !deps.seed) return { status: "failed", message: "This language film has no plan to start from. Start it again from its main film." };
+
+  /** What a series part's drawing runs are also told. */
+  const cast = s.brief.series ? castTask(s.brief.series.role) : "";
+
   try {
-    if (!s.done.includes("treatment")) {
-      // s.shapeFix is set only while a repair run is open (it was stopped part way): resume that, do not research again.
+    if (version && !s.done.includes("treatment")) {
+      const seed = deps.seed!;
+      const check = async (): Promise<string[]> => {
+        const labels = parseLabels(await need("film/labels.json"));
+        if (!labels) return ["film/labels.json must be an object of label id to words, each at most 200 characters."];
+        return translationProblems(parseLines(JSON.stringify(seed.lines)), parseLines(await need("film/lines.json")), seed.texts, labels);
+      };
+      await ai("treatment", MANGO_PROMPTS.translate(s.brief), { search: false });
+      let problems = await check();
+      if (problems.length) {
+        await ai("treatment", MANGO_PROMPTS.translateFix(problems), { search: false });
+        problems = await check();
+      }
+      if (problems.length) throw new Stop({ status: "failed", message: problems.join(" ").slice(0, 900) });
+      await deps.useSeed!();
+      await wait("treatment", ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json", "film/labels.json"]);
+    }
+    if (!version && !s.done.includes("treatment")) {
+      // s.shapeFix is set once the plan has failed its shape check (a repair is open or failed): Retry repairs again, at most one
+      // repair per try, and never researches again.
       if (!s.shapeFix) {
         await ai("treatment", PROMPTS.treatment(s.brief.style, s.brief));
         await need("film/FACTS.md");
@@ -162,17 +305,21 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
         parseLines(await need("film/lines.json"));
       }
       const files = ["film/FACTS.md", "film/TREATMENT.md", "film/lines.json"];
-      const shape = s.brief.shape === "ladder" || s.brief.shape === "story" ? s.brief.shape : null;
+      const shape = s.brief.shape && s.brief.shape !== "explain" ? s.brief.shape : null;
       if (shape) {
         const check = async (): Promise<string[]> => shapeProblems(shape, await deps.readWork(SIDECAR[shape]), parseLines(await need("film/lines.json")), s.brief.hook, minTurnsFor(s.brief.seconds[1]));
-        let problems = s.shapeFix ?? (await check());
+        // A repair cut off part way (s.open) carries on with its list; any other try checks the plan again, so a Retry never
+        // pays for a repair against problems that are already gone or changed.
+        let problems = s.shapeFix && s.open === "treatment" ? s.shapeFix : await check();
         if (problems.length) {
           s.shapeFix = problems;
           await deps.save(s);
           await ai("treatment", PROMPTS.shapeFix(problems, SIDECAR[shape]));
-          delete s.shapeFix;
           problems = await check();
         }
+        if (problems.length) s.shapeFix = problems;
+        else delete s.shapeFix;
+        await deps.save(s);
         if (problems.length) throw new Stop({ status: "failed", message: problems.join(" ") });
         files.push(SIDECAR[shape]);
       }
@@ -183,24 +330,42 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       s.voice = { durations: v.durations, words: v.words };
       await finish("voice");
     }
-    if (s.reviewFrames && !s.done.includes("look")) {
-      await ai("look", PROMPTS.look(s.brief.style, s.brief.shape));
+    if (version && !s.done.includes("retime")) {
+      await deps.retime!(s.voice!.durations);
+      await finish("retime");
+    }
+    if (s.reviewFrames && !animi && !version && !s.done.includes("look")) {
+      await drawingSession("look");
+      await drawAndReview("look", PROMPTS.look(s.brief.style, s.brief.shape) + cast);
       let times: unknown;
       try { times = JSON.parse(await need("film/FRAMES.json")); } catch (e) { if (e instanceof Stop) throw e; }
       if (!Array.isArray(times) || times.length < 1 || times.length > 6 || !times.every((t) => typeof t === "number" && t >= 0 && t <= 600)) throw new Stop({ status: "failed", message: "film/FRAMES.json must list 1 to 6 times in seconds." });
       await wait("look", await deps.frames(times as number[]));
     }
-    if (!s.done.includes("build")) {
-      await ai("build", PROMPTS.build(s.reviewFrames, s.brief.style, s.brief.shape));
+    if (!version && !s.done.includes("build")) {
+      await drawingSession("build");
+      // A film with test pictures was checked before the owner saw them.
+      const build = PROMPTS.build(s.reviewFrames, s.brief.style, s.brief.shape) + cast;
+      if (s.reviewFrames) await ai("build", build);
+      else await drawAndReview("build", build);
       await finish("build");
+    }
+    if (s.changing === "drawing") {
+      await ai("change", MANGO_PROMPTS.change() + cast);
+      s.changing = "rendering";
+      await deps.save(s);
     }
     if (!s.done.includes("render")) {
       if (s.checks === null) await render();
-      if (s.checks!.length > 0 && !s.fixed) {
-        await ai("fix", PROMPTS.fix());
+      if (s.checks!.length > 0 && !s.fixed && !version) {
+        await ai("fix", PROMPTS.fix() + cast);
         s.fixed = true;
         await deps.save(s);
         await render();
+      }
+      if (s.changing) {
+        delete s.changing;
+        s.notes = null;
       }
       await finish("render");
     }

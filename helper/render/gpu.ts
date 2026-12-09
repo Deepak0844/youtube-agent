@@ -8,10 +8,15 @@ const run = promisify(execFile);
 export const gpuOf = (renderer: string): "gpu" | "cpu" => (renderer && !/swiftshader|llvmpipe|software/i.test(renderer) ? "gpu" : "cpu");
 
 /** What this computer can do: which chip headless Chrome draws with, and what is missing. Chrome is started once and the answer kept. */
-export function healthProbe(kitDir: string): () => Promise<Health> {
+export function healthProbe(kitDir: string, o: { now?: () => number; retryMs?: number } = {}): () => Promise<Health> {
   let kept: Health | null = null;
-  return async () => {
-    if (kept) return kept;
+  // A check with something missing is kept for a few minutes too: the app asks every 30 s, and starting Chrome that often
+  // would fight real renders for the graphics chip. Two asks at once share one check.
+  let failed: { health: Health; at: number } | null = null;
+  let going: Promise<Health> | null = null;
+  const now = o.now ?? Date.now;
+  const retryMs = o.retryMs ?? 5 * 60_000;
+  const probe = async (): Promise<Health> => {
     const missing: string[] = [];
     const ffmpeg = await run("ffmpeg", ["-version"]).then((r) => Number(/^ffmpeg version n?(\d+)/.exec(r.stdout)?.[1] ?? 99), () => 0);
     if (ffmpeg < 7) missing.push("ffmpeg 7 or newer");
@@ -34,8 +39,16 @@ export function healthProbe(kitDir: string): () => Promise<Health> {
     } catch {
       missing.push(`headless Chrome (run ${process.platform === "win32" ? "helper/windows/setup.ps1" : "helper/mac/setup.sh"} again)`);
     }
-    const health = { gpu: gpuOf(renderer), renderer, missing };
-    if (missing.length === 0) kept = health;
-    return health;
+    return { gpu: gpuOf(renderer), renderer, missing };
+  };
+  return async () => {
+    if (kept) return kept;
+    if (failed && now() - failed.at < retryMs) return failed.health;
+    going ??= probe().then((health) => {
+      if (health.missing.length === 0) kept = health;
+      else failed = { health, at: now() };
+      return health;
+    }).finally(() => { going = null; });
+    return going;
   };
 }

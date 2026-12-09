@@ -1,4 +1,6 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import sharp from "sharp";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -9,7 +11,7 @@ import { approveGate } from "@/server/db/approvals";
 import { runStage } from "@/server/db/stage-runner-adapter";
 import { loadThumbnailTab, requestThumbnail } from "@/server/db/thumbnail";
 import { addContent, createVideoRow, latestContent } from "@/server/db/videos";
-import type { ThumbnailInput, ThumbnailRenderer } from "@/server/providers/renderer/thumbnail-container";
+import { createStillThumbnails, type StillCardInput, type StillThumbnails } from "@/server/render/still-thumbnail";
 import { withAttempt } from "@/worker/stages/attempt";
 import type { StageDeps } from "@/worker/stages/deps";
 import { thumbnailAttempt } from "@/worker/stages/thumbnail";
@@ -33,7 +35,7 @@ beforeEach(async () => {
   await db.pool.query("insert into sessions (id, token_hash, expires_at, absolute_expires_at) values ($1, 'thumb', clock_timestamp() + interval '1 day', clock_timestamp() + interval '7 days') on conflict (id) do nothing", [SESSION.sessionId]);
 });
 
-const long = (over: { topic?: string } = {}) => createVideoRow(db.pool, { format: "long", kind: "collage", language: "en", topic: over.topic ?? "Why the sea is salty", lengthMinMinutes: 3, lengthMaxMinutes: 8 });
+const long = (over: { topic?: string } = {}) => createVideoRow(db.pool, { format: "long", kind: "mango", language: "en", topic: over.topic ?? "Why the sea is salty", lengthMinMinutes: 3, lengthMaxMinutes: 8 });
 const asset = async (kind: "image" | "audio" = "image", deleted = false) =>
   (await db.pool.query<{ id: string }>(
     `insert into assets (kind, original_name, mime, bytes, sha256, storage_ref, source, rights, deleted_at) values ($1, 'pic.png', 'image/png', 1, $2, 'assets/a1/main.png', 'upload', '{"attestations":["x"]}', ${deleted ? "now()" : "null"}) returning id`,
@@ -41,20 +43,20 @@ const asset = async (kind: "image" | "audio" = "image", deleted = false) =>
   )).rows[0]!.id;
 
 /** A renderer that records what it was asked and writes a small file as the card. */
-function fakeThumbs(): ThumbnailRenderer & { asked: ThumbnailInput[] } {
-  const asked: ThumbnailInput[] = [];
+function fakeThumbs(): StillThumbnails & { asked: StillCardInput[] } {
+  const asked: StillCardInput[] = [];
   return {
     asked,
     async draw(ctx, a) {
       asked.push(a);
       const outPath = path.join(ctx.attemptDir, a.outFile);
       writeFileSync(outPath, `card-${asked.length}`);
-      return { outPath, image: "img1" };
+      return { outPath, atS: a.atS ?? null };
     },
   };
 }
 
-const deps = (thumbnails?: ThumbnailRenderer) => ({ db: db.pool, root, ...(thumbnails ? { thumbnails } : {}) }) as unknown as StageDeps;
+const deps = (thumbnails?: StillThumbnails) => ({ db: db.pool, root, ...(thumbnails ? { thumbnails } : {}) }) as unknown as StageDeps;
 const noProvider = { call: async () => Promise.reject(new Error("no provider")) };
 
 /** Runs the queued thumbnail stage of a video the way the worker does. */
@@ -75,7 +77,7 @@ describe("requestThumbnail", () => {
     expect((await db.pool.query("select detail from audit_log where event = 'video.thumbnail_requested'")).rows[0].detail).toMatchObject({ videoId: v.id, ownPicture: true });
   });
   it("refuses a short video, a cancelled one, an unknown video, a missing, deleted or non-image picture, and a second request while one is queued", async () => {
-    const s = await createVideoRow(db.pool, { format: "short", kind: "collage", language: "en", topic: "t" });
+    const s = await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "t" });
     expect(await requestThumbnail(db.pool, queue, s.id)).toMatchObject({ ok: false, message: expect.stringMatching(/long video/) });
     const c = await long();
     await db.pool.query("update videos set status = 'cancelled' where id = $1", [c.id]);
@@ -97,7 +99,7 @@ describe("thumbnail stage", () => {
     const t = fakeThumbs();
     await requestThumbnail(db.pool, queue, v.id);
     expect((await runQueued(v.id, deps(t))).kind).toBe("committed");
-    expect(t.asked).toEqual([{ title: "Why the sea is salty", seed: v.id, outFile: "thumbnail.png" }]);
+    expect(t.asked).toEqual([{ title: "Why the sea is salty", outFile: "thumbnail.png" }]); // no film yet: the maker says so
     const c = await latestContent(db.pool, v.id, "thumbnail");
     expect(c).toMatchObject({ version: 1, filePath: `videos/${v.id}/thumbnail.png` });
     expect(c?.sha256).toBe(sha256Hex("card-1"));
@@ -125,10 +127,30 @@ describe("thumbnail stage", () => {
   });
   it("refuses a card over YouTube's 2 MB limit, so one that can never be sent is never offered for approval", async () => {
     const v = await long();
-    const big: ThumbnailRenderer = { async draw(ctx, a) { const outPath = path.join(ctx.attemptDir, a.outFile); writeFileSync(outPath, Buffer.alloc(2 * 1024 * 1024 + 1)); return { outPath, image: "img1" }; } };
+    const big: StillThumbnails = { async draw(ctx, a) { const outPath = path.join(ctx.attemptDir, a.outFile); writeFileSync(outPath, Buffer.alloc(2 * 1024 * 1024 + 1)); return { outPath, atS: null }; } };
     await requestThumbnail(db.pool, queue, v.id);
     expect((await runQueued(v.id, deps(big))).kind).toBe("known_failure");
     expect(await latestContent(db.pool, v.id, "thumbnail")).toBeNull();
+  });
+  it("takes the chosen moment of the finished film, without the title when asked, and records the moment used", async () => {
+    const v = await long();
+    const film = `videos/${v.id}/final.mp4`;
+    mkdirSync(path.join(root, "videos", v.id), { recursive: true });
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=24:d=4", "-pix_fmt", "yuv420p", path.join(root, film)]);
+    await addContent(db.pool, v.id, "video", { filePath: film, sha256: sha256Hex("film") });
+    await requestThumbnail(db.pool, queue, v.id, { atS: 2.5, withTitle: false });
+    expect((await runQueued(v.id, deps(createStillThumbnails({ root })))).kind).toBe("committed");
+    const png = readFileSync(path.join(root, "videos", v.id, "thumbnail.png"));
+    expect(await sharp(png).metadata()).toMatchObject({ width: 1280, height: 720, format: "png" });
+    const run = (await db.pool.query("select result from stage_runs where video_id = $1 and name = 'thumbnail'", [v.id])).rows[0];
+    expect(run.result).toMatchObject({ picture: "film", atS: 2.5, title: false });
+    // a moment past the end is taken just before the end, not refused
+    await requestThumbnail(db.pool, queue, v.id, { atS: 99 });
+    expect((await runQueued(v.id, deps(createStillThumbnails({ root })))).kind).toBe("committed");
+  }, 60_000);
+  it("refuses a moment that is not a number of seconds", async () => {
+    const v = await long();
+    expect(await requestThumbnail(db.pool, queue, v.id, { atS: -1 })).toMatchObject({ ok: false, message: expect.stringMatching(/seconds/) });
   });
   it("fails plainly when no renderer is wired", async () => {
     const v = await long();

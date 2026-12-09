@@ -11,7 +11,7 @@ beforeAll(async () => { db = await withTestDb(); });
 afterAll(async () => { await db?.stop(); });
 beforeEach(() => db.reset());
 
-const args = { lang: "en", format: "short", kind: "collage", budgetScopes: ["video:v1"] as string[] } as const;
+const args = { lang: "en", format: "short", kind: "mango", budgetScopes: ["video:v1"] as string[] } as const;
 async function route(provider: string, price: string) {
   await db.ownerPool.query("insert into media_providers (id, kind, label, enabled, price) values ($1, 'voice', $1, true, $2::jsonb) on conflict (id) do update set enabled = true, price = $2::jsonb", [provider, price]);
   await db.ownerPool.query("insert into media_routes (kind, scope, provider, voice) values ('voice', 'default', $1, 'v1') on conflict (kind, scope) do update set provider = $1, voice = 'v1'", [provider]);
@@ -66,7 +66,10 @@ describe("voice settings for Azure, local and VoiceStudio", () => {
     await putSecret(db.pool, ring, "provider.local_voice.api_key", "k".repeat(12));
     await set("voice.local_url", "http://voice.example.com:8880");
     await expect(createVoiceFor(db.pool, () => ring)(args)).rejects.toThrow(/plain http/);
+    // https to another computer is still not "local": a hosted paid voice would have no spending limit
     await set("voice.local_url", "https://voice.example.com:8880");
+    await expect(createVoiceFor(db.pool, () => ring)(args)).rejects.toThrow(/Local services/);
+    await set("voice.local_url", "http://127.0.0.1:8880");
     expect((await createVoiceFor(db.pool, () => ring)(args)).provider.capability.id).toBe("openai-compatible");
   });
   it("VoiceStudio on another computer without a key is refused before any spend", async () => {

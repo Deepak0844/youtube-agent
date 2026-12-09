@@ -61,3 +61,11 @@ describe("parseIdeaForm", () => {
     expect(parseIdeaForm(form({ topic: "How a hash map works", score: "8.5" }))).toMatchObject({ ok: true, value: { score: 8.5 } });
   });
 });
+
+describe("similar: other scripts", () => {
+  it("keeps_two_different_tamil_topics_apart_and_still_catches_a_repeat", async () => {
+    const { similar } = await import("@/server/core/ideas");
+    expect(similar("குளிர்சாதனப் பெட்டி எப்படி வேலை செய்கிறது", "விமானம் வானில் எப்படி பறக்கிறது")).toBe(false);
+    expect(similar("குளிர்சாதனப் பெட்டி எப்படி வேலை செய்கிறது", "குளிர்சாதனப் பெட்டி எப்படி வேலை செய்கிறது")).toBe(true);
+  });
+});

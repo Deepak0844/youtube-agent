@@ -179,7 +179,7 @@ export function GateContentView({ c, lang, videoId, rate, long, fields, bare = f
           {c.description ? <p className="m-0 max-w-[68ch] text-body text-muted [overflow-wrap:anywhere]">{c.description}</p> : null}
           {bare ? null : (
             <>
-              <PublishChoiceForm videoId={videoId} visibility={c.visibility} publishAtIst={istInput(c.publishAt)} channelId={c.channel} channels={c.channels} publicOpen={c.publicOpen} />
+              <PublishChoiceForm videoId={videoId} visibility={c.visibility} publishAtIst={istInput(c.publishAt)} channelId={c.channel} channels={c.channels} publicOpen={c.publicOpen} times={c.times} />
               <Player src={c.videoSrc} label="Video to publish" long={long} />
             </>
           )}
@@ -190,7 +190,10 @@ export function GateContentView({ c, lang, videoId, rate, long, fields, bare = f
 }
 
 // A film's plan is approved at the script gate; it is named for what the owner reads.
-export const gateWords = (item: GateItem) => (item.content.kind === "film_plan" ? { name: "Plan", ask: filmAsk(item.content), approve: "Approve plan" } : GATE_LABEL[item.gate]);
+export const gateWords = (item: GateItem) =>
+  item.content.kind === "film_plan" ? { name: "Plan", ask: filmAsk(item.content), approve: "Approve plan" }
+  : item.content.kind === "film_look" && item.content.quick ? { ...GATE_LABEL.look, ask: "Look at the pictures. Approving lets the AI finish the film from this look." }
+  : GATE_LABEL[item.gate];
 
 export const gateAsk = (item: GateItem): string =>
   item.content.kind === "publish"
@@ -203,6 +206,9 @@ export function GateNotes({ item, where }: { item: GateItem; where: string }) {
     <>
       {item.sentBackNote !== null ? (
         <p role="note" className="m-0 max-w-[68ch] rounded-card bg-pill-warning-bg p-4 text-body text-pill-warning-ink">You sent this back: &ldquo;{item.sentBackNote}&rdquo;. It stays on hold until the new version arrives.</p>
+      ) : null}
+      {item.change ? (
+        <p data-testid="film-change-money" className="m-0 max-w-[68ch] text-small text-muted tabular-nums">Asking for changes spends more: ₹{item.change.usedInr} of ₹{item.change.limitInr} used so far (list price; your subscription, nothing is billed).</p>
       ) : null}
       {!item.canSendBack ? (
         <p data-testid="no-send-back" className="m-0 max-w-[68ch] text-small text-muted">A finished film cannot be changed from a note. Approve it, or cancel it and make a new one: give changes at the plan or the test pictures.</p>
@@ -219,17 +225,19 @@ export function GateNotes({ item, where }: { item: GateItem; where: string }) {
 }
 
 /** The approve and send-back buttons; none while it cannot be approved. `pop` puts send-back in a pop-up. */
-export function GateButtons({ item, pop = false }: { item: GateItem; pop?: boolean }) {
+export function GateButtons({ item, pop = false, chat = false }: { item: GateItem; pop?: boolean; chat?: boolean }) {
   if (item.blocked !== undefined) return null;
   return (
     <GateForms
+      // A new step starts fresh: without this, the buttons remember the last step's fingerprint and say "This changed".
+      key={`${item.videoId}-${item.gate}`}
       fields={{ videoId: item.videoId, gate: item.gate, seenHash: item.hash, seenVersions: item.versions }}
       approveLabel={gateWords(item).approve}
       canApprove={item.sentBackNote === null}
       captionsTick={item.content.kind === "video" && item.content.captions === "approximate"}
       topic={item.topic}
       pop={pop}
-      canSendBack={item.canSendBack}
+      canSendBack={item.canSendBack && !chat}
     />
   );
 }

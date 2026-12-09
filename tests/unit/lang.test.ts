@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LANGS, SHORT_TARGET_WORDS, draftInstruction, speakingRate, wordCount, wordRange } from "@/server/core/lang";
+import { LANGS, SHORT_TARGET_WORDS, SPOKEN_ENGLISH, SPOKEN_TAMIL, draftInstruction, spokenRule, speakingRate, wordCount, wordRange } from "@/server/core/lang";
 
 describe("lang", () => {
   it("all_six_languages_are_defined", () => {
@@ -35,5 +35,21 @@ describe("lang", () => {
     expect(draftInstruction("hi")).toContain(`about ${aim} spoken words`);
     expect(SHORT_TARGET_WORDS).toBeGreaterThanOrEqual(wordRange("en").min);
     expect(SHORT_TARGET_WORDS).toBeLessThanOrEqual(wordRange("en").max);
+  });
+});
+
+describe("spokenRule", () => {
+  it("asks for American English, and only for English", () => {
+    expect(SPOKEN_ENGLISH).toContain("American English");
+    expect(SPOKEN_ENGLISH).toContain("US units");
+    expect(SPOKEN_TAMIL).not.toContain("American");
+  });
+  it("gives each film language its spoken-style rule and nothing for the others", () => {
+    expect(spokenRule("ta")).toBe(SPOKEN_TAMIL);
+    expect(spokenRule("en")).toBe(SPOKEN_ENGLISH);
+    expect(spokenRule("hi")).toBe("");
+  });
+  it("is what draftInstruction adds for Tamil", () => {
+    expect(draftInstruction("ta")).toContain(SPOKEN_TAMIL);
   });
 });

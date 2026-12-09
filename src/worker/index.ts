@@ -1,11 +1,12 @@
 import { fileURLToPath } from "node:url";
+import { holdSingleWorkerLock } from "@/server/db/child-processes";
 import { createPool } from "@/server/db/pool";
 import { advanceAll } from "@/server/db/pipeline";
 import { autoSeoSweep } from "@/server/db/seo";
 import { approvalReaders } from "@/server/db/approval-readers";
 import { dryRunRefusal } from "@/server/db/dry-run-guard";
 import type { ChildRegistry } from "@/server/render/child";
-import { defaultDryRunDeps, dryRunHandlers, productionHandlers, workerHooksFor, type StageHandlers } from "./handlers";
+import { productionHandlers, workerHooksFor, type StageHandlers } from "./handlers";
 import { loadKeyring } from "@/server/db/master-key";
 import { readShortFile } from "@/server/db/instagram-posts";
 import { notifyTransition, type NotifySend } from "@/server/db/notify";
@@ -23,6 +24,7 @@ import { pullAnalytics, pullMessage } from "@/server/db/analytics";
 import { runCompetitorsJob, throttledResearchPurge } from "@/server/db/research";
 import { runOptimizer, runWeeklyReview } from "@/server/db/insights";
 import { refreshChannelDescription } from "@/server/db/channel-description";
+import { evidenceDeps } from "@/server/db/idea-evidence";
 import { runIdeaResearch } from "@/server/db/idea-research";
 import { createInsightsModel } from "@/server/db/insights-model";
 import { defaultModelDeps } from "@/server/llm/default-deps";
@@ -38,6 +40,7 @@ import { blenderRenderer } from "@/server/mango/blender-renderer";
 import { helperFromEnv } from "@/server/mango/renderer";
 import { runChild } from "@/server/render/child";
 import { selectRunner, usesRenderService } from "@/server/providers/renderer/container-runner";
+import { selectBox } from "@/server/box/client";
 import { runToolChecks } from "@/server/render/tool-check";
 import { storageRoot } from "@/server/storage/paths";
 import { startRuntime, type WorkerOptions } from "./runtime";
@@ -57,6 +60,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else {
     const pool = createPool(process.env.DATABASE_URL);
     void (async () => {
+      // One worker per database: a second one would mark the first one's live film as killed and run its uploads twice.
+      const single = await holdSingleWorkerLock(pool).catch((e: unknown) => {
+        process.stderr.write(`The database could not be reached (${e instanceof Error ? e.message : "error"}).\n`);
+        process.exit(1);
+      });
+      if (!single) {
+        process.stderr.write("Another worker is already running against this database. Stop it first.\n");
+        process.exitCode = 1;
+        await pool.end().catch(() => undefined);
+        return;
+      }
       // Fake providers only on an explicit opt-in that passes the guard; a refused opt-in stops the worker (no silent fallback).
       let handlers: StageHandlers | ((env: { childRegistry: ChildRegistry; workerId: string }) => StageHandlers) = (env) => productionHandlers(pool, env);
       if (process.env.ENGINE_DRY_RUN === "1") {
@@ -67,8 +81,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           await pool.end().catch(() => undefined);
           return;
         }
-        log("ENGINE_DRY_RUN=1: stages run on fake providers");
-        handlers = dryRunHandlers(defaultDryRunDeps(pool));
+        // Fake uploader and Instagram only (tests): no stage runs, so no film is ever made or paid for.
+        log("ENGINE_DRY_RUN=1: fake uploader and Instagram; no stage runs");
+        handlers = {};
       }
       // Report Docker and the render image so a web app without Docker access (compose) can show them. Never blocks or throws.
       const toolOpts = usesRenderService(process.env) ? { runner: selectRunner(process.env, { storageRoot: storageRoot(), docker: { runChild: (spec) => runChild(spec) } }) } : {}; // compose: ask the render service, not a local docker
@@ -84,6 +99,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       // First metadata draft after render: only the real worker does it (a dry run has no model), and tests that boot the
       // runtime directly never do, so their stage counts stay as they are.
       if (process.env.ENGINE_DRY_RUN !== "1") {
+        // A film box a stopped worker left behind would run on: removed before any film starts.
+        await selectBox(process.env, storageRoot()).sweep().catch(() => undefined);
         // Asset retention: at most once every 6 h, in the background (it never throws and never blocks the loop).
         const retentionTick = throttledRetention(pool, storageRoot());
         // Comment sync: read only, at most once every 6 h; drafts it queues wait held for the owner. Posting is never done here.
@@ -120,8 +137,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
               optimizer: async () => (await runOptimizer(p, insightsModel(p), { kind: "worker" })).message,
               // Idea researcher: one capped model call over our own data, nothing fetched; adds proposed ideas only. Skips quietly with no
               // priced "Titles and insights" model or at a spend limit.
-              research: async () => (await runIdeaResearch(p, insightsModel(p), { kind: "worker" }, { refreshDescription: (id) => refreshChannelDescription(p, loadKeyring, defaultGoogleHttp, id, { sessionId: null }) })).message,
-              // Research (read only): competitor stats and trend lists, quota guarded; also deletes research rows older than 30 days.
+              research: async () => (await runIdeaResearch(p, insightsModel(p), { kind: "worker" }, { evidence: (ch) => evidenceDeps(p, loadKeyring, defaultGoogleHttp, ch), refreshDescription: (id) => refreshChannelDescription(p, loadKeyring, defaultGoogleHttp, id, { sessionId: null }) })).message,
+              // Research (read only): competitor stats, quota guarded; also deletes research rows older than 30 days.
               competitors: () => runCompetitorsJob(p, loadKeyring, defaultGoogleHttp),
             },
             send,
@@ -154,11 +171,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const shutdown = () => {
         if (exiting) return;
         exiting = true;
-        void Promise.all([worker.stop(), instagram.stop()]).then(() => process.exit(0), () => process.exit(1));
+        // The single-worker lock holds a pool connection: it goes back first, or the pool's close waits for it until the deadline.
+        void single.release().then(() => Promise.all([worker.stop(), instagram.stop()])).then(() => process.exit(0), () => process.exit(1));
       };
       process.on("SIGINT", shutdown);
       process.on("SIGTERM", shutdown);
-      void worker.ready.catch(async () => { await worker.stop(); process.exitCode = 1; });
+      // A failed start (the database not reachable) must end the process, so Docker starts it again: the Instagram loop's
+      // timer would otherwise keep it alive doing nothing.
+      void worker.ready.catch(async () => {
+        await Promise.allSettled([worker.stop(), instagram.stop()]);
+        process.exit(1);
+      });
     })();
   }
 }

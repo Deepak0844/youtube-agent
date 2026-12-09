@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -11,11 +11,11 @@ import { createRunnerServer } from "../../infra/render-runner/server";
 import { buildEngineConfig } from "@/server/core/engine-config";
 import type { StageContext } from "@/server/core/stage-handler";
 import { createHttpRunner } from "@/server/providers/renderer/container-runner";
-import { createThumbnailRenderer } from "@/server/providers/renderer/thumbnail-container";
 import { RENDER_IMAGE } from "@/server/render/runner";
 import { removeStorageRoot } from "../support/storage";
 
-// The render service for real: real docker, the real render image, the real thumbnail render, through the HTTP client the worker uses.
+// The render service for real: real docker and the real render image, through the HTTP client the worker uses. A real film
+// render through the service is in mango-render-service.test.ts; timeout and kill on real docker are in render-sandbox.test.ts.
 // Skips cleanly when Docker or the image is not there.
 const run = promisify(execFile);
 const ready = await run("docker", ["image", "inspect", RENDER_IMAGE]).then(() => true, () => false);
@@ -41,56 +41,17 @@ beforeAll(async () => {
 const runner = () => createHttpRunner({ url, token: TOKEN, storageRoot: root });
 const leftovers = async (id: string) => (await run("docker", ["ps", "-aq", "--filter", `name=aistudio-render-${id}-`])).stdout.trim();
 
-function setup(id: string, settings: [string, unknown][] = [], signal = new AbortController().signal) {
+function setup(id: string) {
   const attemptDir = path.join(root, "videos", id, "attempt-1");
   mkdirSync(attemptDir, { recursive: true });
-  mkdirSync(path.join(root, "assets", "j1"), { recursive: true });
-  copyFileSync("tests/fixtures/assets/plain.png", path.join(root, "assets", "j1", "main.png"));
-  const progress: number[] = [];
   const ctx = {
-    stage: { name: "render", videoId: id }, claim: { stageRunId: id, fence: 1 }, config: buildEngineConfig(new Map(settings)), signal, attemptDir,
-    log: () => undefined, progress: (p: number) => progress.push(p), nextStep: () => 0, paid: async () => { throw new Error("no paid calls"); },
+    stage: { name: "render", videoId: id }, claim: { stageRunId: id, fence: 1 }, config: buildEngineConfig(new Map()), signal: new AbortController().signal, attemptDir,
+    log: () => undefined, progress: () => undefined, nextStep: () => 0, paid: async () => { throw new Error("no paid calls"); },
   } as unknown as StageContext;
-  const renderer = createThumbnailRenderer({ root, runner: runner(), workerId: "w-it" });
-  const args = { title: "Why the sea is salty", seed: id, pictureRef: "assets/j1/main.png", outFile: "thumbnail.png" };
-  return { ctx, renderer, args, attemptDir, progress };
+  return { ctx };
 }
 
 describe.skipIf(!ready)("the render service, for real", () => {
-  it("draws the 1280x720 card, reports progress, and leaves no container", async () => {
-    const id = `rr-ok-${process.pid}`;
-    const { ctx, renderer, args, attemptDir, progress } = setup(id);
-    const r = await renderer.draw(ctx, args);
-    expect(r.outPath).toBe(path.join(attemptDir, "thumbnail.png"));
-    expect(progress).toContain(100);
-    expect(await leftovers(id)).toBe("");
-  }, 300_000);
-
-  it("a render over its time limit is stopped by the service and its container removed", async () => {
-    const id = `rr-slow-${process.pid}`;
-    const { ctx, renderer, args } = setup(id, [["render.timeout_s", 1]]);
-    await expect(renderer.draw(ctx, args)).rejects.toThrow(/too long/);
-    await new Promise((res) => setTimeout(res, 500));
-    expect(await leftovers(id)).toBe("");
-  }, 120_000);
-
-  it("aborting the stage stops the render within seconds and leaves no container", async () => {
-    const id = `rr-abort-${process.pid}`;
-    const ac = new AbortController();
-    const { ctx, renderer, args } = setup(id, [], ac.signal);
-    const p = renderer.draw(ctx, args).catch((e: unknown) => e);
-    const t0 = Date.now();
-    // The container is running: wait for the container itself, not for progress lines (the card ends about when progress shows, so the container could already be gone).
-    while ((await leftovers(id)) === "" && Date.now() - t0 < 120_000) await new Promise((res) => setTimeout(res, 100));
-    expect(await leftovers(id)).not.toBe("");
-    ac.abort();
-    await p;
-    const t1 = Date.now();
-    while ((await leftovers(id)) !== "" && Date.now() - t1 < 10_000) await new Promise((res) => setTimeout(res, 250));
-    expect(await leftovers(id)).toBe("");
-    expect(Date.now() - t1).toBeLessThan(10_000);
-  }, 300_000);
-
   it("a folder that is a symlink to outside the data root is refused and no container is started", async () => {
     const id = `rr-link-${process.pid}`;
     const attempt = path.join(root, "videos", id, "attempt-1");
@@ -98,7 +59,7 @@ describe.skipIf(!ready)("the render service, for real", () => {
     symlinkSync("/etc", path.join(attempt, "render-in"));
     const { ctx } = setup(`${id}-x`);
     const e = await runner().run(ctx, {
-      kind: "thumbnail", name: `aistudio-render-${id}-aaaa1111`, inDir: path.join(attempt, "render-in"), outDir: path.join(attempt, "render-out"),
+      kind: "mango-sound", sound: { fps: 30, grain: 0 }, name: `aistudio-render-${id}-aaaa1111`, inDir: path.join(attempt, "render-in"), outDir: path.join(attempt, "render-out"),
       config: { timeoutS: 60, cpus: 1, memoryMb: 512, pids: 128 },
     }).catch((x: unknown) => x);
     expect((e as Error).message).toBe("The render service refused the job.");

@@ -9,8 +9,6 @@ import { speakingRate, type Lang } from "@/server/core/lang";
 export const LONG_HARD_MAX_MINUTES = 30;
 export const OUTLINE_CHAPTERS = { min: 3, max: 6 } as const;
 export const MIN_CHAPTER_S = 20;
-/** A code-scene video draws one file per chapter and one file may run at most 90 s (TSX_MAX_FRAMES), so no chapter is longer. */
-export const TSX_CHAPTER_MAX_S = 90;
 
 export interface LengthRange {
   min: number;
@@ -104,19 +102,6 @@ export function chapterMarksFromScenes(outline: Pick<Outline, "chapters">, scene
   const ok = starts.every((s, i) => s !== undefined && Number.isFinite(s) && (i === 0 || s > starts[i - 1]!));
   if (!ok) return { marks: chapterMarks(outline, totalMs), from: "estimate" };
   return { marks: outline.chapters.map((c, i) => ({ title: c.title, startMs: i === 0 ? 0 : starts[i]! })), from: "scenes" };
-}
-
-/** The chapter starts of a code-scene long video: its chapters are saved with their frame counts (30 a second), so each starts where the one before ends. Null when the data is not that shape. */
-export function chapterMarksFromFrames(chapters: unknown, durationInFrames: unknown, fps = 30): { marks: ChapterMark[]; totalMs: number } | null {
-  if (!Array.isArray(chapters) || chapters.length === 0 || typeof durationInFrames !== "number" || !(durationInFrames > 0)) return null;
-  let at = 0;
-  const marks: ChapterMark[] = [];
-  for (const c of chapters) {
-    if (typeof c !== "object" || c === null || typeof (c as { title?: unknown }).title !== "string" || !Number.isInteger((c as { frames?: unknown }).frames) || (c as { frames: number }).frames <= 0) return null;
-    marks.push({ title: (c as { title: string }).title, startMs: Math.round((at / fps) * 1000) });
-    at += (c as { frames: number }).frames;
-  }
-  return at === durationInFrames ? { marks, totalMs: Math.round((at / fps) * 1000) } : null;
 }
 
 /** YouTube shows chapters only when the first starts at 0:00, there are at least 3, and each lasts at least 10 seconds. */

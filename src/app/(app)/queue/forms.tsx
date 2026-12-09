@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { SuggestedTimes } from "@/app/(app)/_shell/suggested-times";
+import type { PostingTimes } from "@/server/core/posting-times";
+import { useActionState, useRef, useState } from "react";
 import { Button, type ButtonProps } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
 import { Pop } from "@/ui/primitives/pop";
-import { approveGateAction, cancelVideoAction, checkOnYoutubeAction, continueUploadAction, editOutlineAction, retryUploadAction, savePublishChoiceAction, requeueUploadAction, resetBreakerAction, resolveDecisionAction, sendBackAction, startDryRunAction, type QueueState } from "./actions";
+import { approveGateAction, cancelVideoAction, checkOnYoutubeAction, continueUploadAction, editOutlineAction, retryUploadAction, savePublishChoiceAction, requeueUploadAction, resetBreakerAction, resolveDecisionAction, sendBackAction, type QueueState } from "./actions";
 
 type Act = (prev: QueueState, form: FormData) => Promise<QueueState>;
 
@@ -113,10 +115,6 @@ export function RequeueForm({ uploadId, topic }: { uploadId: string; topic: stri
   return <OneButton action={requeueUploadAction} fields={{ uploadId }} label="Send again" variant="secondary" ariaLabel={`Send again: ${topic}`} />;
 }
 
-export function DryRunForm() {
-  return <OneButton action={startDryRunAction} fields={{}} label="Start a dry run" variant="secondary" />;
-}
-
 export interface DecisionFields {
   stageRunId: string;
   seenMaxMicroUsd: string;
@@ -169,20 +167,32 @@ const FIELD = "rounded-control border border-control bg-ground px-3 py-2 text-bo
  * counts. Times are typed in India time (IST). Public is greyed out unless the channel and the global switches allow it, and
  * needs the word "public" typed.
  */
-export function PublishChoiceForm({ videoId, visibility, publishAtIst, channelId, channels, publicOpen }: {
+export function PublishChoiceForm({ videoId, visibility, publishAtIst, channelId, channels, publicOpen, times }: {
   videoId: string; visibility: string; publishAtIst: string; channelId: string;
-  channels: Array<{ channelId: string; title: string; allowPublic: boolean }>; publicOpen: boolean;
+  channels: Array<{ channelId: string; title: string; allowPublic: boolean }>; publicOpen: boolean; times: PostingTimes | null;
 }) {
   const [state, run, pending] = useActionState<QueueState, FormData>(savePublishChoiceAction, {});
-  const [vis, setVis] = useState(visibility === "unlisted" || visibility === "public" ? visibility : "private");
+  const normal = (v: string) => (v === "unlisted" || v === "public" ? v : "private");
+  const [vis, setVis] = useState(normal(visibility));
   const [ch, setCh] = useState(channelId);
+  const form = useRef<HTMLFormElement>(null);
+  const goLive = useRef<HTMLInputElement>(null);
+  // What is shown is what is saved: when the saved choice changes (this save, or another tab) the boxes follow it.
+  const [seen, setSeen] = useState({ channelId, visibility });
+  if (seen.channelId !== channelId || seen.visibility !== visibility) {
+    setSeen({ channelId, visibility });
+    setCh(channelId);
+    setVis(normal(visibility));
+  }
+  // A pick is saved at once, so the strip, the confirm text and the upload all say the same channel. Public is not saved until the word is typed.
+  const autosave = (nextVis: string) => { if (nextVis !== "public") form.current?.requestSubmit(); };
   const chan = channels.find((c) => c.channelId === ch);
   const publicOk = publicOpen && chan?.allowPublic === true;
   return (
-    <form action={run} data-testid="publish-choice" className="flex min-w-0 max-w-[68ch] flex-col gap-3">
+    <form ref={form} action={run} data-testid="publish-choice" className="flex min-w-0 max-w-[68ch] flex-col gap-3">
       <input type="hidden" name="videoId" value={videoId} />
       <label className="flex flex-col gap-1 text-body">Channel
-        <select name="channelId" value={ch} onChange={(e) => setCh(e.target.value)} className={FIELD} required>
+        <select name="channelId" value={ch} onChange={(e) => { setCh(e.target.value); autosave(vis); }} className={FIELD} required>
           {ch === "" || !chan ? <option value="">Choose a channel</option> : null}
           {channels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>)}
         </select>
@@ -190,8 +200,8 @@ export function PublishChoiceForm({ videoId, visibility, publishAtIst, channelId
       {channels.length === 0 ? <p className="m-0 text-small text-muted">No connected channel yet. Connect one in Settings, Channels.</p> : null}
       <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
         <legend className="p-0 text-body font-medium">Visibility</legend>
-        <label className="flex items-center gap-2 text-body"><input type="radio" name="visibility" value="private" checked={vis === "private"} onChange={() => setVis("private")} /> Private (only you; can be scheduled)</label>
-        <label className="flex items-center gap-2 text-body"><input type="radio" name="visibility" value="unlisted" checked={vis === "unlisted"} onChange={() => setVis("unlisted")} /> Unlisted (anyone with the link)</label>
+        <label className="flex items-center gap-2 text-body"><input type="radio" name="visibility" value="private" checked={vis === "private"} onChange={() => { setVis("private"); autosave("private"); }} /> Private (only you; can be scheduled)</label>
+        <label className="flex items-center gap-2 text-body"><input type="radio" name="visibility" value="unlisted" checked={vis === "unlisted"} onChange={() => { setVis("unlisted"); autosave("unlisted"); }} /> Unlisted (anyone with the link)</label>
         <label className="flex items-center gap-2 text-body"><input type="radio" name="visibility" value="public" disabled={!publicOk} checked={vis === "public"} onChange={() => setVis("public")} /> Public (everyone){publicOk ? "" : " - switched off; turn on Allow public for the channel and in settings"}</label>
       </fieldset>
       {vis === "public" ? (
@@ -200,10 +210,12 @@ export function PublishChoiceForm({ videoId, visibility, publishAtIst, channelId
         </label>
       ) : null}
       <label className="flex flex-col gap-1 text-body">Go live at (India time, IST; private only; at least 60 minutes from now; leave empty for right after the upload)
-        <input name="publishAtIst" type="datetime-local" defaultValue={publishAtIst} disabled={vis !== "private"} className={FIELD} />
+        <input ref={goLive} name="publishAtIst" type="datetime-local" defaultValue={publishAtIst} disabled={vis !== "private"} onChange={() => autosave(vis)} className={FIELD} />
       </label>
+      <SuggestedTimes times={times} disabled={vis !== "private"} onPick={(v) => { if (goLive.current) { goLive.current.value = v; autosave(vis); } }} />
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" variant="secondary" loading={pending}>Save these choices</Button>
+        <span className="text-small text-muted">Changes are saved as you pick.</span>
         <Result state={state} />
       </div>
     </form>

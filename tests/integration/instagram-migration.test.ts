@@ -13,7 +13,7 @@ beforeEach(async () => {
 });
 
 async function seed() {
-  const v = await db.pool.query("insert into videos (format, kind, language, topic) values ('short','ai','en','t') returning id");
+  const v = await db.pool.query("insert into videos (format, kind, language, topic) values ('short','mango','en','t') returning id");
   const a = await db.pool.query(
     "insert into instagram_accounts (ig_user_id, username, way, token_secret_name, token_expires_at) values ('17841','abc','facebook','instagram.17841.token', now() + interval '50 days') returning id",
   );

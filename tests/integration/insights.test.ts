@@ -24,7 +24,7 @@ const fakeModel = (text: string, costUsd = 0.05): FakeModel => {
 async function shorts(n: number, o: { upload?: boolean } = {}): Promise<string[]> {
   const ids: string[] = [];
   for (let i = 0; i < n; i++) {
-    const v = await createVideoRow(db.pool, { format: "short", kind: "tsx", language: "en", topic: `topic ${i}`, channelId: "UCchan1" });
+    const v = await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: `topic ${i}`, channelId: "UCchan1" });
     ids.push(v.id);
     if (o.upload !== false) {
       await db.ownerPool.query("insert into uploads (id, video_id, status, channel_id, youtube_id, finished_at, attempt) values (gen_random_uuid(), $1, 'uploaded', 'UCchan1', $2, $3, 1)", [v.id, `yt${String(i).padStart(9, "0")}`, NOW]);
@@ -55,7 +55,7 @@ describe("weekly review", () => {
     expect(r).toMatchObject({ week: "2026-W46", costMicroUsd: 0 });
     const v = (await latestReview(db.pool))!;
     expect(v.report).toMatchObject({ shortsWithData: 3, lowConfidence: true, shipped: 3, views: 600 });
-    expect(v.report.niches[0]).toMatchObject({ niche: "tsx · en", shorts: 3, lowConfidence: true });
+    expect(v.report.niches[0]).toMatchObject({ niche: "mango · en", shorts: 3, lowConfidence: true });
     expect(v.report.beats[0]!.beat).toBe("hook"); // 0.4 lost in each beat; ties sort by name
     expect(v.notes[0]).toContain("Only 3 shorts");
   });

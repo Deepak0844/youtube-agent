@@ -1,3 +1,4 @@
+import type { FilmState } from "@/server/mango/steps";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { coverStillFiles } from "@/server/mango/cover-stills";
@@ -14,13 +15,12 @@ import { filmStyle, hasLookGate, is3d, isBlender } from "@/server/core/film-form
 import { loadFilm, type FilmRow, lastFilmRunEnd } from "@/server/db/films";
 import { redactLine } from "@/server/core/log-redact";
 import { STAGE_NAMES, stagePlan, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
-import { logTime, median, parseFindings, scriptSuggestion, stageViews, type QaFinding, type RunFact, type StageGate, type StageView, type VoiceId } from "@/server/core/video-page-view";
+import { logTime, median, parseFindings, scriptSuggestion, stageViews, type QaFinding, type RunFact, type StageGate, type StageView } from "@/server/core/video-page-view";
 import type { GateId } from "@/server/core/gates";
 import { approvalReaders } from "@/server/db/approval-readers";
 import { approvalState } from "@/server/db/approvals";
 import { getEngineConfig } from "@/server/db/engine-config";
-import { resolveRoute } from "@/server/db/media-registry";
-import { localVoiceUrl, readNextAction } from "@/server/db/pipeline";
+import { readNextAction } from "@/server/db/pipeline";
 import { mediaSigner, uploadFor } from "@/server/db/queue-data";
 import { latestContent, type ContentKind, type VideoRow } from "@/server/db/videos";
 
@@ -61,6 +61,8 @@ export interface FilmPanelData {
   memory: string | null;
   /** The made film's papers, as signed links; empty before it is made or while the media key is locked. */
   downloads: Array<{ label: string; href: string }>;
+  /** The owner and the AI about this film (Anything in 3D only); `pending` is a note being worked on now. */
+  chat?: { messages: NonNullable<FilmState["chat"]>; pending: string | null };
   /** The made film's new objects. `kept`: this video's one is in the owner's library. */
   objects: Array<{ name: string; src: string | null; kept: boolean }>;
 }
@@ -69,8 +71,9 @@ export interface VideoPage {
   head: VideoHead;
   /** A Mango film made from the app, else null. */
   film: FilmPanelData | null;
+  /** Language versions around this film (see loadVersions). */
+  versions: VersionsView;
   /** Plain note when a code-scene video was switched to the scene kit; null otherwise. */
-  kindNote: string | null;
   /** Claude engine usage per step (ADR 0015), only steps that ran on the engine. */
   engineUsage: Array<{ stage: string; line: string }>;
   /** One row per engine run of this video (the Cost tab's Claude engine section), and the sum; empty when the engine never ran. */
@@ -88,7 +91,6 @@ export interface VideoPage {
   /** While the latest upload is uploading: how much has gone up, as a whole percent (null when not uploading or size unknown). */
   uploadPct: number | null;
   /** Voice that made the narration (null on old rows) and the voice route now (null when none). */
-  voice: { stored: VoiceId | null; current: VoiceId | null; localUrl: string | null };
   /** Median past duration per stage (ms), or null when fewer than 3 past runs exist. */
   estimates: Partial<Record<StageName, number | null>>;
   openGate: GateId | null;
@@ -124,7 +126,6 @@ export function frameReviewNote(body: unknown): { text: string; warn: boolean } 
   return null;
 }
 
-export const KIND_NOTE_TSX_FALLBACK = "Custom animation did not pass the safety checks after 3 tries, so the scene kit was used.";
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const asObj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const clip = (s: string, n = 240) => (s.length > n ? s.slice(0, n) + "..." : s);
@@ -206,7 +207,10 @@ async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<Stage
     if (r.status === "failed" && isEnginePause(results.get(step))) paused = r.error;
     if (r.status === "failed" && stoppedByLimit(r.error, film.limitInr)) allowMore = true;
   }
-  return { style: filmStyle(film.brief.style)?.label ?? "Unknown", limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), nextLimitInr: nextFilmLimit(film.limitInr, usedInr, 100), steps: costByStep(film.state.rows, rate), running, paused, allowMore, memory: allowMore ? memoryNote(await lastFilmRunEnd(db, film.videoId), new Date(), "Allow more and run again") : null };
+  const st = film.state;
+  const working = st.changing === "drawing" || (st.reviewFrames && st.done.includes("voice") && !st.done.includes("look") && !st.gate);
+  const chat = film.brief.style === "anything-3d" ? { messages: st.chat ?? [], pending: working ? st.notes : null } : undefined;
+  return { ...(chat && { chat }), style: filmStyle(film.brief.style)?.label ?? "Unknown", limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), nextLimitInr: nextFilmLimit(film.limitInr, usedInr, 100), steps: costByStep(film.state.rows, rate), running, paused, allowMore, memory: allowMore ? memoryNote(await lastFilmRunEnd(db, film.videoId), new Date(), "Allow more and run again") : null };
 }
 
 /** Signed links to the film's cover pictures, in time order; none when the folder is missing. */
@@ -216,7 +220,7 @@ async function coverStillUrls(videoId: string, sign: (rel: string) => string | n
 }
 
 export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<VideoPage | null> {
-  const vr = await db.query("select id, topic, language, kind, kind_origin, format, status, created_at, style, caption_style from videos where id = $1", [videoId]);
+  const vr = await db.query("select id, topic, language, kind, format, status, created_at, style, caption_style from videos where id = $1", [videoId]);
   const v = vr.rows[0];
   if (!v) return null;
   const head: VideoHead = { id: v.id, topic: v.topic, language: v.language, kind: v.kind, format: v.format, status: v.status, createdAt: (v.created_at as Date).toISOString(), style: v.style ?? null, captionStyle: v.caption_style ?? null };
@@ -250,24 +254,11 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
     ? (await db.query<{ sent: string; total: string | null }>("select bytes_sent::text as sent, bytes_total::text as total from uploads where video_id = $1 order by created_at desc limit 1", [videoId])).rows[0]
     : undefined;
   const uploadPct = up && up.total !== null && Number(up.total) > 0 ? Math.min(100, Math.floor((Number(up.sent) / Number(up.total)) * 100)) : null;
-  const narr = asObj((await latestContent(db, videoId, "narration"))?.body);
-  const stored = typeof narr.voice_provider === "string" && typeof narr.voice_name === "string" ? { provider: narr.voice_provider, voice: narr.voice_name } : null;
-  const route = await resolveRoute(db, "voice", { format: head.format, videoKind: head.kind });
-  const voice = { stored, current: route ? { provider: route.provider, voice: route.voice ?? "" } : null, localUrl: route?.provider === "local_openai" ? await localVoiceUrl(db) : null };
   const cost = await latestContent(db, videoId, "cost_plan");
   const costBody = asObj(cost?.body);
-  const items = Array.isArray(costBody.items) ? costBody.items : [];
   const costTotal = cost ? Number(asObj(costBody.quote).micro_usd) : NaN;
-  const paid = items.length > 0 || newest.has("generate");
   const film = head.kind === "mango" ? await loadFilm(db, videoId) : null;
-  let plan;
-  try {
-    plan = stagePlan(head.kind, "short", { requireEvidence: false, paidGeneration: paid, ...(hasLookGate(film?.brief) && { film3d: true }) });
-  } catch {
-    plan = stagePlan("collage", "short", { requireEvidence: false, paidGeneration: paid });
-  }
-  // A video made before the pictures stage existed has no such step on its strip.
-  if (!newest.has("pictures")) plan = plan.filter((s) => s.stage !== "pictures");
+  const plan = stagePlan(head.kind, "short", { requireEvidence: false, ...(hasLookGate(film?.brief) && { film3d: true }) });
   const gates: Partial<Record<StageName, StageGate>> = {};
   for (const s of plan) {
     if (s.gateBefore) gates[s.stage] = { gate: s.gateBefore, when: "before" };
@@ -337,7 +328,8 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
 
   return {
     film: panel,
-    head, kindNote: v.kind_origin === "tsx" ? KIND_NOTE_TSX_FALLBACK : null, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: head.kind === "tsx" ? frameReviewNote((await latestContent(db, videoId, "frame_review"))?.body) : null, stages, runStatus, hasUpload, uploadStatus, uploadPct, voice, estimates, openGate, script, scriptSuggestion: suggestion,
+    versions: await loadVersions(db, videoId),
+    head, engineUsage: (await engineUsageByStage(db, videoId).catch(() => [])).map((u) => ({ stage: u.stage, line: usageLine(u) })), ...(await engineSection(db, videoId)), frameReviewNote: null, stages, runStatus, hasUpload, uploadStatus, uploadPct, estimates, openGate, script, scriptSuggestion: suggestion,
     beats: beats?.body ?? null,
     evidence: evidence ? { body: evidence.body, fileSrc: sign?.(evidence.filePath) ?? null } : null,
     titles: titles?.body ?? null,
@@ -352,4 +344,35 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
     audit: auditR.rows.map((r): AuditItem => ({ id: r.id, at: (r.at as Date).toISOString(), event: r.event, detail: asObj(r.detail) })),
     log,
   };
+}
+
+export interface VersionsView {
+  /** The film this one is a language version of, else null. */
+  of: { id: string; topic: string } | null;
+  /** Language films already made from this one. `channelTitle` null: no channel yet, so no upload. */
+  made: Array<{ id: string; lang: string; status: string; channelTitle: string | null }>;
+  /** Languages asked for on this film that start when it is approved at its video gate. */
+  waiting: Array<{ lang: string; channelTitle: string | null }>;
+}
+
+/** The language versions around one film: the main film it came from, the ones made from it, and the ones still waiting for approval. */
+export async function loadVersions(db: pg.Pool, videoId: string): Promise<VersionsView> {
+  const f = await loadFilm(db, videoId);
+  if (!f) return { of: null, made: [], waiting: [] };
+  const title = async (channelId: string | null): Promise<string | null> => {
+    if (!channelId) return null;
+    const r = await db.query<{ title: string }>("select title from youtube_channels where channel_id = $1 and status = 'connected'", [channelId]);
+    return r.rows[0]?.title ?? null;
+  };
+  const src = f.sourceVideoId ? (await db.query<{ id: string; topic: string }>("select id, topic from videos where id = $1", [f.sourceVideoId])).rows[0] : undefined;
+  const mr = await db.query<{ id: string; language: string; status: string; channel_id: string | null }>(
+    "select v.id, v.language, v.status, v.channel_id from films f join videos v on v.id = f.video_id where f.source_video_id = $1 order by v.created_at, v.id",
+    [videoId],
+  );
+  const made = [];
+  for (const r of mr.rows) made.push({ id: r.id, lang: r.language, status: r.status, channelTitle: await title(r.channel_id) });
+  const have = new Set(made.map((m) => m.lang));
+  const waiting = [];
+  if (!f.sourceVideoId) for (const a of f.also) if (!have.has(a.lang)) waiting.push({ lang: a.lang, channelTitle: await title(a.channelId) });
+  return { of: src ? { id: src.id, topic: src.topic } : null, made, waiting };
 }

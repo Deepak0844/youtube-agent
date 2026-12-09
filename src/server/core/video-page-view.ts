@@ -1,40 +1,63 @@
 import type { GateId } from "@/server/core/gates";
-import { FORCE_RERUN_LONG_ONLY, FORCE_RERUN_STAGES, ttsRerunProblem, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
-import { microToUsd } from "@/server/core/llm-catalog";
+import { FORCE_RERUN_STAGES, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
 
 // Pure view-model for the video page (/videos/[id]). No IO: tab parsing, the stage strip's plain words, the time estimate
 // rule, and the QA findings shape. Nothing here invents a number: no estimate unless there are enough past runs.
 
-export type GroupId = "main" | "publish" | "checks" | "history";
-/** Old one-tab-per-thing addresses open the group that now holds that content. */
-const GROUP_OF: Record<string, GroupId> = {
-  main: "main", script: "main", beats: "main",
+export type StepId = "script" | "pictures" | "video" | "publish" | "history";
+/** Old one-tab-per-thing addresses open the step that now holds that content. `main` has no fixed step: it opens the current one. */
+const STEP_OF: Record<string, StepId | null> = {
+  main: null, script: "script", beats: "script",
+  pictures: "pictures", look: "pictures",
+  video: "video", checks: "video", evidence: "video", qa: "video", sound: "video",
   publish: "publish", titles: "publish", instagram: "publish",
-  checks: "checks", evidence: "checks", qa: "checks", sound: "checks",
   history: "history", cost: "history", audit: "history", log: "history",
 };
-const groupOf = (raw: unknown): GroupId => {
+const stepOf = (raw: unknown): StepId | null => {
   const v = Array.isArray(raw) ? raw[0] : raw;
-  return typeof v === "string" && Object.hasOwn(GROUP_OF, v) ? GROUP_OF[v]! : "main";
+  return typeof v === "string" && Object.hasOwn(STEP_OF, v) ? STEP_OF[v]! : null;
 };
-const MAIN_LABEL = { plan: "Plan", making: "Script and pictures", made: "Video and script" } as const;
 
-/** The tabs a video shows. Publish and Checks appear once a video exists, or earlier when they have content or an old link asks for them. */
-export function groupsFor(p: { state: keyof typeof MAIN_LABEL; asked?: unknown; publish?: boolean; checks?: boolean }): { id: GroupId; label: string }[] {
-  const asked = groupOf(p.asked);
-  const made = p.state === "made";
+export type StepBarState = "done" | "waiting" | "running" | "failed" | "todo";
+export type StepView = { id: Exclude<StepId, "history">; label: string; state: StepBarState; sub: string };
+const SUB: Record<StepBarState, string> = { done: "Done", waiting: "Waiting for you", running: "Running", failed: "Failed", todo: "Not started" };
+const RANK: StepBarState[] = ["failed", "waiting", "running", "todo", "done"];
+/** The worst state of a group of steps: a failure shows over a wait, a wait over running, anything unfinished over done. */
+const worst = (xs: StepBarState[]): StepBarState => (xs.length === 0 ? "todo" : RANK.find((r) => xs.includes(r))!);
+
+/** The four steps of a video: Script, Pictures, Video (with its checks), Publish. Words and marks come from the state; nothing is invented. */
+export function stepsFor(p: {
+  stages: ReadonlyArray<{ stage: string; state: UiState }>;
+  hasVideo: boolean;
+  scriptApproved: boolean;
+  filmRunning: boolean;
+  upload: "publish_approved" | "uploading" | "uploaded" | "upload_failed" | null;
+  uploadPct: number | null;
+  openGate: GateId | null;
+}): StepView[] {
+  const st = (names: string[]) => p.stages.filter((s) => names.includes(s.stage)).map((s) => STEP_BAR[s.state]);
+  const script = p.scriptApproved ? "done" : worst(st(["draft"]));
+  const pictures = p.hasVideo ? "done" : worst(st(["look"]));
+  const video = p.filmRunning ? "running" : p.hasVideo && !st(["render", "qa"]).some((x) => x === "failed" || x === "waiting") ? "done" : worst(st(["render", "qa"]));
+  const publish = publishStep(p.upload, p.openGate);
+  const mk = (id: StepView["id"], label: string, state: StepBarState, sub = SUB[state]): StepView => ({ id, label, state, sub });
   return [
-    { id: "main" as const, label: MAIN_LABEL[p.state] },
-    ...(made || p.publish || asked === "publish" ? [{ id: "publish" as const, label: "Publish" }] : []),
-    ...(made || p.checks || asked === "checks" ? [{ id: "checks" as const, label: "Checks" }] : []),
-    { id: "history" as const, label: "History" },
+    mk("script", "Script", script),
+    mk("pictures", "Pictures", pictures),
+    mk("video", "Video", video),
+    mk("publish", "Publish", publish, p.upload === "uploading" && p.uploadPct !== null ? `Uploading ${p.uploadPct}%` : p.upload === "uploaded" ? "Published" : SUB[publish]),
   ];
 }
 
-/** Anything unknown, or a group this video does not show, falls back to the first tab (never an error). */
-export function parseGroup(raw: unknown, groups: readonly { id: GroupId }[]): GroupId {
-  const g = groupOf(raw);
-  return groups.some((x) => x.id === g) ? g : "main";
+/** The step to open when the address names none: the first one not done (a wait or failure first), else Publish. */
+export function currentStep(steps: readonly StepView[]): StepView["id"] {
+  const needs = steps.find((s) => s.state === "waiting" || s.state === "failed" || s.state === "running") ?? steps.find((s) => s.state !== "done");
+  return needs?.id ?? "publish";
+}
+
+/** Any known step in the address, old names included, else the current step. Never an error. */
+export function parseStep(raw: unknown, current: StepId): StepId {
+  return stepOf(raw) ?? current;
 }
 
 const LOG_CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "Asia/Kolkata" });
@@ -42,10 +65,10 @@ const LOG_CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2
 export const logTime = (at: Date): string => LOG_CLOCK.format(at);
 
 export const STAGE_LABELS: Record<StageName, string> = {
-  outline: "Outline", draft: "Draft", look: "Test pictures", pictures: "Pictures", build: "Build", generate: "Generate", tts: "Narration", render: "Render", tsx_author: "Code scene", voice: "Voice", sfx: "Sound", qa: "Check", thumbnail: "Thumbnail", seo: "Titles", reply_drafts: "Reply drafts",
+  draft: "Draft", look: "Test pictures", render: "Render", qa: "Check", thumbnail: "Thumbnail", seo: "Titles", reply_drafts: "Reply drafts",
 };
 const VERB: Record<StageName, string> = {
-  outline: "Planning the outline", draft: "Drafting", look: "Making test pictures", pictures: "Finding pictures", build: "Building", generate: "Generating", tts: "Recording narration", render: "Rendering", tsx_author: "Writing and rendering the code scene", voice: "Mixing voice", sfx: "Adding sound", qa: "Checking quality", thumbnail: "Drawing the thumbnail", seo: "Writing titles", reply_drafts: "Drafting replies",
+  draft: "Drafting", look: "Making test pictures", render: "Rendering", qa: "Checking quality", thumbnail: "Drawing the thumbnail", seo: "Writing titles", reply_drafts: "Drafting replies",
 };
 
 /** Samples needed before a time estimate is shown. */
@@ -140,20 +163,9 @@ export function headline(views: readonly StageView[], status: string): string {
 export const rerunOffered = (runStatus: RunStatus | undefined, videoStatus: string): boolean =>
   (runStatus === "failed" || runStatus === "cancelled") && (videoStatus === "active" || videoStatus === "waiting");
 
-/** "Re-run this step" is offered for a finished free step (render, voice, sfx, qa; the code scene of a long video, which reuses its saved chapters; tts only while the current voice route is free) of a live video with nothing running and no upload. */
-export const forceRerunOffered = (stage: StageName, runStatus: RunStatus | undefined, videoStatus: string, anyActive = false, hasUpload = false, voiceProvider?: string | null, localUrl?: string | null, format?: "short" | "long"): boolean =>
-  FORCE_RERUN_STAGES.includes(stage) && (!FORCE_RERUN_LONG_ONLY.includes(stage) || format === "long") && (stage !== "tts" || ttsRerunProblem(voiceProvider, localUrl) === null) && runStatus === "succeeded" && (videoStatus === "active" || videoStatus === "waiting") && !anyActive && !hasUpload;
-
-export interface VoiceId { provider: string; voice: string }
-/** The narration voice setting no longer matches the voice that made the narration. Unknown stored voice (old rows) is never "changed". */
-export const voiceChanged = (stored: VoiceId | null, current: VoiceId | null): boolean =>
-  stored !== null && current !== null && (stored.provider !== current.provider || (current.voice !== "" && stored.voice !== current.voice)); // route without a named voice (edge default): provider only
-
-/** What a re-run costs: only the cost plan knows; the generate step is the one paid step it lists. */
-export function rerunCostNote(stage: StageName, planTotalMicroUsd: number | null): string {
-  if (stage !== "generate") return "Not part of the cost plan: no paid items.";
-  return planTotalMicroUsd && planTotalMicroUsd > 0 ? `Costs up to $${microToUsd(planTotalMicroUsd)} (the cost plan's paid items).` : "No paid items in the cost plan.";
-}
+/** "Re-run this step" is offered for a finished free step (the check) of a live video with nothing running and no upload. */
+export const forceRerunOffered = (stage: StageName, runStatus: RunStatus | undefined, videoStatus: string, anyActive = false, hasUpload = false): boolean =>
+  FORCE_RERUN_STAGES.includes(stage) && runStatus === "succeeded" && (videoStatus === "active" || videoStatus === "waiting") && !anyActive && !hasUpload;
 
 export type Severity = "info" | "warn" | "block";
 export interface QaFinding {
@@ -179,12 +191,7 @@ export function parseFindings(raw: unknown): QaFinding[] {
 }
 
 /** The step bar under the video title (UI redesign spec §4.3): one cell per step, told apart by word and shape. */
-export type StepBarState = "done" | "waiting" | "running" | "failed" | "todo";
 const STEP_BAR: Record<UiState, StepBarState> = { done: "done", needs_you: "waiting", running: "running", failed: "failed", pending: "todo" };
-export function stepBar(stages: ReadonlyArray<{ label: string; state: UiState }>): Array<{ label: string; state: StepBarState }> {
-  return stages.map((s) => ({ label: s.label, state: STEP_BAR[s.state] }));
-}
-
 /** The last cell of the step bar. */
 export function publishStep(upload: "publish_approved" | "uploading" | "uploaded" | "upload_failed" | null, openGate: GateId | null): StepBarState {
   if (upload === "uploaded") return "done";
@@ -206,15 +213,3 @@ export function scriptSuggestion(result: unknown): { kind: string; name: string;
 export const CHAPTER_DRAW_MINUTES = 19;
 export const CHAPTER_DRAW_INR = 370;
 
-/** For a long code-scene video's script: how many chapters will be drawn (the chapter number in the beat ids c1_b1, c2_b1 ...) and what that takes, in plain words. Null when no beat names a chapter. */
-export function longDrawNote(beats: ReadonlyArray<{ id: string }>): string | null {
-  const chapters = new Set<number>();
-  for (const b of beats) {
-    const m = /^c(\d{1,2})_/.exec(b.id);
-    if (m) chapters.add(Number(m[1]));
-  }
-  const n = chapters.size;
-  if (n === 0) return null;
-  const hours = (n * CHAPTER_DRAW_MINUTES) / 60;
-  return `Approving this script starts the drawing: ${n} chapters, one Claude run each. Nothing is billed here (it uses your Claude subscription), but plan for about ${hours.toFixed(1)} hours and about \u20B9${(n * CHAPTER_DRAW_INR).toLocaleString("en-IN")} of usage at API prices. A usage limit pauses it and finished chapters are kept. This is an estimate from earlier runs.`;
-}

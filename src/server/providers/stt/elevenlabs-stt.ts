@@ -1,7 +1,8 @@
 import { FormData } from "undici"; // safeFetch sends with undici, which does not understand the global FormData
 import { NotProcessedError } from "@/server/core/error-class";
 import type { SafeFetch } from "../voice/eleven-types";
-import { readCapped } from "../voice/elevenlabs";
+import { BlockedAddressError } from "@/server/net/safe-fetch";
+import { BEFORE_SEND, readCapped } from "../voice/elevenlabs";
 import type { Transcriber } from "./voicestudio-stt";
 
 // Speech-to-text through ElevenLabs (Scribe): one short wav in, its words with times out. Billed by ElevenLabs per second of audio.
@@ -14,11 +15,25 @@ export function createElevenLabsStt(cfg: { fetch: SafeFetch; getKey: () => Promi
       form.set("language_code", language);
       form.set("timestamps_granularity", "word");
       form.set("tag_audio_events", "false");
-      const res = await cfg.fetch(
-        "https://api.elevenlabs.io/v1/speech-to-text",
-        { method: "POST", headers: { "xi-api-key": await cfg.getKey() }, body: form as unknown as BodyInit, signal },
-        { timeoutMs: 120_000, maxRedirects: 0 },
-      );
+      // Nothing reached ElevenLabs when the key cannot be read or the network fails before sending: not charged, so it is
+      // said plainly (NotProcessedError) and the film is not parked as "may have been charged".
+      const key = await cfg.getKey().catch(() => {
+        throw new NotProcessedError("The ElevenLabs key could not be read.");
+      });
+      let res: Response;
+      try {
+        res = await cfg.fetch(
+          "https://api.elevenlabs.io/v1/speech-to-text",
+          { method: "POST", headers: { "xi-api-key": key }, body: form as unknown as BodyInit, signal },
+          { timeoutMs: 120_000, maxRedirects: 0 },
+        );
+      } catch (err) {
+        if (signal?.aborted) throw signal.reason; // cancel or timeout after sending: unknown
+        if (err instanceof BlockedAddressError) throw new NotProcessedError("ElevenLabs speech-to-text address was blocked.");
+        const code = (err as { cause?: { code?: unknown } })?.cause?.code;
+        if (typeof code === "string" && BEFORE_SEND.has(code)) throw new NotProcessedError("ElevenLabs speech-to-text could not be reached.", { code });
+        throw new Error("ElevenLabs speech-to-text request failed after it was sent."); // fixed text: no cause, no URL, no key
+      }
       if (!res.ok) {
         await res.body?.cancel().catch(() => undefined);
         const hint = res.status === 401 ? " Check that the saved key is right and has the Speech to Text permission." : "";

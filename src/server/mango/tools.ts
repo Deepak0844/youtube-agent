@@ -4,16 +4,18 @@ import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import type { StageContext } from "@/server/core/stage-handler";
 import { ToolMessage, type McpContent, type McpTool } from "@/server/engine/mcp/protocol";
+import { notSpoken } from "./read-time";
 import { RendererUnavailable } from "./blender-renderer";
 import { runChild, type ChildRegistry } from "@/server/render/child";
 import { copyRegular, openRegular } from "@/server/storage/regular-file";
 import { noLinks, safeWorkPath } from "@/server/engine/mcp/work-paths";
 import type { MangoJob, MangoRequest, MangoSize } from "./jobs";
 import { OBJECT_NAME } from "./model-file";
-import type { Drawn } from "./renderer";
+import { stillTime, type Drawn } from "./renderer";
 import type { AiStep } from "./steps";
-import { syncFilm } from "./sync";
+import { syncFilm, type SyncOptions } from "./sync";
 import { approvedProblem, parseLines, type FilmLine, type Voiced } from "./voice";
+import { filmOverlaps } from "./overlap";
 
 // The AI's only hands on a film: it cannot run anything itself. Every tool first copies its film (sync.ts), asks the
 // renderer for one fixed job, and answers with pictures or a few lines, never a long log.
@@ -42,6 +44,8 @@ export interface FilmToolDeps {
   videoId: string;
   filmDir: string;
   workDir: string;
+  /** A free-form 3D film may bring model files in. */
+  sync?: SyncOptions;
   size: MangoSize;
   ffmpeg: Ffmpeg;
   onMilestone?(m: Milestone): void;
@@ -104,14 +108,15 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
   };
 
   const draw = async (job: MangoJob): Promise<Drawn> => {
-    await syncFilm(d.workDir, d.filmDir);
+    await syncFilm(d.workDir, d.filmDir, d.sync);
     return d.renderer.run(d.ctx, { videoId: d.videoId, size: d.size, job });
   };
   const left = () => (d.maxPictures ?? 60) - pictures;
   const needs = (n: number) => {
     if (n > left()) throw new ToolMessage(`This needs ${n} ${n === 1 ? "picture" : "pictures"} and this run has ${left()} left. Ask for fewer, or finish with what you have seen.`);
   };
-  const frames = async (times: number[]): Promise<string[]> => {
+  const frames = async (asked: number[]): Promise<string[]> => {
+    const times = asked.map(stillTime);
     const r = await draw({ kind: "stills", times });
     return times.map((t) => {
       const f = r.files.find((x) => x === `stills/t_${t}.jpg`);
@@ -142,7 +147,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
         description: "Voice every line of film/lines.json ([{id, text, say?, asr?}]) with the studio's voice and check each by listening. Unchanged lines are not made again.",
         inputSchema: noArgs,
         run: guarded(async () => {
-          await syncFilm(d.workDir, d.filmDir);
+          await syncFilm(d.workDir, d.filmDir, d.sync);
           const file = await readFile(path.join(d.filmDir, "lines.json"), "utf8").catch(() => {
             throw new KnownFailure("Write film/lines.json first.");
           });
@@ -151,7 +156,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
           if (why) throw new KnownFailure(why);
           const v = await d.voice!(lines);
           const each = Object.entries(v.durations).map(([id, s]) => `${id} ${s}`).join(", ");
-          return say([`voiced ${Object.keys(v.durations).length} lines (seconds): ${each}. voice/dur.json and voice/words.json are updated.`, ...v.warnings].join("\n"));
+          return say([`voiced ${Object.keys(v.durations).length} lines (seconds): ${each}. The film is timed to these lengths (the voice files are kept outside your folder).`, ...v.warnings].join("\n"));
         }),
       }]
     : [];
@@ -174,7 +179,7 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
           if (before >= MAX_CHECKS) throw new ToolMessage(`"${name}" has been checked twice. Use it as it is, or leave it out.`);
           needs(1);
           checked.set(name, before + 1);
-          await syncFilm(d.workDir, d.filmDir);
+          await syncFilm(d.workDir, d.filmDir, d.sync);
           await d.object!(name);
           pictures += 1;
           const made = path.join(d.filmDir, "objects3d", name);
@@ -255,7 +260,8 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
       inputSchema: noArgs,
       run: guarded(async () => {
         const e = await events();
-        return say(`length ${e.dur} s, ${e.ev.length} events: ${e.ev.slice(0, 80).map((x) => `${x.t} ${x.type}`).join(", ")}`.slice(0, 4000));
+        const late = await filmOverlaps(d.filmDir);
+        return say(`${late.length ? `FIX, two voices at once: ${late.slice(0, 8).join("; ")}. ` : ""}length ${e.dur} s, ${e.ev.length} events: ${e.ev.slice(0, 80).map((x) => `${x.t} ${x.type}`).join(", ")}`.slice(0, 4000));
       }),
     },
     {
@@ -266,7 +272,8 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
         const r = await draw({ kind: "readcheck" });
         if (r.code === 0) return say("readcheck: all texts pass");
         const bad = r.lines.filter((l) => l.startsWith("BAD"));
-        if (r.code === 1 && bad.length > 0) return say(`${bad.length} texts do not stay long enough:\n${bad.slice(0, 20).join("\n")}`);
+        const late = notSpoken(bad, d.approvedLines);
+        if (r.code === 1 && bad.length > 0) return say(late.length ? `${late.length} texts do not stay long enough:\n${late.slice(0, 20).join("\n")}` : "readcheck: all texts pass");
         return say(`readcheck could not check: ${r.lines.slice(-3).join(" | ")}`.slice(0, 600));
       }),
     },

@@ -20,11 +20,16 @@ export interface EventStreamOptions {
 }
 
 const BATCH = 200;
+/** An id is taken when the row is inserted but seen only once it commits, so a lower id can appear after a higher one.
+ * Each pass reads this many ids behind the cursor again, and sends only those it has not sent yet. */
+const LOOKBACK = 50;
 
 /** Server-sent events over a plain ReadableStream: replay from startId, then live; comment heartbeat; clean close on abort. */
 export function createEventStream(opts: EventStreamOptions): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();
   let last = opts.startId;
+  const floor = opts.startId; // the client has everything up to here
+  const sent = new Set<number>();
   let closed = false;
   let draining = false;
   let again = false;
@@ -54,16 +59,21 @@ export function createEventStream(opts: EventStreamOptions): ReadableStream<Uint
     try {
       do {
         again = false;
+        let after = Math.max(floor, last - LOOKBACK);
         for (;;) {
-          const rows = await opts.fetchSince(last, BATCH);
+          const rows = await opts.fetchSince(after, BATCH);
           if (closed) return;
           for (const r of rows) {
-            if (r.id <= last) continue; // never repeat or go backwards
+            if (r.id <= after) continue;
+            after = r.id;
+            if (r.id <= floor || sent.has(r.id)) continue; // never repeat
             send(`id: ${r.id}\nevent: ${r.type}\ndata: ${JSON.stringify({ id: r.id, at: r.at, videoId: r.videoId, stageRunId: r.stageRunId, type: r.type, payload: r.payload })}\n\n`);
-            last = r.id;
+            sent.add(r.id);
+            if (r.id > last) last = r.id;
           }
           if (rows.length < BATCH) break;
         }
+        for (const id of sent) if (id <= last - LOOKBACK) sent.delete(id);
       } while (again && !closed);
     } catch {
       // A database blip: the next poll tick retries from the same cursor.

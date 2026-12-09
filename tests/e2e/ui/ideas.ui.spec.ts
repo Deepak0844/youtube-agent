@@ -8,31 +8,50 @@ test("Ideas: add, refuse a near-duplicate, dismiss, make a film", async ({ page 
   await page.goto("/ideas");
   await expect(page.getByRole("heading", { name: "Ideas", level: 1 })).toBeVisible();
 
-  await page.getByLabel("Topic").fill(zebra0);
-  await page.getByLabel("Hook (optional)").fill(`Hook ${stamp}`);
-  await page.getByLabel(/Sources/).fill(`https://example.com/${stamp}`);
-  await page.getByRole("button", { name: "Add idea" }).click();
-  await expect(page.getByText(`Hook ${stamp}`)).toBeVisible();
-  await expect(page.getByText(`https://example.com/${stamp}`)).toBeVisible();
+  // No YouTube sign-in in e2e, so the lookup finds nothing and the idea is added without proof.
+  const add = async (topic: string, hook = "") => {
+    await page.getByRole("button", { name: "Add my own" }).click();
+    await page.getByLabel("Topic").fill(topic);
+    if (hook) await page.getByLabel("Opening line (optional)").fill(hook);
+    await page.getByRole("button", { name: "Check and add" }).click();
+  };
+  const close = () => page.getByRole("button", { name: "Close" }).click();
+  const row = (text: string) => page.getByRole("list", { name: "Ideas, best first" }).getByRole("listitem").filter({ hasText: text });
+  const detail = page.getByRole("complementary", { name: "Selected idea" });
 
-  await page.getByLabel("Topic").fill(`${zebra0} again`);
-  await page.getByRole("button", { name: "Add idea" }).click();
+  await add(zebra0, `Hook ${stamp}`);
+  await expect(page.getByRole("status").filter({ hasText: "Added." })).toBeVisible();
+  await close();
+  await expect(row(`za${stamp}`)).toContainText("No proof yet");
+  await row(`za${stamp}`).getByRole("button").click();
+  await expect(detail.getByText(`Hook ${stamp}`)).toBeVisible();
+
+  await add(`${zebra0} again`);
   await expect(page.getByText("Too like a topic you already have")).toBeVisible();
+  await close();
 
-  await page.getByLabel("Topic").fill(`wa${stamp} wb${stamp} wc${stamp} wd${stamp}`);
-  await page.getByRole("button", { name: "Add idea" }).click();
-  const walrus = page.getByRole("listitem").filter({ hasText: `wa${stamp}` });
-  await expect(walrus).toBeVisible();
-  await walrus.getByRole("button", { name: "Dismiss" }).click();
-  await expect(walrus).toHaveCount(0);
+  await add(`wa${stamp} wb${stamp} wc${stamp} wd${stamp}`);
+  await expect(page.getByRole("status").filter({ hasText: "Added." })).toBeVisible();
+  await close();
+  await row(`wa${stamp}`).getByRole("button").click();
+  await detail.getByRole("button", { name: "Not this one" }).click();
+  await expect(row(`wa${stamp}`)).toHaveCount(0);
 
-  const zebra = page.getByRole("listitem").filter({ hasText: `za${stamp}` });
-  await expect(zebra.getByLabel("Video type")).toHaveCount(0);
-  await zebra.getByRole("link", { name: "Make a film" }).click();
+  // a filter by kind hides ideas that have no kind
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(row(`za${stamp}`)).toHaveCount(0);
+  await page.getByRole("button", { name: "All", exact: true }).click();
+
+  await row(`za${stamp}`).getByRole("button").click();
+  await detail.getByRole("link", { name: "Make a film" }).click();
   await expect(page).toHaveURL(/\/videos\/new\?idea=[0-9a-f-]{36}$/);
   await expect(page.locator("#film-topic")).toHaveValue(zebra0);
-  await expect(page.getByLabel("Notes for the director (optional)")).toHaveValue(`Hook: Hook ${stamp}`);
+  // the idea's hook goes in the Opening hook box, not the notes, so the film must open with it
+  await expect(page.getByLabel("Opening line (you can edit it)")).toHaveValue(`Hook ${stamp}`);
+  await expect(page.getByLabel("Notes for the director (optional)")).toHaveValue("");
   // only opening the form starts nothing: the idea is still waiting
   await page.goto("/ideas");
-  await expect(page.getByRole("listitem").filter({ hasText: `za${stamp}` }).getByRole("link", { name: "Make a film" })).toBeVisible();
+  await row(`za${stamp}`).getByRole("button").click();
+  await expect(detail.getByRole("link", { name: "Make a film" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

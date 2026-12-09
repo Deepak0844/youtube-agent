@@ -117,8 +117,8 @@ describe("raising a film's limit", () => {
 });
 
 describe("the default film limit setting", () => {
-  it("is 400, stays between 50 and 5000, and only a session may change it", async () => {
-    expect(await getSetting(db.pool, "film.stop_inr")).toBe(400);
+  it("is 500, stays between 50 and 5000, and only a session may change it", async () => {
+    expect(await getSetting(db.pool, "film.stop_inr")).toBe(500);
     await expect(setSetting(db.pool, "film.stop_inr", 49, { actor: "session" })).rejects.toThrow();
     await expect(setSetting(db.pool, "film.stop_inr", 5001, { actor: "session" })).rejects.toThrow();
     await expect(setSetting(db.pool, "film.stop_inr", 500, { actor: "token" })).rejects.toThrow(/session/);

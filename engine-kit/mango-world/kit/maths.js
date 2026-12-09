@@ -157,6 +157,41 @@ export function filmEvents({ EV, LINES, TEXTS }) {
   ].sort((a, b) => a.t - b.t);
 }
 
+// ---------------- a film in another language ----------------
+// The app makes the same film again in another language: the pictures stay, and its time moves to the new voice. warp.json
+// lists [newSeconds, oldSeconds] pairs; film.js and its update(t, kit) only ever see old seconds.
+
+const WARP_FORM = "warp.json is { anchors: [[newSeconds, oldSeconds], ...] }: at least two pairs, both ascending, at most 400.";
+const finite = (x) => typeof x === "number" && Number.isFinite(x);
+
+/** The anchors of a warp.json, or an error that says the form. */
+export function checkWarp(raw) {
+  const a = raw?.anchors;
+  const ok = Array.isArray(a) && a.length >= 2 && a.length <= 400 && a.every((p) => Array.isArray(p) && p.length === 2 && p.every(finite)) && a.every((p, i) => i === 0 || (p[0] > a[i - 1][0] && p[1] > a[i - 1][1]));
+  need(ok, WARP_FORM);
+  return a.map(([n, o]) => [n, o]);
+}
+
+/** Time in the new voice to time in the film, and back: straight lines between the anchors, the same pace beyond them. No anchors: no change. */
+export function warpMap(anchors) {
+  const map = (t, from, to) => {
+    if (anchors.length === 0) return t;
+    let i = 1;
+    while (i < anchors.length - 1 && t > anchors[i][from]) i++;
+    if (anchors.length === 1 || t < anchors[0][from]) return anchors[0][to] + (t - anchors[0][from]);
+    if (t > anchors.at(-1)[from]) return anchors.at(-1)[to] + (t - anchors.at(-1)[from]);
+    const [a0, b0] = [anchors[i - 1][from], anchors[i][from]];
+    return anchors[i - 1][to] + ((t - a0) / (b0 - a0)) * (anchors[i][to] - anchors[i - 1][to]);
+  };
+  return { toOld: (t) => map(t, 0, 1), toNew: (t) => map(t, 1, 0) };
+}
+
+/** The film's texts with the words of a language version put on the texts of the same id. Anything else in it is ignored. */
+export function applyLabels(texts, labels) {
+  if (!labels || typeof labels !== "object") return texts;
+  return texts.map((x) => (typeof labels[x.id] === "string" && labels[x.id].trim() && labels[x.id].length <= 200 ? { ...x, text: labels[x.id].trim(), translated: true } : x));
+}
+
 /** "RRGGBB", or an error that says the form. */
 export function hex(colour) {
   need(/^[0-9a-fA-F]{6}$/.test(colour), `colour is six letters and digits, such as "E8472F", not "${colour}".`);
@@ -410,6 +445,11 @@ export function swingPoint(point, hinge, axis, degrees) {
 
 // ---------------- captions and labels (overlay.js draws them) ----------------
 // Sizes are pixels of the 1080x1920 layout; places run from -1 to 1 across and up, as in kit.caption and kit.label.
+
+/** How wide a card that stands x across may be. Translated words are often longer, so they wrap onto more lines to fit it. */
+export function roomAt(x) {
+  return Math.min(960, Math.floor((0.97 - Math.abs(x)) * 1080));
+}
 
 /** A film card's half sizes, once it may stand at (x, y). */
 export function cardAt(texts, placed, id, { w, h }, x, y) {

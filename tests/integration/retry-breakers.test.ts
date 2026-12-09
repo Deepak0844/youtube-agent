@@ -14,9 +14,10 @@ import { setSetting } from "@/server/db/settings";
 import { getBudget } from "@/server/db/spend";
 import { runStage } from "@/server/db/stage-runner-adapter";
 import { claimStage, getStage } from "@/server/db/stages";
-import { addContent, createVideoRow } from "@/server/db/videos";
+import { addContent } from "@/server/db/videos";
 import { createFakeProvider, type FakeProvider } from "../support/fake-provider";
 import { withTestDb, type TestDb } from "../support/db";
+import { filmVideo } from "../support/film-video";
 
 let db: TestDb;
 let provider: FakeProvider;
@@ -36,7 +37,7 @@ beforeEach(async () => {
   await db.pool.query("insert into budgets (scope, cap_micro_usd) values ('g', 100000000)");
 });
 
-const input = { format: "short", kind: "collage", language: "en", topic: "Why the sky is blue" } as const;
+const input = { format: "short", kind: "mango", language: "en", topic: "Why the sky is blue" } as const;
 const config = buildEngineConfig(new Map());
 const SESSION = { kind: "session", sessionId: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e90" } as const;
 
@@ -73,7 +74,7 @@ const failWith = (err: unknown): StageHandler => async () => {
 };
 
 async function newVideo() {
-  return createVideoRow(db.pool, input);
+  return filmVideo(db.pool, input);
 }
 async function stagesOf(videoId: string, name?: string) {
   const r = await db.pool.query(
@@ -395,10 +396,10 @@ describe("breaker wiring", () => {
   it("other_stages_are_unaffected", async () => {
     const q = fakeQueue();
     await openDraftBreaker(q);
-    expect(await breakerHold(db.pool, "build")).toBeNull();
-    expect(await breakerHold(db.pool, "voice")).toBeNull();
+    expect(await breakerHold(db.pool, "look")).toBeNull();
+    expect(await breakerHold(db.pool, "render")).toBeNull();
     expect(await breakerHold(db.pool, "tts")).toBeNull(); // not a guarded stage at all
-    // a video whose draft already succeeded still goes on to build while draft is held
+    // a video whose draft already succeeded still goes on to render while draft is held
     const v = await newVideo();
     const row = (await db.ownerPool.query("update breakers set status = 'closed', failures = 0, opened_at = null where stage = 'draft' returning 1")).rowCount;
     expect(row).toBe(1);
@@ -410,7 +411,7 @@ describe("breaker wiring", () => {
     await db.ownerPool.query("update breakers set status = 'open', failures = 3, opened_at = clock_timestamp() where stage = 'draft'");
     const r = await advanceVideo(db.pool, q, v.id, readers);
     expect(r.enqueued).toHaveLength(1);
-    expect((await latest(v.id, "pictures")).status).toBe("queued"); // the stage after the script gate
+    expect((await latest(v.id, "render")).status).toBe("queued"); // the stage after the script gate
   });
 
   it("cooldown_to_half_open_to_closed", async () => {
@@ -527,7 +528,7 @@ describe("load", () => {
     await db.pool.query("update budgets set cap_micro_usd = 30000 where scope = 'g'");
     const q = fakeQueue();
     const videos = [];
-    for (let i = 0; i < 30; i++) videos.push(await createVideoRow(db.pool, { ...input, topic: `Topic ${i}` }));
+    for (let i = 0; i < 30; i++) videos.push(await filmVideo(db.pool, { ...input, topic: `Topic ${i}` }));
     await advanceAll(db.pool, q);
     const flaky = new Set<string>();
     const draftFor = (videoId: string): StageHandler => async (ctx) => {

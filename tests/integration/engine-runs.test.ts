@@ -14,7 +14,7 @@ beforeEach(async () => {
   await db.reset();
 });
 
-const video = async () => (await createVideoRow(db.pool, { format: "short", kind: "tsx", language: "en", topic: "engine" })).id;
+const video = async () => (await createVideoRow(db.pool, { format: "short", kind: "mango", language: "en", topic: "engine" })).id;
 const STAGE = "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91";
 const usage = { inputTokens: 1000, outputTokens: 200, costUsdEquiv: 0.12 };
 

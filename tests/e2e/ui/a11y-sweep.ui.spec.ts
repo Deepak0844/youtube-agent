@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 // Phase 9 accessibility pass: every main screen, at desktop and phone width (both projects run this file), must have
 // no axe violations (WCAG 2.0/2.1 A and AA), no sideways page scroll, one top-level heading, and a keyboard Tab that lands on something real.
 const PAGES = [
-  "/", "/queue", "/videos", "/videos/new", "/series", "/series/new", "/ideas", "/research", "/targets", "/calendar", "/analytics", "/engagement", "/assets",
+  "/", "/queue", "/videos", "/videos/new", "/series", "/series/new", "/ideas", "/ideas?tab=channels", "/targets", "/calendar", "/analytics", "/engagement", "/assets",
   "/settings/account", "/settings/assets", "/settings/audit", "/settings/budgets", "/settings/channels", "/settings/google", "/settings/keys",
   "/settings/models", "/settings/notifications", "/settings/policies", "/settings/providers", "/settings/schedule", "/settings/system", "/settings/tokens",
 ];

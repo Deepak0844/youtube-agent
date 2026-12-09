@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFilmForm, parseFilmRequest } from "@/server/core/film-form";
+import { lengthsFor, parseFilmForm, parseFilmRequest } from "@/server/core/film-form";
 import { briefText, type FilmBrief } from "@/server/mango/prompts";
 
 const asked = { topic: "How a lock works", size: "1080x1920", seconds: [60, 90], lang: "en", channelId: null, requestId: "0198f2a0-0000-7000-8000-000000000001" };
@@ -80,5 +80,45 @@ describe("film form: show me test pictures first", () => {
       if (!r.ok) throw new Error(r.message);
       expect("checkPictures" in r.value).toBe(false);
     }
+  });
+});
+
+describe("film form: an extra language", () => {
+  const cw = { ...asked, style: "cartoon-world", size: "720x1280" };
+  const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries({ topic: "T", size: "720x1280", length: "60-90", lang: "en", style: "cartoon-world", requestId: asked.requestId, ...o })) f.set(k, v); return f; };
+  it("carries one other language and its channel", () => {
+    expect(parseFilmRequest({ ...cw, also: [{ lang: "ta", channelId: "UC1" }] })).toMatchObject({ ok: true, value: { also: [{ lang: "ta", channelId: "UC1" }] } });
+  });
+  it("a request without it, or with an empty list, is exactly what it was before", () => {
+    expect(parseFilmRequest({ ...cw, also: [] })).toEqual(parseFilmRequest(cw));
+    expect(parseFilmRequest(cw)).not.toHaveProperty("value.also");
+  });
+  it("refuses the main language again, a second extra language, and another style", () => {
+    expect(parseFilmRequest({ ...cw, also: [{ lang: "en", channelId: null }] })).toEqual({ ok: false, message: "Pick the other language for the extra film." });
+    expect(parseFilmRequest({ ...cw, also: [{ lang: "ta", channelId: null }, { lang: "ta", channelId: null }] })).toMatchObject({ ok: false });
+    expect(parseFilmRequest({ ...asked, also: [{ lang: "ta", channelId: null }] })).toEqual({ ok: false, message: "An extra language is only available for 3D Cartoon World (Mango) films yet." });
+  });
+  it("reads the hidden field of the form, and says plainly when it is not valid", () => {
+    expect(parseFilmForm(form({ also: JSON.stringify([{ lang: "ta", channelId: null }]) }))).toMatchObject({ ok: true, value: { also: [{ lang: "ta", channelId: null }] } });
+    expect(parseFilmForm(form({ also: "{nope" }))).toEqual({ ok: false, message: "The extra language did not arrive. Reload the page and try again." });
+    expect(parseFilmForm(form({}))).not.toHaveProperty("value.also");
+  });
+});
+
+describe("film form: long 2D lengths", () => {
+  const ids = (style: string, shape: "explain" | "ladder" | "story") => lengthsFor(style, shape).map((l) => l.id);
+
+  it("offers 90 to 150 seconds for 2D looks only, never for a kids story", () => {
+    expect(ids("whiteboard", "explain")).toEqual(["30-60", "60-90", "12-18", "90-120", "120-150"]);
+    expect(ids("whiteboard", "ladder")).toEqual(expect.arrayContaining(["90-120", "120-150"]));
+    for (const style of ["cartoon-world", "blender-3d", "clay"]) expect(ids(style, "explain")).toEqual(["30-60", "60-90", "12-18"]);
+    expect(ids("whiteboard", "story")).toEqual(["30-60", "60-90", "15-30"]);
+  });
+  it("takes a long 2D film and refuses a long 3D, stop-motion or kids story one", () => {
+    for (const seconds of [[90, 120], [120, 150]]) expect(parseFilmRequest({ ...asked, style: "whiteboard", seconds })).toMatchObject({ ok: true, value: { seconds } });
+    const long = { ...asked, seconds: [120, 150] };
+    expect(parseFilmRequest({ ...long, style: "cartoon-world" })).toEqual({ ok: false, message: "Films over 90 seconds are for 2D looks only." });
+    expect(parseFilmRequest({ ...long, style: "clay", pictureBudgetInr: 600 })).toEqual({ ok: false, message: "Films over 90 seconds are for 2D looks only." });
+    expect(parseFilmRequest({ ...long, shape: "story" })).toEqual({ ok: false, message: "A kids story is at most 90 seconds." });
   });
 });

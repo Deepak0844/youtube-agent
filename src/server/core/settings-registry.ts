@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { backupResultSchema } from "@/server/core/backup";
+import { postingTimesSchema } from "@/server/core/posting-times";
 import { checkWebhookUrl } from "@/server/core/notify-send";
 import { SCHEDULER_DEFAULTS, schedulerSchema } from "@/server/core/scheduler";
 import { DEFAULT_EVENT_SWITCHES, NOTIFY_EVENT_IDS, isHhmm, isTimeZone } from "@/server/core/notify";
@@ -28,6 +29,9 @@ const quietHours = z
   .object({ enabled: z.boolean(), start: hhmm, end: hhmm, tz: z.string().refine(isTimeZone, "unknown time zone"), urgent_break_through: z.boolean().optional() })
   .strict();
 
+/** An OpenCode model id: provider/model. */
+export const OC_MODEL = /^[a-z0-9][a-z0-9._-]{0,40}\/[a-z0-9][a-z0-9._:-]{0,80}$/i;
+
 export const SETTINGS = {
   // Result of the last backup (Phase 7). Written only by the session-only Back up now action; not a safety key.
   // The optional second copy of every backup (a folder or external drive the owner names; empty = off). Not a safety key: it only adds a copy.
@@ -35,6 +39,9 @@ export const SETTINGS = {
   "backup.last_run": { schema: backupResultSchema, default: null, safety: false, label: "Last backup result" },
   // Scheduler (Phase 6). Safety: it decides whether the app drafts videos and spends money while the owner is away.
   scheduler: { schema: schedulerSchema, default: SCHEDULER_DEFAULTS, safety: true, label: "Scheduler" },
+  // Posting times: suggestions only, nothing is scheduled by them.
+  "posting.search_words": { schema: z.array(z.string().trim().min(3).max(80)).max(3), default: [], safety: false, label: "Niche search words for posting times" },
+  "posting.times": { schema: postingTimesSchema.nullable(), default: null, safety: false, label: "Last posting times" },
   // Targets (Phase 6.2).
   "targets.rpm_usd": { schema: z.number().finite().min(0).max(1000), default: 0, safety: false, label: "Revenue per 1,000 views, dollars (estimate only)" },
   "jobs.concurrent_renders": { schema: posInt, default: 1, safety: false, label: "Concurrent renders" },
@@ -51,13 +58,6 @@ export const SETTINGS = {
   "assets.unused_days": { schema: posInt.max(365), default: 30, safety: true, label: "Days to keep an upload no video uses" },
   "assets.trash_days": { schema: posInt.max(60), default: 7, safety: true, label: "Days a deleted file stays in the trash" },
   "video.max_long_minutes": { schema: posInt, default: 15, safety: false, label: "Max long video (minutes)" },
-  // Hidden in the UI until their phases ship.
-  "tracks.enabled": {
-    schema: z.object({ tsx: z.boolean(), collage: z.boolean(), ai: z.boolean() }).strict(),
-    default: { tsx: true, collage: true, ai: true },
-    safety: false,
-    label: "Enabled tracks",
-  },
   "policy.require_evidence": { schema: z.boolean(), default: true, safety: true, label: "Require evidence" },
   "policy.allow_public": { schema: z.boolean(), default: false, safety: true, label: "Allow public publishing (global kill switch)" },
   // Upload switches (Phase 5). Safety: the kill switch refuses every upload; cutover_done lets production channels receive uploads.
@@ -80,6 +80,13 @@ export const SETTINGS = {
   "engine.long_build_timeout_s": { schema: posInt.min(60).max(28_800), default: 5400, safety: true, label: "Engine build run limit for a long video, seconds" },
   "engine.max_turns": { schema: posInt.max(500), default: 150, safety: true, label: "Engine run turn limit (150: room to draw and redraw objects; owner 2026-11-14)" },
   "engine.model": { schema: z.enum(["sonnet", "opus"]), default: "sonnet", safety: true, label: "Claude model the engine runs on (owner 2026-11-14: Sonnet by default; Opus draws more carefully and uses the usage limit faster)" },
+  // OpenCode as a second engine (ADR 0016), chosen apart for research and for drawing.
+  "engine.research_runner": { schema: z.enum(["claude_code", "opencode"]), default: "claude_code", safety: true, label: "Engine for research and script" },
+  "engine.build_runner": { schema: z.enum(["claude_code", "opencode"]), default: "claude_code", safety: true, label: "Engine for drawing the film" },
+  "engine.opencode_research_model": { schema: z.string().regex(OC_MODEL), default: "opencode/big-pickle", safety: true, label: "OpenCode model for research" },
+  "engine.opencode_build_model": { schema: z.string().regex(OC_MODEL), default: "opencode/mimo-v2.6-flash-free", safety: true, label: "OpenCode model for drawing (must see pictures)" },
+  "engine.opencode_path": { schema: z.string().max(500), default: "", safety: true, label: "Where the OpenCode program is (empty: found by the app)" },
+  "engine.opencode_sees_pictures": { schema: z.record(z.string().regex(OC_MODEL), z.boolean()), default: {}, safety: true, label: "OpenCode models checked for seeing pictures" },
   "engine.limit_retry_s": { schema: posInt.min(60).max(86_400), default: 1800, safety: true, label: "Retry gap after the Claude usage limit when no reset time is given, seconds" },
   "engine.timeout_live_s": { schema: posInt.min(60).max(172_800), default: 43200, safety: true, label: "Live stage timeout, seconds (Doc 02 4.7: 12 h)" },
   "engine.lease_s": { schema: posInt.min(5).max(3600), default: 60, safety: true, label: "Stage lease, seconds (config.py:29)" },
@@ -88,10 +95,10 @@ export const SETTINGS = {
   // Reserved: unused until the owner reverses open question 4 (cheap text steps).
   "engine.cheap_text_run_budget_micro_usd": { schema: nonNegInt, default: 50_000, safety: true, label: "Cheap text run budget (micro-USD, reserved)" },
   // The rupee limit each new Mango film gets (list price). Safety: it bounds what one film may use.
-  "film.stop_inr": { schema: posInt.min(50).max(5000), default: 400, safety: true, label: "Rupee limit for each new film (list price)" },
+  "film.stop_inr": { schema: posInt.min(50).max(5000), default: 500, safety: true, label: "Rupee limit for each new film (list price)" },
   "breaker.threshold": { schema: nonNegInt.max(100), default: 3, safety: true, label: "Breaker threshold, 0 = off (config.py:46)" },
   "breaker.cooldown_s": { schema: nonNegInt.max(86_400), default: 900, safety: true, label: "Breaker cooldown, seconds (config.py:47)" },
-  "breaker.stages": { schema: z.array(z.string().min(1)), default: ["draft", "build", "voice"], safety: true, label: "Breaker stages (config.py:48)" },
+  "breaker.stages": { schema: z.array(z.string().min(1)), default: ["draft", "look", "render"], safety: true, label: "Breaker stages (config.py:48)" },
   "uploads.concurrent": { schema: posInt, default: 1, safety: true, label: "Concurrent uploads (Doc 02 4.7: one at a time)" },
   // QA (agent/config.py:33-35 and :57, agent/qa.py).
   "qa.width": { schema: posInt, default: 1080, safety: true, label: "QA short width" },
@@ -146,24 +153,18 @@ export const SAFETY_KEYS = (Object.keys(SETTINGS) as SettingKey[]).filter((k) =>
 
 // Default spend caps in micro-USD (Doc 02 4.5). Scope names are free-form strings in `budgets.scope`.
 export const BUDGET_DEFAULTS: Record<string, number> = {
-  "video:tsx": 5_000_000,
-  "video:collage": 5_000_000,
   "video:mango": 5_000_000,
   "video:long": 8_000_000,
   day: 15_000_000,
   month: 100_000_000,
-  draft_run: 3_000_000,
 };
 
 /** Plain words for each template on the Budgets page. Same keys as BUDGET_DEFAULTS. */
 export const BUDGET_LABELS: Record<string, { title: string; note: string }> = {
-  "video:tsx": { title: "Code-scene video", note: "The most one code-scene video may spend." },
-  "video:collage": { title: "Collage video", note: "The most one collage video may spend." },
   "video:mango": { title: "Mango film", note: "The most the app's own steps may spend on one Mango film (its paid voice)." },
   "video:long": { title: "Long video", note: "The most one long-form video may spend." },
   day: { title: "Per day", note: "The most the whole studio may spend in one UTC day." },
   month: { title: "Per month", note: "The most the whole studio may spend in one UTC month." },
-  draft_run: { title: "Per draft run", note: "The most one draft run may spend." },
 };
 
 export function isSettingKey(key: string): key is SettingKey {

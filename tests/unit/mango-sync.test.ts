@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { syncFilm } from "@/server/mango/sync";
+import { ANYTHING_SYNC, syncFilm } from "@/server/mango/sync";
 
 // SECURITY CONTROL: the only way a file the AI wrote reaches the folder the renderers read.
 let root: string;
@@ -62,7 +62,7 @@ describe("syncFilm", () => {
     expect(readFileSync(path.join(film, "a.js"), "utf8")).toBe("old");
   });
 
-  it.each([["run.sh", /type/], [".env", /name/], ["voice/mine.wav", /made by the app/], ["fonts/x.woff2", /made by the app/], ["events.json", /made by the app/], ["video.mp4", /made by the app/], ["out/final.mp4", /made by the app/], ["world3d/x.js", /made by the app/], ["World3d/kit/page.js", /made by the app/], ["a b.js", /name/]])("refuses %s", async (rel, why) => {
+  it.each([["run.sh", /type/], [".env", /name/], ["voice/mine.wav", /made by the app/], ["fonts/x.woff2", /made by the app/], ["events.json", /made by the app/], ["warp.json", /made by the app/], ["Warp.json", /made by the app/], ["video.mp4", /made by the app/], ["out/final.mp4", /made by the app/], ["world3d/x.js", /made by the app/], ["World3d/kit/page.js", /made by the app/], ["a b.js", /name/]])("refuses %s", async (rel, why) => {
     put(rel);
     await expect(syncFilm(work, film)).rejects.toThrow(why);
   });
@@ -90,5 +90,28 @@ describe("syncFilm", () => {
     expect(readFileSync(path.join(root, "target.txt"), "utf8")).toBe("keep");
     expect(lstatSync(path.join(film, "a.js")).isFile()).toBe(true);
     expect(readdirSync(film).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+  });
+});
+
+describe("syncFilm for a free-form 3D film", () => {
+  it("still refuses a model file for every other look", async () => {
+    put("assets/car.glb");
+    await expect(syncFilm(work, film)).rejects.toThrow(/file type/);
+  });
+
+  it("copies model files with its own options, and refuses what the app makes there", async () => {
+    put("assets/car.glb");
+    await syncFilm(work, film, ANYTHING_SYNC);
+    expect(existsSync(path.join(film, "assets", "car.glb"))).toBe(true);
+    for (const rel of ["app/captions.js", "words.json"]) {
+      put(rel);
+      await expect(syncFilm(work, film, ANYTHING_SYNC)).rejects.toThrow(/made by the app/);
+      rmSync(path.join(work, "film", rel.split("/")[0]!), { recursive: true });
+    }
+  });
+
+  it("refuses a file over its size limit by name", async () => {
+    put("assets/big.bin", "12345");
+    await expect(syncFilm(work, film, { ...ANYTHING_SYNC, maxFileBytes: 4 })).rejects.toThrow(/assets\/big\.bin is too big/);
   });
 });

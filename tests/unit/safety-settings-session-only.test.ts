@@ -92,6 +92,7 @@ describe("no code path in src writes a safety setting as anything but a session"
     // file -> the only names it may import. llm-models reads network.local_services (getSetting) and uses the Actor type.
     expect(SETTINGS_IMPORT_ALLOW).toEqual({
       "src/server/db/engine-config.ts": ["getStoredSettings"],
+      "src/server/db/posting-times.ts": ["getSetting", "setSessionSettings"],
       "src/server/db/llm-models.ts": ["getSetting", "Actor"],
       "src/server/db/claude-code.ts": ["getSetting", "setSessionSettings", "Actor"],
       "src/server/db/system-settings.ts": ["getSetting", "getStoredSettings", "setSessionSettings"],

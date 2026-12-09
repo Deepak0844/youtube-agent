@@ -62,10 +62,9 @@ for (const scheme of ["light", "dark"] as const) {
       if (process.env.OBJECT_PICTURE) copyFileSync(process.env.OBJECT_PICTURE, picture);
       put(made.videoId, "object-crane.json", JSON.stringify(FACTS));
 
-      await page.goto(`/videos/${made.videoId}`);
+      // the finished film and its new objects are the Video step
+      await page.goto(`/videos/${made.videoId}?tab=video`);
       await page.waitForLoadState("networkidle");
-      // on a narrow screen the picture side is behind a switch
-      if ((page.viewportSize()?.width ?? 1440) < 1024) await page.getByRole("group", { name: "Show" }).getByRole("button", { name: /Pictures|Video/ }).click();
       const box = page.getByTestId("new-objects");
       await expect.poll(() => box.getByRole("img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
       await look(page, `objects-keep-${scheme}`);

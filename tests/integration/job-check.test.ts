@@ -14,9 +14,9 @@ import { reconcile } from "@/server/db/reconciler";
 import { getBudget } from "@/server/db/spend";
 import { runStage } from "@/server/db/stage-runner-adapter";
 import { getStage } from "@/server/db/stages";
-import { createVideoRow } from "@/server/db/videos";
 import type { JobChecker, JobOutcome, MediaArtifact } from "@/server/providers/media-types";
 import { withTestDb, type TestDb } from "../support/db";
+import { filmVideo } from "../support/film-video";
 
 let db: TestDb;
 beforeAll(async () => { db = await withTestDb(); });
@@ -32,7 +32,7 @@ beforeEach(async () => {
 
 const SESSION_ID = "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e91";
 const SESSION = { kind: "session", sessionId: SESSION_ID } as const;
-const input = { format: "short", kind: "collage", language: "en", topic: "Why the sky is blue" } as const;
+const input = { format: "short", kind: "mango", language: "en", topic: "Why the sky is blue" } as const;
 const RESERVE = 3000;
 const JOB_ID = "req-1234abcd";
 const ART: MediaArtifact = { path: "/x/generated-media/ab/abc.png", bytes: 67, sha256: "abc", provenance: { provider: "fal_image", model: "m", params: {}, priceMicroUsd: RESERVE, quoted: true } };
@@ -58,7 +58,7 @@ function fakeFal(script: Array<JobOutcome | Error>) {
 
 /** A real stage whose fal job was submitted (id stored) and then the worker died: parked by the reconciler. */
 async function park(jobState: "submitted" | "unknown" | "submitting" = "submitted") {
-  const v = await createVideoRow(db.pool, input);
+  const v = await filmVideo(db.pool, input);
   await advanceVideo(db.pool, q, v.id);
   const d = (await db.pool.query<{ id: string }>("select id from stage_runs where video_id = $1 and name = 'draft'", [v.id])).rows[0]!;
   const row = (await getStage(db.pool, d.id))!;

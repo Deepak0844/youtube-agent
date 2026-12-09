@@ -90,8 +90,18 @@ const DEFINITE_REFUSALS = new Set([4, 17, 32, 100, 613, 9007, 2207027]);
 async function waitReady(deps: PostDeps, acct: AcctRef, p: PostRow, attemptId: string, containerId: string): Promise<string | null> {
   const until = deps.now().getTime() + READY_WAIT_MAX_MS;
   let last = deps.now().getTime();
+  let misses = 0;
   for (;;) {
-    const s = await deps.client.containerStatus(acct, containerId);
+    // A status check only reads: one dropped connection must not end a post whose video Instagram already has.
+    const s = await deps.client.containerStatus(acct, containerId).catch((e: unknown) => {
+      if (e instanceof InstagramApiError && (e.isAuth || e.code !== null) || ++misses > 6) throw e;
+      return null;
+    });
+    if (!s) {
+      await wait(deps.pollMs ?? 10_000);
+      continue;
+    }
+    misses = 0;
     // A long gap between checks means the computer slept: never publish hours late.
     const t = deps.now().getTime();
     if (t - last > MISSED_AFTER_MS) return SLEPT;
@@ -105,24 +115,37 @@ async function waitReady(deps: PostDeps, acct: AcctRef, p: PostRow, attemptId: s
   }
 }
 
-async function publishAndFinish(deps: PostDeps, acct: AcctRef, p: PostRow, attemptId: string, containerId: string, note: string | null) {
-  const ready = await waitReady(deps, acct, p, attemptId, containerId);
+async function publishAndFinish(deps: PostDeps, acct: AcctRef, p: PostRow, attemptId: string, containerId: string, note: string | null, waited?: string | null) {
+  // `waited`: the caller already waited for this container. Waiting again would restart the sleep check.
+  const ready = waited !== undefined ? waited : await waitReady(deps, acct, p, attemptId, containerId);
   if (ready === "already_published") return finish(deps, p, attemptId, "check_instagram", `Could not confirm the post. Check @${p.username} on Instagram before posting again.`);
   if (ready) return finish(deps, p, attemptId, "failed", ready);
   const marked = await touch(deps, p.id, attemptId, ", publish_sent_at = now()");
   if (!marked.rowCount) return; // no longer ours
-  let mediaId: string;
-  try {
-    mediaId = (await deps.client.publish(acct, containerId)).mediaId;
-  } catch (e) {
-    // The request may have reached Instagram. Never retry. Only a definite refusal counts as failed; the rest the owner checks.
-    if (e instanceof InstagramApiError && e.code !== null && DEFINITE_REFUSALS.has(e.code)) return finish(deps, p, attemptId, "failed", e.message);
-    return finish(deps, p, attemptId, "check_instagram", `Could not confirm the post. Check @${p.username} on Instagram before posting again.`);
+  let mediaId: string | undefined;
+  for (let tries = 1; mediaId === undefined; tries++) {
+    try {
+      mediaId = (await deps.client.publish(acct, containerId)).mediaId;
+    } catch (e) {
+      // Only a definite refusal counts as failed. Otherwise ask Instagram: a container is published at most once, so while it
+      // still says FINISHED nothing went out and publishing it again cannot make a second post.
+      const why = e instanceof Error ? e.message.slice(0, 200) : "unknown error";
+      if (e instanceof InstagramApiError && e.code !== null && DEFINITE_REFUSALS.has(e.code)) return finish(deps, p, attemptId, "failed", e.message);
+      await wait(deps.pollMs ?? 10_000);
+      const s = await deps.client.containerStatus(acct, containerId).catch(() => null);
+      if (tries >= 3 || s?.status !== "FINISHED")
+        return finish(deps, p, attemptId, "check_instagram", `Could not confirm the post (${why}). Check @${p.username} on Instagram before posting again.`);
+    }
   }
   // Published. From here nothing may end as "failed": that would invite a second public post.
   try {
     await touch(deps, p.id, attemptId, ", media_id = $3", [mediaId]);
-    const link = await deps.client.permalink(acct, mediaId).catch(() => "");
+    // Right after publishing Instagram often has no link yet (or the call drops): ask a few times before giving up.
+    let link = "";
+    for (let i = 0; i < 5 && !link; i++) {
+      if (i > 0) await wait(deps.pollMs ?? 10_000);
+      link = await deps.client.permalink(acct, mediaId).catch(() => "");
+    }
     await touch(deps, p.id, attemptId, ", permalink = $3", [link || null]);
     await deps.pool.query(
       "update instagram_posts set state = 'cancelled', reason = 'Already posted to Instagram', updated_at = now() where video_id = $1 and account_id = $2 and id <> $3 and state in ('missed','blocked')",
@@ -144,7 +167,8 @@ async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<vo
     if ((await deps.client.publishLimitLeft(acct)) < 1) return await finish(deps, p, attemptId, "failed", "Instagram's daily post limit is reached. Try again tomorrow.");
 
     const coverAbs = p.cover_path ? insideRoot(deps.root, p.cover_path) : null;
-    const files = [...(p.way === "instagram" ? [{ path: file.path, contentType: "video/mp4" }] : []), ...(coverAbs ? [{ path: coverAbs, contentType: "image/jpeg" }] : [])];
+    // The video always goes by public link: Instagram cuts a direct upload off after about 35 s, which a 70 MB file over a home connection misses.
+    const files = [{ path: file.path, contentType: "video/mp4" }, ...(coverAbs ? [{ path: coverAbs, contentType: "image/jpeg" }] : [])];
     let note: string | null = null;
     if (files.length > 0) {
       try {
@@ -154,16 +178,37 @@ async function runOne(deps: PostDeps, p: PostRow, attemptId: string): Promise<vo
         note = "Posted without the custom cover";
       }
     }
-    const videoUrl = p.way === "instagram" ? link!.urls[0]! : null;
-    const coverUrl = coverAbs && link ? link.urls[link.urls.length - 1] : undefined;
+    const videoUrl = link ? link.urls[0]! : null;
+    const coverUrl = coverAbs && link ? link.urls[1] : undefined;
     const reel = { caption: p.caption, ...(coverUrl ? { coverUrl } : { thumbOffsetMs: 0 }) };
-    const c = await deps.client.createContainer(acct, videoUrl ? { ...reel, videoUrl } : { ...reel, upload: "resumable" });
-    await touch(deps, p.id, attemptId, ", container_id = $3", [c.containerId]);
-    if (p.way === "facebook") {
-      if (!c.uploadUri) return await finish(deps, p, attemptId, "failed", "Instagram did not give an upload address. Nothing was posted.");
-      await deps.client.uploadFile(acct, c.uploadUri, await file.open(), file.bytes, AbortSignal.timeout(READY_WAIT_MAX_MS * 3));
+    const make = (r: typeof reel) => deps.client.createContainer(acct, videoUrl ? { ...r, videoUrl } : { ...r, upload: "resumable" });
+    // Instagram's download of a 70 MB video from this computer sometimes fails ("Media upload has failed"): a fresh container is the fix it advises.
+    let cover = coverUrl;
+    for (let attempt = 1; ; attempt++) {
+      let c: Awaited<ReturnType<typeof make>>;
+      try {
+        c = await make(cover ? reel : { caption: p.caption, thumbOffsetMs: 0 });
+      } catch (e) {
+        // Instagram could not download the cover from the temporary link: post with its own frame instead of failing.
+        // A dropped connection while creating: a stray unpublished container is harmless, so make a fresh one.
+        if (e instanceof InstagramApiError && e.isNetwork && attempt < 3) {
+          await wait(deps.pollMs ?? 10_000);
+          continue;
+        }
+        if (!(cover && e instanceof InstagramApiError && e.isMediaFetch)) throw e;
+        cover = undefined;
+        note = "Posted without the custom cover (Instagram could not download it)";
+        continue;
+      }
+      await touch(deps, p.id, attemptId, ", container_id = $3", [c.containerId]);
+      if (!videoUrl) {
+        if (!c.uploadUri) return await finish(deps, p, attemptId, "failed", "Instagram did not give an upload address. Nothing was posted.");
+        await deps.client.uploadFile(acct, c.uploadUri, await file.open(), file.bytes, AbortSignal.timeout(READY_WAIT_MAX_MS * 3));
+      }
+      const ready = await waitReady(deps, acct, p, attemptId, c.containerId);
+      if (videoUrl && attempt < 3 && ready?.includes("Media upload has failed")) continue;
+      return await publishAndFinish(deps, acct, p, attemptId, c.containerId, note, ready);
     }
-    await publishAndFinish(deps, acct, p, attemptId, c.containerId, note);
   } catch (e) {
     await failFromError(deps, p, attemptId, e);
   } finally {
@@ -219,7 +264,7 @@ export async function runDuePosts(deps: PostDeps, opts: { detach?: (post: Promis
     if (!d.run) continue; // missed and blocked are marked by markMissedAndBlocked
     const claim = await claimPost(deps.pool, p.id);
     if (!claim) continue;
-    await start(owned(deps, p.id, claim.attemptId, () => runOne(deps, { ...p, attempt_id: claim.attemptId }, claim.attemptId)));
+    await start(owned(deps, p.id, claim.attemptId, () => runOne(deps, { ...p, attempt_id: claim.attemptId, caption: claim.caption }, claim.attemptId)));
   }
 }
 
@@ -256,8 +301,11 @@ export async function refreshLogins(pool: pg.Pool, ring: Keyring | (() => Keyrin
       fresh = null;
     }
     if (fresh) {
-      await putSecret(pool, ringNow, a.token_secret_name, fresh.token, { hint: false });
-      await pool.query("update instagram_accounts set token_expires_at = $2, updated_at = now() where id = $1", [a.id, new Date(now.getTime() + fresh.secs * 1000)]);
+      // One account's save failing must not skip the rest until the next hour.
+      try {
+        await putSecret(pool, ringNow, a.token_secret_name, fresh.token, { hint: false });
+        await pool.query("update instagram_accounts set token_expires_at = $2, updated_at = now() where id = $1", [a.id, new Date(now.getTime() + fresh.secs * 1000)]);
+      } catch { /* tried again at the next hourly refresh */ }
       continue;
     }
     // A blip or an outage: try again next hour, while the login still works.

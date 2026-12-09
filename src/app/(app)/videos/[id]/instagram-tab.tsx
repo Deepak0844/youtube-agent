@@ -4,10 +4,12 @@ import { instagramFull } from "@/server/core/seo";
 import { listAccounts } from "@/server/db/instagram-accounts";
 import { listPostsForVideo, REEL_COVER_PATH } from "@/server/db/instagram-posts";
 import { storageRoot } from "@/server/storage/paths";
+import { loadPostingTimes } from "@/server/db/posting-times";
 import { getPool } from "@/server/db/pool";
 import { loadSeoTab } from "@/server/db/seo";
 import type { VideoPage } from "@/server/db/video-page";
 import { InstagramPostPanel } from "./instagram-post-panel";
+import { InstagramTextForm } from "./instagram-text-form";
 import { ReelCover } from "./reel-cover";
 import { CopyField, WriteTitlesForm } from "./titles-forms";
 
@@ -17,14 +19,14 @@ const H = ({ children }: { children: React.ReactNode }) => <h3 className="m-0 te
 // text is written together with the YouTube text (one model call). No YouTube text is shown here.
 export async function InstagramTabPanel({ p }: { p: VideoPage }) {
   const pool = getPool();
-  const [t, accounts, posts] = await Promise.all([loadSeoTab(pool, p.head.id), listAccounts(pool), listPostsForVideo(pool, p.head.id)]);
+  const [t, accounts, posts, times] = await Promise.all([loadSeoTab(pool, p.head.id), listAccounts(pool), listPostsForVideo(pool, p.head.id), loadPostingTimes(pool)]);
   const ig = t.body?.instagram;
   const lang = p.head.language;
   const hasCover = existsSync(path.join(storageRoot(), REEL_COVER_PATH(p.head.id)));
   return (
     <>
       <H>Post to Instagram</H>
-      <InstagramPostPanel videoId={p.head.id} accounts={accounts} posts={posts} hasVideo={!!p.videoSrc} hasText={!!ig} hasCover={hasCover} />
+      <InstagramPostPanel videoId={p.head.id} accounts={accounts} posts={posts} hasVideo={!!p.videoSrc} hasText={!!ig} hasCover={hasCover} times={times} />
       <p className="m-0 text-small text-muted">Or post it yourself: download the video and copy the text.</p>
       {p.videoSrc
         ? <a href={p.videoSrc} download={`reel-${p.head.id}.mp4`} className="inline-flex min-h-11 w-fit items-center text-body underline sm:min-h-9">Download video</a>
@@ -46,6 +48,8 @@ export async function InstagramTabPanel({ p }: { p: VideoPage }) {
           <H>Caption</H>
           <p data-testid="instagram-caption" lang={lang} className="m-0 max-w-[68ch] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{instagramFull(ig)}</p>
           <div><CopyField value={instagramFull(ig)} label="Copy Instagram caption" text="Copy all" /></div>
+          {/* keyed by the text, so a Regenerate refills the boxes */}
+          <InstagramTextForm key={instagramFull(ig)} videoId={p.head.id} title={ig.title} caption={ig.caption} hashtags={ig.hashtags.join(" ")} lang={lang} />
 
           {ig.altText ? (
             <>

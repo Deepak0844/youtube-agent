@@ -74,6 +74,8 @@ describe("a film, from the form to the video approval", () => {
 
   it("stops at the rupee limit, and after Allow more finishes in the same session", async () => {
     const w = await world([PLAN, { then: "spend" }, BUILD]);
+    // the stand-in's spend is just over ₹400
+    await db.pool.query("update films set limit_inr = 400 where video_id = $1", [w.videoId]);
     await w.work();
     await w.decide("script");
     await expect(w.work()).rejects.toThrow(/over its ₹400 limit/);
