@@ -21,7 +21,7 @@ function tex(file, rep = [1, 1], colour = true) {
 }
 
 /** The page's renderer, scene lit by the real sky, a sun, and a camera. bg is a colour or "sky". */
-export async function stage({ bg = "#cfd6dd", floor = null, cam, look = [0, 0, 0], fov = 30, exposure = 0.95, envIntensity = 0.9, sunI = 2.6, rot = 2.6 } = {}) {
+export async function stage({ bg = "sky", floor = null, cam, look = [0, 0, 0], fov = 30, exposure = 0.95, envIntensity = 0.9, sunI = 2.6, rot = 2.6 } = {}) {
   if (!cam) throw new Error("stage needs cam: [x, y, z]");
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(1080, 1920);
