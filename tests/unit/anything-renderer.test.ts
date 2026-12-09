@@ -57,6 +57,7 @@ describe("anythingRenderer", () => {
     put("app/real.js", "stale");
     await draw("events");
     expect(readFileSync(path.join(film, "app", "real.js"), "utf8")).toContain("export async function stage");
+    expect(readFileSync(path.join(film, "app", "sets.js"), "utf8")).toContain("export function room");
     for (const f of ["sky.hdr", "metal_d.jpg", "wood_n.jpg", "concrete_d.jpg"]) expect(existsSync(path.join(film, "app", "kit", "assets", f)), f).toBe(true);
   });
 

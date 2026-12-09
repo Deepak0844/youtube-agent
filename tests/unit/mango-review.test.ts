@@ -62,6 +62,11 @@ describe("kitBypass", () => {
     expect(kitBypass([kit(8) + '\nawait stage({ bg: "sky", cam: [0, 3, 20] });'])).toBeNull();
     expect(kitBypass([kit(8) + '\nawait stage({ cam: [0, 3, 20] });'])).toBeNull();
   });
+  it("lets a coloured backdrop through when a ready-made set is called", () => {
+    const page = kit(8) + '\nawait stage({ bg: "#cfe2f3", cam: [0, 3, 20] });\nroom(scene, { palette: palettes.warm });';
+    expect(kitBypass([page])).toBeNull();
+    expect(kitBypass([kit(8) + '\nawait stage({ bg: "#cfe2f3", cam: [0, 3, 20] });\nstudio(scene);'])).toBeNull();
+  });
   it("says both reasons in one finding", () => {
     const f = kitBypass([raw(14) + '\nawait stage({ bg: "#c9cdd3", cam: [3, 0, 12] });']);
     expect(f!.wrong).toMatch(/14 materials by hand/);

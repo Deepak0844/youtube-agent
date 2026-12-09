@@ -39,9 +39,9 @@ export function kitBypass(sources: string[]): Finding | null {
   const raw = text.match(RAW_MATERIAL)?.length ?? 0;
   const kit = text.match(KIT_MATERIAL)?.length ?? 0;
   const handMade = raw >= 6 && raw > kit * 2;
-  // A flat colour behind the film with no floor is an empty void; the real sky (the default) or a floor are not.
+  // A flat colour behind the film with no floor is an empty void; the real sky (the default), a floor or a ready-made set are not.
   const options = /\bstage\(\s*\{([^}]*)\}/.exec(text)?.[1] ?? "";
-  const flat = /\bbg\s*:\s*["']#[0-9a-fA-F]{3,8}["']/.test(options) && !/\bfloor\s*:/.test(options);
+  const flat = /\bbg\s*:\s*["']#[0-9a-fA-F]{3,8}["']/.test(options) && !/\bfloor\s*:/.test(options) && !/\b(room|studio|outdoor)\(\s*scene/.test(text);
   if (!handMade && !flat) return null;
   return {
     line: "kit",

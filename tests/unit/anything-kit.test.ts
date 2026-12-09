@@ -80,4 +80,27 @@ describe("the guide and kit after the airplane test", () => {
     // tex() never starts its own load: it only clones what stage() already loaded
     expect(r).not.toMatch(/loader\.load\(/);
   });
+
+  describe("ready-made sets", () => {
+    const page = () => readFileSync(path.resolve("engine-kit/anything-3d/starter/index.html"), "utf8");
+    const guide = () => readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+    const sets = () => readFileSync(path.join(KIT, "sets.js"), "utf8");
+    it("exports_studio_room_outdoor_palettes_and_widen", () => {
+      for (const n of ["studio", "room", "outdoor", "palettes", "widen"]) expect(sets()).toMatch(new RegExp(`export (const|function) ${n}\\b`));
+      for (const n of ["warm", "cool", "fresh"]) expect(sets()).toContain(n + ":");
+    });
+    it("sets_use_the_kit_not_their_own_texture_loader", () => {
+      expect(sets()).toContain('from "./real.js"');
+      expect(sets()).not.toMatch(/TextureLoader/);
+      expect(sets()).toMatch(/mat\.wood|mat\.stone/);
+    });
+    it("the_guide_tells_the_film_ai_to_start_from_a_set", () => {
+      const g = guide();
+      expect(g).toContain("./app/sets.js");
+      expect(g).toMatch(/studio\(|room\(|outdoor\(/);
+    });
+    it("the_starter_page_stands_its_subject_on_a_set", () => {
+      expect(page()).toContain("./app/sets.js");
+    });
+  });
 });

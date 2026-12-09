@@ -29,6 +29,7 @@ async function lay(filmDir: string): Promise<void> {
   await rm(app, { recursive: true, force: true }); // a link in the way is removed, never written through
   await cp(path.join(STARTER, "captions.js"), path.join(app, "captions.js"));
   await cp(path.join(KIT, "real.js"), path.join(app, "real.js"));
+  await cp(path.join(KIT, "sets.js"), path.join(app, "sets.js"));
   await cp(path.join(KIT, "assets"), path.join(app, "kit", "assets"), { recursive: true });
   await cp(path.join(LIBRARY, "models"), path.join(app, "models"), { recursive: true });
   await cp(path.join(LIBRARY, "catalog.json"), path.join(app, "catalog.json"));
