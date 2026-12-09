@@ -18,8 +18,10 @@ node "$REPO/engine-kit/mango/node_modules/playwright-core/cli.js" install chromi
 
 echo "→ service"
 mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+rm -f "$HOME/Library/LaunchAgents/com.ytstudio.render.plist"
 sed -e "s|@NODE@|$(command -v node)|g" -e "s|@REPO@|$REPO|g" -e "s|@PATH@|$(dirname "$(command -v ffmpeg)"):$(dirname "$(command -v node)"):/usr/bin:/bin|g" -e "s|@LOG@|$HOME/Library/Logs/aistudio-render.log|g" "$REPO/helper/mac/com.aistudio.render.plist" > "$PLIST"
 launchctl bootout "gui/$(id -u)/com.aistudio.render" 2>/dev/null || true
+launchctl bootout "gui/$(id -u)/com.ytstudio.render" 2>/dev/null || true
 # bootout returns before launchd has let the old service go, and a start in that gap fails (error 5): try again for a while.
 tries=0
 until launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null; do

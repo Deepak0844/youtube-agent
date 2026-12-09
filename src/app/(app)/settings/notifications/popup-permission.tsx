@@ -6,7 +6,7 @@ import { Button } from "@/ui/primitives/button";
 const read = () => ("Notification" in window ? Notification.permission : "unsupported");
 const none = () => () => {};
 const TEXT: Record<string, string> = {
-  granted: "Popups are allowed in this browser. Keep a AI Studio tab open to get them.",
+  granted: "Popups are allowed in this browser. Keep an AI Studio tab open to get them.",
   denied: "This browser has blocked popups for AI Studio. Allow them from the icon next to the address, then reload.",
   default: "This browser has not been asked yet.",
   unsupported: "This browser cannot show popups.",
