@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { activityText, agoLabel, attentionKind, attentionText, mergeActivity, sortAttention, spendSentence, stageLabel } from "@/server/core/home-view";
+import { loadHomeSeries } from "@/server/db/home-data";
+import { roundTicks } from "@/ui/charts/studio-charts";
 
 const d = (s: string) => new Date(s);
 const usd = (m: number) => `$${(m / 1e6).toFixed(2)}`;
@@ -54,5 +56,27 @@ describe("home view words", () => {
   it("spend sentence handles no limit", () => {
     expect(spendSentence({ spentMicroUsd: 4_200_000, capMicroUsd: 15_000_000 }, usd)).toBe("$4.20 of $15.00");
     expect(spendSentence({ spentMicroUsd: 0, capMicroUsd: null }, usd)).toBe("$0.00, no limit");
+  });
+});
+
+describe("studio chart ticks and home series", () => {
+  it("roundTicks starts at 0 and handles non-finite input without hanging", () => {
+    expect(roundTicks(0)).toEqual([0, 1, 2, 3, 4]);
+    expect(roundTicks(NaN)).toEqual([0, 1, 2, 3, 4]);
+    expect(roundTicks(18, 4)).toEqual([0, 5, 10, 15, 20]);
+    expect(roundTicks(0.9, 4)).toEqual([0, 0.25, 0.5, 0.75, 1]);
+  });
+
+  it("loadHomeSeries clamps windowDays and formats micro-USD spend", async () => {
+    let seenParam = 0;
+    const db = {
+      query: async (_sql: string, params?: unknown[]) => {
+        seenParam = Number(params?.[0]);
+        return { rows: [{ day: "2026-12-09", label: "Dec 9", videos: "3", spend: "1250000" }] };
+      },
+    } as unknown as Parameters<typeof loadHomeSeries>[0];
+    const out = await loadHomeSeries(db, -5);
+    expect(seenParam).toBe(1);
+    expect(out).toEqual([{ day: "2026-12-09", label: "Dec 9", videos: 3, spendUsd: 1.25 }]);
   });
 });

@@ -142,3 +142,37 @@ export async function loadKpis(db: pg.Pool): Promise<HomeKpis> {
     month: { spentMicroUsd: b.month.spentMicroUsd, capMicroUsd: cap("month") },
   };
 }
+
+export interface HomeDayPoint {
+  day: string;
+  label: string;
+  videos: number;
+  spendUsd: number;
+}
+
+/** Daily created videos and completed spend for the last 14 UTC days (oldest first, zero-filled). */
+export async function loadHomeSeries(db: Pick<pg.Pool, "query">, days = 14): Promise<HomeDayPoint[]> {
+  const windowDays = Number.isFinite(days) ? Math.max(1, Math.min(90, Math.trunc(days))) : 14;
+  const { rows } = await db.query<{ day: string; label: string; videos: string; spend: string }>(
+    `with d as (
+       select generate_series(
+         (now() at time zone 'utc')::date - ($1::int - 1),
+         (now() at time zone 'utc')::date,
+         interval '1 day'
+       )::date as day
+     )
+     select d.day::text as day,
+            to_char(d.day, 'Mon FMDD') as label,
+            coalesce((select count(*) from videos v where (v.created_at at time zone 'utc')::date = d.day), 0)::text as videos,
+            coalesce((select sum(si.actual_micro_usd) from spend_intents si where si.status = 'done' and (si.updated_at at time zone 'utc')::date = d.day), 0)::text as spend
+       from d
+      order by d.day`,
+    [windowDays],
+  );
+  return rows.map((r) => ({
+    day: r.day,
+    label: r.label,
+    videos: Number(r.videos) || 0,
+    spendUsd: Number(((Number(r.spend) || 0) / 1_000_000).toFixed(2)),
+  }));
+}
