@@ -11,8 +11,17 @@ export { V };
 
 /** A texture from the kit. Colour maps are sRGB; normal maps are never, or they render dark. */
 const loader = new THREE.TextureLoader();
+const FILES = ["metal_d.jpg", "metal_n.jpg", "wood_d.jpg", "wood_n.jpg", "concrete_d.jpg", "concrete_n.jpg"];
+const cache = new Map();
+// Loaded while the module imports (top-level await), so mat.* works even in stage({ floor: mat.wood() }) arguments.
+await Promise.all(FILES.map(async (f) => {
+  try { cache.set(f, await loader.loadAsync(ASSETS + f)); } catch { throw new Error("kit asset missing: " + f); }
+}));
 function tex(file, rep = [1, 1], colour = true) {
-  const t = loader.load(ASSETS + file, undefined, undefined, () => { throw new Error("kit asset missing: " + file); });
+  const base = cache.get(file);
+  if (!base) throw new Error("kit textures are not loaded: import real.js before calling mat.*");
+  const t = base.clone();
+  t.needsUpdate = true;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(rep[0], rep[1]);
   t.anisotropy = 8;

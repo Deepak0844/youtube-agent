@@ -72,4 +72,12 @@ describe("the guide and kit after the airplane test", () => {
     expect(g).toContain("Every shot has a real setting");
     expect(g).toContain("Vary the camera");
   });
+  it("textures_are_loaded_before_stage_returns_so_a_still_never_catches_them_empty", () => {
+    const r = real();
+    expect(r).toMatch(/loadAsync\(ASSETS \+ f\)/);
+    expect(r).toMatch(/await Promise\.all/);
+    expect(r).toContain("kit textures are not loaded");
+    // tex() never starts its own load: it only clones what stage() already loaded
+    expect(r).not.toMatch(/loader\.load\(/);
+  });
 });
