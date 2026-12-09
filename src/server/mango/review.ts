@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { FilmStyle } from "@/server/core/film-form";
 
 // The director check: a fresh AI that never saw the plan or the code looks at two pictures of every spoken line and says
 // what a first-time viewer cannot see. Pure helpers only; steps.ts runs it.
@@ -36,13 +37,16 @@ export function lookTimes(picked: number[], lines: Array<{ t: number }>): number
   return [...new Set([...ends, ...own])].sort((a, b) => a - b);
 }
 
-export const reviewPrompt = (topic: string): string => `Read ref/review/lines.txt and every picture ref/review/sheet-*.jpg. Write no file.
+/** What a real-look film is held to as well: a picture breaking any of these is a fault, as if the thing were not shown. */
+const REAL_LOOK_CHECK = "This film must look real, never like a toy. Also call it a fault when a line's pictures show: something that takes more than one second to read; a plain flat-colour box or sphere where a real material belongs; a one-colour blob or a close cartoon face for a person; no single bright standout; a dark block or large shape in the bottom fifth, where the captions go; a tilted or cluttered picture; or an animal, plant or organ built from spheres.";
+
+export const reviewPrompt = (topic: string, style?: FilmStyle): string => `Read ref/review/lines.txt and every picture ref/review/sheet-*.jpg. Write no file.
 You are seeing a short explainer for the first time, on a phone. Topic: ${topic}
 Each spoken line has two pictures side by side: its middle and near its end. A fault counts only if neither picture shows the thing. Pictures run left to right, top to bottom, in the order of lines.txt.
 For each line: is the thing being spoken about visible? Would you understand it? Does anything in the picture contradict the story?
 Also: is the problem shown, and does the ending show it solved?
 Look at the widest pictures. Could people already solve the problem without the thing being explained? If so, say what in the picture lets them.
-Report only clear faults, never taste.
+Report only clear faults, never taste.${style === "anything-3d" ? `\n${REAL_LOOK_CHECK}` : ""}
 Answer with JSON only: [{"line":"n03","wrong":"...","show":"..."}], or [] if none.`;
 
 export const redrawPrompt = (f: Finding[]): string => `A viewer who has not seen your plan looked at two pictures of every line and could not see these:

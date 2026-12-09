@@ -288,10 +288,10 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       return files;
     },
     async reviewSheet(durations, only) {
-      if (!cartoon) return false;
+      if (!cartoon && !open) return false;
       try {
       await restoreWork();
-      await syncFilm(workDir, filmDir);
+      await syncFilm(workDir, filmDir, sync);
       const starts = await lineStarts();
       const text = new Map((a.approvedLines ?? parseLines((await readWork("film/lines.json")) ?? "[]")).map((l) => [l.id, l.text]));
       const shown = lineTimes(starts, durations).filter((x) => !only || only.includes(x.id));

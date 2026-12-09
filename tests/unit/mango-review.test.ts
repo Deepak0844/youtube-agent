@@ -22,4 +22,13 @@ describe("director check helpers", () => {
   it("asks whether the problem could already be solved", () => {
     expect(reviewPrompt("a tunnel")).toMatch(/Topic: a tunnel[\s\S]*already solve the problem[\s\S]*JSON only/);
   });
+  it("adds the realism checklist for Anything in 3D only", () => {
+    const open = reviewPrompt("a kettle", "anything-3d");
+    expect(open).toMatch(/one second/);
+    expect(open).toMatch(/close cartoon face/);
+    expect(open).toMatch(/spheres/);
+    expect(open).toMatch(/JSON only/);
+    expect(reviewPrompt("a kettle")).toBe(reviewPrompt("a kettle", "cartoon-world"));
+    expect(reviewPrompt("a kettle")).not.toMatch(/spheres/);
+  });
 });

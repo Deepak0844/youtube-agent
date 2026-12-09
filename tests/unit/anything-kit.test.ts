@@ -15,7 +15,7 @@ describe("the real-look kit", () => {
     expect(real()).not.toMatch(/\bface\s*[:(]/i);
   });
   it("every_asset_it_names_is_bundled_and_licensed", () => {
-    const named = [...real().matchAll(/['"`]([\w-]+\.(?:hdr|jpg))['"`]/g)].map((m) => m[1]);
+    const named = [...real().matchAll(/['"`]([\w-]+\.(?:hdr|jpg))['"`]/g)].map((m) => m[1] as string);
     expect(named.length).toBeGreaterThan(5);
     const lic = readFileSync(path.join(KIT, "assets", "LICENSES.md"), "utf8");
     expect(lic).toContain("CC0");
