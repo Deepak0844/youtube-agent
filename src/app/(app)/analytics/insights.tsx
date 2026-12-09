@@ -50,32 +50,55 @@ export async function Insights() {
             <Stat label="Failures" value={String(r.failures)} />
           </dl>
           {r.beats.length > 0 ? (
-            <div className="flex flex-col gap-1">
+            <div className="flex min-w-0 flex-col gap-1">
               <h3 className="text-body font-semibold">Retention by beat</h3>
-              <table className="w-full max-w-xl text-body">
-                <thead><tr className="text-left text-small text-muted"><th className="py-1 pr-4 font-normal">Beat</th><th className="py-1 pr-4 font-normal">Audience lost</th><th className="py-1 font-normal">Shorts</th></tr></thead>
-                <tbody>
-                  {r.beats.map((b) => (
-                    <tr key={b.beat} data-testid="beat-row"><td className="py-1 pr-4 [overflow-wrap:anywhere]">{b.beat}</td><td className="py-1 pr-4">{(b.avgDrop * 100).toFixed(0)}%</td><td className="py-1">{b.shorts}</td></tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="min-w-0 overflow-x-auto">
+                <table className="w-full max-w-xl text-body">
+                  <thead>
+                    <tr className="border-b border-rule text-left text-small text-muted">
+                      <th className="py-1.5 pr-4 font-normal">Beat</th>
+                      <th className="py-1.5 pr-4 text-right font-normal">Audience lost</th>
+                      <th className="py-1.5 text-right font-normal">Shorts</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {r.beats.map((b) => (
+                      <tr key={b.beat} data-testid="beat-row" className="border-b border-rule last:border-0">
+                        <td className="py-1.5 pr-4 [overflow-wrap:anywhere]">{b.beat}</td>
+                        <td className="py-1.5 pr-4 text-right tabular-nums">{(b.avgDrop * 100).toFixed(0)}%</td>
+                        <td className="py-1.5 text-right tabular-nums">{b.shorts}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ) : null}
           {r.niches.length > 0 ? (
-            <div className="flex flex-col gap-1">
+            <div className="flex min-w-0 flex-col gap-1">
               <h3 className="text-body font-semibold">By niche</h3>
-              <table className="w-full max-w-xl text-body">
-                <thead><tr className="text-left text-small text-muted"><th className="py-1 pr-4 font-normal">Niche</th><th className="py-1 pr-4 font-normal">Shorts</th><th className="py-1 pr-4 font-normal">Views</th><th className="py-1 font-normal">Average % viewed</th></tr></thead>
-                <tbody>
-                  {r.niches.map((n) => (
-                    <tr key={n.niche} data-testid="niche-row">
-                      <td className="py-1 pr-4 [overflow-wrap:anywhere]">{n.niche}{n.lowConfidence ? <> <Pill tone="warning">low confidence</Pill></> : null}</td>
-                      <td className="py-1 pr-4">{n.shorts}</td><td className="py-1 pr-4">{new Intl.NumberFormat("en-IN").format(n.views)}</td><td className="py-1">{pct(n.avgViewPct)}</td>
+              <div className="min-w-0 overflow-x-auto">
+                <table className="w-full max-w-xl text-body">
+                  <thead>
+                    <tr className="border-b border-rule text-left text-small text-muted">
+                      <th className="py-1.5 pr-4 font-normal">Niche</th>
+                      <th className="py-1.5 pr-4 text-right font-normal">Shorts</th>
+                      <th className="py-1.5 pr-4 text-right font-normal">Views</th>
+                      <th className="py-1.5 text-right font-normal">Average % viewed</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {r.niches.map((n) => (
+                      <tr key={n.niche} data-testid="niche-row" className="border-b border-rule last:border-0">
+                        <td className="py-1.5 pr-4 [overflow-wrap:anywhere]">{n.niche}{n.lowConfidence ? <> <Pill tone="warning">low confidence</Pill></> : null}</td>
+                        <td className="py-1.5 pr-4 text-right tabular-nums">{n.shorts}</td>
+                        <td className="py-1.5 pr-4 text-right tabular-nums">{new Intl.NumberFormat("en-IN").format(n.views)}</td>
+                        <td className="py-1.5 text-right tabular-nums">{pct(n.avgViewPct)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ) : null}
           {review.notes.length > 0 ? (

@@ -10,6 +10,7 @@ import { loadEngineModel, loadEngineSwitch, loadFilmEngine, loadFilmStopInr, loa
 import { getSystemStatus, type SystemStatus } from "@/server/db/system-status";
 import { engineUsageSummary } from "@/server/db/engine-runs";
 import { Pill } from "@/ui/primitives/pill";
+import { Progress } from "@/ui/primitives/progress";
 import { EngineNumbersSection } from "./engine-numbers-section";
 import { RateForm } from "./rate-form";
 import { RunNowForms } from "./run-now";
@@ -82,11 +83,9 @@ async function Owned() {
         <FilmEngineForm {...await openCodeCard(db)} />
       </section>
       <section aria-labelledby="uploads-h" className="rounded-card border border-border bg-surface p-pad">
-        <h2 id="uploads-h" className="text-title font-semibold">Uploads to YouTube</h2>
-        <p className="mt-1 mb-5 max-w-[60ch] text-body text-muted">
-          The kill switch refuses every upload, now and when an approved one is about to start. Until the go-live cutover is done,
-          no channel marked Production receives an upload. Google may force uploads from an unaudited app to private, whatever is
-          chosen. Every change is written to the audit log.
+        <h2 id="uploads-h" className="text-title font-semibold">Uploads & cutover</h2>
+        <p className="mt-1 mb-4 text-body text-muted">
+          Kill switch blocks all uploads; Production channels stay gated until go-live cutover. Audited.
         </p>
         <div className="flex flex-col gap-6">
           <KillSwitchForm on={view.killSwitch} />
@@ -95,10 +94,8 @@ async function Owned() {
       </section>
       <section aria-labelledby="local-h" className="rounded-card border border-border bg-surface p-pad">
         <h2 id="local-h" className="text-title font-semibold">Local services</h2>
-        <p className="mt-1 mb-5 max-w-[60ch] text-body text-muted">
-          Programs on this machine or your network that you type addresses for, such as Ollama or LM Studio. An address that is
-          local is only reachable if it is listed here. The studio&apos;s own services (database, Redis, search, renderer, fetcher)
-          and cloud metadata addresses can never be listed. Changes are written to the audit log.
+        <p className="mt-1 mb-4 text-body text-muted">
+          Allowed LAN/localhost endpoints (e.g. Ollama, LM Studio). Audited.
         </p>
         {configProblem ? (
           <p role="note" className="mb-5 max-w-[60ch] rounded-card bg-pill-negative-bg p-4 text-body text-pill-negative-ink">
@@ -150,57 +147,80 @@ function Status({ s, engine }: { s: SystemStatus; engine: Awaited<ReturnType<typ
   const v = VAULT[s.vault.status];
   const used = s.disk.totalBytes > 0 ? 1 - s.disk.freeBytes / s.disk.totalBytes : 0;
   return (
-    <section aria-labelledby="status-h" className="rounded-card border border-border bg-surface p-pad">
-      <h2 id="status-h" className="text-title font-semibold">Status</h2>
-      <p className="mt-1 mb-3 text-body text-muted">Read only. No keys or addresses are shown here.</p>
-      <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(230px,100%),1fr))] gap-2">
-        <Row label="Database"><Up ok={s.db.ok} ms={s.db.ms} /></Row>
-        <Row label="Redis"><Up ok={s.redis.ok} ms={s.redis.ms} /></Row>
-        <Row label="Key vault"><Pill tone={v.tone}>{v.label}</Pill></Row>
-        <Row label="Disk free">
-          <span className="tabular-nums">{gb(s.disk.freeBytes)}</span>
-          <span className="text-small text-faint tabular-nums">of {gb(s.disk.totalBytes)}</span>
-          <Pill tone={used > 0.9 ? "warning" : "neutral"}>{Math.round(used * 100)}% used</Pill>
-        </Row>
-        <Row label="CPU load"><span className="tabular-nums">{Math.round(s.cpuLoad * 100)}%</span></Row>
-        <Row label="Memory">
-          <span className="tabular-nums">{gb(s.memory.usedBytes)}</span>
-          <span className="text-small text-faint tabular-nums">of {gb(s.memory.totalBytes)}</span>
-        </Row>
-        <Row label="Job queue">
-          {s.queue ? (
-            <span className="tabular-nums">{s.queue.waiting} waiting · {s.queue.active} active · {s.queue.failed} failed</span>
-          ) : (
-            <Pill tone="negative">Unknown (Redis down)</Pill>
-          )}
-        </Row>
-        {s.tools.map((t) => (
-          <Row key={t.id} label={t.label}>
-            <Pill tone={t.ok ? "positive" : "negative"}>{t.ok ? "Ready" : "Needs attention"}</Pill>
-            <span data-testid={`tool-${t.id}`} className="text-small text-muted">{t.detail}{t.fix ? ` ${t.fix}` : ""}</span>
+    <section aria-labelledby="status-h" className="overflow-hidden rounded-card border border-border bg-surface">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-rule px-pad py-3">
+        <h2 id="status-h" className="text-title font-semibold">Status</h2>
+        <p className="m-0 text-small text-muted">Read only · no keys or addresses shown</p>
+      </div>
+      <dl className="m-0 grid grid-cols-2 border-b border-rule sm:grid-cols-4">
+        <div className="flex min-w-0 flex-col gap-1 border-r border-b border-rule p-3 sm:border-b-0">
+          <dt className="text-small text-muted">Database</dt>
+          <dd className="m-0 flex flex-wrap items-center gap-2 text-body font-medium"><Up ok={s.db.ok} ms={s.db.ms} /></dd>
+        </div>
+        <div className="flex min-w-0 flex-col gap-1 border-b border-rule p-3 sm:border-r sm:border-b-0">
+          <dt className="text-small text-muted">Redis</dt>
+          <dd className="m-0 flex flex-wrap items-center gap-2 text-body font-medium"><Up ok={s.redis.ok} ms={s.redis.ms} /></dd>
+        </div>
+        <div className="flex min-w-0 flex-col gap-1 border-r border-rule p-3">
+          <dt className="text-small text-muted">Key vault</dt>
+          <dd className="m-0 flex flex-wrap items-center gap-2 text-body font-medium"><Pill tone={v.tone}>{v.label}</Pill></dd>
+        </div>
+        <div className="flex min-w-0 flex-col gap-1 p-3">
+          <dt className="text-small text-muted">Job queue</dt>
+          <dd className="m-0 flex flex-wrap items-center gap-2 text-small font-medium tabular-nums">
+            {s.queue ? (
+              <span>{s.queue.waiting} waiting · {s.queue.active} active · {s.queue.failed} failed</span>
+            ) : (
+              <Pill tone="negative">Unknown (Redis down)</Pill>
+            )}
+          </dd>
+        </div>
+      </dl>
+      <div className="p-pad">
+        <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(230px,100%),1fr))] gap-2">
+          <Row label="Disk free">
+            <div className="flex w-full flex-col gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="tabular-nums">{gb(s.disk.freeBytes)}</span>
+                <span className="text-small text-faint tabular-nums">of {gb(s.disk.totalBytes)}</span>
+                <Pill tone={used > 0.9 ? "warning" : "neutral"}>{Math.round(used * 100)}% used</Pill>
+              </div>
+              <Progress value={Math.round(used * 100)} aria-label="Disk usage" />
+            </div>
           </Row>
-        ))}
-        {engine ? (
-          <Row label="Claude engine, last 5 h">
-            <span data-testid="engine-usage" className="tabular-nums">{engine.tokens.toLocaleString("en-IN")} tokens · {engine.runs} run{engine.runs === 1 ? "" : "s"}</span>
-            <span className="text-small text-faint">
-              {engine.videosLeft === null ? "videos left: not enough data yet" : `about ${engine.videosLeft} more video${engine.videosLeft === 1 ? "" : "s"} this window (estimate)`}
+          <Row label="CPU load"><span className="tabular-nums">{Math.round(s.cpuLoad * 100)}%</span></Row>
+          <Row label="Memory">
+            <span className="tabular-nums">{gb(s.memory.usedBytes)}</span>
+            <span className="text-small text-faint tabular-nums">of {gb(s.memory.totalBytes)}</span>
+          </Row>
+          {s.tools.map((t) => (
+            <Row key={t.id} label={t.label}>
+              <Pill tone={t.ok ? "positive" : "negative"}>{t.ok ? "Ready" : "Needs attention"}</Pill>
+              <span data-testid={`tool-${t.id}`} className="text-small text-muted">{t.detail}{t.fix ? ` ${t.fix}` : ""}</span>
+            </Row>
+          ))}
+          {engine ? (
+            <Row label="Claude engine, last 5 h">
+              <span data-testid="engine-usage" className="tabular-nums">{engine.tokens.toLocaleString("en-IN")} tokens · {engine.runs} run{engine.runs === 1 ? "" : "s"}</span>
+              <span className="text-small text-faint">
+                {engine.videosLeft === null ? "videos left: not enough data yet" : `about ${engine.videosLeft} more video${engine.videosLeft === 1 ? "" : "s"} this window (estimate)`}
+              </span>
+            </Row>
+          ) : null}
+          <Row label="Storage used">
+            <span className="tabular-nums">{s.storageBytes === null ? "Unknown" : gb(s.storageBytes)}</span>
+            <span className="text-small text-faint">estimate, refreshed each minute</span>
+          </Row>
+          <Row label="Storage folder"><code className="font-mono text-small text-muted">{s.disk.root}</code></Row>
+          <Row label="Versions">
+            <span className="font-mono text-small text-muted tabular-nums">
+              app {s.versions.app} · node {s.versions.node} · next {s.versions.next} · postgres {s.versions.postgres ?? "?"}
             </span>
           </Row>
-        ) : null}
-        <Row label="Storage used">
-          <span className="tabular-nums">{s.storageBytes === null ? "Unknown" : gb(s.storageBytes)}</span>
-          <span className="text-small text-faint">estimate, refreshed each minute</span>
-        </Row>
-        <Row label="Storage folder"><code className="font-mono text-small text-muted">{s.disk.root}</code></Row>
-        <Row label="Versions">
-          <span className="font-mono text-small text-muted tabular-nums">
-            app {s.versions.app} · node {s.versions.node} · next {s.versions.next} · postgres {s.versions.postgres ?? "?"}
-          </span>
-        </Row>
-      </dl>
-      <h3 className="mt-5 mb-2 text-body font-semibold">Run now</h3>
-      <RunNowForms />
+        </dl>
+        <h3 className="mt-5 mb-2 text-body font-semibold">Run now</h3>
+        <RunNowForms />
+      </div>
     </section>
   );
 }

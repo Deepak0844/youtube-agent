@@ -59,46 +59,44 @@ async function Owned() {
 
   return (
     <div className="flex min-w-0 flex-col gap-layout">
-      <header>
+      <header className="flex flex-col gap-1">
         <h1 className="text-page-title font-semibold tracking-tight">Providers</h1>
-        <p className="mt-2 max-w-prose text-body text-muted">
-          Who makes the voice, music, sound effects and images. A paid provider needs its key on the Keys page before it can be switched on. A provider
-          whose price is not set cannot be chosen below. Prices are for a typical short and are estimates. Every change is written to the audit log.
-        </p>
+        <p className="m-0 text-body text-muted">Voice, music, SFX, and image providers (keys live on Keys; changes are audited).</p>
       </header>
 
       <section aria-labelledby="voice-servers-h" className="flex flex-col gap-gap rounded-card border border-border bg-surface p-pad">
         <h2 id="voice-servers-h" className="text-title font-semibold">Voice servers</h2>
-        <p className="max-w-[60ch] text-body text-muted">
-          Where the voice providers below are reached. A server on this computer must also be listed under System &gt; Local services,
-          which you can do from here. Changes are written to the audit log.
+        <p className="m-0 text-body text-muted">
+          Local servers must also be allowed in System → Local services.
         </p>
         <VoiceServers items={voiceItems} />
       </section>
 
-      {KINDS.map(([kind, title]) => (
-        <section key={kind} aria-labelledby={`k-${kind}`} className="flex flex-col gap-gap">
-          <h2 id={`k-${kind}`} className="text-section font-semibold">
-            {title}
-          </h2>
-          <ProviderList
-            providers={providers
-              .filter((p) => p.kind === kind)
-              .map(
-                (p): ProviderView => ({
-                  id: p.id,
-                  label: p.label,
-                  enabled: p.enabled,
-                  keyStatus: p.hasKey ? "saved" : free(p) || p.local ? "not needed" : "missing",
-                  languages: p.languages.join(", "),
-                  timing: kind === "voice" ? (p.wordTimings && p.wordTimings !== "none" ? p.wordTimings : "estimated") : null,
-                  price: priceLabel(p.price),
-                  commercial: COMMERCIAL[p.commercialUse as keyof typeof COMMERCIAL] ?? COMMERCIAL.unknown,
-                }),
-              )}
-          />
-        </section>
-      ))}
+      <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
+        {KINDS.map(([kind, title]) => (
+          <section key={kind} aria-labelledby={`k-${kind}`} className="flex min-w-0 flex-col gap-gap">
+            <h2 id={`k-${kind}`} className="text-section font-semibold">
+              {title}
+            </h2>
+            <ProviderList
+              providers={providers
+                .filter((p) => p.kind === kind)
+                .map(
+                  (p): ProviderView => ({
+                    id: p.id,
+                    label: p.label,
+                    enabled: p.enabled,
+                    keyStatus: p.hasKey ? "saved" : free(p) || p.local ? "not needed" : "missing",
+                    languages: p.languages.join(", "),
+                    timing: kind === "voice" ? (p.wordTimings && p.wordTimings !== "none" ? p.wordTimings : "estimated") : null,
+                    price: priceLabel(p.price),
+                    commercial: COMMERCIAL[p.commercialUse as keyof typeof COMMERCIAL] ?? COMMERCIAL.unknown,
+                  }),
+                )}
+            />
+          </section>
+        ))}
+      </div>
 
       <section aria-labelledby="routes-h" className="flex flex-col gap-gap rounded-card border border-border bg-surface p-pad">
         <h2 id="routes-h" className="text-title font-semibold">Who is used for what</h2>

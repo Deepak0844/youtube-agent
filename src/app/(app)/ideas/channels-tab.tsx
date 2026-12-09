@@ -28,7 +28,7 @@ export function ChannelsTab({ channel, v }: { channel: { id: string; channelId: 
     <div key={channel.id} className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
       <section aria-labelledby="learn-h" className={`${card} xl:col-span-2`}>
         <h2 id="learn-h" className="text-title font-semibold">{channel.title}</h2>
-        <p className="m-0 max-w-prose text-body text-muted">Research studies videos from watched channels that did far better than usual. Only public numbers are kept, and they are deleted if not refreshed within {RETENTION_DAYS} days.</p>
+        <p className="m-0 text-body text-muted">Studies breakout videos on watched channels (public metrics retained {RETENTION_DAYS} days).</p>
         <FindButtons row={channel.id} />
       </section>
 
@@ -76,25 +76,25 @@ export function ChannelsTab({ channel, v }: { channel: { id: string; channelId: 
         {v.outliers.length === 0 ? (
           <p className="text-body text-muted">None right now. Watch a few channels, then press Refresh watched videos.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="min-w-0 overflow-x-auto">
             <table className="w-full min-w-[32rem] text-left text-body">
               <thead>
-                <tr className="text-small text-muted">
+                <tr className="border-b border-rule text-small text-muted">
                   <th className="py-2 pr-4 font-medium">Video</th>
                   <th className="py-2 pr-4 font-medium">Channel</th>
-                  <th className="py-2 pr-4 font-medium">Views</th>
-                  <th className="py-2 pr-4 font-medium">Times median</th>
-                  <th className="py-2 font-medium">Age</th>
+                  <th className="py-2 pr-4 text-right font-medium">Views</th>
+                  <th className="py-2 pr-4 text-right font-medium">Times median</th>
+                  <th className="py-2 text-right font-medium">Age</th>
                 </tr>
               </thead>
               <tbody>
                 {v.outliers.map((o) => (
-                  <tr key={o.videoId} data-testid="outlier-row">
+                  <tr key={o.videoId} data-testid="outlier-row" className="border-b border-rule last:border-0">
                     <td className="max-w-xs py-2 pr-4 break-words"><a href={`https://youtu.be/${o.videoId}`} target="_blank" rel="noopener noreferrer" className="underline">{o.title || o.videoId}</a></td>
                     <td className="py-2 pr-4">{o.channel}</td>
-                    <td className="py-2 pr-4">{n(o.views)}</td>
-                    <td className="py-2 pr-4">{o.xMedian}x</td>
-                    <td className="py-2">{o.ageDays} day{o.ageDays === 1 ? "" : "s"}</td>
+                    <td className="py-2 pr-4 text-right tabular-nums">{n(o.views)}</td>
+                    <td className="py-2 pr-4 text-right tabular-nums">{o.xMedian}x</td>
+                    <td className="py-2 text-right tabular-nums">{o.ageDays} day{o.ageDays === 1 ? "" : "s"}</td>
                   </tr>
                 ))}
               </tbody>

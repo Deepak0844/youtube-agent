@@ -28,8 +28,7 @@ async function Owned() {
     <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
       <header className="xl:col-span-2 flex flex-col gap-1">
         <h1 className="text-page-title font-semibold tracking-tight">Policies</h1>
-        <p data-testid="public-summary" className="max-w-[68ch] text-body text-muted">{publicSummary(p)} Every publish still needs your approval, whatever is set here.</p>
-        <p className="max-w-[68ch] text-small text-muted">The evidence rule is shown only; it is not changed from a page. The public switch below can be changed, and turning it on asks you to type a phrase.</p>
+        <p data-testid="public-summary" className="m-0 text-body text-muted">{publicSummary(p)} Every publish still needs your approval.</p>
       </header>
 
       <section aria-labelledby="rules-h" className="rounded-card border border-border bg-surface p-pad">

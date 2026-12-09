@@ -33,12 +33,9 @@ async function Owned() {
 
   return (
     <div className="flex min-w-0 flex-col gap-layout">
-      <header>
+      <header className="flex flex-col gap-1">
         <h1 className="text-page-title font-semibold tracking-tight">Keys</h1>
-        <p className="mt-2 max-w-prose text-body text-muted">
-          Provider keys live encrypted in the vault. Once saved, a key is never shown again, only its last four characters. Testing a key makes one free request
-          (a model list or key check) and never a paid call.
-        </p>
+        <p className="m-0 text-body text-muted">Encrypted provider keys (masked after save; Test makes one free key check).</p>
       </header>
 
       {notice.message ? (

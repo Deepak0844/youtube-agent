@@ -30,17 +30,17 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/inst
   const notice = noticeFor({ connected: one(q.connected), error: one(q.error) });
   const [vault, view, accounts] = await Promise.all([vaultStatus(pool, loadKeyring).catch(() => ({ status: "unreadable" as const })), getMetaAppView(pool), listAccounts(pool)]);
   return (
-    <div className="flex flex-col gap-layout">
-      <header className="flex flex-col gap-1">
+    <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
+      <header className="flex flex-col gap-1 xl:col-span-2">
         <h1 className="text-page-title font-semibold tracking-tight">Instagram</h1>
-        <p className="text-body text-muted">Your own Meta app. Instagram accounts connect through it, and posts go out from this computer.</p>
+        <p className="m-0 text-body text-muted">Meta app credentials and connected Instagram accounts.</p>
       </header>
       {vault.status !== "ok" ? (
-        <div role="alert" className="rounded-card bg-pill-negative-bg p-pad text-body text-pill-negative-ink">
+        <div role="alert" className="rounded-card bg-pill-negative-bg p-pad text-body text-pill-negative-ink xl:col-span-2">
           Saving is off: the vault is not ready. Fix the vault key first.
         </div>
       ) : null}
-      <section aria-labelledby="meta-h" className="flex max-w-2xl flex-col gap-5 rounded-card border border-border bg-surface p-pad">
+      <section aria-labelledby="meta-h" className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-surface p-pad">
         <div className="flex items-center justify-between gap-3">
           <h2 id="meta-h" className="text-title font-semibold">
             Meta app
@@ -49,7 +49,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/inst
         </div>
         <MetaAppForm view={view} disabled={vault.status !== "ok"} />
       </section>
-      <section aria-labelledby="acct-h" className="flex max-w-2xl flex-col gap-5 rounded-card border border-border bg-surface p-pad">
+      <section aria-labelledby="acct-h" className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-surface p-pad">
         <h2 id="acct-h" className="text-title font-semibold">
           Accounts
         </h2>

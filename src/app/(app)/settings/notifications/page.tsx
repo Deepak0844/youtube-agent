@@ -30,11 +30,9 @@ async function Owned() {
   });
   return (
     <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
-      <header className="xl:col-span-2">
+      <header className="flex flex-col gap-1 xl:col-span-2">
         <h1 className="text-page-title font-semibold tracking-tight">Notifications</h1>
-        <p className="mt-2 max-w-prose text-body text-muted">
-          Who is told, and how, when a video needs you, something goes wrong, or good news arrives. A message that cannot be delivered never stops the studio.
-        </p>
+        <p className="m-0 text-body text-muted">Delivery channels and quiet hours for studio alerts.</p>
       </header>
       {failures.length > 0 ? (
         <div role="alert" data-testid="delivery-banner" className="rounded-card bg-pill-negative p-pad text-body text-pill-negative-ink">

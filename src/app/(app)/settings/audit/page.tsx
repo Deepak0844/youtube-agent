@@ -57,12 +57,9 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/audi
 
   return (
     <div className="flex min-w-0 flex-col gap-layout">
-      <header>
+      <header className="flex flex-col gap-1">
         <h1 className="text-page-title font-semibold tracking-tight">Audit log</h1>
-        <p className="mt-2 max-w-prose text-body text-muted">
-          Every change the studio makes to itself, newest first. Read only: nothing here can be edited or erased. Times are shown
-          as how long ago, with the exact UTC time beneath.
-        </p>
+        <p className="m-0 text-body text-muted">Read-only change history, newest first.</p>
       </header>
 
       <nav aria-label="Filter by kind" className="-mx-1 flex flex-wrap gap-2 px-1">

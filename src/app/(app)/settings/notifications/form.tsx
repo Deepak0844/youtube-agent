@@ -94,9 +94,9 @@ export function NotifyForm(props: {
 
       <div className="grid min-w-0 gap-layout lg:grid-cols-2 xl:grid-cols-3 lg:items-start">
       {GROUPS.map(([g, label]) => (
-        <section key={g} aria-labelledby={`g-${g}`} className="rounded-card border border-border bg-surface p-pad">
+        <section key={g} aria-labelledby={`g-${g}`} className="min-w-0 rounded-card border border-border bg-surface p-pad">
           <h2 id={`g-${g}`} className="text-title font-semibold">{label}</h2>
-          <div className="mt-3 overflow-x-auto">
+          <div className="mt-3 min-w-0 overflow-x-auto">
             <table className="w-full text-body">
               <thead>
                 <tr className="text-left text-small text-muted">
