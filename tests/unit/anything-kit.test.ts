@@ -32,3 +32,25 @@ describe("the real-look kit", () => {
     expect(real()).toMatch(/normalMap/);
   });
 });
+
+describe("the starter page and the guide", () => {
+  const page = () => readFileSync(path.resolve("engine-kit/anything-3d/starter/index.html"), "utf8");
+  const guide = () => readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+  it("starter_imports_the_kit_and_keeps_the_page_contract", () => {
+    expect(page()).toContain("./app/real.js");
+    for (const k of ["window.DUR", "window.EV", "window.render", "window.READY"]) expect(page()).toContain(k);
+  });
+  it("guide_says_start_from_the_kit", () => {
+    expect(guide()).toContain("Start from the kit");
+    expect(guide()).toContain("./app/real.js");
+  });
+  it("guide_has_the_people_organic_and_simplify_rules", () => {
+    expect(guide()).toContain("never a close face");
+    expect(guide()).toContain("Never a hand-built full body");
+    expect(guide()).toContain("simplify");
+  });
+  it("guide_keeps_the_look_rules_from_523", () => {
+    expect(guide()).toContain("Look rules");
+    expect(guide()).toContain("One idea per picture");
+  });
+});
