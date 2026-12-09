@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8">
+<style>body{margin:0;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// The page's contract: DUR (seconds), EV (a {type:"line", id, t} for every line of lines.json, and your sound events),
+// render(t) draws the whole frame from t alone, READY is set last.
+import { makeWorld } from "./world.js";
+import { drawCaption } from "./app/captions.js";
+
+const { renderer, scene, camera, material, box } = makeWorld();
+const subject = box(2.4, 3.2, 2.4, material("#e0a12b", 0.5), 0, 1.6, 0);
+
+window.DUR = 4;
+window.EV = [{ type: "line", id: "l1", t: 0.2 }];
+window.render = (t) => {
+  subject.rotation.y = t * 0.6;
+  drawCaption(t);
+  renderer.render(scene, camera);
+};
+window.render(0);
+window.READY = true;
+</script>

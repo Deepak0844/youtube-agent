@@ -1,0 +1,72 @@
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { StageContext } from "@/server/core/stage-handler";
+import { anythingRenderer } from "@/server/mango/anything-renderer";
+import type { MangoRequest } from "@/server/mango/jobs";
+
+const ID = "01890000-0000-7000-8000-000000000001";
+const ctx = { log: () => {} } as unknown as StageContext;
+let root = "", film = "";
+let jobs: string[] = [];
+let said: unknown;
+
+const put = (rel: string, body: unknown) => {
+  mkdirSync(path.dirname(path.join(film, rel)), { recursive: true });
+  writeFileSync(path.join(film, rel), JSON.stringify(body));
+};
+const read = (rel: string) => JSON.parse(readFileSync(path.join(film, rel), "utf8"));
+const draw = (kind: "events" | "stills") =>
+  anythingRenderer({
+    root, helper: null, runner: {} as never,
+    inner: {
+      run: async (_c: StageContext, req: MangoRequest) => {
+        jobs.push(req.job.kind);
+        if (req.job.kind === "events") put("events.json", said);
+        return { where: "gpu" as const, files: [], code: 0, lines: [] };
+      },
+      finish: async () => ({ finalPath: "", mixPath: "" }),
+    },
+  }).run(ctx, { videoId: ID, size: "720x1280", job: kind === "events" ? { kind } : { kind, times: [1] } });
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(path.join(tmpdir(), "anyr-")));
+  film = path.join(root, "videos", ID, "mango");
+  mkdirSync(film, { recursive: true });
+  put("lines.json", [{ id: "l1", text: "A lift stops." }]);
+  put("voice/dur.json", { l1: 1.5 });
+  put("voice/words.json", {});
+  jobs = [];
+  said = { dur: 4, ev: [{ type: "line", id: "l1", t: 0.5 }, { type: "pop", t: 1 }] };
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe("anythingRenderer", () => {
+  it("puts the app's own captions code and models in place, over whatever was there", async () => {
+    mkdirSync(path.join(film, "app"));
+    symlinkSync(path.join(root, "videos"), path.join(film, "app", "models"));
+    put("app/captions.js", "not ours");
+    await draw("events");
+    expect(readFileSync(path.join(film, "app", "captions.js"), "utf8")).toContain("drawCaption");
+    expect(lstatSync(path.join(film, "app", "models")).isDirectory()).toBe(true);
+    expect(existsSync(path.join(film, "app", "catalog.json"))).toBe(true);
+  });
+
+  it("makes one-word captions and subtitle cues from the line starts", async () => {
+    await draw("events");
+    expect(read("words.json").map((w: { text: string }) => w.text)).toEqual(["A", "lift", "stops."]);
+    expect(read("cues.json")).toEqual([{ t0: 0.5, t1: 2, text: "A lift stops." }]);
+    expect(read("events.json")).toEqual({ dur: 4, ev: [{ type: "pop", t: 1 }], lines: { l1: 0.5 } });
+  });
+
+  it("asks the page for its times before any other job", async () => {
+    await draw("stills");
+    expect(jobs).toEqual(["events", "stills"]);
+  });
+
+  it("says to give LINES when the page says no line starts", async () => {
+    said = { dur: 4, ev: [] };
+    await expect(draw("events")).rejects.toThrow(/LINES/);
+  });
+});

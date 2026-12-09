@@ -1,3 +1,4 @@
+import type { FilmState } from "@/server/mango/steps";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { coverStillFiles } from "@/server/mango/cover-stills";
@@ -60,6 +61,8 @@ export interface FilmPanelData {
   memory: string | null;
   /** The made film's papers, as signed links; empty before it is made or while the media key is locked. */
   downloads: Array<{ label: string; href: string }>;
+  /** The owner and the AI about this film (Anything in 3D only); `pending` is a note being worked on now. */
+  chat?: { messages: NonNullable<FilmState["chat"]>; pending: string | null };
   /** The made film's new objects. `kept`: this video's one is in the owner's library. */
   objects: Array<{ name: string; src: string | null; kept: boolean }>;
 }
@@ -204,7 +207,10 @@ async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<Stage
     if (r.status === "failed" && isEnginePause(results.get(step))) paused = r.error;
     if (r.status === "failed" && stoppedByLimit(r.error, film.limitInr)) allowMore = true;
   }
-  return { style: filmStyle(film.brief.style)?.label ?? "Unknown", limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), nextLimitInr: nextFilmLimit(film.limitInr, usedInr, 100), steps: costByStep(film.state.rows, rate), running, paused, allowMore, memory: allowMore ? memoryNote(await lastFilmRunEnd(db, film.videoId), new Date(), "Allow more and run again") : null };
+  const st = film.state;
+  const working = st.changing === "drawing" || (st.reviewFrames && st.done.includes("voice") && !st.done.includes("look") && !st.gate);
+  const chat = film.brief.style === "anything-3d" ? { messages: st.chat ?? [], pending: working ? st.notes : null } : undefined;
+  return { ...(chat && { chat }), style: filmStyle(film.brief.style)?.label ?? "Unknown", limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), nextLimitInr: nextFilmLimit(film.limitInr, usedInr, 100), steps: costByStep(film.state.rows, rate), running, paused, allowMore, memory: allowMore ? memoryNote(await lastFilmRunEnd(db, film.videoId), new Date(), "Allow more and run again") : null };
 }
 
 /** Signed links to the film's cover pictures, in time order; none when the folder is missing. */

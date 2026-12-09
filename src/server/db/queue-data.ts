@@ -1,3 +1,4 @@
+import { isBlender } from "@/server/core/film-form";
 import type { PostingTimes } from "@/server/core/posting-times";
 import { objectNames } from "@/server/core/film-view";
 import { takesSendBack } from "@/server/core/approvals";
@@ -47,6 +48,8 @@ export type GateContent =
   | {
       /** A 3D film's test pictures: what the owner approves before the long render. */
       kind: "film_look";
+      /** Drawn in the browser, not Blender: no long render follows. */
+      quick?: true;
       /** The objects this film builds itself, by name. */
       objects: string[];
       /** Signed links; empty when the media key is locked. */
@@ -234,7 +237,8 @@ async function contentFor(db: pg.Pool, gate: QueueGate, snap: Exclude<Awaited<Re
     const pictures = (Array.isArray(files) ? files : []).flatMap((f) => (typeof f === "string" && LOOK_PICTURE.test(f) ? (src(`videos/${videoId}/${f}`) ?? []) : []));
     const captions = asObj(c.look_frames?.body).captions;
     const check = asObj(asObj(c.look_frames?.body).check);
-    return { kind: "film_look", pictures, captions: Array.isArray(captions) ? captions.map(String) : [], check: typeof check.checked === "boolean" ? { checked: check.checked, open: (Array.isArray(check.open) ? check.open : []).map((f) => `${asObj(f).line}: ${asObj(f).wrong}`) } : null, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
+    const quick = !isBlender((await loadFilm(db, videoId))?.brief.style);
+    return { kind: "film_look", ...(quick && { quick }), pictures, captions: Array.isArray(captions) ? captions.map(String) : [], check: typeof check.checked === "boolean" ? { checked: check.checked, open: (Array.isArray(check.open) ? check.open : []).map((f) => `${asObj(f).line}: ${asObj(f).wrong}`) } : null, objects: objectNames(asObj(c.look_frames?.body).objects), memory: memoryNote(await lastFilmRunEnd(db, videoId), new Date(), "Approve or send back"), ...((await filmMoney(db, videoId)) ?? { limitInr: 0, usedInr: 0 }) };
   }
   if (gate === "cost") return costGateContent(c.cost_plan?.body);
   if (gate === "video") {

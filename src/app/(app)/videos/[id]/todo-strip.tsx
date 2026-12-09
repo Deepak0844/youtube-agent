@@ -70,6 +70,7 @@ export function TodoStrip({ p, card, step }: { p: VideoPage; card: QueueItem | u
 function Gate({ p, card }: { p: VideoPage; card: Extract<QueueItem, { kind: "gate" }> }) {
   const g = gateWords(card);
   const c = card.content;
+  const chat = !!p.film?.chat && (card.gate === "look" || card.gate === "video");
   return (
     <article aria-label={`${g.name} gate: ${card.topic}`} data-testid="gate-card" data-gate={card.gate} data-video={card.videoId} className={STRIP}>
       <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-1">
@@ -78,7 +79,10 @@ function Gate({ p, card }: { p: VideoPage; card: Extract<QueueItem, { kind: "gat
         <GateNotes item={card} where="Use the Publish step (channel, visibility, time), then reload this page." />
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-3">
-        {c.kind === "publish" ? <Link href={`/videos/${p.head.id}?tab=publish`} className="inline-flex min-h-11 items-center rounded-control border border-control bg-surface px-3 text-body sm:min-h-9">Open Publish</Link> : <GateButtons item={card} pop />}
+        {c.kind === "publish" ? <Link href={`/videos/${p.head.id}?tab=publish`} className="inline-flex min-h-11 items-center rounded-control border border-control bg-surface px-3 text-body sm:min-h-9">Open Publish</Link> : <>
+          <GateButtons item={card} pop chat={chat} />
+          {chat && card.canSendBack ? <a href="#film-chat" className="inline-flex min-h-11 items-center text-body underline sm:min-h-9">Ask for changes</a> : null}
+        </>}
       </div>
     </article>
   );

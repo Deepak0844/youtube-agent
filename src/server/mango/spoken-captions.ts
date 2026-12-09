@@ -14,7 +14,7 @@ const durationsSchema = z.record(z.string(), z.number().positive().max(600));
 const wordsSchema = z.record(z.string(), z.array(z.object({ word: z.string().max(100), startS: z.number().finite(), endS: z.number().finite() })).max(500));
 
 /** The word captions and the subtitle cues of a film whose LINES say when each voice line starts. */
-export async function spokenCaptions(filmDir: string, dur: number, starts: Record<string, number>, filmName = "film.py"): Promise<{ words: WordCaption[]; cues: Array<{ t0: number; t1: number; text: string }> }> {
+export async function spokenCaptions(filmDir: string, dur: number, starts: Record<string, number>, filmName = "film.py", most?: 1 | 3): Promise<{ words: WordCaption[]; cues: Array<{ t0: number; t1: number; text: string }> }> {
   async function read<T>(file: string, schema: z.ZodType<T>, missing: string): Promise<T> {
     try {
       const fh = await openRegular(file);
@@ -40,7 +40,7 @@ export async function spokenCaptions(filmDir: string, dur: number, starts: Recor
   }
   const order = [...lines].sort((a, b) => starts[a.id]! - starts[b.id]!);
   return {
-    words: wordCaptions({ lines, starts, words, durations }).filter((w) => w.t0 < dur).map((w) => ({ ...w, t1: Math.min(w.t1, dur) })),
+    words: wordCaptions({ lines, starts, words, durations, ...(most && { most }) }).filter((w) => w.t0 < dur).map((w) => ({ ...w, t1: Math.min(w.t1, dur) })),
     cues: order
       .map((l, i) => ({ t0: starts[l.id]!, t1: Math.min(starts[l.id]! + durations[l.id]!, order[i + 1] ? starts[order[i + 1]!.id]! : dur, dur), text: l.text }))
       .filter((c) => c.t1 > c.t0),
