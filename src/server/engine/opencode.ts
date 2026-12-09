@@ -128,7 +128,7 @@ export const sawColours = (answer: string, left: Colour, right: Colour): boolean
 export function noAnswer(model: string, error: OcError | null, now: Date = new Date()): string {
   if (error && (error.type === "provider.free-limit" || error.status === 429)) {
     const when = error.retryAfterMs === null ? "later" : `after ${new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(Math.ceil((now.getTime() + error.retryAfterMs) / 60_000) * 60_000))} IST`;
-    return `OpenCode's free limit is used up, for every free model. Try again ${when}.`;
+    return `OpenCode refused ${model} (free limit reached). Try again ${when}, or try another model.`;
   }
   if (error?.type === "provider.invalid-request") return `OpenCode could not use ${model}: ${error.message.slice(0, 200).replace(/\.$/, "")}.`;
   return `${model} gave no answer${error ? ` (${error.type})` : ""}. Try again later.`;
@@ -166,7 +166,7 @@ export async function checkPictures(program: OpenCodeProgram, model: string, bas
         resolve();
       });
       child.stdin.on("error", () => undefined);
-      child.stdin.end("Open picture.png with the read tool. It has two halves of one colour each (red, green, blue or yellow). Answer exactly: LEFT=<colour> RIGHT=<colour>. If you cannot see the picture, answer CANNOT SEE.");
+      child.stdin.end("Open picture.png with the read tool. Answer LEFT=<colour> RIGHT=<colour>.");
     });
     const { text, error } = reader.state();
     return error || !text ? { sees: null, error } : { sees: sawColours(text, left, right) };
