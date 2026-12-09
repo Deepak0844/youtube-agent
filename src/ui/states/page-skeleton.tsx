@@ -67,7 +67,7 @@ export function PageSkeleton({ variant }: { variant: Variant }) {
           </div>
         )}
         {variant === "inbox" && (
-          <div className="grid gap-layout md:grid-cols-[310px_1fr]">
+          <div className="grid min-w-0 gap-layout md:grid-cols-[310px_minmax(0,1fr)]">
             <Rows n={5} />
             <Skeleton className="hidden h-96 md:block" />
           </div>
