@@ -60,10 +60,8 @@ export function TopBar() {
         </Suspense>
       </div>
 
-      <div className="ml-auto hidden lg:block">
+      <div className="ml-auto flex items-center gap-2 md:gap-3">
         <CommandMenu />
-      </div>
-      <div className="flex items-center gap-2 max-lg:ml-auto md:gap-3">
         <p className="flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-small whitespace-nowrap text-muted">
           <Wallet size={13} aria-hidden className="shrink-0" />
           <Suspense fallback="$– of $– today">

@@ -18,14 +18,13 @@ const MAX_ATTEMPTS = 10;
 import type { Locked } from "@/server/db/series-context";
 type Shape = ScriptShape;
 const SHAPES: ReadonlyArray<{ id: Shape; title: string; line: string; best: string }> = [
-  { id: "explain", title: "Explainer", line: "Explains how a thing works, in order.", best: "The default, as before." },
-  { id: "ladder", title: "Ladder", line: "If you…, but…, so… One thing is built step by step until the real one appears.", best: "Best for how things work." },
-  { id: "riddle", title: "Riddle", line: "A question, a moment to guess, then the answer.", best: "Ends by asking viewers for their guess." },
-  { id: "tale", title: "Story", line: "A told story: horror, mystery, folk tale, comedy or drama.", best: "2D looks only." },
-  { id: "story", title: "Kids story", line: "A short fable with one character and a moral.", best: "Pick a look with a character." },
+  { id: "explain", title: "Explainer", line: "Step-by-step breakdown.", best: "Default structure" },
+  { id: "ladder", title: "Ladder", line: "Builds twist by twist to a reveal.", best: "Great for retention" },
+  { id: "riddle", title: "Riddle", line: "Question, pause, then reveal.", best: "Comment-friendly" },
+  { id: "tale", title: "Story", line: "Narrative: mystery, comedy, folk, drama.", best: "2D looks only" },
+  { id: "story", title: "Kids story", line: "Character fable with a moral.", best: "Character look" },
 ];
 const NICHES = [{ id: "objects", label: "How objects work" }, { id: "tech", label: "Tech and software" }, { id: "science-history", label: "Science and history" }, { id: "money", label: "Money and finance" }] as const;
-const NEXT = ["The film researches the topic and writes a plan.", "It stops for you to approve the plan and the narration.", "It draws the film and records the voice.", "It checks the finished video and waits for your approval."];
 
 const selectClass = cn("w-full rounded-control border border-control bg-surface px-4 text-body text-text", control, fade, focusRing);
 const areaClass = cn("w-full rounded-control border border-control bg-surface px-4 py-2 text-body text-text", control, fade, focusRing);
@@ -164,18 +163,18 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
       {Object.entries(from).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
 
       <div className="flex min-w-0 flex-col gap-4">
-        <Section title="What is it about?">
+        <Section title="1 · Topic">
           <div className="flex flex-col gap-2">
             <Label htmlFor="film-topic">Topic</Label>
-            <Input id="film-topic" name="topic" value={topic} onChange={(e) => { setTopic(e.target.value); clearHooks(); }} required maxLength={TOPIC_MAX} autoComplete="off" placeholder="How a microwave heats food" />
+            <Input id="film-topic" name="topic" value={topic} onChange={(e) => { setTopic(e.target.value); clearHooks(); }} required maxLength={TOPIC_MAX} autoComplete="off" placeholder="Any topic, story, tutorial, or note..." />
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="film-notes">Notes for the director (optional)</Label>
-            <textarea id="film-notes" name="notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} maxLength={NOTES_MAX} className={areaClass} />
+            <textarea id="film-notes" name="notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={NOTES_MAX} placeholder="Tone, pacing, key points, or target audience..." className={areaClass} />
           </div>
         </Section>
 
-        <Section title="How should the script go?" hint="The script type decides how the narration is built and checked.">
+        <Section title="2 · Script shape">
           <div role="radiogroup" aria-label="Script type" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {SHAPES.filter((s) => !series || (lock ? s.id === (lock.shape ?? "explain") : series.genre ? s.id === "tale" : s.id !== "tale")).map((s) => (
               <Choice key={s.id} name="shape" value={s.id} checked={shape === s.id} onChange={() => { setShape(s.id); if (s.id === "tale" && !longLook(style)) setStyle(FILM_STYLES[0].id); }} className="flex-col items-start gap-1 p-3 text-left">
@@ -269,7 +268,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           ) : null}
         </Section>
 
-        <Section title="Pick a look" hint={shape === "explain" ? "All looks work for an explainer." : "The looks built for this script type come first. Any look still works."}>
+        <Section title="3 · Look" hint={shape === "explain" ? undefined : "Matching looks appear first."}>
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex min-w-0 flex-1 basis-64 flex-col gap-2">
               <Label htmlFor="film-look-search">Search looks</Label>
@@ -430,20 +429,15 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           </details>
 
           <div className="flex flex-col gap-3 border-t border-rule pt-4">
-            {lock ? <p data-testid="film-series-lock" className="m-0 text-small text-muted">This series keeps Part 1&apos;s look, language, voice and shape.</p> : null}
+            {lock ? <p data-testid="film-series-lock" className="m-0 text-small text-muted">Series keeps Part 1&apos;s look, language, voice and shape.</p> : null}
             <Button type="submit" loading={pending}>Start film</Button>
             {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{state.error}</p> : null}
+            <p className="m-0 text-small text-faint">Research → Plan → Render → Publish</p>
             <p data-testid="film-cost" className="m-0 text-small text-muted">
-              Research starts when you press Start film, and uses your Claude subscription. It then stops for you to approve the plan before anything is drawn. Claude stops at about ₹{limitInr} for this film; its last reply can go over. A paid voice is counted separately.
+              Stops for plan approval before rendering. Research cap ~₹{limitInr}.
             </p>
           </div>
         </section>
-
-        <Section title="What happens next">
-          <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-body text-muted">
-            {NEXT.map((n) => <li key={n}>{n}</li>)}
-          </ol>
-        </Section>
       </aside>
     </form>
   );

@@ -19,7 +19,7 @@ export function PublishStep({ p, gate, rate }: { p: VideoPage; gate: GateItem | 
     <div className="vpage-cols">
       <div data-testid="publish-youtube" className="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto [&>*]:shrink-0">
         {p.head.format === "short" ? <OpeningCheck src={p.videoSrc} /> : null}
-        <section aria-label="YouTube" className="flex min-w-0 flex-col gap-3 rounded-card border border-border border-t-[3px] border-t-negative bg-surface p-pad">
+        <section aria-label="YouTube" className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-pad">
           <div className="flex min-w-0 items-center justify-between gap-2">
             <h2 className="m-0 text-section font-semibold">YouTube</h2>
             <Pill tone={yt ? yt[0] : "neutral"}>{yt ? yt[1] : ask ? "Waiting for you" : "Not posted"}</Pill>
@@ -27,10 +27,10 @@ export function PublishStep({ p, gate, rate }: { p: VideoPage; gate: GateItem | 
           {ask ? (
             <>
               <GateContentView c={ask.content} lang={p.head.language} videoId={ask.videoId} rate={rate} long={ask.format === "long"} fields={{ videoId: ask.videoId, gate: ask.gate, seenHash: ask.hash, seenVersions: ask.versions }} />
-              <GateNotes item={ask} where="Fill the details below, then reload this page." />
+              <GateNotes item={ask} where="Fill details below, then reload." />
               <GateButtons item={ask} />
             </>
-          ) : <p className="m-0 text-small text-muted">{yt ? "Posting is handled in the queue; its status shows here." : "The publish approval appears here once the evidence is checked."}</p>}
+          ) : <p className="m-0 text-small text-muted">{yt ? "Status synced from upload queue." : "Publish approval appears after evidence check."}</p>}
         </section>
         <TitlesTabPanel p={p} />
       </div>

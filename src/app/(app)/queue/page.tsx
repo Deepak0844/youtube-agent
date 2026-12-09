@@ -9,6 +9,7 @@ import { loadInrRate } from "@/server/db/system-settings";
 import { loadQueue } from "@/server/db/queue-data";
 import { listUploads } from "@/server/db/upload-actions";
 import { LIVE_REFRESH_MS } from "@/server/core/upload-progress-text";
+import { Button } from "@/ui/primitives/button";
 import { Pill } from "@/ui/primitives/pill";
 import { cn, focusRing } from "@/ui/lib/cn";
 import { EmptyState } from "@/ui/states/empty-state";
@@ -53,11 +54,14 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
   const waiting = q.items.length;
   const wanted = one(sp.item);
   const selected = tab === "needs" ? pickItem(q.items, wanted) : null;
+  const selectedRun = tab === "running" ? (running.find((r) => r.videoId === wanted) ?? running[0] ?? null) : null;
+  const selectedFail = tab === "failed" ? (failed.find((r) => r.videoId === wanted) ?? failed[0] ?? null) : null;
   const tabHref = (t: string) => (t === "needs" ? "/queue" : `/queue?tab=${t}`);
   const listLen = tab === "needs" ? q.items.length : tab === "running" ? running.length : failed.length;
   const page = clampPage(parsePage(sp), listLen);
   const params = { tab: tab === "needs" ? undefined : tab, page: one(sp.page), size: one(sp.size) };
   const shown = <T,>(rows: T[]) => rows.slice(page.offset, page.offset + page.limit);
+  const showDetailOnMobile = Boolean(wanted && (tab === "needs" || tab === "running" || tab === "failed"));
   return (
     <div className="flex min-w-0 flex-col gap-layout">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -94,7 +98,7 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
       ) : null}
 
       <div className="grid min-w-0 gap-layout md:grid-cols-[310px_minmax(0,1fr)] md:items-start">
-        <section aria-label="Waiting on you" className={cn("flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface", wanted && tab === "needs" && "max-md:hidden")}>
+        <section aria-label="Waiting on you" className={cn("flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface", showDetailOnMobile && "max-md:hidden")}>
           <nav aria-label="Queue tabs" className="flex gap-1 border-b border-border p-2">
             {([["needs", "Needs you", waiting], ["running", "Running", running.length], ["failed", "Failed", failed.length]] as const).map(([t, label, n]) => (
               <Link key={t} href={tabHref(t)} aria-current={tab === t ? "page" : undefined} className={cn("flex min-h-11 items-center gap-1.5 rounded-control px-2.5 text-small sm:min-h-8", tab === t ? "bg-raised font-medium text-text" : "text-muted hover:text-text", focusRing)}>
@@ -104,7 +108,7 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
             ))}
           </nav>
           {tab === "needs" && (q.items.length === 0 ? (
-            <EmptyState icon={Inbox} title="Nothing is waiting on you" body="Scripts, costs, videos and publishes that need your say-so will line up here, oldest first." className="m-3 border-0" />
+            <EmptyState icon={Inbox} title="Nothing is waiting on you" body="Items needing review appear here, oldest first." className="m-3 border-0" />
           ) : (
             <ul className="flex flex-col">
               {shown(q.items).map((item) => (
@@ -125,7 +129,7 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
           ) : (
             <ul className="flex flex-col">
               {shown(running).map((r) => (
-                <ListRow key={`${r.videoId}-${r.stage}`} href={`/videos/${r.videoId}`} topic={r.topic} lang={r.language} meta={stageLabel(r.stage)} pill={<Pill tone="neutral">Running</Pill>} />
+                <ListRow key={`${r.videoId}-${r.stage}`} href={`/queue?tab=running&item=${encodeURIComponent(r.videoId)}`} on={selectedRun?.videoId === r.videoId} topic={r.topic} lang={r.language} meta={stageLabel(r.stage)} pill={<Pill tone="neutral">Running</Pill>} />
               ))}
             </ul>
           ))}
@@ -134,7 +138,7 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
           ) : (
             <ul className="flex flex-col">
               {shown(failed).map((r) => (
-                <ListRow key={`${r.videoId}-${r.kind}-${r.stage}`} href={`/videos/${r.videoId}`} topic={r.topic} lang="en" meta={attentionText(r).text} pill={<Pill tone="negative">Failed</Pill>} />
+                <ListRow key={`${r.videoId}-${r.kind}-${r.stage}`} href={`/queue?tab=failed&item=${encodeURIComponent(r.videoId)}`} on={selectedFail?.videoId === r.videoId} topic={r.topic} lang="en" meta={attentionText(r).text} pill={<Pill tone="negative">Failed</Pill>} />
               ))}
             </ul>
           ))}
@@ -145,24 +149,58 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
           )}
         </section>
 
-        <section aria-label="Selected item" className={cn("min-w-0", !(wanted && tab === "needs") && "max-md:hidden")}>
-          {wanted && tab === "needs" ? (
-            <Link href="/queue" className="mb-3 inline-flex items-center gap-1 text-body text-muted hover:text-text md:hidden">
+        <section aria-label="Selected item" className={cn("min-w-0", !showDetailOnMobile && "max-md:hidden")}>
+          {showDetailOnMobile ? (
+            <Link href={tabHref(tab)} className="mb-3 inline-flex items-center gap-1 text-body text-muted hover:text-text md:hidden">
               <ChevronLeft size={14} aria-hidden /> Back to list
             </Link>
           ) : null}
-          {selected === null ? (
-            tab === "needs" && waiting === 0 && !wanted ? null : (
-              <EmptyState
-                icon={Inbox}
-                title={tab !== "needs" ? "Pick a video" : waiting === 0 ? "Nothing else is waiting on you" : "This one is done"}
-                body={tab !== "needs" ? "Running and failed items open on their video page." : waiting === 0 ? "New scripts, costs and publishes will line up in the queue." : "Pick another item from the list."}
-              />
+          {tab === "needs" ? (
+            selected === null ? (
+              waiting === 0 && !wanted ? null : (
+                <EmptyState
+                  icon={Inbox}
+                  title={waiting === 0 ? "Nothing else is waiting on you" : "This one is done"}
+                  body={waiting === 0 ? "New approvals appear here automatically." : "Pick another item from the list."}
+                />
+              )
+            ) : selected.kind === "gate" ? (
+              <GateCard key={`${selected.videoId}-${selected.gate}`} item={selected} index={0} rate={rate} />
+            ) : (
+              <DecisionCard key={`${selected.videoId}-decision`} item={selected} />
             )
-          ) : selected.kind === "gate" ? (
-            <GateCard key={`${selected.videoId}-${selected.gate}`} item={selected} index={0} rate={rate} />
+          ) : tab === "running" ? (
+            selectedRun ? (
+              <article className="flex flex-col gap-4 rounded-card border border-border bg-surface p-pad">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <h2 lang={selectedRun.language} className="m-0 text-title font-semibold [overflow-wrap:anywhere]">{selectedRun.topic}</h2>
+                    <p className="m-0 text-small text-muted">{stageLabel(selectedRun.stage)} · started {ageLabel(new Date(selectedRun.since).toISOString())} ago</p>
+                  </div>
+                  <Pill tone="neutral">Running</Pill>
+                </div>
+                <div>
+                  <Button asChild><Link href={`/videos/${selectedRun.videoId}`}>Open video →</Link></Button>
+                </div>
+              </article>
+            ) : (
+              <EmptyState icon={Inbox} title="Nothing is running" body="Active jobs appear here." />
+            )
+          ) : selectedFail ? (
+            <article className="flex flex-col gap-4 rounded-card border border-border bg-surface p-pad">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <h2 className="m-0 text-title font-semibold [overflow-wrap:anywhere]">{selectedFail.topic}</h2>
+                  <p className="m-0 text-small text-muted">{attentionText(selectedFail).text}</p>
+                </div>
+                <Pill tone="negative">Failed</Pill>
+              </div>
+              <div>
+                <Button asChild><Link href={`/videos/${selectedFail.videoId}`}>Inspect & retry →</Link></Button>
+              </div>
+            </article>
           ) : (
-            <DecisionCard key={`${selected.videoId}-decision`} item={selected} />
+            <EmptyState icon={Inbox} title="Nothing has failed" body="Failed steps or uploads appear here." />
           )}
         </section>
       </div>

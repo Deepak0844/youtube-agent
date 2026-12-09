@@ -15,6 +15,7 @@ import { Cell, DataHead, DataRow, DataTable, HeadCell, RowLink } from "@/ui/stat
 import { formatUsd } from "@/ui/domain/spend-line";
 import { Button } from "@/ui/primitives/button";
 import { Pill } from "@/ui/primitives/pill";
+import { VideosToolbar } from "./filter-bar";
 
 export const metadata = { title: "Videos" };
 
@@ -25,19 +26,6 @@ export default function Library({ searchParams }: PageProps<"/videos">) {
     <Suspense fallback={<PageSkeleton variant="list" />}>
       <Owned searchParams={searchParams} />
     </Suspense>
-  );
-}
-
-function Chips({ label, current, options }: { label: string; current: string | undefined; options: Array<[string, string | undefined, string]> }) {
-  return (
-    <nav aria-label={label} className="flex min-w-0 flex-wrap items-center gap-1.5">
-      <span className="w-20 shrink-0 text-small text-muted">{label}</span>
-      {options.map(([text, value, to]) => (
-        <Link key={text} href={to} aria-current={current === value ? "true" : undefined} className="inline-flex min-h-11 items-center rounded-control border border-border px-2.5 text-small text-muted hover:text-text aria-[current=true]:border-text aria-[current=true]:bg-text aria-[current=true]:text-page sm:min-h-8">
-          {text}
-        </Link>
-      ))}
-    </nav>
   );
 }
 
@@ -65,7 +53,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/videos">["sea
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="text-page-title font-semibold tracking-tight">Videos</h1>
-          <p className="m-0 text-body text-muted">Every video you have started, newest first.</p>
+          <p className="m-0 text-body tabular-nums text-muted">{total === 1 ? "1 video" : `${total} videos`}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="secondary"><Link href="/videos/new?format=long">New long video</Link></Button>
@@ -73,18 +61,24 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/videos">["sea
         </div>
       </div>
 
-      <section aria-label="Filters" className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface p-pad">
-        <Chips label="Status" current={f.status} options={[["All", undefined, to({ status: undefined })], ...STATUSES.map((s): [string, string, string] => [STATUS_WORDS[s].label, s, to({ status: s })])]} />
-        <Chips label="Format" current={f.format} options={[["All", undefined, to({ format: undefined })], ...FORMATS.map((s): [string, string, string] => [FORMAT_WORDS[s], s, to({ format: s })])]} />
-        <Chips label="Language" current={f.language} options={[["All", undefined, to({ language: undefined })], ...LANGUAGE_ORDER.map((s): [string, string, string] => [LANGUAGE_WORDS[s], s, to({ language: s })])]} />
-        <Chips label="Kind" current={f.kind} options={[["All", undefined, to({ kind: undefined })], ...KINDS.map((s): [string, string, string] => [KIND_WORDS[s], s, to({ kind: s })])]} />
-      </section>
+      <VideosToolbar
+        format={f.format}
+        formatOptions={[{ label: "All", value: undefined, href: to({ format: undefined }) }, ...FORMATS.map((s) => ({ label: FORMAT_WORDS[s], value: s, href: to({ format: s }) }))]}
+        status={f.status}
+        statusOptions={[{ label: "All", value: undefined, href: to({ status: undefined }) }, ...STATUSES.map((s) => ({ label: STATUS_WORDS[s].label, value: s, href: to({ status: s }) }))]}
+        language={f.language}
+        languageOptions={[{ label: "All", value: undefined, href: to({ language: undefined }) }, ...LANGUAGE_ORDER.map((s) => ({ label: LANGUAGE_WORDS[s], value: s, href: to({ language: s }) }))]}
+        kind={f.kind}
+        kindOptions={[{ label: "All", value: undefined, href: to({ kind: undefined }) }, ...KINDS.map((s) => ({ label: KIND_WORDS[s], value: s, href: to({ kind: s }) }))]}
+        clearHref="/videos"
+        filtered={filtered}
+      />
 
       {rows.length === 0 ? (
         <EmptyState
           icon={Film}
           title="No videos yet"
-          body="Start your first short: pick a topic and a language."
+          body="Start a video from any topic, story, or idea."
           action={<Button asChild><Link href="/videos/new?format=short">New short</Link></Button>}
           filtered={filtered ? { clearHref: "/videos" } : undefined}
         />
@@ -106,7 +100,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/videos">["sea
                 const st = STATUS_WORDS[v.status];
                 return (
                   <DataRow key={v.id} href={`/videos/${v.id}`} className="[&>td]:align-middle" >
-                    <Cell className="max-w-0 w-[40%]">
+                    <Cell className="min-w-[11rem] max-w-0 sm:w-[40%]">
                       <span data-video={v.id} className="block truncate" title={v.topic}>
                         <RowLink href={`/videos/${v.id}`}>{v.topic}</RowLink>
                         <span className="sr-only">, {LANGUAGE_WORDS[v.language]}, {formatUsd(v.costMicroUsd, rate)} so far</span>
