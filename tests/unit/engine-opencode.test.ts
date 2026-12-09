@@ -99,8 +99,8 @@ describe("why a picture check got no answer", () => {
   const err = (over: object) => ({ type: "unknown", message: "", status: null, retryAfterMs: null, ...over });
   it("names the free limit and when to try again, in IST", () => {
     expect(noAnswer("opencode/x-free", err({ type: "provider.free-limit", status: 429, retryAfterMs: 13_612_000 }), now))
-      .toBe("OpenCode's free limit is used up, for every free model. Try again after 9 Dec, 6:17 am IST.");
-    expect(noAnswer("opencode/x-free", err({ status: 429 }), now)).toBe("OpenCode's free limit is used up, for every free model. Try again later.");
+      .toBe("OpenCode refused opencode/x-free (free limit reached). Try again after 9 Dec, 6:17 am IST, or try another model.");
+    expect(noAnswer("opencode/x-free", err({ status: 429 }), now)).toBe("OpenCode refused opencode/x-free (free limit reached). Try again later, or try another model.");
   });
   it("passes on what OpenCode says about the model", () => {
     expect(noAnswer("opencode/x-free", err({ type: "provider.invalid-request", message: "Model x-free has been deprecated. Use y-free instead." }), now))
