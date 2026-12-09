@@ -37,9 +37,37 @@ class Refusal extends Error {
 
 const hooks = loadTestHooks(process.env);
 
+// The film box's gatekeeper only (both unset: the fetcher's behaviour is unchanged). IPv4 only: a home device with a public
+// IPv6 address classifies as "public". The cap counts both directions of every connection of this proxy's life.
+const IPV4_ONLY = process.env.EGRESS_IPV4_ONLY === "1";
+const MAX_BYTES = process.env.EGRESS_MAX_BYTES === undefined ? Infinity : Number(process.env.EGRESS_MAX_BYTES);
+if (!(MAX_BYTES > 0)) throw new Error("EGRESS_MAX_BYTES must be a positive number");
+let used = 0;
+
+function meter(socket: net.Socket): void {
+  const add = (chunk: unknown) => {
+    used += typeof chunk === "string" ? Buffer.byteLength(chunk) : ((chunk as Uint8Array | null)?.byteLength ?? 0);
+    if (used > MAX_BYTES) socket.destroy();
+  };
+  socket.on("data", add);
+  const write = socket.write.bind(socket) as (...args: unknown[]) => boolean;
+  socket.write = ((...args: unknown[]) => (add(args[0]), write(...args))) as typeof socket.write;
+}
+
+// The box's gatekeeper only: each host is logged once per outcome, so a loop cannot push the allowed hosts (the film's
+// credits are read from them) out of the capped log.
+const logged = MAX_BYTES === Infinity ? null : new Set<string>();
+function seenBefore(host: string, decision: Decision): boolean {
+  if (!logged) return false;
+  const key = `${decision} ${host}`;
+  if (logged.has(key) || (decision !== "allow" && logged.size >= 5000)) return true;
+  logged.add(key);
+  return false;
+}
+
 function audit(kind: Kind, host: string, port: number, decision: Decision, reason?: string, address?: string): void {
   const entry = { kind, host, port, decision, ...(reason ? { reason } : {}), ...(address ? { address } : {}) };
-  console.log(JSON.stringify({ t: new Date().toISOString(), ...entry }));
+  if (!seenBefore(host, decision)) console.log(JSON.stringify({ t: new Date().toISOString(), ...entry }));
   hooks?.record(entry);
 }
 
@@ -75,7 +103,10 @@ async function validated(host: string): Promise<string[]> {
     const cls = classifyAddress(address);
     if (cls !== "public") throw new Refusal(403, `blocked: ${cls}`, "block");
   }
-  return addresses;
+  if (!IPV4_ONLY) return addresses;
+  const v4 = addresses.filter((a) => net.isIP(a) !== 6);
+  if (v4.length === 0) throw new Refusal(403, "blocked: ipv6", "block");
+  return v4;
 }
 
 function connectTo(address: string, port: number): Promise<net.Socket> {
@@ -109,7 +140,9 @@ async function connectFirst(addresses: string[], port: number): Promise<{ socket
 
 async function open(kind: Kind, host: string, port: number): Promise<net.Socket> {
   try {
+    if (used >= MAX_BYTES) throw new Refusal(403, "blocked: traffic limit", "block");
     const { socket, address } = await connectFirst(await validated(host), port);
+    if (MAX_BYTES !== Infinity) meter(socket);
     audit(kind, host, port, "allow", undefined, address);
     return socket;
   } catch (err) {

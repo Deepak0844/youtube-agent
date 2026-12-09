@@ -61,12 +61,15 @@ describe("backup, then restore (real pg_dump and pg_restore)", () => {
   it("makes real backups of a database with a video and a file in it", async () => {
     videoId = (await db.ownerPool.query("insert into videos (format, kind, language, topic) values ('short','mango','en','Why the sea is salty') returning id")).rows[0].id;
     mkdirSync(storageFile("videos", videoId), { recursive: true });
+    mkdirSync(storageFile("videos", videoId, "box"), { recursive: true });
+    writeFileSync(storageFile("videos", videoId, "box", "download.glb"), "x");
     writeFileSync(storageFile("videos", videoId, "scenes.json"), '{"scenes":"before"}');
 
     const ra = await runBackup(app, SESSION, { ...deps, now: at(0) });
     expect(ra).toMatchObject({ ok: true });
     a = NAME(0);
     expect(readdirSync(storageFile("backups", a)).sort()).toEqual(["db.dump", "storage.tar.gz"]);
+    expect(await tarList(storageFile("backups", a, "storage.tar.gz"))).not.toContain("download.glb"); // a film box is scratch
 
     // a backup from a "newer app": its schema_migrations holds a migration this app does not have
     await db.ownerPool.query("insert into schema_migrations (name) values ('9999_from_the_future.sql')");

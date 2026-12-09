@@ -1,4 +1,6 @@
 import http from "node:http";
+import { z } from "zod";
+import { UUID, type Box } from "../../src/server/box/plan";
 import { renderJobSchema, renderPlan, RENDER_NAME, type RenderJob, type RenderKind } from "../../src/server/render/render-job";
 import type { HostLimits } from "../../src/server/render/runner";
 import { authorized, readBody, resolveJobDirs } from "./checks";
@@ -41,7 +43,11 @@ export interface RunnerDeps {
   cleanupDelayMs?: number;
   /** How often a blank line keeps a quiet or queued render's connection alive. Default 30 s. */
   heartbeatMs?: number;
+  /** The film box. It does not wait behind the renders. */
+  box?: Box;
 }
+
+const commandSchema = z.object({ command: z.string().min(1).max(20_000).refine((c) => !c.includes("\0")) }).strict();
 
 type Res = http.ServerResponse;
 
@@ -106,6 +112,53 @@ export function createRunnerServer(deps: RunnerDeps): http.Server {
     await turn;
   }
 
+  async function boxRoute(req: http.IncomingMessage, res: Res, method: string, videoId: string | undefined, part: string | undefined): Promise<void> {
+    const box = deps.box;
+    if (!box) return send(res, 404, { error: "not found" });
+    if (videoId === undefined) {
+      if (method !== "DELETE") return send(res, 405, { error: "method not allowed" });
+      await box.sweep();
+      return send(res, 204);
+    }
+    if (!UUID.test(videoId)) return send(res, 400, { error: "not a video" });
+    if (part === "hosts") return method === "GET" ? send(res, 200, await box.hosts(videoId)) : send(res, 405, { error: "method not allowed" });
+    if (part === "pause") {
+      if (method !== "POST") return send(res, 405, { error: "method not allowed" });
+      await box.pause(videoId);
+      return send(res, 204);
+    }
+    const ac = new AbortController();
+    let finished = false;
+    res.on("close", () => { if (!finished) ac.abort(); });
+    if (part === undefined) {
+      if (method === "DELETE") { await box.stop(videoId); finished = true; return send(res, 204); }
+      if (method !== "POST") return send(res, 405, { error: "method not allowed" });
+      try {
+        await box.start(videoId, ac.signal);
+      } catch (e) {
+        finished = true;
+        return send(res, 503, { error: e instanceof Error ? e.message.slice(0, 400) : "The box could not start." });
+      }
+      finished = true;
+      return send(res, 204);
+    }
+    if (method !== "POST") return send(res, 405, { error: "method not allowed" });
+    let command: string;
+    try {
+      command = commandSchema.parse(JSON.parse((await readBody(req, 128 * 1024)).toString("utf8"))).command;
+    } catch {
+      finished = true;
+      return send(res, 400, { error: "invalid command" });
+    }
+    res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
+    res.flushHeaders();
+    const beat = setInterval(() => { if (!res.writableEnded) res.write("\n"); }, deps.heartbeatMs ?? 30_000);
+    const end = await box.run(videoId, command, ac.signal).catch(() => ({ error: "The box could not run the command." }));
+    clearInterval(beat);
+    finished = true;
+    if (!res.writableEnded) res.end(`${JSON.stringify(end)}\n`);
+  }
+
   const server = http.createServer((req, res) => {
     void (async () => {
       try {
@@ -113,6 +166,8 @@ export function createRunnerServer(deps: RunnerDeps): http.Server {
         const url = new URL(req.url ?? "/", "http://service");
         const method = req.method ?? "GET";
         const del = /^\/v1\/render\/([^/]+)$/.exec(url.pathname);
+        const forBox = /^\/v1\/box(?:\/([^/]+)(?:\/(exec|hosts|pause))?)?$/.exec(url.pathname);
+        if (forBox) return await boxRoute(req, res, method, forBox[1], forBox[2]);
         if (url.pathname === "/v1/info") {
           if (method !== "GET") return send(res, 405, { error: "method not allowed" });
           const dockerVersion = await deps.dockerVersion();
