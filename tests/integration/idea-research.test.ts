@@ -158,6 +158,19 @@ describe("runIdeaResearch", () => {
     expect(m.prompts[1]).toContain("general audience");
     expect(await one<{ topic: string }>("select topic from ideas where origin = 'research'")).toEqual({ topic: "How a simple wheel becomes a differential gear" });
   });
+
+  it("uses_the_five_newest_watched_channels", async () => {
+    for (let i = 0; i < 6; i++) {
+      await db.ownerPool.query(
+        "insert into research_watch (owner_channel_id, competitor_id, title, added_at) values ('UCa', $1, $2, now() - make_interval(hours => $3))",
+        [`UCref0000000000000000${i}`, i === 0 ? "Oldest Channel" : i === 5 ? "Newest Channel" : `Middle ${i}`, 6 - i],
+      );
+    }
+    const m = fake(ideaJson(["How a simple wheel becomes a differential gear"]));
+    await research(m);
+    expect(m.prompts[0]).toContain("Newest Channel");
+    expect(m.prompts[0]).not.toContain("Oldest Channel");
+  });
 });
 
 describe("the research job in the scheduler", () => {

@@ -1,6 +1,6 @@
 import { RETENTION_DAYS } from "@/server/core/research";
 import type { ResearchView } from "@/server/db/research";
-import { AddChannelForm, DecideButtons, FindButtons, FindWinners } from "./channel-forms";
+import { AddChannelForm, DecideButtons, FindButtons, FindWinners, RemoveWatch } from "./channel-forms";
 
 // "Channels I learn from". Everything from YouTube is untrusted text: shown through React's escaping and never acted on.
 const card = "flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-pad";
@@ -39,9 +39,12 @@ export function ChannelsTab({ channel, v }: { channel: { id: string; channelId: 
         ) : (
           <ul className="flex flex-col gap-2">
             {v.watching.map((w) => (
-              <li key={w.competitorId} className="min-w-0 text-body" data-testid="watch-row">
-                <span className="font-medium">{w.title || w.competitorId}</span>
-                <span className="text-muted"> · {w.videos} videos · refreshed {w.refreshedAtIst} IST</span>
+              <li key={w.competitorId} className="flex min-w-0 flex-wrap items-center justify-between gap-3 text-body" data-testid="watch-row">
+                <span className="min-w-0">
+                  <span className="font-medium">{w.title || w.competitorId}</span>
+                  <span className="text-muted"> · {w.videos} videos · refreshed {w.refreshedAtIst} IST</span>
+                </span>
+                <RemoveWatch row={channel.id} competitor={w.competitorId} title={w.title || w.competitorId} />
               </li>
             ))}
           </ul>

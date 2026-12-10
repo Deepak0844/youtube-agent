@@ -64,7 +64,7 @@ async function context(db: pg.Pool, now: Date, ch: ChannelRow) {
     db.query<{ topic: string }>("select topic from (select topic, created_at from ideas union all select topic, created_at from videos) t order by created_at desc"),
     db.query<{ topic: string }>("select topic from (select topic, created_at from ideas where channel_id = $1 union all select topic, created_at from videos where channel_id = $1) t order by created_at desc", [ch.channelId]),
     db.query<{ topic: string }>("select topic from videos where channel_id = $1 order by created_at desc limit 20", [ch.channelId]),
-    db.query<{ competitor_id: string; title: string; description: string; default_language: string }>("select competitor_id, title, description, default_language from research_watch where owner_channel_id = $1 order by added_at limit 5", [ch.channelId]),
+    db.query<{ competitor_id: string; title: string; description: string; default_language: string }>("select competitor_id, title, description, default_language from research_watch where owner_channel_id = $1 order by added_at desc limit 5", [ch.channelId]),
     db.query<{ video_id: string; competitor_id: string; title: string; published_at: Date | null; views: string }>("select video_id, competitor_id, title, published_at, views::text from research_videos where owner_channel_id = $1", [ch.channelId]),
     loadInsightShorts(db),
   ]);

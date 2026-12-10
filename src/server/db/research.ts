@@ -281,6 +281,33 @@ export async function addByHandle(db: pg.Pool, ring: Ring, http: GoogleHttp, row
   return { ok: true, title: found.title };
 }
 
+export type RemoveResult = { ok: true } | Failure;
+/** Drop one watched channel and the videos stored for it. No YouTube call. */
+export async function removeWatched(db: pg.Pool, rowId: string, competitorId: string, sessionId: string): Promise<RemoveResult> {
+  const { rows } = await db.query<{ channel_id: string }>("select channel_id from youtube_channels where id = $1", [rowId]);
+  const ownerId = rows[0]?.channel_id;
+  if (!ownerId) return { ok: false, reason: "That channel is not connected." };
+  const c = await db.connect();
+  try {
+    await c.query("begin");
+    const gone = await c.query("delete from research_watch where owner_channel_id = $1 and competitor_id = $2", [ownerId, competitorId]);
+    if ((gone.rowCount ?? 0) === 0) {
+      await c.query("rollback");
+      return { ok: false, reason: "That channel is not on the watch list." };
+    }
+    await c.query("delete from research_videos where owner_channel_id = $1 and competitor_id = $2", [ownerId, competitorId]);
+    await c.query("update research_candidates set status = 'rejected', refreshed_at = now() where owner_channel_id = $1 and competitor_id = $2 and status = 'watching'", [ownerId, competitorId]);
+    await c.query("commit");
+  } catch (e) {
+    await c.query("rollback").catch(() => undefined);
+    throw e;
+  } finally {
+    c.release();
+  }
+  await recordAudit(db, "research.removed", { ownerChannelId: ownerId, competitorId, sessionId });
+  return { ok: true };
+}
+
 // ---- refresh and mine ----
 export type RefreshResult = { ok: true; channels: number; videos: number; stopped: boolean } | Failure;
 export async function refreshWatched(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, by: ResearchBy, opts: { now?: Date } = {}): Promise<RefreshResult> {
@@ -293,12 +320,16 @@ export async function refreshWatched(db: pg.Pool, ring: Ring, http: GoogleHttp, 
   let stopped = false;
   try {
     if (watched.length > 0) {
-      const meta = await channelStats(api, watched.map((w) => w.competitor_id));
-      for (const m of meta) {
-        await db.query(
-          "update research_watch set title = $3, description = $4, default_language = $5 where owner_channel_id = $1 and competitor_id = $2",
-          [owner.channelId, m.id, m.title, m.description, m.language],
-        );
+      try {
+        const meta = await channelStats(api, watched.map((w) => w.competitor_id));
+        for (const m of meta) {
+          await db.query(
+            "update research_watch set title = $3, description = $4, default_language = $5 where owner_channel_id = $1 and competitor_id = $2",
+            [owner.channelId, m.id, m.title, m.description, m.language],
+          );
+        }
+      } catch (e) {
+        if (e instanceof Stop) throw e; // quota: the upload refresh below would stop too
       }
     }
     for (const w of watched) {

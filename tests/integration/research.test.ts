@@ -5,7 +5,7 @@ import { makeKeyring } from "@/server/core/vault-crypto";
 import { GOOGLE_SCOPES } from "@/server/core/youtube-oauth";
 import { saveOwnGoogleApp } from "@/server/db/google-app";
 import {
-  addByHandle, decideCandidate, discoverCompetitors, findWinners, loadResearch, purgeStaleResearch, refreshTrends, refreshWatched, reserveSearch, runCompetitorsJob, searchesToday,
+  addByHandle, decideCandidate, discoverCompetitors, findWinners, loadResearch, purgeStaleResearch, refreshTrends, refreshWatched, removeWatched, reserveSearch, runCompetitorsJob, searchesToday,
 } from "@/server/db/research";
 import { completeConnect, confirmChannel, listAccounts, startConnect, type GoogleHttp } from "@/server/db/youtube-channels";
 import { withTestDb, type TestDb } from "../support/db";
@@ -168,6 +168,34 @@ describe("watching and outliers", () => {
     expect(await addByHandle(db.pool, ring, f.http, id, url, SESSION)).toMatchObject({ ok: true, title: "Rust Explained" });
     const row = await db.ownerPool.query<{ description: string }>("select description from research_watch where owner_channel_id = $1 and competitor_id = $2", [ME, RUST]);
     expect(row.rows[0]?.description).toBe("rust memory programming shorts");
+  });
+  it("refresh_still_stores_videos_when_channel_metadata_fails", async () => {
+    const f = fake();
+    const id = await connect(f);
+    expect(await addByHandle(db.pool, ring, f.http, id, "@rustexplained", SESSION)).toMatchObject({ ok: true });
+    const bad: GoogleHttp = async (url, init) => {
+      const u = new URL(url);
+      if (u.pathname.endsWith("/youtube/v3/channels") && u.searchParams.get("id")) return reply({}, 500);
+      return f.http(url, init);
+    };
+    const r = await refreshWatched(db.pool, ring, bad, id, { kind: "session", sessionId: SESSION });
+    expect(r).toMatchObject({ ok: true, channels: 1, videos: 5 });
+    expect((await db.ownerPool.query("select count(*)::int n from research_videos")).rows[0].n).toBe(5);
+  });
+  it("remove_drops_that_channels_videos_and_rejects_its_watching_suggestion", async () => {
+    const f = fake();
+    const id = await connect(f);
+    expect(await addByHandle(db.pool, ring, f.http, id, "@rustexplained", SESSION)).toMatchObject({ ok: true });
+    expect(await refreshWatched(db.pool, ring, f.http, id, { kind: "session", sessionId: SESSION })).toMatchObject({ ok: true, videos: 5 });
+    await db.ownerPool.query("insert into research_watch (owner_channel_id, competitor_id, title) values ($1, $2, 'Cooking Daily')", [ME, COOK]);
+    await db.ownerPool.query("insert into research_videos (owner_channel_id, competitor_id, video_id, title, views, duration_s) values ($1, $2, 'ckkeep0001', 'pasta', 10, 40)", [ME, COOK]);
+    await db.ownerPool.query("insert into research_candidates (owner_channel_id, competitor_id, title, status) values ($1, $2, 'Rust Explained', 'watching')", [ME, RUST]);
+    expect(await removeWatched(db.pool, id, RUST, SESSION)).toEqual({ ok: true });
+    expect((await db.ownerPool.query("select competitor_id from research_watch")).rows.map((r: { competitor_id: string }) => r.competitor_id)).toEqual([COOK]);
+    expect((await db.ownerPool.query("select competitor_id from research_videos")).rows.map((r: { competitor_id: string }) => r.competitor_id)).toEqual([COOK]);
+    expect((await db.ownerPool.query("select status from research_candidates where competitor_id = $1", [RUST])).rows[0].status).toBe("rejected");
+    expect((await db.ownerPool.query("select 1 from audit_log where event = 'research.removed'")).rows).toHaveLength(1);
+    expect(await removeWatched(db.pool, id, RUST, SESSION)).toEqual({ ok: false, reason: "That channel is not on the watch list." });
   });
   it("watching_a_suggestion_moves_it_to_the_watch_list", async () => {
     const f = fake();

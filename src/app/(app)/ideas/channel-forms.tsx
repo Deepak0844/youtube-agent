@@ -5,7 +5,7 @@ import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
 import { SUBS_CEILINGS, WINNER_LANGS } from "@/server/core/winners";
-import { addChannelAction, decideAction, findCompetitorsAction, findWinnersAction, refreshWatchedAction, type ResearchState, type WinnersState } from "./channel-actions";
+import { addChannelAction, decideAction, findCompetitorsAction, findWinnersAction, refreshWatchedAction, removeWatchedAction, type ResearchState, type WinnersState } from "./channel-actions";
 
 const field = cn("w-full min-w-0 rounded-control border border-control bg-surface px-3 text-body text-text placeholder:text-faint", control, fade, focusRing);
 
@@ -47,6 +47,18 @@ export function DecideButtons({ channel, competitor, title }: { channel: string;
       <input type="hidden" name="competitor" value={competitor} />
       <Button type="submit" name="decision" value="watch" loading={pending} aria-label={`Watch ${title}`}>Watch</Button>
       <Button type="submit" name="decision" value="reject" variant="ghost" loading={pending} aria-label={`Not relevant: ${title}`}>Not relevant</Button>
+      {state.message ? <span role="alert" className="text-small text-pill-negative-ink">{state.message}</span> : null}
+    </form>
+  );
+}
+
+export function RemoveWatch({ row, competitor, title }: { row: string; competitor: string; title: string }) {
+  const [state, action, pending] = useActionState<ResearchState, FormData>(removeWatchedAction, {});
+  return (
+    <form action={action}>
+      <input type="hidden" name="row" value={row} />
+      <input type="hidden" name="competitor" value={competitor} />
+      <Button type="submit" variant="ghost" size="sm" loading={pending} aria-label={`Remove ${title}`}>Remove</Button>
       {state.message ? <span role="alert" className="text-small text-pill-negative-ink">{state.message}</span> : null}
     </form>
   );
