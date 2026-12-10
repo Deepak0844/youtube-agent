@@ -1,9 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { saveReelCoverAction, type IgState } from "./instagram-actions";
 import { Button } from "@/ui/primitives/button";
-import { Input } from "@/ui/primitives/input";
+import { saveReelCoverAction, type IgState } from "./instagram-actions";
 
 // The Reel cover, made in the browser from a frame of the film: no server, no cost. 1080x1920 is what Instagram takes. The profile
 // grid shows only the middle 1080x1440, so the text stays inside it.
@@ -95,7 +94,7 @@ export function ReelCover({ src, title, videoId, canPost = false, stills = [] }:
   }, "image/png");
 
   return (
-    <div data-testid="reel-cover" className="relative flex min-w-0 flex-col gap-3">
+    <div data-testid="reel-cover" className="relative grid min-w-0 gap-4 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:items-start">
       {clean ? null : (
         <video
           ref={video} src={src} preload="auto" muted playsInline aria-hidden className="pointer-events-none absolute h-px w-px opacity-0"
@@ -103,44 +102,46 @@ export function ReelCover({ src, title, videoId, canPost = false, stills = [] }:
           onSeeked={() => setReady(true)}
         />
       )}
-      <canvas ref={canvas} width={W} height={H} aria-label="Reel cover preview" className="h-auto w-full max-w-[270px] rounded-card bg-raised" />
-      {clean ? (
-        <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-          <legend className="text-body">Picture (from the film, without captions)</legend>
-          <div className="flex flex-wrap gap-2">
-            {stills.map((s, i) => (
-              <button
-                key={s} type="button" onClick={() => { if (i !== pick) { setReady(false); setPick(i); } }} aria-pressed={pick === i} aria-label={`Picture ${i + 1}`}
-                className={`min-h-11 overflow-hidden rounded-card border-2 p-0 ${pick === i ? "border-[var(--color-accent,currentColor)]" : "border-transparent"}`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element -- a signed media link, not an optimisable asset */}
-                <img src={s} alt="" className="block h-20 w-auto" loading="lazy" />
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      ) : (
-        <label className="flex max-w-[40ch] flex-col gap-1 text-body">Frame
-          <input type="range" min={0} max={Math.max(0, length - 0.05)} step={0.1} value={at} onChange={(e) => seek(Number(e.target.value))} disabled={!length} aria-valuetext={`${at.toFixed(1)} seconds`} />
+      <canvas ref={canvas} width={W} height={H} aria-label="Reel cover preview" className="h-auto w-full max-w-[8.5rem] rounded-control border border-border bg-page" />
+      <div className="flex min-w-0 flex-col gap-3">
+        {clean ? (
+          <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
+            <legend className="text-small font-medium text-muted">Picture (without captions)</legend>
+            <div className="flex flex-wrap gap-2">
+              {stills.map((s, i) => (
+                <button
+                  key={s} type="button" onClick={() => { if (i !== pick) { setReady(false); setPick(i); } }} aria-pressed={pick === i} aria-label={`Picture ${i + 1}`}
+                  className={`min-h-11 overflow-hidden rounded-control border-2 p-0 ${pick === i ? "border-[var(--color-accent,currentColor)]" : "border-transparent"}`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a signed media link, not an optimisable asset */}
+                  <img src={s} alt="" className="block h-16 w-auto" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        ) : (
+          <label className="flex flex-col gap-1 text-small font-medium text-muted">Frame ({at.toFixed(1)}s)
+            <input type="range" min={0} max={Math.max(0, length - 0.05)} step={0.1} value={at} onChange={(e) => seek(Number(e.target.value))} disabled={!length} aria-valuetext={`${at.toFixed(1)} seconds`} className="w-full" />
+          </label>
+        )}
+        <label className="flex flex-col gap-1 text-small font-medium text-muted">Text on the cover (empty: none)
+          <input value={text} maxLength={80} onChange={(e) => setText(e.target.value)} className="w-full rounded-control border border-control bg-page px-3 py-2 text-body text-text" />
         </label>
-      )}
-      <label className="flex max-w-[60ch] flex-col gap-1 text-body">Text on the cover (empty: none)
-        <Input value={text} maxLength={80} onChange={(e) => setText(e.target.value)} />
-      </label>
-      <p className="m-0 text-small text-muted">The text stays inside the part your profile grid shows. When posting, tap Edit cover, then Add from camera roll.</p>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" onClick={download} disabled={!ready}>Download cover</Button>
-        {canPost ? (
-          <Button type="button" variant="secondary" disabled={!ready || saving} onClick={() => canvas.current?.toBlob((b) => {
-            if (!b) return;
-            const f = new FormData();
-            f.set("videoId", videoId);
-            f.set("cover", b, "cover.jpg");
-            saveCover(f);
-          }, "image/jpeg", 0.9)}>Use for posting</Button>
-        ) : null}
+        <p className="m-0 text-small text-muted">Stays centered inside the profile grid. When posting, tap Edit cover → Add from camera roll.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" onClick={download} disabled={!ready}>Download cover</Button>
+          {canPost ? (
+            <Button type="button" variant="secondary" disabled={!ready || saving} onClick={() => canvas.current?.toBlob((b) => {
+              if (!b) return;
+              const f = new FormData();
+              f.set("videoId", videoId);
+              f.set("cover", b, "cover.jpg");
+              saveCover(f);
+            }, "image/jpeg", 0.9)}>Use for posting</Button>
+          ) : null}
+        </div>
+        {saved.message ? <p role={saved.ok ? "status" : "alert"} className={`m-0 text-small ${saved.ok ? "text-muted" : "text-negative"}`}>{saved.message}</p> : null}
       </div>
-      {saved.message ? <p role={saved.ok ? "status" : "alert"} className={`m-0 text-small ${saved.ok ? "text-muted" : "text-negative"}`}>{saved.message}</p> : null}
     </div>
   );
 }

@@ -114,15 +114,15 @@ export function InstagramPostPanel({ videoId, accounts, posts, hasVideo, hasText
       <form action={action} className="flex flex-col gap-3">
         <input type="hidden" name="videoId" value={videoId} />
         <input type="hidden" name="when" value={asking === "schedule" ? at : ""} />
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-small">Account
-            <select name="accountId" value={accountId} onChange={(e) => { setAccountId(e.target.value); setAsking(null); }} className="min-h-11 rounded-control border border-border bg-surface px-3 text-body sm:min-h-9">
+        <div className="flex flex-wrap items-end gap-2.5">
+          <label className="flex min-w-[9rem] flex-1 flex-col gap-1 text-small font-medium text-muted">Account
+            <select name="accountId" value={accountId} onChange={(e) => { setAccountId(e.target.value); setAsking(null); }} className="min-h-11 w-full rounded-control border border-control bg-page px-3 text-body text-text sm:min-h-8">
               {usable.map((a) => <option key={a.id} value={a.id}>@{a.username}</option>)}
             </select>
           </label>
           <Button type="button" disabled={!ready || pending} onClick={() => setAsking("now")}>Post now</Button>
-          <label className="flex flex-col gap-1 text-small">Or schedule (IST)
-            <Input ref={atBox} type="datetime-local" defaultValue="" onChange={(e) => { setAt(e.target.value); setAsking(null); }} className="w-auto" />
+          <label className="flex min-w-[11rem] flex-1 flex-col gap-1 text-small font-medium text-muted">Or schedule (IST)
+            <input ref={atBox} type="datetime-local" defaultValue="" onChange={(e) => { setAt(e.target.value); setAsking(null); }} className="min-h-11 w-full rounded-control border border-control bg-page px-3 text-body text-text sm:min-h-8" />
           </label>
           <Button type="button" variant="secondary" disabled={!ready || pending || !at} onClick={() => setAsking("schedule")}>Schedule</Button>
         </div>

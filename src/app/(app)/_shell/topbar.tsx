@@ -50,7 +50,9 @@ export function TopBar() {
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 md:h-12 md:gap-4 md:px-gutter">
       <Link href="/" aria-label="AI Studio, home" className={cn("flex shrink-0 items-center gap-2 rounded-control text-text md:hidden", focusRing)}>
-        <Mark />
+        <span aria-hidden className="flex size-7 items-center justify-center rounded-control bg-text text-page">
+          <Mark size={16} />
+        </span>
         <span className="hidden text-section font-semibold tracking-tight sm:inline">AI Studio</span>
       </Link>
 

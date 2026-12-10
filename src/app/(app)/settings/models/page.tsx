@@ -127,13 +127,13 @@ function ClaudeCodeSection({ cc }: { cc: ClaudeCodeStatus }) {
       cc.last ? (
         <span key="l" className={LAST[cc.last.result].ok ? "text-positive" : "text-negative"}>
           {LAST[cc.last.result].text}
-          <span className="text-faint"> · {WHEN.format(cc.last.at)} UTC</span>
+          <span className="text-muted"> · {WHEN.format(cc.last.at)} UTC</span>
         </span>
       ) : (
-        <span key="l" className="text-faint">No call yet</span>
+        <span key="l" className="text-muted">No call yet</span>
       ),
     ],
-    ["Login the program reported", cc.last?.auth ?? <span key="a" className="text-faint">Not reported by the program</span>],
+    ["Login the program reported", cc.last?.auth ?? <span key="a" className="text-muted">Not reported by the program</span>],
     ["Used today", <span key="u" className="font-mono tabular-nums">{cc.usedToday} of {cc.cap} calls (resets at midnight UTC)</span>],
     ["Cost recorded", <span key="c" className="font-mono tabular-nums">$0.00</span>],
     ["Tools", "Off (text only)"],
@@ -164,7 +164,7 @@ function ClaudeCodeSection({ cc }: { cc: ClaudeCodeStatus }) {
           <dl className="grid grid-cols-2 gap-3 rounded-control border border-border bg-raised p-3 text-small">
             {rows.map(([k, v]) => (
               <div key={k} className="min-w-0">
-                <dt className="text-faint">{k}</dt>
+                <dt className="text-muted">{k}</dt>
                 <dd className="m-0 min-w-0 font-medium text-text tabular-nums [overflow-wrap:anywhere]">{v}</dd>
               </div>
             ))}

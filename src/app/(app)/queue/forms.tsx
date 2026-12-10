@@ -6,6 +6,7 @@ import { useActionState, useRef, useState } from "react";
 import { Button, type ButtonProps } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
 import { Pop } from "@/ui/primitives/pop";
+import { cn } from "@/ui/lib/cn";
 import { approveGateAction, cancelVideoAction, checkOnYoutubeAction, continueUploadAction, editOutlineAction, retryUploadAction, savePublishChoiceAction, requeueUploadAction, resetBreakerAction, resolveDecisionAction, sendBackAction, type QueueState } from "./actions";
 
 type Act = (prev: QueueState, form: FormData) => Promise<QueueState>;
@@ -42,7 +43,7 @@ export interface GateFields {
   seenVersions: string;
 }
 
-export function GateForms({ fields, approveLabel, canApprove, topic, captionsTick = false, pop = false, canSendBack = true }: { fields: GateFields; approveLabel: string; canApprove: boolean; topic: string; captionsTick?: boolean; pop?: boolean; canSendBack?: boolean }) {
+export function GateForms({ fields, approveLabel, canApprove, topic, captionsTick = false, pop = false, canSendBack = true, children }: { fields: GateFields; approveLabel: string; canApprove: boolean; topic: string; captionsTick?: boolean; pop?: boolean; canSendBack?: boolean; children?: React.ReactNode }) {
   const [approved, approve, approving] = useActionState<QueueState, FormData>(approveGateAction, {});
   const [sent, send, sending] = useActionState<QueueState, FormData>(sendBackAction, {});
   // What the owner was looking at when this card first rendered. A refresh that brings new content never swaps the hash the
@@ -51,7 +52,28 @@ export function GateForms({ fields, approveLabel, canApprove, topic, captionsTic
   const changed = seen.seenHash !== fields.seenHash || seen.seenVersions !== fields.seenVersions;
   const hidden = Object.entries(seen).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />);
   const id = `note-${fields.videoId}-${fields.gate}`;
-  const sendForm = (
+  const sendForm = children ? (
+    <form action={send} className="mt-auto flex min-w-0 flex-col gap-2 border-t border-rule pt-4">
+      {hidden}
+      <Label htmlFor={id} className="sr-only">Send back with a note</Label>
+      <div className="flex flex-wrap items-center gap-2">
+        <textarea
+          id={id}
+          name="note"
+          rows={1}
+          minLength={3}
+          maxLength={1000}
+          required
+          placeholder="Director note — what should change? (3 to 1000 characters)"
+          className="min-h-10 min-w-0 flex-1 resize-y rounded-control border border-control bg-page px-3 py-2 text-body text-text placeholder:text-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text"
+        />
+        <Button type="submit" variant="secondary" disabled={sending || changed} aria-label={`Send back: ${topic}`}>
+          Send back
+        </Button>
+      </div>
+      <Result state={sent} />
+    </form>
+  ) : (
     <form action={send} className="flex max-w-[60ch] flex-col gap-2">
       {hidden}
       <Label htmlFor={id}>Send back with a note</Label>
@@ -74,7 +96,7 @@ export function GateForms({ fields, approveLabel, canApprove, topic, captionsTic
     </form>
   );
   return (
-    <div className={pop ? "flex min-w-0 flex-wrap items-center gap-3" : "flex flex-col gap-4"}>
+    <div className={pop && !children ? "flex min-w-0 flex-wrap items-center gap-3" : children ? "flex min-w-0 flex-1 flex-col gap-4" : "flex flex-col gap-4"}>
       {changed ? (
         <div role="alert" data-testid="changed-notice" className="flex max-w-[68ch] flex-col gap-3 rounded-card bg-pill-warning-bg p-4 text-body text-pill-warning-ink">
           <p className="m-0">This changed while you had it open. What you see above is the new version. Review it again before you decide.</p>
@@ -98,6 +120,7 @@ export function GateForms({ fields, approveLabel, canApprove, topic, captionsTic
         </Button>
         <Result state={approved} />
       </form>
+      {children}
       {!canSendBack ? null : pop ? <Pop label="Ask for changes">{sendForm}</Pop> : sendForm}
     </div>
   );
@@ -126,7 +149,7 @@ export function DecisionForm({ fields, choice, label, hint, variant, needsCheck 
   const [state, run, pending] = useActionState<QueueState, FormData>(resolveDecisionAction, {});
   const id = `chk-${fields.stageRunId}-${choice}`;
   return (
-    <form action={run} className="flex flex-col gap-2 rounded-card bg-raised p-4">
+    <form action={run} className="flex flex-col gap-2 rounded-card border border-border bg-ground/60 p-4">
       {Object.entries(fields).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
@@ -189,33 +212,68 @@ export function PublishChoiceForm({ videoId, visibility, publishAtIst, channelId
   const chan = channels.find((c) => c.channelId === ch);
   const publicOk = publicOpen && chan?.allowPublic === true;
   return (
-    <form ref={form} action={run} data-testid="publish-choice" className="flex min-w-0 max-w-[68ch] flex-col gap-3">
+    <form ref={form} action={run} data-testid="publish-choice" className="flex min-w-0 flex-col gap-2.5">
       <input type="hidden" name="videoId" value={videoId} />
-      <label className="flex flex-col gap-1 text-body">Channel
-        <select name="channelId" value={ch} onChange={(e) => { setCh(e.target.value); autosave(vis); }} className={FIELD} required>
-          {ch === "" || !chan ? <option value="">Choose a channel</option> : null}
-          {channels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>)}
-        </select>
-      </label>
-      {channels.length === 0 ? <p className="m-0 text-small text-muted">No connected channel yet. Connect one in Settings, Channels.</p> : null}
-      <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-        <legend className="p-0 text-body font-medium">Visibility</legend>
-        <label className="flex items-center gap-2 text-body"><input type="radio" name="visibility" value="private" checked={vis === "private"} onChange={() => { setVis("private"); autosave("private"); }} /> Private (only you; can be scheduled)</label>
-        <label className="flex items-center gap-2 text-body"><input type="radio" name="visibility" value="unlisted" checked={vis === "unlisted"} onChange={() => { setVis("unlisted"); autosave("unlisted"); }} /> Unlisted (anyone with the link)</label>
-        <label className="flex items-center gap-2 text-body"><input type="radio" name="visibility" value="public" disabled={!publicOk} checked={vis === "public"} onChange={() => setVis("public")} /> Public (everyone){publicOk ? "" : " - switched off; turn on Allow public for the channel and in settings"}</label>
-      </fieldset>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex min-w-[9.5rem] flex-1 flex-col gap-1 text-small font-medium text-muted">
+          Channel
+          <select name="channelId" value={ch} onChange={(e) => { setCh(e.target.value); autosave(vis); }} className={cn(FIELD, "text-text")} required>
+            {ch === "" || !chan ? <option value="">Choose a channel</option> : null}
+            {channels.map((c) => <option key={c.channelId} value={c.channelId}>{c.title || c.channelId}</option>)}
+          </select>
+        </label>
+
+        <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
+          <legend className="p-0 text-small font-medium text-muted">Visibility</legend>
+          <div className="inline-flex min-h-9 items-center gap-1 rounded-control border border-control bg-ground p-0.5">
+            {([["private", "Private"], ["unlisted", "Unlisted"], ["public", "Public"]] as const).map(([val, label]) => {
+              const disabled = val === "public" && !publicOk;
+              return (
+                <label
+                  key={val}
+                  title={disabled ? "Switch on Allow public in channel and safety settings first" : undefined}
+                  className={cn(
+                    "inline-flex min-h-8 cursor-pointer items-center rounded-[4px] px-2.5 text-small",
+                    vis === val ? "bg-surface font-medium text-text" : "text-muted hover:text-text",
+                    disabled && "cursor-not-allowed opacity-50",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="visibility"
+                    value={val}
+                    disabled={disabled}
+                    checked={vis === val}
+                    onChange={() => {
+                      setVis(val);
+                      autosave(val);
+                    }}
+                    className="sr-only"
+                  />
+                  {label}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <label className="flex min-w-[11rem] flex-1 flex-col gap-1 text-small font-medium text-muted">
+          Schedule (IST)
+          <input ref={goLive} name="publishAtIst" type="datetime-local" defaultValue={publishAtIst} disabled={vis !== "private"} onChange={() => autosave(vis)} className={cn(FIELD, "text-text disabled:opacity-50")} />
+        </label>
+
+        <Button type="submit" variant="secondary" loading={pending}>Save choices</Button>
+      </div>
+
       {vis === "public" ? (
-        <label className="flex flex-col gap-1 text-body">Type the word public to confirm
-          <input name="typed" autoComplete="off" required pattern="[Pp][Uu][Bb][Ll][Ii][Cc]" className={FIELD} />
+        <label className="flex flex-wrap items-center gap-2 text-small text-muted">
+          <span>Type <strong className="text-text">public</strong> to confirm:</span>
+          <input name="typed" autoComplete="off" required pattern="[Pp][Uu][Bb][Ll][Ii][Cc]" placeholder="public" className={cn(FIELD, "w-32 text-text")} />
         </label>
       ) : null}
-      <label className="flex flex-col gap-1 text-body">Go live at (India time, IST; private only; at least 60 minutes from now; leave empty for right after the upload)
-        <input ref={goLive} name="publishAtIst" type="datetime-local" defaultValue={publishAtIst} disabled={vis !== "private"} onChange={() => autosave(vis)} className={FIELD} />
-      </label>
-      <SuggestedTimes times={times} disabled={vis !== "private"} onPick={(v) => { if (goLive.current) { goLive.current.value = v; autosave(vis); } }} />
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" variant="secondary" loading={pending}>Save these choices</Button>
-        <span className="text-small text-muted">Changes are saved as you pick.</span>
+      {channels.length === 0 ? <p className="m-0 text-small text-muted">No connected channel yet. Connect one in Settings, Channels.</p> : null}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SuggestedTimes times={times} disabled={vis !== "private"} onPick={(v) => { if (goLive.current) { goLive.current.value = v; autosave(vis); } }} />
         <Result state={state} />
       </div>
     </form>

@@ -80,6 +80,6 @@ test("set the default voice for shorts and for long videos", async ({ page }) =>
 test("the Providers page is in the nav and fits the screen", async ({ page }) => {
   await open(page);
   const phone = (page.viewportSize()?.width ?? 1440) < 768;
-  if (!phone) await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Providers" })).toHaveAttribute("aria-current", "page");
+  if (!phone) await expect(page.getByRole("navigation", { name: "AI and media pages" }).getByRole("link", { name: "Providers" })).toHaveAttribute("aria-current", "page");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });

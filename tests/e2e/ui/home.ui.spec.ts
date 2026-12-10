@@ -63,8 +63,9 @@ test("desktop: Settings shows its four named sections with the current page mark
   await page.goto("/settings/keys");
   await expect(page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
   const menu = page.getByRole("navigation", { name: "Primary" });
-  for (const s of ["You", "AI and media", "Money and safety", "System"]) await expect(menu.getByText(s, { exact: true }).first()).toBeVisible();
-  await expect(menu.getByRole("link", { name: "Keys" })).toHaveAttribute("aria-current", "page");
+  for (const s of ["You", "AI and media", "Money and safety", "System"]) await expect(menu.getByRole("link", { name: s, exact: true })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "AI and media", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "AI and media pages" }).getByRole("link", { name: "Keys" })).toHaveAttribute("aria-current", "page");
   await expect(page).toHaveTitle("Keys · AI Studio");
 });
 
@@ -108,8 +109,8 @@ test("keyboard: landmarks exist and the area menu links are reachable by Tab", a
   await page.waitForLoadState("networkidle");
   for (const role of ["banner", "main"] as const) await expect(page.getByRole(role)).toBeVisible();
   const menu = page.getByRole("navigation", { name: "Primary" });
-  // Derived from the nav config so adding a page does not break this test.
-  const labels = visibleAreas().find((a) => a.area === "Settings")!.items.map((i) => i.label);
+  // Desktop Settings sidebar shows its four group hub links; sub-pages sit in the top SettingsTabs strip.
+  const labels = visibleAreas().find((a) => a.area === "Settings")!.sections!.map((s) => s.section);
   await expect(menu.getByRole("link")).toHaveCount(labels.length);
   await menu.getByRole("link").first().focus();
   for (const [i, name] of labels.slice(1).entries()) {

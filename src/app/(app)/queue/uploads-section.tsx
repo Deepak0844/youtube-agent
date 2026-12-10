@@ -14,10 +14,10 @@ export function UploadsSection({ rows }: { rows: UploadListRow[] }) {
   if (rows.length === 0) return null;
   return (
     <section aria-labelledby="uploads-h" data-testid="uploads-list" className="flex flex-col gap-3 rounded-card border border-border bg-surface p-pad">
-      <h2 id="uploads-h" className="text-title font-semibold">Uploads</h2>
-      <ul className="m-0 flex list-none flex-col gap-4 p-0">
+      <h2 id="uploads-h" className="border-b border-rule pb-2.5 text-title font-semibold">Uploads</h2>
+      <ul className="m-0 flex list-none flex-col divide-y divide-rule p-0">
         {rows.map((u) => (
-          <li key={u.id} data-testid="upload-row" data-status={u.status} className="flex min-w-0 flex-col gap-2">
+          <li key={u.id} data-testid="upload-row" data-status={u.status} className="flex min-w-0 flex-col gap-2 py-3 first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="min-w-0 text-body font-medium [overflow-wrap:anywhere]">{u.topic}</span>
               <Pill tone={u.status === "uploaded" && !u.keptPrivate ? "positive" : u.status === "upload_failed" ? "warning" : "neutral"}>{u.unclear ? "Unclear" : LABEL[u.status]}</Pill>

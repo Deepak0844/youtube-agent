@@ -40,10 +40,10 @@ async function Owned() {
   await requireOwner();
   return (
     <div className="flex min-w-0 flex-col gap-layout">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="text-page-title font-semibold tracking-tight">Home</h1>
-          <p className="m-0 text-body text-muted">Studio queue, active jobs, and 14-day output.</p>
+          <p className="m-0 text-body text-muted">Studio queue, active jobs, and 14-day output</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="secondary"><Link href="/videos/new?format=long">New long video</Link></Button>
@@ -54,15 +54,15 @@ async function Owned() {
       <LiveFeed />
       <Panel id="breakers" title="Paused steps" bare><Breakers /></Panel>
       <Panel id="kpis" title="This month" bare><Kpis /></Panel>
-      <div className="grid min-w-0 gap-layout xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid min-w-0 gap-layout xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
         <div className="flex min-w-0 flex-col gap-layout">
           <Panel id="chart" title="Output & spend · 14 days"><ActivityChart /></Panel>
           <Panel id="queue" title="Needs you" flush action={<Link href="/queue" className="text-small text-muted hover:text-text">Open queue →</Link>}><Queue /></Panel>
-          <Panel id="attention" title="Needs attention"><Attention /></Panel>
-          <Panel id="active" title="Running now"><Active /></Panel>
-          <Panel id="next" title="Up next"><UpNext /></Panel>
         </div>
-        <aside aria-label="Recent activity" className="flex min-w-0 flex-col gap-layout">
+        <aside aria-label="Studio status and activity" className="flex min-w-0 flex-col gap-layout">
+          <Panel id="active" title="Running now"><Active /></Panel>
+          <Panel id="attention" title="Needs attention"><Attention /></Panel>
+          <Panel id="next" title="Up next"><UpNext /></Panel>
           <Panel id="recent" title="Recent activity"><Recent /></Panel>
         </aside>
       </div>
@@ -163,7 +163,7 @@ function Kpis() {
     "kpis",
     async () => ({ k: await loadKpis(getPool()), rate: await loadInrRate(getPool()), waiting: (await loadQueue(getPool())).items.filter((i) => i.kind === "gate").length }),
     ({ k, rate, waiting }) => (
-      <dl className="m-0 grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border sm:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]">
+      <dl className="m-0 grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border md:grid-cols-5">
         <Stat label="Waiting on you">{figure(waiting)}</Stat>
         <Stat label="In production">{figure(k.inProduction)}</Stat>
         <Stat label="Made in the last 7 days">{figure(k.madeThisWeek)}</Stat>

@@ -108,6 +108,6 @@ test("No limit asks first, then shows 'no limit' (never $0), and a cap of 0 show
 test("the Budgets page is in the nav and fits the screen", async ({ page }) => {
   await open(page);
   const phone = (page.viewportSize()?.width ?? 1440) < 768;
-  if (!phone) await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Budgets" })).toHaveAttribute("aria-current", "page");
+  if (!phone) await expect(page.getByRole("navigation", { name: "Money and safety pages" }).getByRole("link", { name: "Budgets" })).toHaveAttribute("aria-current", "page");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });

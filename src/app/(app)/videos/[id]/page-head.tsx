@@ -54,13 +54,21 @@ export function PageHead({ p, cancel }: { p: VideoPage; cancel: boolean }) {
   const status = STATUS_WORDS[p.head.status === "waiting" && p.uploadStatus === "uploaded" ? "done" : p.head.status];
   const force = forceOffered(p);
   return (
-    <header className="vhead relative flex min-w-0 flex-col gap-1">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+    <header className="vhead relative flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2">
         <Link href="/videos" className="text-small text-muted hover:text-text">← Videos</Link>
-        <h1 lang={p.head.language} className="m-0 min-w-0 text-title font-semibold tracking-tight [overflow-wrap:anywhere]">{p.head.topic}</h1>
-        <Pill tone={status.tone}>{status.label}</Pill>
-        <div className="ml-auto flex items-center gap-2">
-          <Link href={`/videos/${p.head.id}?tab=history`} data-testid="history-link" className="inline-flex min-h-11 items-center rounded-control border border-control px-3 text-body sm:min-h-9">History</Link>
+        <h1 lang={p.head.language} className="m-0 min-w-0 text-page-title font-semibold tracking-tight [overflow-wrap:anywhere]">{p.head.topic}</h1>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Pill tone={status.tone}>{status.label}</Pill>
+          <span className="inline-flex h-6 items-center rounded-full border border-border bg-surface px-2.5 text-small text-muted">
+            {p.head.format === "short" ? "Short 9:16" : "Long 16:9"}
+          </span>
+          {p.film ? <span data-testid="video-style" className="inline-flex h-6 items-center rounded-full border border-border bg-surface px-2.5 text-small text-muted"><span className="sr-only">Style: </span>{p.film.style}</span> : null}
+          <span className="inline-flex h-6 items-center rounded-full border border-border bg-surface px-2.5 text-small text-muted">{LANGUAGE_WORDS[p.head.language]}</span>
+          <span data-testid="video-kind" className="sr-only">Type: {KIND_WORDS[p.head.kind]}, {FORMAT_WORDS[p.head.format].toLowerCase()}</span>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Link href={`/videos/${p.head.id}?tab=history`} data-testid="history-link" className="inline-flex min-h-11 items-center rounded-control border border-control bg-surface px-3 text-small font-medium hover:bg-raised sm:min-h-8">History</Link>
           <Cost p={p} />
           {cancel || force.length > 0 ? (
             <Pop label="⋯" name="More" testid="more-button">
@@ -72,14 +80,11 @@ export function PageHead({ p, cancel }: { p: VideoPage; cancel: boolean }) {
           ) : null}
         </div>
       </div>
-      <p className="m-0 flex min-w-0 flex-wrap gap-x-3 text-small text-muted">
-        {p.film ? <span data-testid="video-style">Style: {p.film.style}</span> : null}
-        <span>{LANGUAGE_WORDS[p.head.language]}</span>
-        <span data-testid="video-kind">Type: {KIND_WORDS[p.head.kind]}, {FORMAT_WORDS[p.head.format].toLowerCase()}</span>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-small text-faint">
         <span>Started {dt.format(new Date(p.head.createdAt))} IST</span>
         <VersionNotes p={p} />
-        <LiveFeed everyMs={p.uploadStatus === "uploading" ? LIVE_REFRESH_MS : p.film?.running ? 5000 : undefined} />
-      </p>
+        <span className="ml-auto"><LiveFeed everyMs={p.uploadStatus === "uploading" ? LIVE_REFRESH_MS : p.film?.running ? 5000 : undefined} /></span>
+      </div>
     </header>
   );
 }

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatMoney } from "@/server/core/display-format";
 import { microToUsd } from "@/server/core/llm-catalog";
 import type { GateClaim, GateContent, GateItem } from "@/server/db/queue-data";
@@ -7,6 +8,7 @@ import { CutStrip } from "@/ui/domain/cut-strip";
 import { SpokenDifferently } from "@/ui/domain/spoken-differently";
 import { cutStages } from "@/ui/domain/queue-strip";
 import { aspectFor } from "@/ui/domain/stages";
+import { focusRing } from "@/ui/lib/cn";
 import { Pill } from "@/ui/primitives/pill";
 import { clock } from "@/server/core/long-form";
 import { FilmLook } from "./film-look";
@@ -94,8 +96,8 @@ function OutlineContent({ c, lang, fields }: { c: Extract<GateContent, { kind: "
   );
 }
 
-/** `bare`: leave out the player and the publish choices, for a page that shows them elsewhere. */
-export function GateContentView({ c, lang, videoId, rate, long, fields, bare = false }: { c: GateContent; lang: string; videoId: string; rate: number; long: boolean; fields: GateFields; bare?: boolean }) {
+/** `bare`: leave out the player and the publish choices, for a page that shows them elsewhere. `hidePlayer`: keep choices, omit player. */
+export function GateContentView({ c, lang, videoId, rate, long, fields, bare = false, hidePlayer = false }: { c: GateContent; lang: string; videoId: string; rate: number; long: boolean; fields: GateFields; bare?: boolean; hidePlayer?: boolean }) {
   switch (c.kind) {
     case "film_plan":
       return <FilmPlan c={c} lang={lang} />;
@@ -105,15 +107,34 @@ export function GateContentView({ c, lang, videoId, rate, long, fields, bare = f
       return <OutlineContent c={c} lang={lang} fields={fields} />;
     case "script":
       return (
-        <div className="flex min-w-0 flex-col gap-3">
-          <p lang={lang} className="m-0 text-section font-medium [overflow-wrap:anywhere]">{c.title}</p>
-          <p className="m-0 text-small text-muted tabular-nums">{c.readable ? `${c.words} words, ${c.beats} scenes` : "This script could not be read in the usual shape; the raw text is shown."}</p>
-          <p lang={lang} data-testid="script-text" className="m-0 max-w-[68ch] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{c.narration}</p>
-          {c.description ? <p className="m-0 max-w-[68ch] text-body text-muted [overflow-wrap:anywhere]">{c.description}</p> : null}
-          <SpokenDifferently beats={c.spoken} />
-          <BeatTable rows={c.beatRows} shownForReal={c.shownForReal} style={c.style} />
-          <h4 className="m-0 mt-2 text-small font-medium text-muted">Evidence</h4>
-          <Claims claims={c.claims} />
+        <div className={bare ? "grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start" : "flex min-w-0 flex-col gap-3"}>
+          <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex min-w-0 flex-col gap-2 rounded-control border border-border bg-raised/70 p-3.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p lang={lang} className="m-0 text-section font-semibold [overflow-wrap:anywhere]">{c.title}</p>
+                <span className="text-small text-muted tabular-nums">{c.readable ? `${c.words} words, ${c.beats} scenes` : "Raw script"}</span>
+              </div>
+              {!c.readable ? <p className="m-0 text-small text-muted">This script could not be read in the usual shape; the raw text is shown.</p> : null}
+              <p lang={lang} data-testid="script-text" className="m-0 max-w-[68ch] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{c.narration}</p>
+              {c.description ? <p className="m-0 max-w-[68ch] border-t border-rule pt-2 text-small text-muted [overflow-wrap:anywhere]">{c.description}</p> : null}
+            </div>
+            <SpokenDifferently beats={c.spoken} />
+            {bare ? (
+              <div className="flex min-w-0 flex-col gap-2">
+                <h4 className="m-0 text-small font-medium text-muted">Evidence</h4>
+                <Claims claims={c.claims} />
+              </div>
+            ) : null}
+          </div>
+          <div className="flex min-w-0 flex-col gap-3">
+            <BeatTable rows={c.beatRows} shownForReal={c.shownForReal} style={c.style} />
+            {!bare ? (
+              <div className="flex min-w-0 flex-col gap-2">
+                <h4 className="m-0 text-small font-medium text-muted">Evidence</h4>
+                <Claims claims={c.claims} />
+              </div>
+            ) : null}
+          </div>
         </div>
       );
     case "cost":
@@ -180,7 +201,7 @@ export function GateContentView({ c, lang, videoId, rate, long, fields, bare = f
           {bare ? null : (
             <>
               <PublishChoiceForm videoId={videoId} visibility={c.visibility} publishAtIst={istInput(c.publishAt)} channelId={c.channel} channels={c.channels} publicOpen={c.publicOpen} times={c.times} />
-              <Player src={c.videoSrc} label="Video to publish" long={long} />
+              {hidePlayer ? null : <Player src={c.videoSrc} label="Video to publish" long={long} />}
             </>
           )}
           <p className="m-0 text-small text-faint">Evidence file fingerprint {c.evidenceShaPrefix}</p>
@@ -224,9 +245,9 @@ export function GateNotes({ item, where }: { item: GateItem; where: string }) {
   );
 }
 
-/** The approve and send-back buttons; none while it cannot be approved. `pop` puts send-back in a pop-up. */
-export function GateButtons({ item, pop = false, chat = false }: { item: GateItem; pop?: boolean; chat?: boolean }) {
-  if (item.blocked !== undefined) return null;
+/** The approve and send-back buttons; none while it cannot be approved. `pop` puts send-back in a pop-up. `children` splits approve (header) and send-back (footer). */
+export function GateButtons({ item, pop = false, chat = false, children }: { item: GateItem; pop?: boolean; chat?: boolean; children?: React.ReactNode }) {
+  if (item.blocked !== undefined) return <>{children}</>;
   return (
     <GateForms
       // A new step starts fresh: without this, the buttons remember the last step's fingerprint and say "This changed".
@@ -238,31 +259,53 @@ export function GateButtons({ item, pop = false, chat = false }: { item: GateIte
       topic={item.topic}
       pop={pop}
       canSendBack={item.canSendBack && !chat}
-    />
+    >
+      {children}
+    </GateForms>
   );
 }
 
 export function GateCard({ item, index, rate }: { item: GateItem; index: number; rate: number }) {
   const g = gateWords(item);
   return (
-    <article aria-label={`${g.name} gate: ${item.topic}`} data-testid="gate-card" data-gate={item.gate} data-video={item.videoId} className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-surface p-pad">
-      <header className="flex min-w-0 flex-col gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Pill tone="warning">{item.gate === "look" ? g.name : `${g.name} gate`}</Pill>
-          {item.channelId ? (
-            <span className="inline-flex min-w-0 items-center gap-2 text-small text-muted"><ChannelInitial name={item.channelId} index={index} className="size-5" /><span className="[overflow-wrap:anywhere]">{item.channelId}</span></span>
-          ) : null}
-          <span className="text-small text-faint">waiting {ageLabel(item.waitingSince)}</span>
+    <article aria-label={`${g.name} gate: ${item.topic}`} data-testid="gate-card" data-gate={item.gate} data-video={item.videoId} className="flex min-w-0 flex-1 flex-col gap-4 rounded-card border border-border bg-surface p-pad md:min-h-[640px]">
+      <header className="flex min-w-0 flex-col gap-2.5 border-b border-rule pb-4">
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h2 lang={item.language} className="m-0 min-w-0 text-title font-semibold leading-tight [overflow-wrap:anywhere]">{item.topic}</h2>
+            {item.channelId ? (
+              <span className="inline-flex min-w-0 items-center gap-1.5 rounded-control border border-border bg-ground px-2 py-0.5 text-small text-muted">
+                <ChannelInitial name={item.channelId} index={index} className="size-4" />
+                <span className="[overflow-wrap:anywhere]">{item.channelId}</span>
+              </span>
+            ) : null}
+            <span className="rounded-control border border-border bg-ground px-2 py-0.5 text-small text-muted">{item.format === "long" ? "Long" : "Short"}</span>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Pill tone="warning">{item.gate === "look" ? g.name : `${g.name} gate`}</Pill>
+            <span className="text-small tabular-nums text-faint">waiting {ageLabel(item.waitingSince)}</span>
+          </div>
         </div>
-        <h2 lang={item.language} className="m-0 min-w-0 text-title font-semibold leading-tight [overflow-wrap:anywhere]">{item.topic}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link href={`/videos/${item.videoId}`} className={`inline-flex items-center gap-1 rounded-control text-small font-medium text-muted hover:text-text ${focusRing}`}>
+            Open video →
+          </Link>
+        </div>
         {/* The strip draws the older step list; a film has its own three steps (shown on its video page). */}
         {item.content.kind === "film_plan" || item.content.kind === "film_look" ? null : <CutStrip format={item.format} aspect={aspectFor(item.format)} stages={cutStages(item.strip, item.format)} thumbnail={false} layout="stack" />}
       </header>
       <p data-testid="gate-ask" className="m-0 max-w-[68ch] text-body text-muted">{gateAsk(item)}</p>
-      <GateContentView c={item.content} lang={item.language} videoId={item.videoId} rate={rate} long={item.format === "long"} fields={{ videoId: item.videoId, gate: item.gate, seenHash: item.hash, seenVersions: item.versions }} />
-      <GateNotes item={item} where="Use the form above (and the video's Publish tab if details are missing), then reload this page." />
-      <GateButtons item={item} />
-      <CancelForm videoId={item.videoId} topic={item.topic} />
+      <GateButtons item={item}>
+        <GateContentView c={item.content} lang={item.language} videoId={item.videoId} rate={rate} long={item.format === "long"} fields={{ videoId: item.videoId, gate: item.gate, seenHash: item.hash, seenVersions: item.versions }} />
+      </GateButtons>
+      <footer className="flex flex-col gap-2 border-t border-rule pt-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <GateNotes item={item} where="Use the form above (and the video's Publish tab if details are missing), then reload this page." />
+        </div>
+        <div className="shrink-0">
+          <CancelForm videoId={item.videoId} topic={item.topic} />
+        </div>
+      </footer>
     </article>
   );
 }

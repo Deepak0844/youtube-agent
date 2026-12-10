@@ -25,7 +25,6 @@ const int = new Intl.NumberFormat("en-IN");
 const count = (v: number | null) => (v === null ? "—" : int.format(v));
 const pct = (v: number | null, digits = 0) => (v === null ? "—" : `${v.toFixed(digits)}%`);
 const usd = (micro: number) => `$${(micro / 1_000_000).toFixed(micro > 0 && micro < 10_000 ? 4 : 2)}`;
-const compact = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10_000 ? 0 : 1)}k` : String(v));
 const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 const signed = (v: number) => `${v > 0 ? "+" : ""}${int.format(v)}`;
 
@@ -142,7 +141,7 @@ async function Owned() {
               value: r.views ?? 0,
               hint: `${r.topic}: ${count(r.views)} views`,
             }))}
-            formatTick={compact}
+            tickFormat="compact"
           />
         )}
       </section>
@@ -165,7 +164,7 @@ async function Owned() {
               value: r.avgViewPct ?? 0,
               hint: `${r.topic}: ${pct(r.avgViewPct, 1)}`,
             }))}
-            formatTick={(v) => `${v}%`}
+            tickFormat="percent"
           />
         )}
       </section>

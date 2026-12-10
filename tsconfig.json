@@ -33,5 +33,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "infra", "engine-kit", "tests/fixtures/mango-film", "docs", ".claude"]
+  "exclude": ["node_modules", "infra", "engine-kit", "tests/fixtures/mango-film", "docs", ".claude", "data", ".data"]
 }

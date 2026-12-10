@@ -63,10 +63,10 @@ export function CommandMenu() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={cn("hidden h-8 w-56 items-center gap-2 rounded-control border border-border bg-surface px-2.5 text-body text-faint hover:text-muted lg:flex", fade, focusRing)}
+        className={cn("hidden h-8 w-48 items-center gap-2 rounded-control border border-border bg-surface px-2.5 text-body text-faint hover:text-muted lg:flex xl:w-56", fade, focusRing)}
       >
         <Search size={14} aria-hidden />
-        <span className="flex-1 text-left">Search or jump to…</span>
+        <span className="flex-1 text-left">Jump to…</span>
         <kbd className="rounded-[4px] border border-border px-1 font-sans text-small">⌘K</kbd>
       </button>
       <Dialog open={open} onOpenChange={setOpen}>

@@ -11,8 +11,8 @@ function MenuLink({ item, active, count }: { item: NavItem; active: string | nul
         href={item.href}
         aria-current={on ? "page" : undefined}
         className={cn(
-          "flex min-h-11 items-center rounded-control px-2.5 text-body sm:min-h-8",
-          on ? "bg-raised font-medium text-text" : "text-muted hover:bg-raised hover:text-text",
+          "flex min-h-11 items-center rounded-control border px-2.5 text-body sm:min-h-8",
+          on ? "border-border bg-page font-medium text-text" : "border-transparent text-muted hover:bg-raised/80 hover:text-text",
           fade,
           focusRing,
         )}
@@ -29,10 +29,29 @@ function MenuLink({ item, active, count }: { item: NavItem; active: string | nul
   );
 }
 
-/** The links of one area (spec §4.2); `active` marks the current page. Settings shows its four named sections. */
-export function AreaLinks({ area: name, active, counts }: { area: Area; active: string | null; counts?: Record<string, number> }) {
+/** The links of one area (spec §4.2); `active` marks the current page. Desktop Settings sidebar shows hub sections (sub-pages use top SettingsTabs). */
+export function AreaLinks({ area: name, active, counts, compactSettings = false }: { area: Area; active: string | null; counts?: Record<string, number>; compactSettings?: boolean }) {
   const area = visibleAreas().find((a) => a.area === name);
   if (!area || area.area === "Home") return null;
+  if (area.sections && compactSettings) {
+    return (
+      <ul className="flex flex-col gap-0.5">
+        {area.sections.map((s) => {
+          const first = s.items[0]!;
+          const on = active !== null && s.items.some((i) => isActive(i.href, active));
+          const sectionCount = s.items.reduce((sum, i) => sum + (counts?.[i.href] ?? 0), 0);
+          return (
+            <MenuLink
+              key={s.section}
+              item={{ ...first, label: s.section }}
+              active={on ? first.href : null}
+              count={sectionCount || undefined}
+            />
+          );
+        })}
+      </ul>
+    );
+  }
   return area.sections ? (
     <div className="flex flex-col gap-4">
       {area.sections.map((s) => (
@@ -72,7 +91,7 @@ export function AreaMenu({ active, counts }: { active: string | null; counts?: R
     <aside className="sticky top-0 hidden h-dvh w-[var(--sidebar-width)] shrink-0 overflow-y-auto px-2 py-4 md:block">
       <AreaTitle area={areaFor(active)} />
       <nav aria-label="Primary">
-        <AreaLinks area={areaFor(active)} active={active} counts={counts} />
+        <AreaLinks area={areaFor(active)} active={active} counts={counts} compactSettings />
       </nav>
     </aside>
   );

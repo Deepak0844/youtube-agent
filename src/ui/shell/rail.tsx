@@ -14,8 +14,8 @@ function RailItem({ area, href, current }: { area: Area; href: string; current: 
       href={href}
       aria-current={on ? "page" : undefined}
       className={cn(
-        "flex w-16 flex-col items-center gap-1 rounded-card py-1.5 text-[11px] leading-none",
-        on ? "bg-raised font-medium text-text" : "text-muted hover:bg-raised/60 hover:text-text",
+        "flex w-16 flex-col items-center gap-1 rounded-card border py-1.5 text-[11px] leading-none",
+        on ? "border-border bg-page font-medium text-text" : "border-transparent text-muted hover:bg-raised/60 hover:text-text",
         fade,
         focusRing,
       )}
@@ -34,8 +34,8 @@ export function Rail({ active }: { active: string | null }) {
   const settings = areas.find((a) => a.area === "Settings");
   return (
     <nav aria-label="Areas" className="flex h-full flex-col items-center gap-1 py-3">
-      <Link href="/" aria-label="AI Studio, home" className={cn("mb-3 flex size-8 items-center justify-center rounded-control text-text", focusRing)}>
-        <Mark />
+      <Link href="/" aria-label="AI Studio, home" className={cn("mb-3 flex size-8 items-center justify-center rounded-control bg-text text-page", focusRing)}>
+        <Mark size={18} />
       </Link>
       {main.map((a) => (
         <RailItem key={a.area} area={a.area} href={a.href} current={current} />

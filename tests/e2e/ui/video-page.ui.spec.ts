@@ -39,6 +39,10 @@ test("the steps are Script, Pictures, Video, Publish; each opens by click and Hi
   await expect(bar.getByRole("link", { name: /Publish/ })).toHaveAttribute("aria-current", "step");
   await expect(page.getByTestId("publish-youtube")).toBeVisible();
   await expect(page.getByTestId("instagram")).toBeVisible();
+  await page.evaluate(() => ((window as unknown as { __sameDoc?: string }).__sameDoc = "ok"));
+  await page.getByRole("tab", { name: /Instagram/ }).click();
+  await expect(page.getByTestId("instagram")).toContainText("Post to Instagram");
+  expect(await page.evaluate(() => (window as unknown as { __sameDoc?: string }).__sameDoc)).toBe("ok");
   await bar.getByRole("link", { name: /Video/ }).click();
   await expect(page.getByTestId("qa-box")).toBeVisible();
   await expect(page.getByTestId("evidence-box")).toBeVisible();
@@ -71,6 +75,7 @@ test("a Short keeps its YouTube and Instagram text in separate columns", async (
   await expect(panel).toContainText("This writes both the YouTube and Instagram text.");
   await expect(panel).not.toContainText("Only on YouTube");
   await noPageScroll(page);
+  await page.getByRole("tab", { name: /YouTube/ }).click();
   const youtube = page.getByTestId("youtube-text");
   await expect(youtube).toContainText("Only on YouTube");
   await expect(youtube).not.toContainText("Only on Instagram");

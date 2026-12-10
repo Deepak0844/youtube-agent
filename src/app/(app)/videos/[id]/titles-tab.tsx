@@ -5,24 +5,21 @@ import { loadThumbnailTab } from "@/server/db/thumbnail";
 import { loadChapterLines, loadUploadDetails } from "@/server/db/upload-details";
 import type { VideoPage } from "@/server/db/video-page";
 import { Pill } from "@/ui/primitives/pill";
-import { UploadDetailsForm } from "./details-form";
 import { ApproveThumbnailForm, MakeThumbnailForm } from "./thumbnail-forms";
 import { Box } from "./box";
-import { CopyField, WriteTitlesForm } from "./titles-forms";
+import { CopyField, WriteTitlesForm, YoutubeComposer } from "./titles-forms";
 
 const H = ({ children }: { children: React.ReactNode }) => <h3 className="m-0 text-section font-medium">{children}</h3>;
-const ANGLE: Record<string, string> = { clear: "Clear", curiosity: "Curiosity", number: "Number or surprise" };
 
 function Marks({ checks }: { checks: Check[] }) {
   return (
-    <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+    <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
       {checks.map((c) => <li key={c.id}><Pill tone={c.ok ? "positive" : "warning"}>{c.ok ? "OK" : "Check"}: {c.label}</Pill></li>)}
     </ul>
   );
 }
 
-// The YouTube tab (id "titles"): three title options, the description, tags and a pinned-comment idea for the approved script. Read only
-// except the Regenerate button and the upload details form. Nothing is uploaded from here.
+// The YouTube tab (id "titles"): three title options, the description, tags, pinned comment and upload details composer.
 export async function TitlesTabPanel({ p }: { p: VideoPage }) {
   const t = await loadSeoTab(getPool(), p.head.id);
   const details = await loadUploadDetails(getPool(), p.head.id);
@@ -30,55 +27,55 @@ export async function TitlesTabPanel({ p }: { p: VideoPage }) {
   const thumb = p.head.format === "long" ? await loadThumbnailTab(getPool(), p.head.id) : null;
   const lang = p.head.language;
   const b = t.body;
+  const seoRest = b ? (
+    <details className="rounded-control border border-border bg-ground/40 px-3 py-2">
+      <summary className="cursor-pointer text-small font-medium text-muted">Copy raw SEO &amp; pinned comment ({b.tags.length} tags · {b.tags.join(",").length}/450 chars)</summary>
+      <div className="flex min-w-0 flex-col gap-2.5 pt-2.5">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <H>Description</H>
+            <CopyField value={b.description} label="Copy description" />
+          </div>
+          <p lang={lang} className="m-0 max-w-[68ch] whitespace-pre-wrap text-small text-muted [overflow-wrap:anywhere]">{b.description}</p>
+          <Marks checks={b.descriptionChecks} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <H>Tags</H>
+            <CopyField value={b.tags.join(", ")} label="Copy tags" />
+          </div>
+          <p lang={lang} className="m-0 max-w-[68ch] text-small text-muted [overflow-wrap:anywhere]">{b.tags.join(", ")}</p>
+        </div>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <H>Pinned comment</H>
+            <CopyField value={b.pinnedComment} label="Copy pinned comment" />
+          </div>
+          <p lang={lang} className="m-0 max-w-[68ch] text-small text-muted [overflow-wrap:anywhere]">{b.pinnedComment}</p>
+        </div>
+      </div>
+    </details>
+  ) : null;
+
   return (
     <>
-      <Box title="YouTube copy & SEO" testid="youtube-text">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <WriteTitlesForm videoId={p.head.id} again={b !== null} disabled={!t.canWrite || t.busy} both={p.head.format === "short"} />
+      <div data-testid="youtube-text" className="flex min-w-0 flex-col gap-3">
+        <YoutubeComposer
+          videoId={p.head.id}
+          lang={lang}
+          options={b?.options ?? []}
+          headAction={<WriteTitlesForm videoId={p.head.id} again={b !== null} disabled={!t.canWrite || t.busy} />}
+          seoRest={seoRest}
+          details={details ? { value: details.saved ?? details.draft, saved: details.saved !== null } : null}
+          channelTitle={details?.channelTitle ?? null}
+          chapterLines={chapterLines}
+        />
+        {!t.canWrite && b === null ? <p className="m-0 text-small text-muted">Approve the script first to generate titles.</p> : null}
+        {t.busy ? <p className="m-0 text-small text-muted">Writing titles now…</p> : null}
+        {!t.busy && p.runStatus.seo === "failed" ? <p role="alert" className="m-0 text-small text-pill-negative-ink">Last run failed (see History). Regenerate to retry.</p> : null}
+        {t.stale ? <p data-testid="titles-stale" className="m-0 text-small text-pill-negative-ink">Script changed. Regenerate to match.</p> : null}
+        {b === null ? <p data-testid="empty" className="m-0 rounded-control border border-dashed border-border p-pad text-body text-muted">No titles yet.</p> : null}
       </div>
-      {!t.canWrite ? <p className="m-0 text-small text-muted">Approve the script first to generate titles.</p> : null}
-      {t.busy ? <p className="m-0 text-small text-muted">Writing titles now…</p> : null}
-      {!t.busy && p.runStatus.seo === "failed" ? <p role="alert" className="m-0 text-small text-pill-negative-ink">Last run failed (see History). Regenerate to retry.</p> : null}
-      {t.stale ? <p data-testid="titles-stale" className="m-0 text-small text-pill-negative-ink">Script changed. Regenerate to match.</p> : null}
-      {b === null ? <p data-testid="empty" className="m-0 rounded-card border border-dashed border-border p-pad text-body text-muted">No titles yet.</p> : (
-        <>
-          <H>Suggested titles ({b.options.length})</H>
-          <ol className="m-0 flex list-none flex-col gap-2 p-0">
-            {b.options.map((o, i) => (
-              <li key={i} data-testid="title-option" className="flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-control border border-border bg-ground/40 p-3">
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="text-small text-muted">{ANGLE[o.angle] ?? o.angle} · <span className="tabular-nums">{[...o.text].length} chars</span></span>
-                  <span lang={lang} className="text-body font-medium [overflow-wrap:anywhere]">{o.text}</span>
-                  <Marks checks={o.checks} />
-                </div>
-                <CopyField value={o.text} label={`Copy title ${i + 1}`} />
-              </li>
-            ))}
-          </ol>
-
-          <H>Description</H>
-          <p lang={lang} className="m-0 max-w-[68ch] whitespace-pre-wrap rounded-control border border-border bg-ground/40 p-3 text-body [overflow-wrap:anywhere]">{b.description}</p>
-          <Marks checks={b.descriptionChecks} />
-          <div><CopyField value={b.description} label="Copy description" /></div>
-
-          <H>Tags</H>
-          <p lang={lang} className="m-0 max-w-[68ch] text-body [overflow-wrap:anywhere]">{b.tags.join(", ")}</p>
-          <p className="m-0 text-small tabular-nums text-muted">
-            {b.tags.length} tags · {b.tags.join(",").length}/450 chars{b.keywordSource ? ` · "${b.keyword}" (${b.keywordSource === "autocomplete" ? "YouTube autocomplete" : "model guess"})` : ""}
-          </p>
-          <div><CopyField value={b.tags.join(", ")} label="Copy tags" /></div>
-
-          <H>Pinned comment</H>
-          <p lang={lang} className="m-0 max-w-[68ch] text-body [overflow-wrap:anywhere]">{b.pinnedComment}</p>
-          <div><CopyField value={b.pinnedComment} label="Copy pinned comment" /></div>
-        </>
-      )}
-      </Box>
-      {details ? (
-        <Box title="Upload details" testid="upload-details">
-          <UploadDetailsForm key={JSON.stringify(details.saved ?? details.draft)} videoId={p.head.id} details={details.saved ?? details.draft} saved={details.saved !== null} channelTitle={details.channelTitle} chapterLines={chapterLines} />
-        </Box>
-      ) : null}
       {thumb ? (
         <Box title="Thumbnail" testid="thumbnail">
           {thumb.busy ? <p className="m-0 text-small text-muted">Drawing thumbnail…</p> : null}

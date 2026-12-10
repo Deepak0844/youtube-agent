@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import * as M from "@radix-ui/react-dropdown-menu";
-import { CircleUser, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
+import { LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
 import { cn, fade, focusRing } from "../lib/cn";
 import {
   DropdownMenu,
@@ -32,9 +32,11 @@ export function AccountMenu({ signOut }: { signOut: () => Promise<void> }) {
       <DropdownMenu onOpenChange={(open) => open && setTheme(readTheme())}>
         <DropdownMenuTrigger
           aria-label="Account"
-          className={cn("flex size-11 items-center justify-center rounded-control text-muted hover:bg-raised hover:text-text md:size-9", fade, focusRing)}
+          className={cn("flex size-11 items-center justify-center rounded-full hover:opacity-85 md:size-9", fade, focusRing)}
         >
-          <CircleUser size={20} aria-hidden />
+          <span aria-hidden className="flex size-8 items-center justify-center rounded-full bg-text text-small font-semibold text-page">
+            A
+          </span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
           <DropdownMenuItem asChild>
