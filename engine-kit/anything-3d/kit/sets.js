@@ -2,7 +2,7 @@
 // The app writes this file fresh before every job; never edit it in film/.
 import { THREE, mat, shapes, add } from "./real.js";
 /** A big set needs a big shadow volume: the stage sun only covers a small box by default. */
-export const widen = (scene, r = 30) => { const sun = scene.children.find((c) => c.isDirectionalLight); if (!sun) return; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 0.5, far: 160 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.mapSize.set(4096, 4096); sun.shadow.needsUpdate = true; };
+export const widen = (scene, r = 30) => { const sun = scene.children.find((c) => c.isDirectionalLight); if (!sun) return; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 0.5, far: 160 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.mapSize.set(2048, 2048); sun.shadow.needsUpdate = true; };
 export const palettes = {
   warm: { wall: "#e9d8c4", floor: "#b98a5e", accent: "#d9542b", ink: "#2b2f3a", cyc: "#efe6da" },
   cool: { wall: "#dfe8ef", floor: "#8a9bab", accent: "#f08a24", ink: "#1f2a3a", cyc: "#e6edf3" },
@@ -38,7 +38,6 @@ export function room(scene, { palette = palettes.warm } = {}) {
   add(scene, shapes.rbox(W, 0.9, 0.3, 0.08), mat.plastic("#f6f2ec"), [0, 0.45, wallZ + 0.75]); // baseboard
   const rug = add(scene, shapes.rbox(14, 0.12, 9, 0.05), new THREE.MeshStandardMaterial({ color: palette.accent, roughness: 1 }), [0, 0.06, 1]);
   rug.castShadow = false;
-  scene.background = new THREE.Color("#cfe2f3");
   widen(scene, 28);
 }
 /** Open ground under the real sky, with haze to the horizon. */

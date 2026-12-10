@@ -77,4 +77,9 @@ describe("anythingRenderer", () => {
     said = { dur: 4, ev: [] };
     await expect(draw("events")).rejects.toThrow(/LINES/);
   });
+
+  it("rejects when a voice line runs past window.DUR", async () => {
+    said = { dur: 4, ev: [{ type: "line", id: "l1", t: 3 }] };
+    await expect(draw("events")).rejects.toThrow(/after DUR 4s/);
+  });
 });

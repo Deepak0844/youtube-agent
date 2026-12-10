@@ -293,8 +293,19 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         try {
           await restoreWork();
           await syncFilm(workDir, filmDir, sync);
-          const names = (await readdir(filmDir)).filter((n) => /\.(?:js|html)$/.test(n));
-          return kitBypass(await Promise.all(names.map((n) => readFile(path.join(filmDir, n), "utf8"))));
+          const skip = new Set(["app", "assets", "models", "node_modules", "voice", "fonts", "stills", "out"]);
+          const files: string[] = [];
+          const walk = async (dir: string): Promise<void> => {
+            for (const e of await readdir(dir, { withFileTypes: true })) {
+              if (e.isDirectory()) {
+                if (!skip.has(e.name.toLowerCase())) await walk(path.join(dir, e.name));
+              } else if (e.isFile() && /\.(?:js|html)$/.test(e.name)) {
+                files.push(path.join(dir, e.name));
+              }
+            }
+          };
+          await walk(filmDir);
+          return kitBypass(await Promise.all(files.map((f) => readFile(f, "utf8"))));
         } catch {
           return null;
         }
@@ -388,7 +399,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           if (why) return { ok: false, limit: false, notStarted: true, message: why, usd: 0 };
           boxed = true;
         }
-        const choice = engineFor(ctx.config.engine, r.step);
+        const choice = engineFor(ctx.config.engine, r.step, style);
         const openCode = choice.runner === "opencode"
           ? await findOpenCode({ override: ctx.config.engine.openCodePath, platform: process.platform, home: homedir(), pathEnv: process.env.PATH ?? "" })
           : null;
@@ -400,7 +411,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const all = filmTools({ ctx, renderer, videoId, filmDir, workDir: ws.workDir, size: brief.size, ffmpeg, onMilestone: (m) => {
             ctx.log(m);
             progress.milestone(m);
-          }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(open && { sync }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }) });
+          }, ...(blender && { three: blender }), ...(cartoon && { cartoon, onDrawerLost: (e: Error) => drawerLost.abort(e) }), ...(a.approvedLines && { approvedLines: a.approvedLines }), ...(open && { sync, allowNoTexts: true }), ...(r.step === "build" || r.step === "fix" ? { voice: speak } : {}), ...(buildsObjects(blender, r.step) && { object: (name: string) => extras!.object(ctx, videoId, name) }) });
           // A 3D film has no web fonts: its captions are drawn by the app.
           const mine = new Set(["milestone", "voice_lines", "sound_check", "events"]);
           const offered = r.step === "treatment" ? [...all.filter((t) => t.name === "milestone"), ...webOf(ws)]
@@ -456,6 +467,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       const assets = open ? await checkAssets(filmDir, await rememberHosts(filmDir, [])) : null;
       const drawn = await renderAndCheck({
         ...(assets && { sync: ANYTHING_SYNC, credits: assets.credits }),
+        ...(open && { allowNoTexts: true }),
         ...(animi && { sync: ANIMI_SYNC, credits: [ANIMI_CREDIT, "Stop-motion toolkit licence: CC BY-NC 4.0, personal channel use only."] }),
         ...(mark && { stamp: (file: string) => stampWatermark({ file, mark, frame: frameOf(brief.size), tmpDir: ctx.attemptDir, ffmpeg: ffmpegRunner(ctx, undefined, 600_000) }) }),
         ...(a.approvedLines && { approvedLines: a.approvedLines }),

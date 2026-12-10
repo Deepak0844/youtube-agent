@@ -204,7 +204,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
   /** The first drawing run starts its own session from the approved files. A film that already drew in its old session (saved
    *  before this rule, or cut off part way) carries on in it. */
   const drawingSession = async (step: "look" | "build") => {
-    if (s.drawing || s.open === step || s.done.includes("look")) return;
+    if (isOpen3d(s.brief.style) || s.drawing || s.open === step || s.done.includes("look")) return;
     delete s.session;
     s.drawing = true;
     await deps.save(s);
@@ -239,19 +239,26 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (!s.review) {
       await at("checking", []);
       const bypass = isOpen3d(s.brief.style) && deps.kitBypass ? await deps.kitBypass() : null;
-      const looked = await judge();
-      const found = [...(bypass ? [bypass] : []), ...(looked ?? [])];
-      if (!found.length) return done(looked !== null, []);
-      await at("redraw", found);
+      if (bypass) {
+        await at("redraw", [bypass]);
+      } else {
+        const looked = await judge();
+        if (!looked?.length) return done(looked !== null, []);
+        await at("redraw", looked);
+      }
     }
     const found = s.review!.open;
     const before = s.rows.length;
     await ai(step, redrawPrompt(found), { optional: true });
     if (s.rows.length === before) return done(true, found); // no room for the redraw: the faults are shown instead
     await at("rechecking", found);
+    const again = found.some((f) => f.line === "kit") && deps.kitBypass ? await deps.kitBypass() : null;
+    if (again && found.every((f) => f.line === "kit")) {
+      await done(true, [again]);
+      return;
+    }
     const lines = [...new Set(found.filter((f) => f.line !== "kit").map((f) => f.line))];
     const left = await judge(lines.length ? lines : undefined); // a kit-only redraw rewrote the page: look at every picture once
-    const again = found.some((f) => f.line === "kit") && deps.kitBypass ? await deps.kitBypass() : null;
     await done(true, [...(again ? [again] : []), ...(left ?? found.filter((f) => f.line !== "kit"))]);
   };
   const finish = async (step: FilmState["done"][number]) => {
@@ -346,8 +353,20 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       await drawingSession("build");
       // A film with test pictures was checked before the owner saw them.
       const build = PROMPTS.build(s.reviewFrames, s.brief.style, s.brief.shape) + cast;
-      if (s.reviewFrames) await ai("build", build);
-      else await drawAndReview("build", build);
+      if (s.reviewFrames) {
+        await ai("build", build);
+        if (isOpen3d(s.brief.style) && deps.kitBypass) {
+          const bypass = await deps.kitBypass();
+          if (bypass) {
+            await ai("build", redrawPrompt([bypass]), { optional: true });
+            const still = await deps.kitBypass();
+            if (still) {
+              s.review = { stage: "done", checked: true, open: [still] };
+              await deps.save(s);
+            }
+          }
+        }
+      } else await drawAndReview("build", build);
       await finish("build");
     }
     if (s.changing === "drawing") {

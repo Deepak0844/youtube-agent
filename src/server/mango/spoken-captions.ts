@@ -14,7 +14,7 @@ const durationsSchema = z.record(z.string(), z.number().positive().max(600));
 const wordsSchema = z.record(z.string(), z.array(z.object({ word: z.string().max(100), startS: z.number().finite(), endS: z.number().finite() })).max(500));
 
 /** The word captions and the subtitle cues of a film whose LINES say when each voice line starts. */
-export async function spokenCaptions(filmDir: string, dur: number, starts: Record<string, number>, filmName = "film.py", most?: 1 | 3): Promise<{ words: WordCaption[]; cues: Array<{ t0: number; t1: number; text: string }> }> {
+export async function spokenCaptions(filmDir: string, dur: number, starts: Record<string, number>, filmName = "film.py", most?: 1 | 3, strictEnd = false): Promise<{ words: WordCaption[]; cues: Array<{ t0: number; t1: number; text: string }> }> {
   async function read<T>(file: string, schema: z.ZodType<T>, missing: string): Promise<T> {
     try {
       const fh = await openRegular(file);
@@ -37,6 +37,7 @@ export async function spokenCaptions(filmDir: string, dur: number, starts: Recor
     if (!Object.hasOwn(starts, id)) throw new Error(`${filmName}'s LINES has no start for "${id}": give every line of lines.json.`);
     if (starts[id]! >= dur) throw new Error(`${filmName}'s LINES starts "${id}" after the film ends (DUR ${dur}).`);
     if (!Object.hasOwn(durations, id)) throw new Error(`${filmName}'s LINES names "${id}", which has no voice yet: run voice_lines() first.`);
+    if (strictEnd && starts[id]! + durations[id]! > dur + 0.05) throw new Error(`${filmName}'s LINES ends "${id}" at ${(starts[id]! + durations[id]!).toFixed(2)}s, after DUR ${dur}s.`);
   }
   const order = [...lines].sort((a, b) => starts[a.id]! - starts[b.id]!);
   return {

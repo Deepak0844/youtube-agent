@@ -78,4 +78,8 @@ describe("kitBypass", () => {
   it("does not count the kit's own file or comments", () => {
     expect(kitBypass(["// new THREE.MeshStandardMaterial( is not allowed\n" + kit(3)])).toBeNull();
   });
+  it("parses stage options with nested braces and recognises aliased room/studio/outdoor scenes", () => {
+    expect(kitBypass([kit(8) + '\nawait stage({ fog: { near: 5 }, bg: "#c9cdd3", cam: [0, 2, 10] });'])!.wrong).toMatch(/flat colour/);
+    expect(kitBypass([kit(8) + '\nawait stage({ bg: "#cfe2f3", cam: [0, 3, 20] });\nroom(world.scene, { palette: palettes.warm });'])).toBeNull();
+  });
 });

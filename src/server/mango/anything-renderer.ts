@@ -62,7 +62,7 @@ async function describe(filmDir: string): Promise<void> {
     else lines[e.id] = e.t;
   }
   if (!Object.keys(lines).length) throw wrong('window.EV gives no LINES: add {type:"line", id, t} for the second each voice line starts');
-  const spoken = await spokenCaptions(filmDir, dur, lines, "the page", 1).catch((e: Error) => { throw new KnownFailure(e.message.slice(0, 500)); });
+  const spoken = await spokenCaptions(filmDir, dur, lines, "the page", 1, true).catch((e: Error) => { throw new KnownFailure(e.message.slice(0, 500)); });
   await write(filmDir, "events.json", { dur, ev: sounds, lines });
   await write(filmDir, "words.json", spoken.words);
   await write(filmDir, "cues.json", spoken.cues);

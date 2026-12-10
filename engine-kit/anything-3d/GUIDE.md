@@ -10,14 +10,14 @@ You build the whole scene yourself. No ready places, no fixed cast. It must look
 - `mat.steel / brushed / plastic / rubber / wood / stone / glass / wet / emissive` are real materials. Never a plain flat-colour box or sphere.
 - `shapes.rbox / lathe / tube / extrude / airfoilWing` are rounded, bevelled shapes. Everything has a small bevel; nothing is a sharp primitive.
 - `people.hands / silhouette / far` are people without faces. Use them, never a close face.
-- Models you may use without downloading are in `./app/models/` (names in `./app/catalog.json`). More free models and textures (CC0 or CC-BY) can come through the box.
+- Models you may use without downloading are in `./app/models/` at runtime (inspect their names and sizes in `ref/world/catalog.json` and preview sheets in `ref/world/sheets/` while writing code). Kit signatures are in `ref/kit/real.js` and `ref/kit/sets.js`. More free models and textures (CC0 or CC-BY) can come through the box.
 
 ## What the film shows
 - Every shot has a real setting: the real sky behind (the default), a room or cabin around the subject, or a floor or ground it stands on. Never a subject floating on a flat colour. Vary the camera between shots: a wide view, a medium view, a close-up, a side cut-away; and move the camera inside a shot to reach what the voice says.
 - A 3D world seen from outside or cut open. Not a flat diagram.
 - One standout subject in a colour nothing else uses. The viewer always knows what to look at.
 - Every problem the script names gets its own close-up that shows it happening.
-- Captions are one word at a time and are the app's. Add only short labels, when a part needs a name.
+- Captions are one word at a time and are the app's. Add only short labels, when a part needs a name. If you add on-screen labels, return `[{ id, text, x0, y0, x1, y1 }]` from `window.TEXTS(t)` so `readcheck` verifies reading time; if you use only `./app/captions.js`, leave `window.TEXTS = () => []`.
 - The camera moves for a reason: to reach the thing the voice is saying.
 - Real proportions and materials. Small details on the subject; plain shapes far away.
 
@@ -41,6 +41,6 @@ Look rules, from real films that looked flat or cluttered:
 - The standout dot, arrow or highlight is big (at least 5% of the picture width), bright and used by nothing else. Never a tiny speck.
 - Show a side view flat and level, not tilted, unless the story needs the tilt.
 - Glass and layers: give each layer its own clear colour and a solid backdrop, never muddy dark boxes or see-through stacks. Arrows never cross the part they describe.
-- Keep the caption zone (bottom 20%) free of dark blocks and large shapes.
+- Keep the caption zone (bottom 20% to 36%, where `./app/captions.js` renders) free of dark blocks and large shapes; put any HUD badges in the upper third.
 - Clouds, trees and other filler are smooth and simple, never lumpy.
 - Everyday things in a bright, friendly world. Not technical cut-aways full of parts the story never names.

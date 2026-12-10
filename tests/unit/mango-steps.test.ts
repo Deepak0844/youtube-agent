@@ -492,7 +492,7 @@ describe("the director check", () => {
     expect(w.runs.find((r) => r.step === "review")!.prompt).toMatch(/close cartoon face/);
     expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
   });
-  it("sends an Anything in 3D page back once when it bypasses the kit, even if the pictures look fine", async () => {
+  it("sends an Anything in 3D page back once when it bypasses the kit without paying for judge first", async () => {
     const bypass = { line: "kit", wrong: "14 hand-made materials", show: "use mat.*" };
     let calls = 0;
     const w = world({ ai: (r) => (r.step === "review" ? says("[]") : undefined) });
@@ -501,11 +501,11 @@ describe("the director check", () => {
     const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });
     await runFilm(w.deps, s);
     await runFilm(w.deps, s, { approve: true });
-    expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look", "review"]);
-    expect(w.runs[3]!.prompt).toContain("14 hand-made materials");
+    expect(steps(w.runs)).toEqual(["treatment", "look", "look", "review"]);
+    expect(w.runs[2]!.prompt).toContain("14 hand-made materials");
     expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
   });
-  it("keeps the kit finding when the second page still bypasses it", async () => {
+  it("keeps the kit finding when the second page still bypasses it, and skips judge", async () => {
     const bypass = { line: "kit", wrong: "still hand-made", show: "use mat.*" };
     const w = world({ ai: (r) => (r.step === "review" ? says("[]") : undefined) });
     w.deps.reviewSheet = async () => true;
@@ -513,7 +513,23 @@ describe("the director check", () => {
     const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });
     await runFilm(w.deps, s);
     await runFilm(w.deps, s, { approve: true });
+    expect(steps(w.runs)).toEqual(["treatment", "look", "look"]);
     expect(s.review).toEqual({ stage: "done", checked: true, open: [bypass] });
+  });
+  it("preserves the treatment session into drawing for Anything in 3D and checks kitBypass after build too", async () => {
+    const bypass = { line: "kit", wrong: "post-look raw materials", show: "use mat.*" };
+    let calls = 0;
+    const w = world({ ai: (r) => (r.step === "review" ? says("[]") : undefined) });
+    w.deps.reviewSheet = async () => true;
+    w.deps.kitBypass = async () => (++calls === 2 ? bypass : null);
+    const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    expect(w.runs[1]!.session).toEqual({ id: w.runs[0]!.session.id, resume: true });
+    await runFilm(w.deps, s, { approve: true });
+    expect(steps(w.runs)).toEqual(["treatment", "look", "review", "build", "build"]);
+    expect(w.runs[4]!.prompt).toContain("post-look raw materials");
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
   });
   it("never runs the kit check for Cartoon world", async () => {
     let calls = 0;

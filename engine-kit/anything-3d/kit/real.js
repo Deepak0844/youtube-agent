@@ -32,8 +32,10 @@ function tex(file, rep = [1, 1], colour = true) {
 /** The page's renderer, scene lit by the real sky, a sun, and a camera. bg is a colour or "sky". */
 export async function stage({ bg = "sky", floor = null, cam, look = [0, 0, 0], fov = 30, exposure = 0.95, envIntensity = 0.9, sunI = 2.6, rot = 2.6 } = {}) {
   if (!cam) throw new Error("stage needs cam: [x, y, z]");
+  const W = window.innerWidth || 1080;
+  const H = window.innerHeight || 1920;
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setSize(1080, 1920);
+  renderer.setSize(W, H);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -51,12 +53,12 @@ export async function stage({ bg = "sky", floor = null, cam, look = [0, 0, 0], f
   const sun = new THREE.DirectionalLight("#fff1dc", sunI);
   sun.position.set(-5, 8, 6);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, far: 40 });
   sun.shadow.bias = -0.0003;
   sun.shadow.normalBias = 0.02;
   scene.add(sun);
-  const camera = new THREE.PerspectiveCamera(fov, 1080 / 1920, 0.1, 300);
+  const camera = new THREE.PerspectiveCamera(fov, W / H, 0.1, 300);
   camera.position.set(...cam);
   camera.lookAt(...look);
   if (floor) {

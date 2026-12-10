@@ -29,7 +29,7 @@ export interface SyncOptions {
   /** Made by the app beside the usual ones (top level of film/). */
   appMade?: readonly string[];
 }
-export const ANYTHING_SYNC: SyncOptions = { types: ASSET_TYPES, maxFileBytes: MAX_ASSET_BYTES, appMade: ["app", "words.json"] };
+export const ANYTHING_SYNC: SyncOptions = { types: ASSET_TYPES, maxFileBytes: MAX_ASSET_BYTES, appMade: ["app", "words.json", "cues.json"] };
 type Max = typeof LIMITS & SyncOptions;
 /** The files of the last sync, kept in the film folder so a later one can remove what the AI took away. */
 const LIST = ".synced.json";

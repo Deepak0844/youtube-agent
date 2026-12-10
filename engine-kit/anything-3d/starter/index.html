@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8">
-<style>body{margin:0;overflow:hidden}canvas{display:block}</style>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{display:block;width:100%;height:100%}</style>
 <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
 <script type="module">
 // Start from the kit: ./app/real.js gives a real sky for light, filmic tone mapping, physical materials, rounded shapes
@@ -18,6 +18,8 @@ add(subject, shapes.tube([[0.95, 0.8, 0], [1.5, 1.3, 0], [1.9, 1.95, 0]], 0.1), 
 
 window.DUR = 4;
 window.EV = [{ type: "line", id: "l1", t: 0.2 }];
+// Return [{ id, text, x0, y0, x1, y1 }] for any on-screen labels you add; leave [] when only drawCaption(t) is used.
+window.TEXTS = () => [];
 window.render = (t) => {
   subject.rotation.y = -0.5 + t * 0.4;
   drawCaption(t);

@@ -103,7 +103,7 @@ describe("syncFilm for a free-form 3D film", () => {
     put("assets/car.glb");
     await syncFilm(work, film, ANYTHING_SYNC);
     expect(existsSync(path.join(film, "assets", "car.glb"))).toBe(true);
-    for (const rel of ["app/captions.js", "words.json"]) {
+    for (const rel of ["app/captions.js", "words.json", "cues.json"]) {
       put(rel);
       await expect(syncFilm(work, film, ANYTHING_SYNC)).rejects.toThrow(/made by the app/);
       rmSync(path.join(work, "film", rel.split("/")[0]!), { recursive: true });

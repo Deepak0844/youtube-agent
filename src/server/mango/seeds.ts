@@ -26,7 +26,14 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
       return { refDirs: [{ from: guides, to: "guides" }, { from: styleDir, to: "style" }] };
     }
     await cp(path.join(KIT_OPEN, "starter"), path.join(styleDir, "demo"), { recursive: true });
-    return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: styleDir, to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };
+    const kitDir = path.join(scratch, "kit");
+    await mkdir(kitDir, { recursive: true });
+    for (const f of ["real.js", "sets.js"]) await cp(path.join(KIT_OPEN, "kit", f), path.join(kitDir, f));
+    const worldDir = path.join(scratch, "world");
+    await mkdir(worldDir, { recursive: true });
+    await cp(path.join(WORLD, "catalog.json"), path.join(worldDir, "catalog.json"));
+    await cp(path.join(WORLD, "sheets"), path.join(worldDir, "sheets"), { recursive: true });
+    return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: styleDir, to: "style" }, { from: kitDir, to: "kit" }, { from: worldDir, to: "world" }, { from: path.join(KIT, "core"), to: "core" }] };
   }
   if (!three && seed === "film") {
     return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: path.join(KIT, "styles", style), to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };

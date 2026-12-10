@@ -274,3 +274,22 @@ describe("the moving opening", () => {
     }
   });
 });
+
+describe("anything-3d prompts and seeds", () => {
+  it("exposes kit and world catalog in ref/ and documents events.json, TEXTS, and 720p", async () => {
+    const scratch = mkdtempSync(path.join(tmpdir(), "any-seed-"));
+    const seeds = await seedsFor("film", scratch, "anything-3d");
+    const names = (seeds.refDirs ?? []).flatMap((d) => (readdirSync(d.from, { recursive: true }) as string[]).map((f) => `${d.to}/${f}`));
+    for (const f of ["kit/real.js", "kit/sets.js", "world/catalog.json", "world/sheets/places.jpg", "style/STYLE.md", "style/demo/index.html"]) expect(names, f).toContain(f);
+    rmSync(scratch, { recursive: true, force: true });
+
+    expect(PROMPTS.here("anything-3d")).toContain('"dur": number, "ev": [...], "lines"');
+    expect(PROMPTS.here("anything-3d")).toContain("window.TEXTS");
+    expect(PROMPTS.look("anything-3d")).not.toContain("world.js");
+    expect(PROMPTS.look("anything-3d")).not.toContain("sound_check");
+    expect(PROMPTS.look("anything-3d")).toContain("ref/kit/real.js");
+    const brief720 = briefText({ topic: "wells", size: "720x1280", seconds: [30, 60], lang: "en", style: "anything-3d" });
+    expect(brief720).toContain("Build it exactly as for 1080x1920");
+    expect(brief720).not.toContain("--size");
+  });
+});

@@ -1,3 +1,4 @@
+import { isOpen3d, type FilmStyle } from "./film-form";
 import { SETTINGS, parseSetting, type SettingKey } from "./settings-registry";
 
 export interface QaTrack {
@@ -29,10 +30,11 @@ export type Runner = "claude_code" | "opencode";
 const CLAUDE_MODELS = { sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" } as const;
 
 /** The program and model of one film step: "treatment" (research, script, translation) or a drawing step. */
-export function engineFor(e: EngineConfig["engine"], step: string): { runner: Runner; model: string } {
+export function engineFor(e: EngineConfig["engine"], step: string, style?: FilmStyle): { runner: Runner; model: string } {
   const research = step === "treatment";
   const runner = research ? e.researchRunner : e.buildRunner;
-  return { runner, model: runner === "opencode" ? (research ? e.openCodeResearchModel : e.openCodeBuildModel) : CLAUDE_MODELS[e.model] };
+  const claudeModel = !research && isOpen3d(style) ? CLAUDE_MODELS.opus : CLAUDE_MODELS[e.model];
+  return { runner, model: runner === "opencode" ? (research ? e.openCodeResearchModel : e.openCodeBuildModel) : claudeModel };
 }
 
 export const ENGINE_KEYS = (Object.keys(SETTINGS) as SettingKey[]).filter((k) => /^(engine|breaker|qa|render)\./.test(k) || k === "uploads.concurrent");
@@ -88,8 +90,8 @@ export function stageTimeoutS(config: EngineConfig, stageName: string, o: { film
   if (stageName === "tsx_author" && config.engine.enabled) return Math.max(config.timeoutStageS, Math.max(config.engine.buildTimeoutS, config.engine.longBuildTimeoutS) + 900);
   // Making a Mango film: the build and fix runs, and a render after each.
   if (stageName === "render" && config.engine.enabled) return Math.max(config.timeoutStageS, 2 * config.engine.buildTimeoutS + 2 * config.render.timeoutS);
-  // A 3D film's test pictures: the voice, then one AI run that draws.
-  if (stageName === "look" && config.engine.enabled) return Math.max(config.timeoutStageS, config.engine.buildTimeoutS + 900);
+  // A 3D film's test pictures: the voice, then up to two AI runs (look + redraw) and two review passes.
+  if (stageName === "look" && config.engine.enabled) return Math.max(config.timeoutStageS, (o.film3d ? 2 : 1) * config.engine.buildTimeoutS + 900);
   if (stageName === "draft" && config.engine.enabled) return Math.max(config.timeoutStageS, config.engine.buildTimeoutS + 300);
   return config.timeoutStageS;
 }

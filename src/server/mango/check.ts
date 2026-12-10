@@ -38,6 +38,8 @@ export interface CheckDeps {
   stamp?(file: string): Promise<void>;
   /** What the studio's final Check would block in the finished file: the AI's fix round has to hear of it. */
   blocking?(file: string): Promise<string[]>;
+  /** Anything in 3D uses ./app/captions.js; allow window.TEXTS returning [] when no extra labels exist. */
+  allowNoTexts?: boolean;
   transcriber: Transcriber;
   ffmpeg: Ffmpeg;
 }
@@ -105,7 +107,8 @@ export async function renderAndCheck(d: CheckDeps): Promise<{ finalPath: string;
     const read = await job({ kind: "readcheck" });
     const bad = read.lines.filter((l) => l.startsWith("BAD"));
     const late = notSpoken(bad, d.approvedLines);
-    if (read.code !== 0 && (late.length || !bad.length)) failures.push(`reading time: ${late.slice(0, 10).join("; ") || read.lines.slice(-3).join(" | ")}`.slice(0, 900));
+    const noExtraLabels = d.allowNoTexts && read.code === 2 && !bad.length && read.lines.some((l) => /never returned any text/i.test(l));
+    if (read.code !== 0 && !noExtraLabels && (late.length || !bad.length)) failures.push(`reading time: ${late.slice(0, 10).join("; ") || read.lines.slice(-3).join(" | ")}`.slice(0, 900));
     const { finalPath } = await d.renderer.finish(d.ctx, d.videoId, { fps: FPS, grain: 0 });
     await copyRegular(finalPath, out);
   } catch (e) {

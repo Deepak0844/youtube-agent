@@ -101,6 +101,19 @@ describe("the guide and kit after the airplane test", () => {
     });
     it("the_starter_page_stands_its_subject_on_a_set", () => {
       expect(page()).toContain("./app/sets.js");
+      expect(page()).toContain("window.TEXTS");
+      expect(page()).toContain("width:100%;height:100%");
+    });
+    it("real_supports_responsive_720p_and_2048_shadows_and_room_keeps_hdr_sky", () => {
+      expect(real()).toContain("window.innerWidth || 1080");
+      expect(real()).toContain("window.innerHeight || 1920");
+      expect(real()).toContain("2048, 2048");
+      expect(sets()).not.toContain('new THREE.Color("#cfe2f3")');
+      expect(sets()).toContain("2048, 2048");
+      expect(guide()).toContain("ref/kit/real.js");
+      expect(guide()).toContain("ref/world/catalog.json");
+      expect(guide()).toContain("window.TEXTS");
+      expect(guide()).toContain("bottom 20% to 36%");
     });
   });
 });

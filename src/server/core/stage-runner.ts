@@ -207,7 +207,7 @@ export async function runStageWith(ports: StageRunnerPorts, deps: StageRunnerDep
       if (!stage) throw new Error(`stage ${job.stageRunId} vanished after claim`);
       // A step with a longer limit (the engine's code-scene step) gets it now that its name is known, counted from the start.
       if (deps.handler && stageTimer) {
-        const film3d = stage.name === "render" && stage.videoId ? await ports.film3d?.(stage.videoId) : false;
+        const film3d = (stage.name === "render" || stage.name === "look") && stage.videoId ? await ports.film3d?.(stage.videoId) : false;
         checkActive();
         const longer = stageTimeoutS(handlerConfig!, stage.name, { film3d });
         if (longer > handlerConfig!.timeoutStageS) {
