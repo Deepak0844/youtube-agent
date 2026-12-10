@@ -34,17 +34,22 @@ function Detail({ idea }: { idea: IdeaRow }) {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
+        <h3 className="m-0 break-words text-title font-semibold">{idea.topic}</h3>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Pill tone={idea.proofScore !== null && idea.proofScore >= 70 ? "warning" : "neutral"}>{idea.proofScore === null ? proofLine(idea) : `Score ${idea.proofScore}/100`}</Pill>
           <Pill>{FORMATS[idea.format]}</Pill>
           {idea.tag ? <Pill tone={TAGS[idea.tag][1]}>{TAGS[idea.tag][0]}</Pill> : null}
-          <span className="text-small text-muted">{idea.proofScore === null ? proofLine(idea) : `Score ${idea.proofScore} of 100`}</span>
         </div>
-        <h3 className="mt-2 mb-0 break-words text-title font-semibold">{idea.topic}</h3>
-        <p className="mt-1 mb-0 text-small text-muted">
+        <p className="mt-1.5 mb-0 text-small text-muted">
           <span data-testid="idea-channel">{idea.channelId ? `Channel: ${idea.channelTitle || idea.channelId}` : "General"}</span> · Added {formatIst(new Date(idea.createdAt))}
         </p>
       </div>
-      {idea.hook ? <p className="m-0 break-words text-body"><span className="font-medium">Opening line:</span> {idea.hook}</p> : null}
+      {idea.hook ? (
+        <div className="rounded-control border border-border bg-raised/70 p-3.5">
+          <p className="m-0 mb-1 text-small font-medium text-muted">Opening hook</p>
+          <p className="m-0 break-words text-body text-text">&ldquo;{idea.hook}&rdquo;</p>
+        </div>
+      ) : null}
       {idea.why ? <p className="m-0 break-words text-body text-muted"><span className="font-medium">Why:</span> {idea.why}</p> : null}
       {idea.extra.answer ? (
         <details className="text-body">
@@ -86,7 +91,11 @@ function Detail({ idea }: { idea: IdeaRow }) {
         </div>
       ) : null}
       {idea.status === "proposed" ? (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
+          <form action={dismiss}>
+            <input type="hidden" name="id" value={idea.id} />
+            <Button type="submit" variant="secondary" loading={dismissing}>Not this one</Button>
+          </form>
           {/* Opens the New video form filled in. Only that form starts a film, because starting one spends money. */}
           {idea.format === "series" ? (
             <form action={createSeries}>
@@ -94,12 +103,8 @@ function Detail({ idea }: { idea: IdeaRow }) {
               <Button type="submit" loading={creating}>Create series</Button>
             </form>
           ) : (
-            <Button asChild><Link href={`/videos/new?idea=${idea.id}`}>Make a film</Link></Button>
+            <Button asChild><Link href={`/videos/new?idea=${idea.id}`}>Make a film →</Link></Button>
           )}
-          <form action={dismiss}>
-            <input type="hidden" name="id" value={idea.id} />
-            <Button type="submit" variant="secondary" loading={dismissing}>Not this one</Button>
-          </form>
         </div>
       ) : idea.seriesId ? (
         <p className="m-0 text-body"><Link className="underline" href={`/series/${idea.seriesId}`}>Open the series</Link></p>
@@ -168,21 +173,28 @@ export function IdeaList({ ideas, showChannel }: { ideas: IdeaRow[]; showChannel
       {rows.length === 0 ? (
         <p className="m-0 text-body text-muted">No ideas of this kind yet. Press Find new ideas.</p>
       ) : (
-        <div className="grid min-w-0 gap-layout xl:grid-cols-[minmax(0,1fr)_400px] xl:items-start">
+        <div className="grid min-w-0 gap-layout xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] xl:items-start">
           <ul aria-label="Ideas, best first" className="m-0 list-none overflow-hidden rounded-card border border-border bg-surface p-0">
             {rows.map((i) => (
               <li key={i.id} className="border-b border-rule last:border-0">
-                <button type="button" aria-current={current?.id === i.id} onClick={() => pick(i.id)} className={cn("flex w-full min-w-0 gap-3 p-3 text-left hover:bg-raised aria-[current=true]:bg-raised", fade, focusRing)}>
-                  <span className="w-9 shrink-0 text-center text-kpi font-semibold tabular-nums">{i.proofScore ?? "–"}</span>
-                  <span className="flex min-w-0 flex-col gap-1">
-                    <span className="break-words text-body font-semibold">{i.topic}</span>
-                    <span className="flex flex-wrap items-center gap-2 text-small text-muted">
-                      {i.tag ? <Pill tone={TAGS[i.tag][1]}>{TAGS[i.tag][0]}</Pill> : null}
-                      {i.format === "explainer" ? null : <span className="font-medium text-text">{FORMATS[i.format]}</span>}
-                      <span>{proofLine(i)}</span>
-                      {showChannel ? <span>· {i.channelId ? i.channelTitle || i.channelId : "General"}</span> : null}
-                    </span>
-                  </span>
+                <button type="button" aria-current={current?.id === i.id} onClick={() => pick(i.id)} className={cn("flex w-full min-w-0 flex-col gap-2 p-3 text-left hover:bg-raised aria-[current=true]:bg-raised", fade, focusRing)}>
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <span className="min-w-0 break-words text-body font-semibold text-text">{i.topic}</span>
+                    <div className="flex shrink-0 items-center gap-2 pt-0.5">
+                      {i.proofScore !== null ? (
+                        <span aria-hidden className="hidden h-1.5 w-10 overflow-hidden rounded-full bg-raised sm:block">
+                          <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.min(100, Math.max(0, i.proofScore))}%` }} />
+                        </span>
+                      ) : null}
+                      <span className="text-small font-semibold tabular-nums text-text">{i.proofScore ?? "–"}</span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-small text-muted">
+                    {i.format === "explainer" ? null : <Pill tone="neutral">{FORMATS[i.format]}</Pill>}
+                    {i.tag ? <Pill tone={TAGS[i.tag][1]}>{TAGS[i.tag][0]}</Pill> : null}
+                    <span>{proofLine(i)}</span>
+                    {showChannel ? <span>· {i.channelId ? i.channelTitle || i.channelId : "General"}</span> : null}
+                  </div>
                 </button>
               </li>
             ))}

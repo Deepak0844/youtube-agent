@@ -14,7 +14,7 @@ export function SettingsTabs() {
 
   return (
     <nav aria-label={`${section.section} pages`} className="mb-layout flex min-w-0 flex-nowrap items-center gap-x-5 overflow-x-auto border-b border-border whitespace-nowrap">
-      <span className="pb-2 text-small text-faint max-sm:hidden">{section.section}</span>
+      <span className="pb-2 text-small text-muted max-sm:hidden">{section.section}</span>
       {section.items.map((item) => {
         const active = isActive(item.href, pathname);
         return (

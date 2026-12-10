@@ -11,14 +11,14 @@ export function FilmLook({ c }: { c: Look }) {
       {c.pictures.length === 0 ? (
         <p className="m-0 text-body text-muted">The pictures cannot be shown right now (the media key is locked or the files have no path). Reload, or check Settings, Keys.</p>
       ) : (
-        <ul aria-label="Test pictures" className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3">
+        <ul aria-label="Test pictures" className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-4">
           {c.pictures.map((src, i) => (
             <li key={src} className="min-w-0">
-              <a href={src} target="_blank" rel="noreferrer" aria-label={`Open test picture ${i + 1} full size`} className={cn("block rounded-card", focusRing)}>
+              <a href={src} target="_blank" rel="noreferrer" aria-label={`Open test picture ${i + 1} full size`} className={cn("block overflow-hidden rounded-card border border-border bg-raised", focusRing)}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- a signed, private media link: not for the image optimiser */}
-                <img src={src} alt={`Test picture ${i + 1}`} className="aspect-[9/16] w-full rounded-card bg-raised object-contain" />
+                <img src={src} alt={`Test picture ${i + 1}`} className="aspect-[9/16] w-full object-cover" />
               </a>
-              {c.captions[i] ? <p className="m-0 mt-1 text-small text-muted [overflow-wrap:anywhere]">{c.captions[i]}</p> : null}
+              {c.captions[i] ? <p className="m-0 mt-1.5 text-small text-muted [overflow-wrap:anywhere]">{c.captions[i]}</p> : null}
             </li>
           ))}
         </ul>

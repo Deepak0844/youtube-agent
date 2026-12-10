@@ -43,6 +43,24 @@ export interface BarDatum {
   hint?: string;
 }
 
+export type TickFormat = "number" | "compact" | "percent" | "usd" | "int";
+
+export function formatChartTick(v: number, fmt: TickFormat = "number"): string {
+  if (!Number.isFinite(v)) return "";
+  switch (fmt) {
+    case "compact":
+      return Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(Math.abs(v) >= 10_000 ? 0 : 1)}k` : String(v);
+    case "percent":
+      return `${v}%`;
+    case "usd":
+      return `$${v}`;
+    case "int":
+      return Number.isInteger(v) ? String(v) : "";
+    default:
+      return String(v);
+  }
+}
+
 /**
  * Minimalist column chart for time-series counts or spend.
  * Follows app-screens §6: 0 baseline, 3–5 horizontal gridlines, no y-axis line, 1 chart hue, flat x labels.
@@ -51,7 +69,7 @@ export function ColumnChart({
   data,
   height = 180,
   ariaLabel,
-  formatTick = (v) => String(v),
+  tickFormat = "number",
   referenceValue,
   referenceLabel,
   className,
@@ -59,7 +77,7 @@ export function ColumnChart({
   data: readonly BarDatum[];
   height?: number;
   ariaLabel: string;
-  formatTick?: (v: number) => string;
+  tickFormat?: TickFormat;
   referenceValue?: number;
   referenceLabel?: string;
   className?: string;
@@ -106,7 +124,7 @@ export function ColumnChart({
                 shapeRendering="crispEdges"
               />
               <text x={padL - 8} y={y + 4} textAnchor="end" fontSize={11} fill="var(--faint)">
-                {formatTick(t)}
+                {formatChartTick(t, tickFormat)}
               </text>
             </g>
           );
@@ -138,7 +156,7 @@ export function ColumnChart({
             <g key={`${d.label}-${i}`}>
               {h > 0 ? (
                 <rect x={x} y={y} width={barW} height={h} rx={2} fill="var(--chart-1)">
-                  <title>{d.hint ?? `${d.label}: ${formatTick(d.value)}`}</title>
+                  <title>{d.hint ?? `${d.label}: ${formatChartTick(d.value, tickFormat)}`}</title>
                 </rect>
               ) : null}
               {showLabel ? (
@@ -168,7 +186,7 @@ export function LineChart({
   height = 180,
   ariaLabel,
   fixedMax,
-  formatTick = (v) => String(v),
+  tickFormat = "number",
   targetValue,
   targetLabel,
   markerIndex,
@@ -179,7 +197,7 @@ export function LineChart({
   height?: number;
   ariaLabel: string;
   fixedMax?: number;
-  formatTick?: (v: number) => string;
+  tickFormat?: TickFormat;
   targetValue?: number;
   targetLabel?: string;
   markerIndex?: number;
@@ -227,7 +245,7 @@ export function LineChart({
                 shapeRendering="crispEdges"
               />
               <text x={padL - 8} y={y + 4} textAnchor="end" fontSize={11} fill="var(--faint)">
-                {formatTick(t)}
+                {formatChartTick(t, tickFormat)}
               </text>
             </g>
           );

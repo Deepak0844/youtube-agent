@@ -4,16 +4,20 @@ const AT = [["0.01", "0 seconds"], ["1", "1 second"], ["2", "2 seconds"]] as con
 
 export function OpeningCheck({ src }: { src: string | null }) {
   return (
-    <section aria-label="First 3 seconds" data-testid="opening-check" className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface p-pad">
-      <h2 className="m-0 text-section font-semibold">First 3 seconds</h2>
+    <section aria-label="First 3 seconds" data-testid="opening-check" className="flex min-w-0 flex-col gap-2">
       {src ? (
         <>
           <div className="grid grid-cols-3 gap-2">
-            {AT.map(([t, label]) => <video key={t} src={`${src}#t=${t}`} muted playsInline preload="metadata" aria-label={`Film at ${label}`} className="aspect-[9/16] w-full rounded-card bg-raised" />)}
+            {AT.map(([t, label]) => (
+              <div key={t} className="relative overflow-hidden rounded-control border border-border bg-surface">
+                <video src={`${src}#t=${t}`} muted playsInline preload="metadata" aria-label={`Film at ${label}`} className="block aspect-[9/16] w-full bg-raised object-cover" />
+                <span className="sr-only">{label}</span>
+              </div>
+            ))}
           </div>
-          <p className="m-0 text-small text-muted">Before you post: Can you tell what this is with sound off? Is something moving? Does the opening line surprise you?</p>
+          <p className="m-0 text-small text-faint">First 3s: clear with sound off, moving, and an opening surprise?</p>
         </>
-      ) : <p className="m-0 text-small text-muted">There is no finished film file to show yet.</p>}
+      ) : <p className="m-0 rounded-control border border-dashed border-border px-3 py-2 text-small text-muted">There is no finished film file to show yet.</p>}
     </section>
   );
 }

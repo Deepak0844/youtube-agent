@@ -2,8 +2,9 @@
 
 import { useActionState, useState } from "react";
 import { Button } from "@/ui/primitives/button";
-import { Input } from "@/ui/primitives/input";
 import { saveInstagramTextAction, type IgState } from "./instagram-actions";
+
+const FIELD = "w-full rounded-control border border-control bg-page px-3 py-2 text-body text-text";
 
 /** The owner's own words for the Reel. Boxes are controlled so a refused save keeps what was typed. */
 export function InstagramTextForm({ videoId, title, caption, hashtags, lang }: { videoId: string; title: string; caption: string; hashtags: string; lang: string }) {
@@ -12,18 +13,18 @@ export function InstagramTextForm({ videoId, title, caption, hashtags, lang }: {
   const [h, setHashtags] = useState(hashtags);
   const [state, save, pending] = useActionState<IgState, FormData>(saveInstagramTextAction, {});
   return (
-    <details data-testid="instagram-edit">
-      <summary className="flex min-h-11 w-fit cursor-pointer items-center text-body underline sm:min-h-9">Edit text</summary>
-      <form action={save} className="flex max-w-[68ch] flex-col gap-3 pt-2">
+    <details data-testid="instagram-edit" className="border-t border-rule pt-2.5">
+      <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-control border border-control bg-page px-3 text-small font-medium text-text hover:bg-raised sm:min-h-8">Edit text</summary>
+      <form action={save} className="flex flex-col gap-3 pt-3">
         <input type="hidden" name="videoId" value={videoId} />
-        <label className="flex flex-col gap-1 text-small">Title
-          <Input name="title" lang={lang} value={t} onChange={(e) => setTitle(e.target.value)} required />
+        <label className="flex flex-col gap-1 text-small font-medium text-muted">Title
+          <input name="title" lang={lang} value={t} onChange={(e) => setTitle(e.target.value)} required className={FIELD} />
         </label>
-        <label className="flex flex-col gap-1 text-small">Caption
-          <textarea name="caption" lang={lang} value={c} onChange={(e) => setCaption(e.target.value)} required rows={8} className="rounded-control border border-border bg-surface p-3 text-body" />
+        <label className="flex flex-col gap-1 text-small font-medium text-muted">Caption
+          <textarea name="caption" lang={lang} value={c} onChange={(e) => setCaption(e.target.value)} required rows={4} className={FIELD} />
         </label>
-        <label className="flex flex-col gap-1 text-small">Hashtags
-          <Input name="hashtags" lang={lang} value={h} onChange={(e) => setHashtags(e.target.value)} />
+        <label className="flex flex-col gap-1 text-small font-medium text-muted">Hashtags
+          <input name="hashtags" lang={lang} value={h} onChange={(e) => setHashtags(e.target.value)} className={FIELD} />
         </label>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={pending}>Save text</Button>

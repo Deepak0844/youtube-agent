@@ -36,9 +36,10 @@ export async function listVideos(
        ) x on true
       where ($1::text is null or v.format = $1) and ($2::text is null or ${SHOWN_STATUS} = $2)
         and ($3::text is null or v.language = $3) and ($4::text is null or v.kind = $4)
+        and ($5::text is null or v.topic ilike '%' || replace(replace(replace($5, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%')
       order by v.created_at desc, v.id desc
-      limit $5 offset $6`,
-    [f.format ?? null, f.status ?? null, f.language ?? null, f.kind ?? null, page.limit, page.offset],
+      limit $6 offset $7`,
+    [f.format ?? null, f.status ?? null, f.language ?? null, f.kind ?? null, f.q ?? null, page.limit, page.offset],
   );
   const total = r.rows.length ? Number(r.rows[0].total) : page.offset === 0 ? 0 : await countVideos(db, f);
   const rows = r.rows.map(
@@ -52,8 +53,9 @@ async function countVideos(db: pg.Pool, f: LibraryFilter): Promise<number> {
   const r = await db.query<{ n: string }>(
     `select count(*) as n from videos v
       where ($1::text is null or v.format = $1) and ($2::text is null or ${SHOWN_STATUS} = $2)
-        and ($3::text is null or v.language = $3) and ($4::text is null or v.kind = $4)`,
-    [f.format ?? null, f.status ?? null, f.language ?? null, f.kind ?? null],
+        and ($3::text is null or v.language = $3) and ($4::text is null or v.kind = $4)
+        and ($5::text is null or v.topic ilike '%' || replace(replace(replace($5, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%')`,
+    [f.format ?? null, f.status ?? null, f.language ?? null, f.kind ?? null, f.q ?? null],
   );
   return Number(r.rows[0]?.n ?? 0);
 }

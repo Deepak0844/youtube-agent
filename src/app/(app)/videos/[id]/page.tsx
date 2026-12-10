@@ -55,7 +55,7 @@ async function Owned({ params, searchParams }: { params: PageProps<"/videos/[id]
       <Stepper videoId={p.head.id} steps={steps} at={tab === "history" ? null : tab} />
       <TodoStrip p={p} card={card} step={tab} />
       <section aria-label={tab === "history" ? "History" : steps.find((x) => x.id === tab)!.label} data-testid="tab-panel" data-tab={tab} className="vpage-content flex min-w-0 flex-col gap-3">
-        <Panel tab={tab} p={p} gate={gate} rate={rate} />
+        <Panel tab={tab} rawTab={typeof asked === "string" ? asked : undefined} p={p} gate={gate} rate={rate} />
       </section>
     </div>
   );
@@ -72,30 +72,50 @@ function Missing() {
   );
 }
 
-function Panel({ tab, p, gate, rate }: { tab: StepId; p: VideoPage; gate: Parameters<typeof Script>[0]["card"]; rate: number }) {
+function Panel({ tab, rawTab, p, gate, rate }: { tab: StepId; rawTab?: string; p: VideoPage; gate: Parameters<typeof Script>[0]["card"]; rate: number }) {
   switch (tab) {
     case "script":
       return <Script p={p} card={gate} rate={rate} />;
     case "pictures":
-      // The test pictures of a film are only there to look at while they wait for you; after that the video is made from them.
+      // The test pictures of a film are only there to look at while they wait for you; after that show available stills or a clear message.
       return gate?.content.kind === "film_look"
         ? <MediaBox p={p} card={gate} rate={rate} title="Pictures" />
         : (
-          <>
-            <p data-testid="empty" className="m-0 rounded-card border border-dashed border-border p-pad text-body text-muted">{p.videoSrc ? "The pictures are done and the video is made from them." : "The test pictures show here when they are drawn and waiting for you."}</p>
+          <div className="flex min-w-0 flex-col gap-4">
+            {p.qa && p.qa.stills.length > 0 ? (
+              <section aria-label="Pictures" className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-pad">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="m-0 text-section font-semibold">Storyboard &amp; frame stills ({p.qa.stills.length})</h2>
+                  <span className="text-small text-muted">Approved · rendered into video</span>
+                </div>
+                <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-4">
+                  {p.qa.stills.map((src, i) => (
+                    <li key={i} className="flex flex-col gap-1">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={src} alt={`Frame ${i + 1}`} width={180} height={320} loading="lazy" className="aspect-[9/16] w-full rounded-control border border-border bg-raised object-cover" />
+                      <span className="text-small text-muted tabular-nums">Frame {i + 1}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : (
+              <p data-testid="empty" className="m-0 rounded-card border border-dashed border-border p-pad text-body text-muted">{p.videoSrc ? "The pictures are done and the video is made from them." : "The test pictures show here when they are drawn and waiting for you."}</p>
+            )}
             {p.film?.chat && (p.film.chat.messages.length > 0 || p.film.chat.pending !== null) ? <Chat p={p} card={undefined} /> : null}
-          </>
+          </div>
         );
     case "video":
       return (
-        <div className="vpage-cols vpage-cols-3">
+        <div className="vpage-cols">
           <MediaBox p={p} card={gate} rate={rate} title="Video" />
-          <Box title="Quality check" testid="qa-box"><Quality p={p} /></Box>
-          <Box title="Evidence" testid="evidence-box"><EvidenceTabPanel p={p} /></Box>
+          <div className="flex min-w-0 flex-col gap-4">
+            <Box title="Quality check" testid="qa-box"><Quality p={p} /></Box>
+            <Box title="Evidence" testid="evidence-box"><EvidenceTabPanel p={p} /></Box>
+          </div>
         </div>
       );
     case "publish":
-      return <PublishStep p={p} gate={gate} rate={rate} />;
+      return <PublishStep p={p} gate={gate} rate={rate} focusInstagram={rawTab === "instagram"} />;
     case "history":
       return <History p={p} />;
   }

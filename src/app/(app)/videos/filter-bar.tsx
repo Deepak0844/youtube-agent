@@ -1,5 +1,6 @@
 "use client";
 
+import { Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
@@ -17,8 +18,9 @@ const selectCls = cn(
   focusRing,
 );
 
-/** Single-row toolbar for Videos: segmented Format links + compact dropdown selects for Status, Language, Type. */
+/** Single-row toolbar for Videos: title search + segmented Format links + compact dropdown selects for Status, Language, Type. */
 export function VideosToolbar({
+  q,
   format,
   formatOptions,
   status,
@@ -30,6 +32,7 @@ export function VideosToolbar({
   clearHref,
   filtered,
 }: {
+  q?: string;
   format: string | undefined;
   formatOptions: FilterOption[];
   status: string | undefined;
@@ -48,7 +51,23 @@ export function VideosToolbar({
   };
 
   return (
-    <section aria-label="Filters" className="flex min-w-0 flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-pad py-2.5">
+    <section aria-label="Filters" className="flex min-w-0 flex-wrap items-center gap-2.5 rounded-card border border-border bg-surface px-pad py-2.5">
+      <form method="get" action="/videos" className="relative flex min-w-[12rem] flex-1 items-center">
+        {format ? <input type="hidden" name="format" value={format} /> : null}
+        {status ? <input type="hidden" name="status" value={status} /> : null}
+        {language ? <input type="hidden" name="language" value={language} /> : null}
+        {kind ? <input type="hidden" name="kind" value={kind} /> : null}
+        <Search size={14} aria-hidden className="pointer-events-none absolute left-3 text-faint" />
+        <input
+          type="search"
+          name="q"
+          defaultValue={q ?? ""}
+          aria-label="Filter by title"
+          placeholder="Filter by title..."
+          className={cn("min-h-11 w-full rounded-control border border-control bg-ground/60 pl-8 pr-3 text-small text-text placeholder:text-faint sm:min-h-8", focusRing)}
+        />
+      </form>
+
       <nav aria-label="Format" className="inline-flex rounded-control border border-border bg-ground p-0.5">
         {formatOptions.map((o) => (
           <Link

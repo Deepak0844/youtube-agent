@@ -26,6 +26,7 @@ export interface LibraryFilter {
   status?: Status;
   language?: (typeof LANGS)[number];
   kind?: (typeof KINDS)[number];
+  q?: string;
   page: number;
 }
 
@@ -35,11 +36,14 @@ const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined =
 /** Anything unknown is ignored (never an error): a hand-edited address just shows the unfiltered list. */
 export function parseLibraryQuery(raw: Record<string, unknown>): LibraryFilter {
   const n = Number(first(raw.page));
+  const rawQ = first(raw.q);
+  const q = typeof rawQ === "string" ? rawQ.trim().slice(0, 100) : "";
   return {
     format: pick(FORMATS, first(raw.format)),
     status: pick(STATUSES, first(raw.status)),
     language: pick(LANGS, first(raw.language)),
     kind: pick(KINDS, first(raw.kind)),
+    ...(q ? { q } : {}),
     page: Number.isInteger(n) && n >= 1 && n <= 10_000 ? n : 1,
   };
 }

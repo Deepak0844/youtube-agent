@@ -135,37 +135,44 @@ export function UploadZone({ onDone }: { onDone?: () => void }) {
 
   const canSend = rights && (!person || likeness) && (!voice || voiceOk) && items.some((i) => i.state === "ready");
   const box = (id: string, label: string, v: boolean, set: (b: boolean) => void) => (
-    <div className="flex min-h-11 items-center gap-3">
+    <div className="flex min-h-11 items-center gap-2.5 sm:min-h-8">
       <Checkbox id={id} checked={v} onCheckedChange={(c) => set(c === true)} />
       <Label htmlFor={id}>{label}</Label>
     </div>
   );
 
   return (
-    <section aria-labelledby={`${uid}-h`} className="flex min-w-0 flex-col gap-gap rounded-card border border-border bg-surface p-pad">
-      <h2 id={`${uid}-h`} className="text-title font-semibold">
-        Add files
-      </h2>
-      <div
-        data-over={over}
-        onDragOver={(e) => (e.preventDefault(), setOver(true))}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => (e.preventDefault(), setOver(false), add([...e.dataTransfer.files]))}
-        className="flex min-w-0 flex-col items-start gap-3 rounded-card border border-dashed border-control p-pad data-[over=true]:bg-raised"
-      >
-        <p className="text-body text-muted">Drop photos or sound files here, paste a picture, or choose files.</p>
-        <label className="inline-flex min-h-11 cursor-pointer items-center rounded-control bg-raised px-4 text-body font-medium sm:min-h-9">
-          Choose files
-          <input type="file" multiple accept={ACCEPT} className="sr-only" onChange={(e) => (add([...(e.target.files ?? [])]), (e.target.value = ""))} />
-        </label>
+    <section aria-labelledby={`${uid}-h`} className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-pad">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id={`${uid}-h`} className="text-section font-semibold">
+          Add files
+        </h2>
+        <Button onClick={start} disabled={!canSend}>
+          Upload
+        </Button>
       </div>
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-center">
+        <div
+          data-over={over}
+          onDragOver={(e) => (e.preventDefault(), setOver(true))}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => (e.preventDefault(), setOver(false), add([...e.dataTransfer.files]))}
+          className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-control border border-dashed border-control px-4 py-3 data-[over=true]:bg-raised"
+        >
+          <p className="m-0 text-body text-muted">Drop photos or sound files here, paste a picture, or choose files.</p>
+          <label className="inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-control border border-border bg-raised px-3.5 text-small font-medium sm:min-h-8">
+            Choose files
+            <input type="file" multiple accept={ACCEPT} className="sr-only" onChange={(e) => (add([...(e.target.files ?? [])]), (e.target.value = ""))} />
+          </label>
+        </div>
 
-      <div className="flex flex-col">
-        {box(`${uid}-rights`, RIGHTS_TEXT, rights, setRights)}
-        {box(`${uid}-person`, "A person is in it", person, setPerson)}
-        {person ? box(`${uid}-likeness`, "They agreed to be shown", likeness, setLikeness) : null}
-        {box(`${uid}-voice`, "It is a voice to copy", voice, setVoice)}
-        {voice ? box(`${uid}-voiceok`, "The speaker agreed to this", voiceOk, setVoiceOk) : null}
+        <div className="flex flex-col gap-0.5">
+          {box(`${uid}-rights`, RIGHTS_TEXT, rights, setRights)}
+          {box(`${uid}-person`, "A person is in it", person, setPerson)}
+          {person ? box(`${uid}-likeness`, "They agreed to be shown", likeness, setLikeness) : null}
+          {box(`${uid}-voice`, "It is a voice to copy", voice, setVoice)}
+          {voice ? box(`${uid}-voiceok`, "The speaker agreed to this", voiceOk, setVoiceOk) : null}
+        </div>
       </div>
 
       {items.length ? (
@@ -175,11 +182,6 @@ export function UploadZone({ onDone }: { onDone?: () => void }) {
           ))}
         </ul>
       ) : null}
-      <div>
-        <Button onClick={start} disabled={!canSend}>
-          Upload
-        </Button>
-      </div>
     </section>
   );
 }

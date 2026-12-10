@@ -69,10 +69,10 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/assets">["sea
 
   return (
     <div className="flex min-w-0 flex-col gap-layout">
-      <header className="flex flex-col gap-1">
+      <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h1 className="text-page-title font-semibold tracking-tight">Assets</h1>
-        <p className="m-0 text-body text-muted">
-          Images and sound files for your videos · {assets.length} shown · trash retained {trashDays} days.
+        <p className="m-0 text-body tabular-nums text-muted">
+          {assets.length} files · trash kept {trashDays} days
         </p>
       </header>
 

@@ -46,7 +46,7 @@ export function HomeSeriesChart({ points, dailyCapUsd }: { points: readonly Home
             value: p.videos,
             hint: `${p.label}: ${p.videos} video${p.videos === 1 ? "" : "s"}`,
           }))}
-          formatTick={(v) => (Number.isInteger(v) ? String(v) : "")}
+          tickFormat="int"
         />
       ) : (
         <ColumnChart
@@ -56,7 +56,7 @@ export function HomeSeriesChart({ points, dailyCapUsd }: { points: readonly Home
             value: p.spendUsd,
             hint: `${p.label}: $${p.spendUsd.toFixed(2)}`,
           }))}
-          formatTick={(v) => `$${v}`}
+          tickFormat="usd"
           referenceValue={dailyCapUsd ?? undefined}
           referenceLabel={dailyCapUsd !== null ? `Cap $${dailyCapUsd.toFixed(0)}` : undefined}
         />

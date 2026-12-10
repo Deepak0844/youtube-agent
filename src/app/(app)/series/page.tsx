@@ -29,10 +29,10 @@ async function Owned() {
   const [series, rate] = await Promise.all([listSeries(db), loadInrRate(db)]);
   return (
     <div className="flex min-w-0 flex-col gap-layout">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="text-page-title font-semibold tracking-tight">Series</h1>
-          <p className="m-0 text-body text-muted">Episode runs sharing one channel, language, and look.</p>
+          <p className="m-0 text-body text-muted">{series.length} series · shared channel, language, and look</p>
         </div>
         <Button asChild>
           <Link href="/series/new">New series</Link>

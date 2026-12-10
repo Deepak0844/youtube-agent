@@ -34,14 +34,14 @@ function Choice({ name, value, checked, onChange, disabled, hidden, className, c
   return (
     <label hidden={hidden} className={cn("relative block min-w-0", disabled ? "cursor-not-allowed" : "cursor-pointer")}>
       <input type="radio" name={name} value={value} checked={checked} onChange={onChange} disabled={disabled} className="peer sr-only" />
-      <span className={cn("flex min-h-11 w-full rounded-control border border-control bg-surface text-body text-text sm:min-h-8", fade, "peer-checked:border-text peer-checked:ring-1 peer-checked:ring-text peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-text peer-disabled:bg-raised", className)}>{children}</span>
+      <span className={cn("flex min-h-11 w-full rounded-control border border-control bg-surface text-body text-text sm:min-h-8", fade, "peer-checked:border-text peer-checked:bg-raised peer-checked:ring-1 peer-checked:ring-text peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-text peer-disabled:bg-raised", className)}>{children}</span>
     </label>
   );
 }
 
 const Section = ({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) => (
-  <section className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-pad">
-    <div className="flex flex-col gap-1">
+  <section className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-pad">
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h2 className="m-0 text-body font-semibold">{title}</h2>
       {hint ? <p className="m-0 text-small text-muted">{hint}</p> : null}
     </div>
@@ -162,27 +162,25 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
       <input type="hidden" name="requestId" value={requestId} />
       {Object.entries(from).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
 
-      <div className="flex min-w-0 flex-col gap-4">
-        <Section title="1 · Topic">
+      <div className="flex min-w-0 flex-col gap-3">
+        <Section title="1 · Topic & script shape">
+          <div className="flex flex-col gap-2">
+            <div role="radiogroup" aria-label="Script type" className="flex flex-wrap gap-2">
+              {SHAPES.filter((s) => !series || (lock ? s.id === (lock.shape ?? "explain") : series.genre ? s.id === "tale" : s.id !== "tale")).map((s) => (
+                <Choice key={s.id} name="shape" value={s.id} checked={shape === s.id} onChange={() => { setShape(s.id); if (s.id === "tale" && !longLook(style)) setStyle(FILM_STYLES[0].id); }} className="items-center px-3.5 py-1.5 font-medium peer-checked:bg-text peer-checked:text-page">
+                  {s.title}
+                </Choice>
+              ))}
+            </div>
+            <p className="m-0 text-small text-muted">{shapeNow.line} <span className="text-faint">· {shapeNow.best}</span></p>
+          </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="film-topic">Topic</Label>
-            <Input id="film-topic" name="topic" value={topic} onChange={(e) => { setTopic(e.target.value); clearHooks(); }} required maxLength={TOPIC_MAX} autoComplete="off" placeholder="Any topic, story, tutorial, or note..." />
+            <Input id="film-topic" name="topic" value={topic} onChange={(e) => { setTopic(e.target.value); clearHooks(); }} required maxLength={TOPIC_MAX} autoComplete="off" placeholder="What is this video about? Any topic, story, tutorial, or note..." />
           </div>
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="film-notes">Notes for the director (optional)</Label>
-            <textarea id="film-notes" name="notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={NOTES_MAX} placeholder="Tone, pacing, key points, or target audience..." className={areaClass} />
-          </div>
-        </Section>
-
-        <Section title="2 · Script shape">
-          <div role="radiogroup" aria-label="Script type" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {SHAPES.filter((s) => !series || (lock ? s.id === (lock.shape ?? "explain") : series.genre ? s.id === "tale" : s.id !== "tale")).map((s) => (
-              <Choice key={s.id} name="shape" value={s.id} checked={shape === s.id} onChange={() => { setShape(s.id); if (s.id === "tale" && !longLook(style)) setStyle(FILM_STYLES[0].id); }} className="flex-col items-start gap-1 p-3 text-left">
-                <span className="font-semibold">{s.title}</span>
-                <span className="text-small text-muted">{s.line}</span>
-                <span className="mt-1 text-small text-muted">{s.best}</span>
-              </Choice>
-            ))}
+            <textarea id="film-notes" name="notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={1} maxLength={NOTES_MAX} placeholder="Tone, pacing, key points, or target audience..." className={cn(areaClass, "min-h-10 resize-y")} />
           </div>
           {shape === "tale" ? (
             <div className="flex flex-col gap-2">
@@ -268,23 +266,22 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
           ) : null}
         </Section>
 
-        <Section title="3 · Look" hint={shape === "explain" ? undefined : "Matching looks appear first."}>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="flex min-w-0 flex-1 basis-64 flex-col gap-2">
-              <Label htmlFor="film-look-search">Search looks</Label>
+        <Section title="2 · Look" hint={shape === "explain" ? undefined : "Matching looks appear first."}>
+          <div className="flex flex-wrap items-center gap-3">
+            <Label htmlFor="film-look-search" className="shrink-0">Search looks</Label>
+            <div className="min-w-[12rem] flex-1">
               <Input id="film-look-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Try cartoon, sketch, picture book or 3D" autoComplete="off" />
             </div>
-            <span className="pb-2 text-small text-muted" aria-live="polite">{search.trim() ? `${shown} of ${FILM_STYLES.length} looks` : `${FILM_STYLES.length} looks`}</span>
+            <span className="shrink-0 text-small tabular-nums text-muted" aria-live="polite">{search.trim() ? `${shown} of ${FILM_STYLES.length} looks` : `${FILM_STYLES.length} looks`}</span>
           </div>
           {shown === 0 ? <p data-testid="film-look-empty" className="m-0 rounded-control border border-dashed border-control p-4 text-body text-muted">No look matches that search. Try a shorter word, such as &quot;sketch&quot; or &quot;cartoon&quot;.</p> : null}
-          <div role="radiogroup" aria-label="Look" aria-describedby={styleNote ? "film-style-note" : undefined} tabIndex={0} className={cn("grid max-h-[28rem] grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] content-start gap-3 overflow-y-auto rounded-control border border-border bg-raised p-1", focusRing)}>
+          <div role="radiogroup" aria-label="Look" aria-describedby={styleNote ? "film-style-note" : undefined} tabIndex={0} className={cn("grid max-h-32 grid-cols-[repeat(auto-fill,minmax(7.2rem,1fr))] content-start gap-2 overflow-y-auto rounded-control border border-border bg-page p-2", focusRing)}>
             {ordered.map((s) => (
               <Choice key={s.id} name="style" value={s.id} checked={style === s.id} onChange={() => { setStyle(s.id); if (isOpen3d(s.id)) setCheckPictures(true); if (isAnimiStyle(s.id)) { setLang("en"); setVoice(null); setAlsoVoice(null); } }} disabled={isBlender(s.id) && threeDProblem !== null} hidden={!matchesLook(s, search)} className="flex-col overflow-hidden">
                 <img src={stylePoster(s.id)} alt="" loading="lazy" className="block aspect-video w-full bg-raised object-cover" />
-                <span className="flex flex-col gap-1 p-3">
-                  <span className="text-small font-semibold">{s.label}{isBlender(s.id) && threeDProblem !== null ? " (not available now)" : ""}</span>
-                  <span className="text-small text-muted">{s.note}</span>
-                  {shape !== "explain" && s.suits ? <span className="self-start rounded-full bg-pill-info-bg px-2 text-small font-medium text-pill-info-ink">Suits this script type</span> : null}
+                <span className="flex flex-col gap-0.5 p-1.5">
+                  <span className="truncate text-small font-semibold">{s.label}{isBlender(s.id) && threeDProblem !== null ? " (off)" : ""}</span>
+                  {shape !== "explain" && s.suits ? <span className="self-start rounded-full bg-pill-info-bg px-1.5 text-[11px] font-medium text-pill-info-ink">Suits type</span> : <span className="truncate text-[11px] text-muted">{s.note}</span>}
                 </span>
               </Choice>
             ))}
@@ -318,31 +315,15 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             </div>
           ) : null}
         </Section>
-      </div>
 
-      <aside className="flex min-w-0 flex-col gap-4">
-        <section className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-raised p-pad">
-          <h2 className="m-0 text-body font-semibold">Your film</h2>
-          <figure className="m-0 flex flex-col gap-1">
-            <img src={stylePoster(current.id)} alt="Sample frame of the chosen look" className="block aspect-video w-full rounded-control border border-border bg-surface object-cover" />
-            <figcaption className="text-small text-muted">Sample frame of {current.label}, from the style&apos;s own demo.</figcaption>
-          </figure>
-          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-body">
-            <dt className="text-muted">Script</dt><dd className="m-0 text-right">{shapeNow.title}{shape === "ladder" ? `, ${NICHES.find((n) => n.id === niche)!.label.toLowerCase()}` : ""}</dd>
-            <dt className="text-muted">Look</dt><dd className="m-0 text-right">{current.label}</dd>
-            <dt className="text-muted">Length</dt><dd className="m-0 text-right">{lengths.find((l) => l.id === lengthNow)!.label}</dd>
-            <dt className="text-muted">Narration</dt><dd className="m-0 text-right">{FILM_LANGUAGES.find((l) => l.id === lang)?.label}</dd>
-            {alsoNow ? <><dt className="text-muted">Also in</dt><dd className="m-0 text-right">{otherLabel}, after you approve this film</dd></> : null}
-            {showVoice ? <><dt className="text-muted">Voice</dt><dd className="m-0 text-right">{voiceName ?? "Default"}</dd></> : null}
-            <dt className="text-muted">Shape</dt><dd className="m-0 text-right">{FILM_SIZES.find((s) => s.id === sizeNow)!.label}</dd>
-          </dl>
-
+        <Section title="3 · Format, length & voice">
           <div className="flex flex-col gap-2">
             <span id="film-length-label" className="text-small font-medium">Length</span>
             <div role="radiogroup" aria-labelledby="film-length-label" className="flex flex-wrap gap-2">
               {lengths.map((l) => <Choice key={l.id} name="length" value={l.id} checked={lengthNow === l.id} onChange={() => setLength(l.id)} className="items-center px-3">{l.label}</Choice>)}
             </div>
           </div>
+
           <div className="flex flex-col gap-2">
             <span id="film-lang-label" className="text-small font-medium">Narration language</span>
             <div role="radiogroup" aria-labelledby="film-lang-label" className="flex flex-wrap gap-2">
@@ -379,26 +360,27 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             ) : <p data-testid="film-also-unavailable" className="m-0 text-small text-muted">Another-language version is only for 3D Cartoon World (Mango) films for now.</p>}
             <input type="hidden" name="also" value={alsoNow ? JSON.stringify([{ lang: otherLang, channelId: alsoChannelNow || null, ...(alsoVoice && { voice: alsoVoice }) }]) : ""} />
           </div>
-          {showVoice ? (
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="film-voice">Narration voice</Label>
-              <select id="film-voice" name="voice" value={voice} onChange={(e) => setVoice(e.target.value)} disabled={voices.profiles.length === 0} className={selectClass}>
-                <option value="">{voices.defaultName ? `Default voice (${voices.defaultName})` : "Default voice"}</option>
-                {voices.profiles.map((p) => <option key={p.name} value={p.name}>{p.name} · {p.language}</option>)}
-              </select>
-              {voices.note ? <p data-testid="film-voice-note" className="m-0 text-small text-muted">{voices.note}</p> : null}
-              {voiceMisfit ? <p data-testid="film-voice-fit" className="m-0 text-small text-pill-warning-ink">{voiceMisfit.name} is a {voiceMisfit.language} voice. {lang === "ta" ? "Tamil" : "English"} narration may come out wrong; a profile marked Auto is safer.</p> : null}
-            </div>
-          ) : null}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
+
+          <div className="flex flex-wrap gap-3">
+            {showVoice ? (
+              <div className="flex min-w-[12.5rem] flex-1 flex-col gap-2">
+                <Label htmlFor="film-voice">Narration voice</Label>
+                <select id="film-voice" name="voice" value={voice} onChange={(e) => setVoice(e.target.value)} disabled={voices.profiles.length === 0} className={selectClass}>
+                  <option value="">{voices.defaultName ? `Default voice (${voices.defaultName})` : "Default voice"}</option>
+                  {voices.profiles.map((p) => <option key={p.name} value={p.name}>{p.name} · {p.language}</option>)}
+                </select>
+                {voices.note ? <p data-testid="film-voice-note" className="m-0 text-small text-muted">{voices.note}</p> : null}
+                {voiceMisfit ? <p data-testid="film-voice-fit" className="m-0 text-small text-pill-warning-ink">{voiceMisfit.name} is a {voiceMisfit.language} voice. {lang === "ta" ? "Tamil" : "English"} narration may come out wrong; a profile marked Auto is safer.</p> : null}
+              </div>
+            ) : null}
+            <div className="flex min-w-[12.5rem] flex-1 flex-col gap-2">
               <Label htmlFor="film-orient">Video type</Label>
               <select id="film-orient" value={orientNow} onChange={(e) => setOrient(e.target.value as "tall" | "wide")} className={selectClass}>
                 <option value="tall">Short (tall)</option>
                 <option value="wide" disabled={three || !!series}>Long video (wide)</option>
               </select>
             </div>
-            <div className="flex flex-col gap-2">
+            <div className="flex min-w-[7rem] flex-col gap-2">
               <Label htmlFor="film-quality">Quality</Label>
               <select id="film-quality" value={quality} onChange={(e) => setQuality(e.target.value as "1080" | "720")} className={selectClass}>
                 <option value="1080" disabled={!!lock && quality !== "1080"}>1080p</option>
@@ -407,6 +389,25 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             </div>
             <input type="hidden" name="size" value={sizeNow} />
           </div>
+        </Section>
+      </div>
+
+      <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4">
+        <section className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-pad">
+          <h2 className="m-0 text-section font-semibold">Run summary</h2>
+          <figure className="m-0 flex flex-col gap-1">
+            <img src={stylePoster(current.id)} alt="Sample frame of the chosen look" className="block aspect-video w-full rounded-control border border-border bg-surface object-cover" />
+            <figcaption className="text-small text-muted">{current.label}</figcaption>
+          </figure>
+          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-body">
+            <dt className="text-muted">Script</dt><dd className="m-0 text-right">{shapeNow.title}{shape === "ladder" ? `, ${NICHES.find((n) => n.id === niche)!.label.toLowerCase()}` : ""}</dd>
+            <dt className="text-muted">Look</dt><dd className="m-0 text-right">{current.label}</dd>
+            <dt className="text-muted">Length</dt><dd className="m-0 text-right">{lengths.find((l) => l.id === lengthNow)!.label}</dd>
+            <dt className="text-muted">Narration</dt><dd className="m-0 text-right">{FILM_LANGUAGES.find((l) => l.id === lang)?.label}</dd>
+            {alsoNow ? <><dt className="text-muted">Also in</dt><dd className="m-0 text-right">{otherLabel}, after approval</dd></> : null}
+            {showVoice ? <><dt className="text-muted">Voice</dt><dd className="m-0 text-right">{voiceName ?? "Default"}</dd></> : null}
+            <dt className="text-muted">Shape</dt><dd className="m-0 text-right">{FILM_SIZES.find((s) => s.id === sizeNow)!.label}</dd>
+          </dl>
 
           <details className="border-t border-rule pt-3">
             <summary className="cursor-pointer text-small font-medium">More settings</summary>
@@ -430,11 +431,13 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
 
           <div className="flex flex-col gap-3 border-t border-rule pt-4">
             {lock ? <p data-testid="film-series-lock" className="m-0 text-small text-muted">Series keeps Part 1&apos;s look, language, voice and shape.</p> : null}
-            <Button type="submit" loading={pending}>Start film</Button>
+            <p className="m-0 rounded-control border border-border bg-ground px-3 py-1.5 text-small text-muted">
+              Draft &amp; script → {checkPictures || isBlender(style) ? "Frame check → " : ""}Render &amp; publish
+            </p>
+            <Button type="submit" loading={pending} className="w-full">Start film</Button>
             {state.error ? <p role="alert" className="m-0 text-body text-pill-negative-ink [overflow-wrap:anywhere]">{state.error}</p> : null}
-            <p className="m-0 text-small text-faint">Research → Plan → Render → Publish</p>
             <p data-testid="film-cost" className="m-0 text-small text-muted">
-              Stops for plan approval before rendering. Research cap ~₹{limitInr}.
+              Stops for plan approval before rendering · cap ~₹{limitInr}
             </p>
           </div>
         </section>

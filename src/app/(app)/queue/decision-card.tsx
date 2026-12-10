@@ -1,8 +1,10 @@
+import Link from "next/link";
 import { microToUsd } from "@/server/core/llm-catalog";
 import type { DecisionItem } from "@/server/db/queue-data";
 import { CutStrip } from "@/ui/domain/cut-strip";
 import { cutStages } from "@/ui/domain/queue-strip";
 import { aspectFor } from "@/ui/domain/stages";
+import { focusRing } from "@/ui/lib/cn";
 import { Pill } from "@/ui/primitives/pill";
 import { ageLabel } from "./gate-card";
 import { DecisionForm } from "./forms";
@@ -27,13 +29,23 @@ export function DecisionCard({ item }: { item: DecisionItem }) {
   const fields = { stageRunId: d.stageRunId, seenMaxMicroUsd: String(d.maxCostMicroUsd), seenReason: d.reason };
   const shown = d.choices.filter((c) => c in CHOICE);
   return (
-    <article aria-label={`Needs your decision: ${item.topic}`} data-testid="decision-card" data-video={item.videoId} className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-surface p-pad">
-      <header className="flex min-w-0 flex-col gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Pill tone="negative">Needs your decision</Pill>
-          <span className="text-small text-faint">parked {ageLabel(item.waitingSince)} ago</span>
+    <article aria-label={`Needs your decision: ${item.topic}`} data-testid="decision-card" data-video={item.videoId} className="flex min-w-0 flex-1 flex-col gap-5 rounded-card border border-border bg-surface p-pad md:min-h-[640px]">
+      <header className="flex min-w-0 flex-col gap-2.5 border-b border-rule pb-4">
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h2 lang={item.language} className="m-0 min-w-0 text-title font-semibold leading-tight [overflow-wrap:anywhere]">{item.topic}</h2>
+            <span className="rounded-control border border-border bg-ground px-2 py-0.5 text-small text-muted">{item.format === "long" ? "Long" : "Short"}</span>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Pill tone="negative">Needs your decision</Pill>
+            <span className="text-small tabular-nums text-faint">parked {ageLabel(item.waitingSince)} ago</span>
+          </div>
         </div>
-        <h2 lang={item.language} className="m-0 min-w-0 text-title font-semibold leading-tight [overflow-wrap:anywhere]">{item.topic}</h2>
+        <div>
+          <Link href={`/videos/${item.videoId}`} className={`inline-flex items-center gap-1 rounded-control text-small font-medium text-muted hover:text-text ${focusRing}`}>
+            Open video →
+          </Link>
+        </div>
         <CutStrip format={item.format} aspect={aspectFor(item.format)} stages={cutStages(item.strip, item.format)} thumbnail={false} layout="stack" />
       </header>
       <p className="m-0 flex flex-wrap items-baseline gap-3">

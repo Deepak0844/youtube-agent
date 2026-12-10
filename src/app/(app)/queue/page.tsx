@@ -60,17 +60,25 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
   const listLen = tab === "needs" ? q.items.length : tab === "running" ? running.length : failed.length;
   const page = clampPage(parsePage(sp), listLen);
   const params = { tab: tab === "needs" ? undefined : tab, page: one(sp.page), size: one(sp.size) };
+  const oldestSince = q.items[0]?.kind === "gate" ? q.items[0].waitingSince : null;
   const shown = <T,>(rows: T[]) => rows.slice(page.offset, page.offset + page.limit);
   const showDetailOnMobile = Boolean(wanted && (tab === "needs" || tab === "running" || tab === "failed"));
   return (
     <div className="flex min-w-0 flex-col gap-layout">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="text-page-title font-semibold tracking-tight">Queue</h1>
-          <p data-testid="queue-count" className="m-0 text-body text-muted">{waiting === 0 ? "Nothing is waiting on you." : `${waiting} waiting on you, oldest first.`}</p>
+          <p data-testid="queue-count" className="m-0 text-body text-muted">
+            {waiting === 0 ? "Nothing is waiting on you." : `${waiting} waiting${oldestSince ? ` · oldest ${ageLabel(oldestSince)}` : " · oldest first"}`}
+          </p>
         </div>
-      </div>
-      <LiveFeed everyMs={uploads.some((u) => u.status === "uploading") ? LIVE_REFRESH_MS : undefined} />
+        <div className="flex flex-wrap items-center gap-4">
+          <LiveFeed everyMs={uploads.some((u) => u.status === "uploading") ? LIVE_REFRESH_MS : undefined} />
+          <span className={cn("text-small tabular-nums", q.breakers.length > 0 ? "font-medium text-pill-warning-ink" : "text-muted")}>
+            Paused steps: {q.breakers.length}
+          </span>
+        </div>
+      </header>
 
       {q.breakers.length > 0 ? (
         <section aria-labelledby="paused-h" className="flex flex-col gap-3 rounded-card bg-pill-warning-bg p-pad text-pill-warning-ink">
@@ -97,20 +105,22 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
         </section>
       ) : null}
 
-      <div className="grid min-w-0 gap-layout md:grid-cols-[310px_minmax(0,1fr)] md:items-start">
-        <section aria-label="Waiting on you" className={cn("flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface", showDetailOnMobile && "max-md:hidden")}>
-          <nav aria-label="Queue tabs" className="flex gap-1 border-b border-border p-2">
-            {([["needs", "Needs you", waiting], ["running", "Running", running.length], ["failed", "Failed", failed.length]] as const).map(([t, label, n]) => (
-              <Link key={t} href={tabHref(t)} aria-current={tab === t ? "page" : undefined} className={cn("flex min-h-11 items-center gap-1.5 rounded-control px-2.5 text-small sm:min-h-8", tab === t ? "bg-raised font-medium text-text" : "text-muted hover:text-text", focusRing)}>
-                {label}
-                <span className="tabular-nums text-faint">{n}</span>
-              </Link>
-            ))}
+      <div className="grid min-w-0 gap-layout md:grid-cols-[340px_minmax(0,1fr)] md:items-stretch">
+        <section aria-label="Waiting on you" className={cn("flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface md:min-h-[640px]", showDetailOnMobile && "max-md:hidden")}>
+          <nav aria-label="Queue tabs" className="border-b border-rule bg-surface p-2">
+            <div className="flex items-center gap-1 rounded-control bg-ground p-1">
+              {([["needs", "Needs you", waiting], ["running", "Running", running.length], ["failed", "Failed", failed.length]] as const).map(([t, label, n]) => (
+                <Link key={t} href={tabHref(t)} aria-current={tab === t ? "page" : undefined} className={cn("flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-control px-2.5 text-small transition-colors sm:min-h-8", tab === t ? "border border-border bg-surface font-medium text-text" : "text-muted hover:text-text", focusRing)}>
+                  <span>{label}</span>
+                  <span className="tabular-nums text-faint">{n}</span>
+                </Link>
+              ))}
+            </div>
           </nav>
           {tab === "needs" && (q.items.length === 0 ? (
             <EmptyState icon={Inbox} title="Nothing is waiting on you" body="Items needing review appear here, oldest first." className="m-3 border-0" />
           ) : (
-            <ul className="flex flex-col">
+            <ul className="m-0 flex list-none flex-col p-0">
               {shown(q.items).map((item) => (
                 <ListRow
                   key={`${item.videoId}-${item.kind}`}
@@ -118,7 +128,8 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
                   on={selected?.videoId === item.videoId}
                   topic={item.topic}
                   lang={item.language}
-                  meta={`${item.format === "long" ? "Long" : "Short"}${item.kind === "gate" ? ` · ${ageLabel(item.waitingSince)}` : ""}`}
+                  format={item.format === "long" ? "Long" : "Short"}
+                  age={item.kind === "gate" ? ageLabel(item.waitingSince) : undefined}
                   pill={item.kind === "gate" ? <Pill tone={item.gate === "cost" ? "info" : "warning"}>{gateLabel(item.gate)}</Pill> : <Pill tone="negative">Needs your decision</Pill>}
                 />
               ))}
@@ -127,18 +138,18 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
           {tab === "running" && (running.length === 0 ? (
             <EmptyState icon={Inbox} title="Nothing is running right now" className="m-3 border-0" />
           ) : (
-            <ul className="flex flex-col">
+            <ul className="m-0 flex list-none flex-col p-0">
               {shown(running).map((r) => (
-                <ListRow key={`${r.videoId}-${r.stage}`} href={`/queue?tab=running&item=${encodeURIComponent(r.videoId)}`} on={selectedRun?.videoId === r.videoId} topic={r.topic} lang={r.language} meta={stageLabel(r.stage)} pill={<Pill tone="neutral">Running</Pill>} />
+                <ListRow key={`${r.videoId}-${r.stage}`} href={`/queue?tab=running&item=${encodeURIComponent(r.videoId)}`} on={selectedRun?.videoId === r.videoId} topic={r.topic} lang={r.language} format={stageLabel(r.stage)} pill={<Pill tone="neutral">Running</Pill>} />
               ))}
             </ul>
           ))}
           {tab === "failed" && (failed.length === 0 ? (
             <EmptyState icon={Inbox} title="Nothing has failed" className="m-3 border-0" />
           ) : (
-            <ul className="flex flex-col">
+            <ul className="m-0 flex list-none flex-col p-0">
               {shown(failed).map((r) => (
-                <ListRow key={`${r.videoId}-${r.kind}-${r.stage}`} href={`/queue?tab=failed&item=${encodeURIComponent(r.videoId)}`} on={selectedFail?.videoId === r.videoId} topic={r.topic} lang="en" meta={attentionText(r).text} pill={<Pill tone="negative">Failed</Pill>} />
+                <ListRow key={`${r.videoId}-${r.kind}-${r.stage}`} href={`/queue?tab=failed&item=${encodeURIComponent(r.videoId)}`} on={selectedFail?.videoId === r.videoId} topic={r.topic} lang="en" format={attentionText(r).text} pill={<Pill tone="negative">Failed</Pill>} />
               ))}
             </ul>
           ))}
@@ -149,7 +160,7 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
           )}
         </section>
 
-        <section aria-label="Selected item" className={cn("min-w-0", !showDetailOnMobile && "max-md:hidden")}>
+        <section aria-label="Selected item" className={cn("flex min-w-0 flex-col", !showDetailOnMobile && "max-md:hidden")}>
           {showDetailOnMobile ? (
             <Link href={tabHref(tab)} className="mb-3 inline-flex items-center gap-1 text-body text-muted hover:text-text md:hidden">
               <ChevronLeft size={14} aria-hidden /> Back to list
@@ -162,6 +173,7 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
                   icon={Inbox}
                   title={waiting === 0 ? "Nothing else is waiting on you" : "This one is done"}
                   body={waiting === 0 ? "New approvals appear here automatically." : "Pick another item from the list."}
+                  className="md:min-h-[640px]"
                 />
               )
             ) : selected.kind === "gate" ? (
@@ -171,8 +183,8 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
             )
           ) : tab === "running" ? (
             selectedRun ? (
-              <article className="flex flex-col gap-4 rounded-card border border-border bg-surface p-pad">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+              <article className="flex flex-col gap-4 rounded-card border border-border bg-surface p-pad md:min-h-[640px]">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-rule pb-4">
                   <div className="flex min-w-0 flex-col gap-1">
                     <h2 lang={selectedRun.language} className="m-0 text-title font-semibold [overflow-wrap:anywhere]">{selectedRun.topic}</h2>
                     <p className="m-0 text-small text-muted">{stageLabel(selectedRun.stage)} · started {ageLabel(new Date(selectedRun.since).toISOString())} ago</p>
@@ -184,11 +196,11 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
                 </div>
               </article>
             ) : (
-              <EmptyState icon={Inbox} title="Nothing is running" body="Active jobs appear here." />
+              <EmptyState icon={Inbox} title="Nothing is running" body="Active jobs appear here." className="md:min-h-[640px]" />
             )
           ) : selectedFail ? (
-            <article className="flex flex-col gap-4 rounded-card border border-border bg-surface p-pad">
-              <div className="flex flex-wrap items-start justify-between gap-3">
+            <article className="flex flex-col gap-4 rounded-card border border-border bg-surface p-pad md:min-h-[640px]">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-rule pb-4">
                 <div className="flex min-w-0 flex-col gap-1">
                   <h2 className="m-0 text-title font-semibold [overflow-wrap:anywhere]">{selectedFail.topic}</h2>
                   <p className="m-0 text-small text-muted">{attentionText(selectedFail).text}</p>
@@ -200,7 +212,7 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
               </div>
             </article>
           ) : (
-            <EmptyState icon={Inbox} title="Nothing has failed" body="Failed steps or uploads appear here." />
+            <EmptyState icon={Inbox} title="Nothing has failed" body="Failed steps or uploads appear here." className="md:min-h-[640px]" />
           )}
         </section>
       </div>
@@ -210,13 +222,18 @@ async function Owned({ searchParams }: Pick<PageProps<"/queue">, "searchParams">
   );
 }
 
-function ListRow({ href, on, topic, lang, meta, pill }: { href: string; on?: boolean; topic: string; lang: string; meta: string; pill: ReactNode }) {
+function ListRow({ href, on, topic, lang, format, age, pill }: { href: string; on?: boolean; topic: string; lang: string; format: string; age?: string; pill: ReactNode }) {
   return (
-    <li className="border-b border-border last:border-0">
-      <Link href={href} aria-current={on ? "true" : undefined} className={cn("flex min-w-0 flex-col gap-1.5 px-3 py-3 hover:bg-raised", on && "relative bg-raised before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-text before:content-['']", focusRing)}>
-        <span lang={lang} className="min-w-0 font-medium text-text [overflow-wrap:anywhere]">{topic}</span>
-        <span className="text-small text-faint">{meta}</span>
-        <span>{pill}</span>
+    <li className="border-b border-rule last:border-0">
+      <Link href={href} aria-current={on ? "true" : undefined} className={cn("flex min-w-0 flex-col gap-2 px-3.5 py-3 transition-colors hover:bg-raised/60", on && "relative bg-raised before:absolute before:inset-y-2 before:left-1 before:w-0.5 before:rounded-full before:bg-text before:content-['']", focusRing)}>
+        <span lang={lang} title={topic} className="min-w-0 truncate text-body font-medium text-text">{topic}</span>
+        <span className="flex items-center justify-between gap-2">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span className="rounded-control border border-border bg-page px-1.5 py-0.5 text-small text-muted">{format}</span>
+            {pill}
+          </span>
+          {age ? <span className="shrink-0 text-small tabular-nums text-faint">{age}</span> : null}
+        </span>
       </Link>
     </li>
   );

@@ -71,9 +71,22 @@ export function LiveFeed({ everyMs = FALLBACK_MS }: { everyMs?: number } = {}) {
     };
   }, [router, everyMs]);
 
+  const dotClass =
+    state === "live"
+      ? "bg-pill-positive-ink"
+      : state === "paused"
+        ? "bg-pill-warning-ink"
+        : "bg-faint";
+
   return (
-    <p data-testid="live-feed" data-state={state} className="m-0 text-small text-faint">
-      {state === "live" ? "Live: this page updates by itself." : state === "paused" ? "Paused while this tab is hidden." : "Connecting to live updates..."}
+    <p
+      data-testid="live-feed"
+      data-state={state}
+      title={state === "live" ? "Live: this page updates by itself." : state === "paused" ? "Paused while this tab is hidden." : "Connecting to live updates..."}
+      className="m-0 inline-flex items-center gap-1.5 text-small text-muted"
+    >
+      <span aria-hidden className={`size-1.5 rounded-full ${dotClass}`} />
+      <span>{state === "live" ? "Live updates" : state === "paused" ? "Updates paused" : "Connecting..."}</span>
     </p>
   );
 }

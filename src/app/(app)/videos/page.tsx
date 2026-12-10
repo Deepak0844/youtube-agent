@@ -43,15 +43,15 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/videos">["sea
     ({ rows, total } = await listVideos(getPool(), f, req));
   }
   const rate = await loadInrRate(getPool());
-  const filtered = Boolean(f.format || f.status || f.language || f.kind);
-  const params = { format: f.format, status: f.status, language: f.language, kind: f.kind, page: one(sp.page), size: one(sp.size) };
+  const filtered = Boolean(f.format || f.status || f.language || f.kind || f.q);
+  const params = { format: f.format, status: f.status, language: f.language, kind: f.kind, q: f.q, page: one(sp.page), size: one(sp.size) };
   // Filter links go back to page 1 but keep the rows-per-page choice.
   const to = (over: Partial<Record<keyof LibraryFilter, string | undefined>>) => pageHref("/videos", params, over);
 
   return (
     <div className="flex min-w-0 flex-col gap-layout">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="text-page-title font-semibold tracking-tight">Videos</h1>
           <p className="m-0 text-body tabular-nums text-muted">{total === 1 ? "1 video" : `${total} videos`}</p>
         </div>
@@ -62,6 +62,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/videos">["sea
       </div>
 
       <VideosToolbar
+        q={f.q}
         format={f.format}
         formatOptions={[{ label: "All", value: undefined, href: to({ format: undefined }) }, ...FORMATS.map((s) => ({ label: FORMAT_WORDS[s], value: s, href: to({ format: s }) }))]}
         status={f.status}
