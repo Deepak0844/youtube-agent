@@ -67,11 +67,20 @@ function formatText(rules: TypeRules): string {
   return `Each idea has a "format". Of the ${MAX_IDEAS_PER_RUN} give about 4 "explainer" (the channel's usual kind), 2 riddle, 1 story and 1 series.\n${riddle}\n${story}\n"series": one subject told in parts. "topic" is the series title (at most ${SERIES_LIMITS.title} characters), "why" its premise; give "episodes", ${MIN_EPISODES} to ${MAX_EPISODES} of {"title","oneLine"}.`;
 }
 
+export interface ReferenceChannel {
+  title: string;
+  description: string;
+  language: string;
+  sampleTitles: readonly string[];
+}
+
 export interface ResearchContext {
   channel: { title: string; language: Lang; description: string; type: string };
   /** Topics already held or made for any channel, this channel's first (the model must not repeat them). */
   existing: readonly string[];
   recentTitles: readonly string[];
+  /** Watched reference channels whose accessible storytelling style should be adapted to this channel's niche. */
+  references?: readonly ReferenceChannel[];
   /** The owner's other connected channels: a topic that also fits one of them is a general idea. */
   others?: ReadonlyArray<{ title: string; description: string }>;
   notes: readonly string[];
@@ -103,10 +112,24 @@ const evidenceLine = (e: Evidence): string =>
     ? `[${e.n}] video | ${e.title} | ${e.views} views${e.subs ? `, channel has ${e.subs} subscribers` : ""}${e.xMedian ? `, ${e.xMedian}x its channel's usual` : ""} | ${e.ageDays} days old`
     : `[${e.n}] web | ${e.title} | ${e.snippet}${e.ageDays === null ? "" : ` | ${e.ageDays} days old`}`;
 
-export function seedsPrompt(c: { title: string; description: string; language: Lang; recentTitles: readonly string[]; ytTopics: readonly string[]; breakoutTitles: readonly string[]; knownType: string }): string {
+const referenceLines = (refs: readonly ReferenceChannel[]): string[] =>
+  refs.flatMap((r) => {
+    const head = `${r.title || "Reference channel"}${r.language ? ` (${r.language})` : ""}${r.description ? `: ${cleanText(r.description, 160)}` : ""}`;
+    const samples = r.sampleTitles.slice(0, 6).map((t) => `  • ${cleanText(t, 120)}`);
+    return [head, ...samples];
+  });
+
+export function seedsPrompt(c: { title: string; description: string; language: Lang; recentTitles: readonly string[]; ytTopics: readonly string[]; breakoutTitles: readonly string[]; knownType: string; references?: readonly ReferenceChannel[] }): string {
+  const refs = c.references ?? [];
   return [
     `Pick up to ${MAX_PHRASES} YouTube search phrases (3 to 80 characters each) that would find videos worth learning from for the channel below. Write them in the language its viewers search in; it is narrated in ${langName(c.language)}.`,
     c.knownType ? "The channel type is given below; repeat it." : 'Also say what type of channel it is, in one or two words: "Explainer", "Kids", "News", or its subject (for example "Cooking").',
+    ...(refs.length
+      ? [
+          `Use the reference channels block only as framing/angle inspiration (everyday curiosity, visual "how it works / what is inside / how X becomes Y" hooks a general audience can immediately understand), while keeping every search phrase inside THIS channel's own subject and in ${langName(c.language)}.`,
+          fence("Reference channels for storytelling style", referenceLines(refs), 260),
+        ]
+      : []),
     fence("Channel name", [c.title]),
     fence("Channel description", c.description ? [c.description] : [], DESCRIPTION_IN_PROMPT),
     fence("Channel type already known", c.knownType ? [c.knownType] : []),
@@ -124,10 +147,11 @@ const subjectKey = (v: unknown): string => plain(v, 60).toLowerCase().replace(/\
 
 export function researchPrompt(c: ResearchContext): string {
   const others = c.others ?? [];
+  const refs = c.references ?? [];
   const d = cleanText(c.channel.description, DESCRIPTION_IN_PROMPT);
   const rules = typeRules(c.channel.type);
   return [
-    `Suggest up to ${MAX_IDEAS_PER_RUN} new topics for short videos (about 40 seconds, one idea each, easy to show on screen, accurate) for ONE YouTube channel, described in the blocks below. The videos are narrated in ${langName(c.channel.language)}; write the ideas in English.`,
+    `Suggest up to ${MAX_IDEAS_PER_RUN} new topics for short videos (about 40 seconds, one idea each, easy to show on screen, accurate) for ONE YouTube channel, described in the blocks below. Write every topic and hook in plain words so a general audience understands it immediately without specialist jargon. The videos are narrated in ${langName(c.channel.language)}; write the ideas in English.`,
     d ? "The channel description is a hard limit: every topic must be inside the subject and audience it describes." : "The channel has no description: follow its type and the topics it already has.",
     "Every topic must come from the numbered evidence block: give the numbers of the items that show people care about it. Drop a topic no item supports. Cite every item that supports it: a topic backed by several videos or pages is better than one backed by a single hit. Do not retell one video: if a video already answers the question, ask a different one about the same thing (a failure, a limit, a comparison), so we do not compete with it head on.",
     "Do not repeat or rephrase any topic in the first block.",
@@ -138,6 +162,12 @@ export function researchPrompt(c: ResearchContext): string {
     fence("This channel's recent video titles", c.recentTitles.slice(0, MAX_RECENT)),
     fence("What the analytics suggest (may be empty)", c.notes),
     fence("Evidence", c.evidence.slice(0, MAX_EVIDENCE).map(evidenceLine), 260),
+    ...(refs.length
+      ? [
+          "Study the Reference channels block for HOW they frame topics so a general audience understands them immediately (starting from an everyday object or simple question, plain language, concrete visual reveal or progression). Adapt that storytelling style strictly to THIS channel's subject and audience — never copy a reference channel's literal topic if it belongs to another subject, and never repeat or rephrase a reference title.",
+          fence("Reference channels for storytelling style", referenceLines(refs), 260),
+        ]
+      : []),
     ...(others.length
       ? [
           fence("The owner's other channels", others.map((o) => `${o.title}: ${o.description || "(no description)"}`), 400),
@@ -206,13 +236,13 @@ function formatOf(o: Record<string, unknown>, rules: TypeRules, shownText: strin
  * like a known topic (or an earlier idea in the same reply) is dropped, and so is one that cites no evidence we sent. Links and
  * numbers come from the evidence, never from the reply. At most 8 are kept.
  */
-export function parseResearchIdeas(text: string, known: readonly string[], evidence: readonly Evidence[], type: string): ResearchedIdea[] {
+export function parseResearchIdeas(text: string, known: readonly string[], evidence: readonly Evidence[], type: string, referenceTitles: readonly string[] = []): ResearchedIdea[] {
   const list = (jsonIn(text) as { ideas?: unknown } | null)?.ideas;
   if (!Array.isArray(list)) return [];
   const rules = typeRules(type);
   const byN = new Map(evidence.map((e) => [e.n, e]));
   const fresh = (e: Evidence) => e.ageDays !== null && e.ageDays <= FRESH_NEWS_DAYS;
-  const seen = [...known];
+  const seen = [...known, ...referenceTitles.map((t) => t.replace(/#shorts?\b/gi, "").trim()).filter(Boolean)];
   const out: ResearchedIdea[] = [];
   const perSubject = new Map<string, number>();
   for (const it of list) {

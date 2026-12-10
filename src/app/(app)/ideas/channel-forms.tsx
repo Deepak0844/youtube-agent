@@ -58,8 +58,8 @@ export function AddChannelForm({ row }: { row: string }) {
     <form action={action} className="flex flex-wrap items-end gap-4">
       <input type="hidden" name="row" value={row} />
       <div className="flex min-w-0 flex-col gap-2">
-        <Label htmlFor="r-ref">Channel handle or id</Label>
-        <input id="r-ref" name="ref" type="text" required maxLength={80} placeholder="@handle or UC…" className={field} />
+        <Label htmlFor="r-ref">Channel handle, URL, or id</Label>
+        <input id="r-ref" name="ref" type="text" required maxLength={256} placeholder="@handle, channel URL, or UC…" className={field} />
       </div>
       <Button type="submit" loading={pending}>Add channel</Button>
       <Msg s={state} id="add-msg" />

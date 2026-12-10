@@ -145,6 +145,19 @@ describe("runIdeaResearch", () => {
     await expect(research(boom)).rejects.toThrow();
     expect((await research(fake(ideaJson(["Why quicksort picks a pivot"])))).added).toBe(1);
   });
+
+  it("includes_watched_reference_styles_even_without_recent_outliers_and_drops_copycats", async () => {
+    await db.ownerPool.query("insert into research_watch (owner_channel_id, competitor_id, title, description, default_language) values ('UCa', 'UCref1', 'Things Opened', 'Everyday things opened up', 'en')");
+    await db.ownerPool.query("insert into research_videos (owner_channel_id, competitor_id, video_id, title, published_at, views, duration_s) values ('UCa', 'UCref1', 'rv1', 'How a Garden Hose Becomes Scuba Gear #shorts', now() - interval '30 days', 22000, 45)");
+    const m = fake(ideaJson(["How a garden hose becomes scuba gear", "How a simple wheel becomes a differential gear"]));
+    const r = await research(m);
+    expect(r.added).toBe(1);
+    expect(m.prompts[0]).toContain("Things Opened");
+    expect(m.prompts[0]).toContain("How a Garden Hose Becomes Scuba Gear");
+    expect(m.prompts[1]).toContain("Everyday things opened up");
+    expect(m.prompts[1]).toContain("general audience");
+    expect(await one<{ topic: string }>("select topic from ideas where origin = 'research'")).toEqual({ topic: "How a simple wheel becomes a differential gear" });
+  });
 });
 
 describe("the research job in the scheduler", () => {

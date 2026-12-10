@@ -76,7 +76,7 @@ export async function addChannelAction(_prev: ResearchState, form: FormData): Pr
   if (origin) return { message: origin };
   const row = pick(form, "row", UUID);
   const ref = form.get("ref");
-  if (!row || typeof ref !== "string" || ref.length > 80) return { message: "Pick a channel and give a handle or channel id." };
+  if (!row || typeof ref !== "string" || ref.length > 256) return { message: "Pick a channel and give a handle, YouTube URL, or channel id." };
   try {
     const r = await addByHandle(getPool(), loadKeyring, defaultGoogleHttp, row, ref, owner.sessionId);
     refresh();

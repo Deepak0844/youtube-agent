@@ -52,7 +52,7 @@ function fake(): Fake {
     if (u.pathname.endsWith("/youtube/v3/channels")) {
       if (u.searchParams.get("mine")) return reply({ items: [{ id: ME, snippet: { title: "My Channel" } }] });
       const handle = u.searchParams.get("forHandle");
-      if (handle) return reply({ items: handle === "@rustexplained" ? [CHANNELS[RUST]] : [] });
+      if (handle) return reply({ items: handle === "@rustexplained" || handle === "@உள்ளஎன்னஇருக்கு" ? [CHANNELS[RUST]] : [] });
       return reply({ items: (u.searchParams.get("id") ?? "").split(",").map((i) => CHANNELS[i]).filter(Boolean) });
     }
     if (u.pathname.endsWith("/youtube/v3/playlistItems")) {
@@ -158,6 +158,16 @@ describe("watching and outliers", () => {
     expect(r).toMatchObject({ ok: true, channels: 1, videos: 5 });
     const v = await loadResearch(db.pool, ME, NOW);
     expect(v.outliers).toMatchObject([{ videoId: "rs00000009", xMedian: 6, channel: "Rust Explained" }]);
+    const meta = await db.ownerPool.query<{ description: string }>("select description from research_watch where competitor_id = $1", [RUST]);
+    expect(meta.rows[0]?.description).toBe("rust memory programming shorts");
+  });
+  it("add_by_url_with_encoded_unicode_handle_decodes_and_stores_metadata", async () => {
+    const f = fake();
+    const id = await connect(f);
+    const url = "https://www.youtube.com/@%E0%AE%89%E0%AE%B3%E0%AF%8D%E0%AE%B3%E0%AE%8E%E0%AE%A9%E0%AF%8D%E0%AE%A9%E0%AE%87%E0%AE%B0%E0%AF%81%E0%AE%95%E0%AF%8D%E0%AE%95%E0%AF%81/shorts";
+    expect(await addByHandle(db.pool, ring, f.http, id, url, SESSION)).toMatchObject({ ok: true, title: "Rust Explained" });
+    const row = await db.ownerPool.query<{ description: string }>("select description from research_watch where owner_channel_id = $1 and competitor_id = $2", [ME, RUST]);
+    expect(row.rows[0]?.description).toBe("rust memory programming shorts");
   });
   it("watching_a_suggestion_moves_it_to_the_watch_list", async () => {
     const f = fake();
