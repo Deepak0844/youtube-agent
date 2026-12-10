@@ -28,7 +28,7 @@ async function Owned() {
     <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
       <header className="xl:col-span-2 flex flex-col gap-1">
         <h1 className="text-page-title font-semibold tracking-tight">API tokens</h1>
-        <p className="text-body text-muted">For your own scripts. A token can read status and add ideas, nothing more: it cannot pass gates, change safety settings, or reach settings, keys or tokens.</p>
+        <p className="m-0 text-body text-muted">Scoped tokens for scripts (read status and add ideas only; cannot approve gates or change settings).</p>
       </header>
       <section aria-labelledby="new-h" className="rounded-card border border-border bg-surface p-pad">
         <h2 id="new-h" className="mb-4 text-title font-semibold">

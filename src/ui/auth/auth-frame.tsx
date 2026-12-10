@@ -9,28 +9,35 @@ const HELD = "Review";
 
 function Strip() {
   return (
-    <ol aria-hidden className="grid grid-cols-8 gap-2">
-      {STAGES.map((s, i) => {
-        const held = s === HELD;
-        const before = i < STAGES.indexOf(HELD);
-        return (
-          <li key={s} className="flex flex-col gap-2">
-            <span className="flex h-14 items-end">
-              <span className={held ? "h-14 w-full rounded-md border-2 border-text" : `h-8 w-full rounded-md bg-text ${before ? "" : "opacity-40"}`} />
-            </span>
-            <span className={`text-small ${held ? "text-text" : "text-faint"}`}>{s}</span>
-          </li>
-        );
-      })}
-    </ol>
+    <div aria-hidden className="mx-auto flex w-full max-w-3xl flex-col gap-3 rounded-card border border-border bg-page p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="m-0 text-body font-semibold tracking-tight text-text">Nothing goes out until you say so.</p>
+        <span className="text-small text-muted">YouTube · Instagram</span>
+      </div>
+      <ol className="m-0 grid list-none grid-cols-4 gap-1.5 p-0 sm:grid-cols-8">
+        {STAGES.map((s, i) => {
+          const held = s === HELD;
+          return (
+            <li
+              key={s}
+              className={
+                held
+                  ? "flex items-center justify-center rounded-control border border-accent bg-pill-warning-bg px-2 py-1.5 text-small font-medium text-pill-warning-ink tabular-nums"
+                  : "flex items-center justify-center rounded-control border border-border bg-surface px-2 py-1.5 text-small text-muted tabular-nums"
+              }
+            >
+              {`${i + 1}. ${s}`}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
 export function AuthFrame({ title, lead, children }: { title: string; lead: string; children: ReactNode }) {
   return (
-    // Brand on top, the form centred in the free space below it, and (desktop) the headline with the stage strip along the
-    // bottom. The form never covers the headline: it centres in the space that is left, so short windows just scroll.
-    <main className="flex min-h-dvh flex-1 flex-col gap-10 bg-ground px-4 py-5 sm:px-gutter lg:py-8">
+    <main className="flex min-h-dvh flex-1 flex-col justify-between gap-8 bg-ground px-4 py-5 sm:px-gutter lg:py-8">
       <div className="flex items-center gap-2 text-body font-semibold tracking-tight text-text">
         <Mark />
         AI Studio
@@ -39,17 +46,12 @@ export function AuthFrame({ title, lead, children }: { title: string; lead: stri
         <section className="flex w-full max-w-md flex-col gap-6 rounded-frame border border-border bg-page p-6 sm:p-8">
           <div className="flex flex-col gap-1">
             <h1 className="text-page-title font-semibold tracking-tight text-text">{title}</h1>
-            <p className="text-body text-muted">{lead}</p>
+            <p className="m-0 text-body text-muted">{lead}</p>
           </div>
           {children}
         </section>
       </div>
-      <div className="hidden flex-col gap-10 lg:flex">
-        <p className="max-w-[14ch] text-[clamp(2.25rem,4.6vw,4rem)] leading-[1.02] font-semibold tracking-tight text-text">
-          Nothing goes out until you say so.
-        </p>
-        <Strip />
-      </div>
+      <Strip />
     </main>
   );
 }

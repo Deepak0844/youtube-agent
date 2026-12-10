@@ -26,11 +26,9 @@ async function Owned() {
   const [settings, runs, words, times] = await Promise.all([loadScheduler(db), recentRuns(db, 10), loadSearchWords(db), loadPostingTimes(db)]);
   return (
     <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
-      <header className="xl:col-span-2">
+      <header className="flex flex-col gap-1 xl:col-span-2">
         <h1 className="text-page-title font-semibold tracking-tight">Schedule</h1>
-        <p className="mt-2 max-w-prose text-body text-muted">
-          What the app does by itself, and when. All hours are India time (IST). A job that fails is not tried again the same day; you get a notice instead.
-        </p>
+        <p className="m-0 text-body text-muted">Automated studio jobs and posting windows (IST).</p>
       </header>
       <ScheduleForm s={settings} />
       <TimesCard words={words} times={times} />

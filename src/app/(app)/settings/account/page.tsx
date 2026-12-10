@@ -41,7 +41,7 @@ async function Owned() {
 
       <section aria-labelledby="sessions-h" className="rounded-card border border-border bg-surface p-pad">
         <h2 id="sessions-h" className="mb-1 text-title font-semibold">Where you are signed in</h2>
-        <p className="mb-4 text-small text-muted">Times are IST. If you do not recognise one, sign it out and change your password.</p>
+        <p className="mb-4 text-small text-muted">Active sessions (IST).</p>
         <ul data-testid="sessions" className="divide-y divide-rule">
           {sessions.map((s) => {
             const label = deviceLabel(s.userAgent);

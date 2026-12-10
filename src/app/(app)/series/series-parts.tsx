@@ -57,8 +57,8 @@ export function PlanPartsForm({ seriesId }: { seriesId: string }) {
       <h2 className="text-title font-semibold">Add episodes</h2>
       <input type="hidden" name="id" value={seriesId} />
       <div className="flex flex-col gap-2">
-        <Label htmlFor="episodes">One episode per line: title - one line about it</Label>
-        <textarea id="episodes" name="episodes" rows={5} required className={areaClass} placeholder={"Arrays - How memory is laid out\nHash maps - Lookup in one step"} />
+        <Label htmlFor="episodes">One episode per line: title - short note</Label>
+        <textarea id="episodes" name="episodes" rows={5} required className={areaClass} placeholder={"Part 1 - Setup and premise\nPart 2 - Core breakdown"} />
       </div>
       <div className="flex flex-wrap items-center gap-4">
         <Button type="submit" loading={pending}>Add to the plan</Button>

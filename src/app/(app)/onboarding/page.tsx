@@ -7,11 +7,10 @@ import { loadOnboardingFacts } from "@/server/db/onboarding";
 import { getPool } from "@/server/db/pool";
 import { Button } from "@/ui/primitives/button";
 import { Pill } from "@/ui/primitives/pill";
+import { Progress } from "@/ui/primitives/progress";
 
 export const metadata = { title: "Get started" };
 
-// First-run setup. Each step links to the page that already has the form; done/not-done is read from saved state.
-// The wizard never sets a key or approves anything, and the last step only reads settings.
 export default function OnboardingPage() {
   return (
     <Suspense fallback={<PageSkeleton variant="form" />}>
@@ -26,11 +25,18 @@ async function Owned() {
   const steps = onboardingSteps(facts);
   const checks = dryRunChecks(facts);
   const doneCount = steps.filter((s) => s.done).length;
+  const pct = steps.length > 0 ? Math.round((doneCount / steps.length) * 100) : 0;
+
   return (
     <div className="grid min-w-0 gap-layout xl:grid-cols-2 xl:items-start">
-      <header className="xl:col-span-2">
-        <h1 className="text-page-title font-semibold tracking-tight">Set up</h1>
-        <p data-testid="progress" className="mt-2 max-w-prose text-body text-muted">{`${doneCount} of ${steps.length} steps done. Each step opens the page where you do it, then come back here.`}</p>
+      <header className="flex flex-col gap-3 xl:col-span-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="text-page-title font-semibold tracking-tight">Set up</h1>
+          <span data-testid="progress" className="text-small tabular-nums text-muted">
+            {`${doneCount} of ${steps.length} steps done (${pct}%)`}
+          </span>
+        </div>
+        <Progress value={pct} aria-label="Setup completion" />
       </header>
       <ol className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(420px,100%),1fr))] items-start gap-3 p-0 xl:col-span-2">
         {steps.map((s, i) => (

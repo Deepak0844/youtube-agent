@@ -44,7 +44,7 @@ async function Owned() {
     <div className="flex flex-col gap-layout">
       <header className="flex flex-col gap-1">
         <h1 className="text-page-title font-semibold tracking-tight">Google app</h1>
-        <p className="text-body text-muted">Your own Google Cloud app. Channels are connected through it, so quota and audit status are yours alone.</p>
+        <p className="m-0 text-body text-muted">OAuth credentials for connected YouTube channels.</p>
       </header>
 
       <VaultBanner vault={v} />
@@ -69,7 +69,7 @@ async function Owned() {
               <>
                 <p className="text-small text-faint">Paste this into Authorised redirect URIs in Google, exactly as shown.</p>
                 <div className="flex items-center gap-3">
-                  <code data-testid="redirect-uri" className="min-w-0 flex-1 rounded-control bg-ground px-4 py-2 font-mono text-small break-all text-text">
+                  <code data-testid="redirect-uri" className="min-w-0 flex-1 rounded-control border border-border bg-raised px-4 py-2 font-mono text-small break-all text-text">
                     {redirect.uri}
                   </code>
                   <CopyButton value={redirect.uri} label="Copy redirect address" />

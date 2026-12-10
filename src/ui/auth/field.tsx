@@ -9,7 +9,7 @@ export function Field({ label, id, ...input }: { label: string; id: string } & O
       <Label htmlFor={id} className="text-body text-text">
         {label}
       </Label>
-      <Input id={id} className="sm:min-h-11" {...input} />
+      <Input id={id} className="min-h-11 sm:min-h-11" {...input} />
     </div>
   );
 }

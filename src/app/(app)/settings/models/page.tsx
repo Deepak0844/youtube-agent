@@ -161,11 +161,11 @@ function ClaudeCodeSection({ cc }: { cc: ClaudeCodeStatus }) {
         </div>
         <div className="flex min-w-0 flex-col gap-3">
           <h3 className="text-section font-semibold">Claude Code status</h3>
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-body">
+          <dl className="grid grid-cols-2 gap-3 rounded-control border border-border bg-raised p-3 text-small">
             {rows.map(([k, v]) => (
-              <div key={k} className="contents">
-                <dt className="text-muted">{k}</dt>
-                <dd className="min-w-0 [overflow-wrap:anywhere]">{v}</dd>
+              <div key={k} className="min-w-0">
+                <dt className="text-faint">{k}</dt>
+                <dd className="m-0 min-w-0 font-medium text-text tabular-nums [overflow-wrap:anywhere]">{v}</dd>
               </div>
             ))}
           </dl>
@@ -175,8 +175,10 @@ function ClaudeCodeSection({ cc }: { cc: ClaudeCodeStatus }) {
             </p>
           ) : null}
           <p className="text-small text-warning">Log in to claude with your claude.ai subscription, not a Console API key: a key would bill the API while the books here say $0.</p>
-          <ConnectClaude cc={cc} />
-          <TestClaudeCodeButton disabled={!cc.enabled} />
+          <div className="flex flex-wrap items-center gap-3">
+            <ConnectClaude cc={cc} />
+            <TestClaudeCodeButton disabled={!cc.enabled} />
+          </div>
         </div>
       </div>
     </section>
@@ -190,9 +192,7 @@ function Models({ models, routes, defaults, local, tests, cc }: { models: ModelR
     <div className="flex flex-col gap-layout pb-12">
       <header className="flex flex-col gap-1">
         <h1 className="text-page-title font-semibold tracking-tight">Models</h1>
-        <p className="max-w-[60ch] text-body text-muted">
-          Your catalog and the model each stage uses. A stage runs on exactly one model; if it fails you see the error and choose again.
-        </p>
+        <p className="m-0 text-body text-muted">Model catalog and per-stage routing.</p>
       </header>
 
       <ClaudeCodeSection cc={cc} />
@@ -283,9 +283,7 @@ function Models({ models, routes, defaults, local, tests, cc }: { models: ModelR
 
       <section aria-labelledby="sug-h" className="flex flex-col gap-gap">
         <h2 id="sug-h" className="text-title font-semibold">Suggestions</h2>
-        <p className="max-w-[60ch] text-small text-faint">
-          Read-only starting points. Copying makes your own editable entry. Hosted ones arrive disabled and without a price: type the current price from the provider page.
-        </p>
+        <p className="m-0 text-small text-faint">Read-only templates; copying creates an editable catalog entry.</p>
         <ul className="flex flex-col rounded-card border border-border bg-surface px-pad">
           {defaults.map((d) => (
             <li key={d.id} className="flex flex-col gap-2 border-b border-rule py-4 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">

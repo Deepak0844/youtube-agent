@@ -83,37 +83,39 @@ function CommentRow({ c }: { c: CommentView }) {
 function Header({ view }: { view: EngagementView }) {
   return (
     <header className="flex flex-col gap-3">
-      <h1 className="text-page-title font-semibold tracking-tight">Engagement</h1>
-      <p className="max-w-[68ch] text-body text-muted">
-        Comments on your uploaded videos. Run now reads them from YouTube (it only reads). Replies are drafted for you and always wait here: nothing is
-        posted until you press Approve and post on that one reply.
-      </p>
-      <SyncForm />
-      <p className="m-0 text-small text-faint" data-testid="last-sync">
-        {view.lastSyncIst ? `Last synced ${view.lastSyncIst} IST` : "Never synced"}
-      </p>
-      {view.dryRun ? (
-        <p role="note" data-testid="dry-run-banner" className="m-0 max-w-[68ch] rounded-card bg-pill-warning-bg p-4 text-body text-pill-warning-ink">
-          Dry run is on. Approve and post only records what would be sent. Nothing is posted to YouTube.
-        </p>
-      ) : (
-        <p role="note" data-testid="live-banner" className="m-0 max-w-[68ch] rounded-card bg-pill-negative-bg p-4 text-body text-pill-negative-ink">
-          Dry run is off. Approve and post really posts the reply to YouTube under your channel name.
-        </p>
-      )}
-      {view.killSwitch ? <p role="note" className="m-0 max-w-[68ch] rounded-card bg-pill-negative-bg p-4 text-body text-pill-negative-ink">The kill switch is on, so nothing is posted.</p> : null}
-      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-body" data-testid="replies-used">
-        {view.used.length === 0 ? <li className="text-muted">No channel connected yet.</li> : null}
-        {view.used.map((u) => (
-          <li key={u.channelId}>
-            {u.title}: {u.used} of {view.cap} replies used today ({view.dryRun ? "dry run" : "posted"}, Pacific day). At least {view.gapSeconds} seconds between replies.
-          </li>
-        ))}
-      </ul>
-      <details className="max-w-[68ch] text-body">
-        <summary className="min-h-11 cursor-pointer py-2">Dry run switch</summary>
-        <DryRunForm dryRun={view.dryRun} phrase={LIVE_PHRASE} />
-      </details>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-page-title font-semibold tracking-tight">Engagement</h1>
+          <p className="m-0 text-small text-muted" data-testid="last-sync">
+            {view.lastSyncIst ? `Last synced ${view.lastSyncIst} IST` : "Never synced"} · comment replies require your approval
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Pill tone={view.dryRun ? "warning" : "negative"} data-testid={view.dryRun ? "dry-run-banner" : "live-banner"}>
+            {view.dryRun ? "Dry run is on" : "Live posting on"}
+          </Pill>
+          <SyncForm />
+        </div>
+      </div>
+
+      {view.killSwitch ? <p role="note" className="m-0 rounded-card bg-pill-negative-bg px-pad py-2.5 text-body text-pill-negative-ink">Kill switch is on: nothing is posted.</p> : null}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface px-pad py-2.5 text-small">
+        <ul className="m-0 flex list-none flex-wrap gap-4 p-0" data-testid="replies-used">
+          {view.used.length === 0 ? <li className="text-muted">No channel connected yet.</li> : null}
+          {view.used.map((u) => (
+            <li key={u.channelId} className="tabular-nums">
+              <span className="font-medium text-text">{u.title}:</span> {u.used}/{view.cap} replies today ({view.dryRun ? "dry run" : "posted"})
+            </li>
+          ))}
+        </ul>
+        <details className="text-small">
+          <summary className="cursor-pointer font-medium text-muted hover:text-text">Dry run switch</summary>
+          <div className="pt-2">
+            <DryRunForm dryRun={view.dryRun} phrase={LIVE_PHRASE} />
+          </div>
+        </details>
+      </div>
     </header>
   );
 }

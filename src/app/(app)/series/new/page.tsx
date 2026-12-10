@@ -20,9 +20,9 @@ async function Owned() {
   const channels = await connectedChannelOptions(getPool());
   return (
     <div className="flex min-w-0 flex-col gap-layout">
-      <header>
+      <header className="flex flex-col gap-1">
         <h1 className="text-page-title font-semibold tracking-tight">New series</h1>
-        <p className="mt-2 max-w-prose text-body text-muted">A series shares one channel, language and look across its parts. You add the episode list on the next page.</p>
+        <p className="m-0 text-body text-muted">Share one channel, language, and look across episodes.</p>
       </header>
       <NewSeriesForm channels={channels} />
     </div>

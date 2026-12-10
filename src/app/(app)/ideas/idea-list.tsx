@@ -148,19 +148,22 @@ export function IdeaList({ ideas, showChannel }: { ideas: IdeaRow[]; showChannel
   };
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        {FILTERS.map(([key, label]) => (
-          <Button key={key} variant={filter === key ? "secondary" : "ghost"} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</Button>
-        ))}
-        <span className="flex-1" />
-        <label className="flex items-center gap-2 text-small text-muted">
-          Format
-          <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className={cn("min-h-9 rounded-control border border-control bg-surface px-3 text-body text-text", focusRing)}>
-            <option value="all">All</option>
-            {Object.entries(FORMATS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-          </select>
-        </label>
-        {unproven ? <ClearUnproven count={unproven} /> : null}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-control border border-border bg-raised p-0.5">
+          {FILTERS.map(([key, label]) => (
+            <Button key={key} variant={filter === key ? "secondary" : "ghost"} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</Button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-small text-muted">
+            Format
+            <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className={cn("min-h-9 rounded-control border border-control bg-surface px-3 text-body text-text", focusRing)}>
+              <option value="all">All</option>
+              {Object.entries(FORMATS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </label>
+          {unproven ? <ClearUnproven count={unproven} /> : null}
+        </div>
       </div>
       {rows.length === 0 ? (
         <p className="m-0 text-body text-muted">No ideas of this kind yet. Press Find new ideas.</p>

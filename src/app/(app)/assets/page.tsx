@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Image as ImageIcon, Trash2 } from "lucide-react";
 import { clampPage, pageHref, parsePage } from "@/server/core/paging";
 import { EmptyState } from "@/ui/states/empty-state";
@@ -10,9 +9,9 @@ import { toCards } from "@/server/db/asset-cards";
 import { loadAssetDays } from "@/server/db/asset-settings";
 import { listAssets, listTags } from "@/server/db/assets";
 import { getPool } from "@/server/db/pool";
-import { Input } from "@/ui/primitives/input";
 import { Skeleton } from "@/ui/primitives/skeleton";
 import { AssetGrid } from "./asset-grid";
+import { AssetsToolbar } from "./filter-bar";
 import { UploadZone } from "./upload-zone";
 
 export const metadata = { title: "Assets" };
@@ -57,19 +56,6 @@ const EMPTY = {
   all: "Nothing here yet. Drop some photos or sound files here to use them in a video.",
 };
 
-function Chips({ label, current, options }: { label: string; current: string | undefined; options: Array<[string, string | undefined, string]> }) {
-  return (
-    <nav aria-label={label} className="flex min-w-0 flex-wrap items-center gap-2">
-      <span className="text-small text-muted">{label}</span>
-      {options.map(([text, value, to]) => (
-        <Link key={text} href={to} aria-current={current === value ? "true" : undefined} className="inline-flex min-h-11 items-center rounded-control bg-raised px-3 text-small aria-[current=true]:bg-text aria-[current=true]:text-ground sm:min-h-9">
-          {text}
-        </Link>
-      ))}
-    </nav>
-  );
-}
-
 async function Owned({ searchParams }: { searchParams: PageProps<"/assets">["searchParams"] }) {
   await requireOwner();
   const raw = await searchParams;
@@ -83,10 +69,10 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/assets">["sea
 
   return (
     <div className="flex min-w-0 flex-col gap-layout">
-      <header>
+      <header className="flex flex-col gap-1">
         <h1 className="text-page-title font-semibold tracking-tight">Assets</h1>
-        <p className="mt-2 max-w-prose text-body text-muted">
-          Photos and sound files for your videos. Deleted files stay in the trash for {trashDays} days. Files marked Keep are never cleaned up automatically. Each upload shows the day it will be deleted; the clean-up job arrives with publishing, so nothing is deleted on that day yet.
+        <p className="m-0 text-body text-muted">
+          Images and sound files for your videos · {assets.length} shown · trash retained {trashDays} days.
         </p>
       </header>
 
@@ -96,18 +82,34 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/assets">["sea
         <h2 id="files-h" className="sr-only">
           Files
         </h2>
-        <form action="/assets" className="flex min-w-0 gap-2">
-          {(["kind", "source", "tag", "trash"] as const).map((k) => (q[k] ? <input key={k} type="hidden" name={k} value={q[k]} /> : null))}
-          <Input type="search" name="q" defaultValue={q.q} aria-label="Search by name" placeholder="Search by name" maxLength={100} className="sm:max-w-xs" />
-        </form>
-        <Chips label="Show" current={q.trash} options={[["Files", undefined, href(q, { trash: undefined })], ["Trash", "1", href(q, { trash: "1" })]]} />
-        <Chips label="Type" current={q.kind} options={[["All", undefined, href(q, { kind: undefined })], ["Images", "image", href(q, { kind: "image" })], ["Sound", "audio", href(q, { kind: "audio" })]]} />
-        <Chips
-          label="From"
-          current={q.source}
-          options={[["Any", undefined, href(q, { source: undefined })], ...(["upload", "generated", "stock", "found"] as const).map((s): [string, string, string] => [s[0]!.toUpperCase() + s.slice(1), s, href(q, { source: s })])]}
+        <AssetsToolbar
+          q={q.q}
+          kind={q.kind}
+          source={q.source}
+          tag={q.tag}
+          trash={q.trash}
+          filesHref={href(q, { trash: undefined })}
+          trashHref={href(q, { trash: "1" })}
+          kindOptions={[
+            { label: "All", value: undefined, href: href(q, { kind: undefined }) },
+            { label: "Images", value: "image", href: href(q, { kind: "image" }) },
+            { label: "Sound", value: "audio", href: href(q, { kind: "audio" }) },
+          ]}
+          sourceOptions={[
+            { label: "Any", value: undefined, href: href(q, { source: undefined }) },
+            ...(["upload", "generated", "stock", "found"] as const).map((s) => ({
+              label: s[0]!.toUpperCase() + s.slice(1),
+              value: s,
+              href: href(q, { source: s }),
+            })),
+          ]}
+          tagOptions={[
+            { label: "Any", value: undefined, href: href(q, { tag: undefined }) },
+            ...tags.slice(0, 30).map((t) => ({ label: t, value: t, href: href(q, { tag: t }) })),
+          ]}
+          clearHref={q.trash ? "/assets?trash=1" : "/assets"}
+          filtered={filtered}
         />
-        {tags.length ? <Chips label="Tag" current={q.tag} options={[["Any", undefined, href(q, { tag: undefined })], ...tags.slice(0, 30).map((t): [string, string, string] => [t, t, href(q, { tag: t })])]} /> : null}
 
         {cards.length === 0 ? (
           <EmptyState icon={q.trash ? Trash2 : ImageIcon} title={q.trash ? "The trash is empty." : EMPTY[q.kind ?? "all"]} filtered={filtered ? { clearHref: q.trash ? "/assets?trash=1" : "/assets" } : undefined} />

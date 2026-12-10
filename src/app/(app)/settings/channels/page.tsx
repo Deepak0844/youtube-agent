@@ -61,7 +61,7 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/chan
       <header className="xl:col-span-2 flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-page-title font-semibold tracking-tight">YouTube channels</h1>
-          <p className="text-body text-muted">Channels connected through your own Google app. Nothing is uploaded from here.</p>
+          <p className="m-0 text-body text-muted">Connected channels, defaults, and watermarks.</p>
         </div>
         <form action={connectChannelAction}>
           <Button type="submit">Connect channel</Button>
@@ -79,36 +79,58 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/chan
       {accounts.map((a) => (
         <section key={a.id} className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-pad">
           <h2 className="min-w-0 text-title font-semibold [overflow-wrap:anywhere]">{a.email || "Google account"}</h2>
-          <ul className="flex flex-col gap-3">
+          <ul className="m-0 flex list-none flex-col divide-y divide-rule p-0">
             {a.channels.map((c) => {
               const [tone, word] = STATUS[c.status];
+              const langLabel = c.settings.language ? (LANGUAGE_WORDS[c.settings.language as keyof typeof LANGUAGE_WORDS] ?? c.settings.language) : "Not set";
               return (
-                <li key={c.id} className="flex flex-wrap items-center gap-3">
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-body font-semibold">{c.title || "Untitled channel"}</span>
-                    <span className="block font-mono text-small text-faint [overflow-wrap:anywhere]">{c.channelId}</span>
-                  </span>
-                  <Pill tone={tone}>{word}</Pill>
-                  {c.status === "unconfirmed" ? (
-                    <form action={confirmChannelAction}>
+                <li key={c.id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-body font-semibold">{c.title || "Untitled channel"}</span>
+                      <span className="block font-mono text-small text-faint [overflow-wrap:anywhere]">{c.channelId}</span>
+                    </span>
+                    <Pill tone={tone}>{word}</Pill>
+                    {c.status === "unconfirmed" ? (
+                      <form action={confirmChannelAction}>
+                        <input type="hidden" name="id" value={c.id} />
+                        <Button type="submit">Yes, this is my channel</Button>
+                      </form>
+                    ) : null}
+                    {c.status === "needs_reconnect" ? (
+                      <form action={connectChannelAction}>
+                        <Button type="submit" variant="secondary">
+                          Reconnect
+                        </Button>
+                      </form>
+                    ) : null}
+                    <form action={disconnectChannelAction}>
                       <input type="hidden" name="id" value={c.id} />
-                      <Button type="submit">Yes, this is my channel</Button>
-                    </form>
-                  ) : null}
-                  {c.status === "needs_reconnect" ? (
-                    <form action={connectChannelAction}>
-                      <Button type="submit" variant="secondary">
-                        Reconnect
+                      <Button type="submit" variant="destructive">
+                        Disconnect
                       </Button>
                     </form>
-                  ) : null}
-                  <form action={disconnectChannelAction}>
-                    <input type="hidden" name="id" value={c.id} />
-                    <Button type="submit" variant="destructive">
-                      Disconnect
-                    </Button>
-                  </form>
-                  {c.status === "connected" ? <RefreshDescription id={c.id} /> : null}
+                    {c.status === "connected" ? <RefreshDescription id={c.id} /> : null}
+                  </div>
+                  <dl className="m-0 grid grid-cols-2 gap-3 rounded-control border border-border bg-raised p-3 text-small sm:grid-cols-4">
+                    <div>
+                      <dt className="text-faint">Language</dt>
+                      <dd className="m-0 font-medium text-text">{langLabel}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-faint">Daily max</dt>
+                      <dd className="m-0 font-medium text-text tabular-nums">{c.settings.maxUploadsPerDay}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-faint">Min gap</dt>
+                      <dd className="m-0 font-medium text-text tabular-nums">{c.settings.minHoursBetweenUploads}h</dd>
+                    </div>
+                    <div>
+                      <dt className="text-faint">Visibility</dt>
+                      <dd className="m-0 font-medium text-text">{c.settings.allowPublic ? "Public allowed" : "Private / unlisted"}</dd>
+                    </div>
+                  </dl>
+                  <div className="flex flex-col divide-y divide-rule rounded-control border border-border px-3">
                   <details className="basis-full">
                     <summary className="min-h-11 cursor-pointer py-2 text-body font-medium">Safety and defaults</summary>
                     <ChannelSettingsForm>
@@ -166,8 +188,11 @@ async function Owned({ searchParams }: { searchParams: PageProps<"/settings/chan
                   </details>
                   <details className="basis-full">
                     <summary className="min-h-11 cursor-pointer py-2 text-body font-medium">Watermark</summary>
-                    <WatermarkForm id={c.id} saved={savedMark(c.id)} />
+                    <div className="pb-3">
+                      <WatermarkForm id={c.id} saved={savedMark(c.id)} />
+                    </div>
                   </details>
+                  </div>
                 </li>
               );
             })}

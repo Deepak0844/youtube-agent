@@ -32,11 +32,11 @@ export async function InstagramTabPanel({ p }: { p: VideoPage }) {
         ? <a href={p.videoSrc} download={`reel-${p.head.id}.mp4`} className="inline-flex min-h-11 w-fit items-center text-body underline sm:min-h-9">Download video</a>
         : <p className="m-0 text-body text-muted">No video yet. It can be downloaded after the video is made.</p>}
       <WriteTitlesForm videoId={p.head.id} again={t.body !== null} disabled={!t.canWrite || t.busy} both />
-      {!t.canWrite ? <p className="m-0 text-small text-muted">Approve the script first: the text is written for the approved script.</p> : null}
-      {t.busy ? <p className="m-0 text-small text-muted">Writing the text now.</p> : null}
-      {!t.busy && p.runStatus.seo === "failed" ? <p role="alert" className="m-0 text-small text-pill-negative-ink">The last try failed (see History). Regenerate to try again.</p> : null}
-      {t.stale ? <p className="m-0 text-small text-pill-negative-ink">The script changed after this was written. Regenerate to match it.</p> : null}
-      {!ig ? <p data-testid="empty" className="m-0 max-w-[60ch] rounded-card border border-border bg-surface p-pad text-body text-muted">No Instagram text yet. Write titles or Regenerate to make it.</p> : (
+      {!t.canWrite ? <p className="m-0 text-small text-muted">Approve the script first to generate copy.</p> : null}
+      {t.busy ? <p className="m-0 text-small text-muted">Writing copy now…</p> : null}
+      {!t.busy && p.runStatus.seo === "failed" ? <p role="alert" className="m-0 text-small text-pill-negative-ink">Last run failed (see History). Regenerate to retry.</p> : null}
+      {t.stale ? <p className="m-0 text-small text-pill-negative-ink">Script changed. Regenerate to match.</p> : null}
+      {!ig ? <p data-testid="empty" className="m-0 rounded-card border border-dashed border-border p-pad text-body text-muted">No Instagram text yet. Write titles or Regenerate to make it.</p> : (
         <>
           <H>Title</H>
           <div data-testid="instagram-title" className="flex min-w-0 flex-col gap-1">
