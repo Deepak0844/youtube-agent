@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8">
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{display:block;width:100%;height:100%}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// Start from the kit: ./app/real.js gives a real sky for light, filmic tone mapping, physical materials, rounded shapes
+// and faceless people. Replace the subject below; keep the page's contract: DUR (seconds), EV (a {type:"line", id, t}
+// for every line of lines.json, and your sound events), render(t) draws the whole frame from t alone, READY is set last.
+import { stage, mat, shapes, add, THREE } from "./app/real.js";
+import { studio, room, outdoor, palettes } from "./app/sets.js";
+import { drawCaption } from "./app/captions.js";
+
+const { scene, camera, renderer } = await stage({ bg: "#e6edf3", cam: [0, 3.5, 21], look: [0, 1.4, 0], fov: 32 });
+studio(scene, { palette: palettes.cool }); // or room(scene, { palette }) / outdoor(scene, { palette }); change set and camera between shots
+const subject = new THREE.Group();
+scene.add(subject);
+add(subject, shapes.lathe([[0, 0], [1.05, 0.05], [1.18, 0.5], [1.1, 1.6], [0.85, 2.15], [0.5, 2.4], [0, 2.5]]), mat.steel("#d8dce2"));
+add(subject, shapes.tube([[0.95, 0.8, 0], [1.5, 1.3, 0], [1.9, 1.95, 0]], 0.1), mat.steel("#d8dce2"));
+
+window.DUR = 4;
+window.EV = [{ type: "line", id: "l1", t: 0.2 }];
+// Return [{ id, text, x0, y0, x1, y1 }] for any on-screen labels you add; leave [] when only drawCaption(t) is used.
+window.TEXTS = () => [];
+window.render = (t) => {
+  subject.rotation.y = -0.5 + t * 0.4;
+  drawCaption(t);
+  renderer.render(scene, camera);
+};
+window.render(0);
+window.READY = true;
+</script>

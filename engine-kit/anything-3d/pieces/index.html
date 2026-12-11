@@ -1,0 +1,72 @@
+<!doctype html><meta charset="utf-8">
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,sans-serif}canvas{display:block;width:100%;height:100%}
+.n{position:absolute;transform:translate(-50%,-50%);min-width:44px;padding:4px 8px;border-radius:22px;background:#111;color:#fff;font:700 30px/1.2 system-ui,sans-serif;text-align:center;border:3px solid #fff}
+.v{position:absolute;left:40px;top:40px;font:700 44px system-ui,sans-serif;color:#111}
+.key{position:absolute;left:30px;right:30px;bottom:30px;display:flex;flex-wrap:wrap;gap:10px 18px;font:700 30px system-ui,sans-serif;color:#111}
+.key span{display:inline-flex;align-items:center;gap:8px}.key i{display:inline-block;width:34px;height:34px;border-radius:6px;border:2px solid #333}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// The app's pieces picture of a subject model: each numbered piece (pieces.json, biggest first) in its own flat colour with its
+// number, everything else light grey. t = 0 front, 1 side, 2 back. Made by the app, never by the film's AI.
+import { pieceObjects, stage, THREE } from "./app/real.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+const PALETTE = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#42d4f4", "#f032e6", "#bfef45", "#fabed4", "#469990",
+  "#dcbeff", "#9a6324", "#fffac8", "#800000", "#aaffc3", "#808000", "#ffd8b1", "#000075", "#a9a9a9", "#ffe119",
+  "#0b3d91", "#5c3317", "#00ff7f", "#ff4500", "#4b0082", "#556b2f", "#ff1493", "#000000", "#b8860b", "#7fffd4"]; // no near-twins
+const { scene, camera, renderer } = await stage({ bg: "#f4f6f8", cam: [0, 2, 10], look: [0, 1, 0], fov: 30, sunI: 2.2 });
+const pieces = await (await fetch("./pieces.json")).json();
+const gltf = await new GLTFLoader().loadAsync("./subject.glb");
+const root = gltf.scene;
+const byNode = await pieceObjects(gltf, pieces.map((p) => p.node));
+const grey = new THREE.MeshStandardMaterial({ color: "#d9dde2", roughness: 0.8 });
+root.traverse((o) => { if (o.isMesh) o.material = grey; });
+const labelled = [];
+const key = document.createElement("div");
+key.className = "key"; document.body.appendChild(key);
+for (const p of pieces) {
+  const o = byNode.get(p.node);
+  if (!o) continue;
+  const colour = PALETTE[(p.n - 1) % PALETTE.length];
+  const m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.6 });
+  o.traverse((x) => { if (x.isMesh) x.material = m; });
+  const sw = document.createElement("span");
+  sw.innerHTML = `<i style="background:${colour}"></i>${p.n}`;
+  key.appendChild(sw);
+  const el = document.createElement("div");
+  el.className = "n"; el.textContent = String(p.n); document.body.appendChild(el);
+  labelled.push({ o, el });
+}
+scene.add(root);
+// Frame the whole model, whatever its size.
+const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+// Fit the model's sphere in the narrower of the two view angles (a Shorts frame is tall and thin).
+const vfov = THREE.MathUtils.degToRad(camera.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
+const dist = (size.length() / 2) / Math.sin(Math.min(vfov, hfov) / 2) * 1.05;
+const view = document.createElement("div"); view.className = "v"; document.body.appendChild(view);
+const at = new THREE.Vector3();
+
+window.DUR = 3;
+window.EV = [];
+window.TEXTS = () => [];
+window.render = (t) => {
+  const k = Math.max(0, Math.min(2, Math.round(t)));
+  const dir = [[0, 0.25, 1], [1, 0.25, 0], [0, 0.25, -1]][k];
+  camera.position.set(mid.x + dir[0] * dist, mid.y + dir[1] * dist, mid.z + dir[2] * dist);
+  camera.lookAt(mid);
+  camera.updateMatrixWorld();
+  view.textContent = `View ${k + 1}`;
+  // A number sits on a piece only when the piece is small on screen: a big or spread-out piece is read from the colour key.
+  for (const { o, el } of labelled) {
+    const b = new THREE.Box3().setFromObject(o), lo = b.min.clone().project(camera), hi = b.max.clone().project(camera);
+    const spread = Math.abs(hi.x - lo.x) * Math.abs(hi.y - lo.y) / 4;
+    b.getCenter(at).project(camera);
+    el.style.display = spread < 0.02 ? "block" : "none";
+    el.style.left = ((at.x + 1) / 2) * innerWidth + "px";
+    el.style.top = ((1 - at.y) / 2) * innerHeight + "px";
+  }
+  renderer.render(scene, camera);
+};
+window.render(0);
+window.READY = true;
+</script>

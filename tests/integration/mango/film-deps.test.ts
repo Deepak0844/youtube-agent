@@ -14,6 +14,9 @@ import { filmDeps, type FilmWiringArgs } from "@/server/mango/deps";
 import type { FilmBrief } from "@/server/mango/prompts";
 import type { AiRequest } from "@/server/mango/steps";
 import type { StageDeps } from "@/worker/stages/deps";
+import { modelsUsed } from "@/server/mango/credits";
+import { modelCache } from "@/server/models/cache";
+import { saveSubject } from "@/server/models/subject";
 import { withTestDb, type TestDb } from "../../support/db";
 
 // The app's side of a film's AI runs: the rupee stop at this film's limit, and money saved while a run goes, so a crash
@@ -265,6 +268,49 @@ describe("filmDeps", () => {
     log.length = 0;
     await deps.ai(request({ mode: "ok" }));
     expect(log).toEqual([]);
+  }, 30_000);
+
+  const modelCalls = async (kit: 1 | 2): Promise<string[]> => {
+    const seen: string[] = [];
+    const { w, a } = await openArgs(openBox().box);
+    if (kit === 2) a.film.state.kit = 2;
+    else delete a.film.state.kit;
+    a.modelSources = { getKey: async () => null, fetch: async (url) => { seen.push(url); return Response.json({}); } };
+    const deps = await filmDeps(a);
+    const running = deps.ai({ ...request({ mode: "call", tool: "find_model", arguments: { what: "cement mixer" } }), step: "build", seed: "film" });
+    if (kit === 2) await until(async () => seen.length > 0);
+    else await new Promise((r) => setTimeout(r, 2000)); // a tool that is not offered is never run
+    w.abort.abort(new Error("the owner stopped it"));
+    await running.catch(() => undefined);
+    return seen;
+  };
+
+  it("kit-2 anything-3d build offers find_model and get_model", async () => {
+    expect((await modelCalls(2)).some((u) => u.startsWith("https://api.polyhaven.com/"))).toBe(true);
+  }, 30_000);
+
+  it("a kit-1 film does not", async () => {
+    expect(await modelCalls(1)).toEqual([]);
+  }, 30_000);
+
+  it("puts the owner's picked subject into each drawing run's film, with its pieces pictures, and credits it", async () => {
+    const { w, a } = await openArgs(openBox().box);
+    a.film.state.kit = 2;
+    const src = path.join(root, "src.glb");
+    writeFileSync(src, "glb");
+    await modelCache(root).put("sketchfab:8d1d", src, { id: "sketchfab:8d1d", source: "sketchfab", name: "Concrete Mixer Truck", licence: "CC-BY", author: "doty", url: "https://sketchfab.com/3d-models/8d1d", triangles: 10, bytes: 3, keptAt: "2026-12-11T00:00:00.000Z" });
+    mkdirSync(path.join(root, "videos", w.videoId, "subject"), { recursive: true });
+    for (const side of ["front", "side", "back"]) writeFileSync(path.join(root, "videos", w.videoId, "subject", `${side}.jpg`), side);
+    writeFileSync(path.join(root, "videos", w.videoId, "subject", "model.glb"), "own"); // this film's copy: another film re-slimming the shared one cannot move its pieces
+    const pieces = [{ n: 1, node: 4, triangles: 8, size: [2, 1, 1] as [number, number, number], center: [0, 0.5, 0] as [number, number, number] }];
+    await saveSubject(db.pool, w.videoId, { status: "chosen", model: { id: "sketchfab:8d1d", source: "sketchfab", name: "Concrete Mixer Truck", author: "doty", licence: "CC-BY", url: "https://sketchfab.com/3d-models/8d1d", triangles: 10, size: [2, 1, 1], pieces, smallPieces: 0, pictures: ["front", "side", "back"].map((x) => `videos/${w.videoId}/subject/${x}.jpg`) } });
+    const deps = await filmDeps(a);
+    await deps.ai({ ...request({ mode: "ok" }), step: "build", seed: "film", keepWork: true });
+    const mango = path.join(root, "videos", w.videoId, "mango");
+    expect(readFileSync(path.join(mango, "assets", "models", "sketchfab-8d1d.glb"), "utf8")).toBe("own");
+    expect(JSON.parse(readFileSync(path.join(mango, "subject.json"), "utf8"))).toEqual({ file: "assets/models/sketchfab-8d1d.glb", pieces });
+    expect(readFileSync(path.join(root, "engine", "videos", w.videoId, "engine", "work", "ref", "subject", "side.jpg"), "utf8")).toBe("side");
+    expect(await modelsUsed(mango)).toEqual([expect.objectContaining({ id: "sketchfab:8d1d", file: "assets/models/sketchfab-8d1d.glb", author: "doty", licence: "CC-BY" })]);
   }, 30_000);
 
   it("copies the model files of a free-form film", async () => {

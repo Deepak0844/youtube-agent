@@ -4,6 +4,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync,
 import path from "node:path";
 import { renderComposeEnv } from "@/server/core/compose-env";
 import { findMountRoot, windowsMountForms } from "@/server/core/mount-forms";
+import { filmImageAliases } from "@/server/render/image-aliases";
 import { generateMasterKey } from "@/server/core/vault-crypto";
 
 // The one command: make the secrets once, then start the whole studio. Never overwrites an existing .env.
@@ -31,6 +32,10 @@ if (!dry) {
   for (const [what, name] of [["sound", "mango-sound"], ["drawing", "mango-render"], ["box", "box"], ["gatekeeper", "egress-proxy"]] as const) {
     say(`Checking the film ${what} image is current (first run takes a few minutes)...`);
     if (docker(["build", "-f", `infra/Dockerfile.${name}`, "-t", `aistudio-${name}:dev`, "."], true).status !== 0) stop(`The film ${what} image did not build.`);
+  }
+  if (existsSync(envFile)) for (const { built, alias } of filmImageAliases(readFileSync(envFile, "utf8"))) {
+    if (docker(["tag", built, alias]).status !== 0) stop(`Could not tag ${built} as ${alias} (the name .env runs).`);
+    say(`Also tagged ${built} as ${alias} (the name .env runs).`);
   }
 }
 

@@ -12,6 +12,7 @@ import { briefText, PROMPTS as MANGO_PROMPTS, type FilmBrief } from "./prompts";
 import type { FilmSeed } from "@/server/db/films";
 import { parseLabels, translationProblems } from "./translation-check";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
+import type { Subject } from "@/server/models/subject";
 
 // The order of a film: research and treatment (owner), voice, sample frames (owner, only if asked for), build, render and
 // check, one fix round. All AI steps are one session, as the terminal's film was (plan 2026-11-30, option A). Everything it
@@ -48,12 +49,18 @@ export interface FilmDeps {
   retime?(durations: Record<string, number>): Promise<void>;
   /** Draws the sample frames for the owner to look at; returns their files. */
   frames(times: number[]): Promise<string[]>;
+  /** An Anything in 3D film: the kit it really draws with (a language version keeps its main film's). */
+  kit?: 1 | 2;
   /** `warnings` are for the owner only: they never start a fix round. */
   render(): Promise<{ finalPath: string; failures: string[]; warnings?: string[] }>;
   /** Draws the director check's pictures (all lines, or only these); false when they cannot be made. */
   reviewSheet?(durations: Record<string, number>, only?: string[]): Promise<boolean>;
   /** Anything in 3D only: a free look at the page's own text for a page that bypasses the kit. */
   kitBypass?(): Promise<Finding | null>;
+  /** Anything in 3D kit 2: the owner's subject pick, told to every new drawing session. */
+  subject?: Subject | null;
+  /** Anything in 3D kit 2 with a picked model: why the drawing did not use it, or null. Runs after the look and the build. */
+  subjectCheck?(): Promise<string | null>;
   save(state: FilmState): Promise<void>;
   now(): number;
   newId(): string;
@@ -79,6 +86,8 @@ export interface FilmState {
   appliedLookSendBack?: string;
   /** Stop at three sample frames before the build. Off by default. */
   reviewFrames: boolean;
+  /** Anything in 3D: the kit version the film started with (2 = bright look, models, action). Absent: an older film, kit 1. */
+  kit?: 2;
   /** The step whose run was started and has not finished: its session is continued. */
   open: AiStep | null;
   voice: { durations: Record<string, number>; words: Voiced["words"] } | null;
@@ -94,11 +103,14 @@ export interface FilmState {
   chat?: Array<{ gate: "look" | "video"; note: string; reply: string }>;
   /** The director check: done once a film. `open` is what it still found wrong. */
   review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[] };
+  /** The subject model check failed on this step's drawing. While `recheck`, Retry checks the same drawing again (free);
+   *  after a second failure Retry draws again (paid). */
+  subjectFail?: { step: "look" | "build"; recheck: boolean };
   finalPath: string | null;
   spentUsd: number;
   rows: ReportRow[];
 }
-export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [] });
+export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [], ...(isOpen3d(brief.style) && { kit: 2 as const }) });
 
 export type FilmOutcome =
   | { status: "waiting"; gate: Gate; files: string[] }
@@ -158,7 +170,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     await deps.save(s);
     const from = deps.now();
     // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
-    const asked = !resume && step !== "treatment" ? `${PROMPTS.here(s.brief.style)}\n\n${PROMPTS.reread}\n\n${task}` : task;
+    const asked = !resume && step !== "treatment" ? `${animi ? ANIMI_PROMPTS.here() : MANGO_PROMPTS.here(s.brief.style, deps.kit ?? s.kit, deps.subject)}\n\n${PROMPTS.reread}\n\n${task}` : task;
     // Only the film's first run starts from an empty folder: every later one needs the files the earlier runs wrote.
     const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: o.search ?? step === "treatment", inputs: inputs(), keepWork: resume || step !== "treatment" });
     // Refused before anything started (the film is over its limit): nothing changed, so the open step and its session stay
@@ -258,6 +270,25 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     const visual = left ?? found.filter((f) => f.line !== "kit");
     await done(true, [...(again ? [again] : []), ...visual]);
   };
+  /** True when this Retry only checks the same drawing again: the drawing run is skipped. */
+  const recheckOnly = (step: "look" | "build") => s.subjectFail?.step === step && s.subjectFail.recheck;
+  /** The app's own check that the drawing used the picked model. A first failure stops the step and Retry checks the
+   *  same drawing again, free; a second failure on that drawing makes the next Retry draw again, which is paid. */
+  const checkSubject = async (step: "look" | "build") => {
+    const problem = deps.subjectCheck ? await deps.subjectCheck() : null;
+    if (!problem) {
+      if (s.subjectFail) {
+        delete s.subjectFail;
+        await deps.save(s);
+      }
+      return;
+    }
+    const again = recheckOnly(step);
+    s.subjectFail = { step, recheck: !again };
+    if (again) delete s.review;
+    await deps.save(s);
+    throw new Stop({ status: "failed", message: again ? `${problem} It failed again on the same drawing, so Retry now redraws this step with the AI, which costs money.` : `${problem} Retry checks the same drawing again, free.` });
+  };
   const finish = async (step: FilmState["done"][number]) => {
     s.done.push(step);
     await deps.save(s);
@@ -340,7 +371,8 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     }
     if (s.reviewFrames && !animi && !version && !s.done.includes("look")) {
       await drawingSession("look");
-      await drawAndReview("look", PROMPTS.look(s.brief.style, s.brief.shape) + cast);
+      if (!recheckOnly("look")) await drawAndReview("look", PROMPTS.look(s.brief.style, s.brief.shape) + cast);
+      await checkSubject("look");
       let times: unknown;
       try { times = JSON.parse(await need("film/FRAMES.json")); } catch (e) { if (e instanceof Stop) throw e; }
       if (!Array.isArray(times) || times.length < 1 || times.length > 6 || !times.every((t) => typeof t === "number" && t >= 0 && t <= 600)) throw new Stop({ status: "failed", message: "film/FRAMES.json must list 1 to 6 times in seconds." });
@@ -350,7 +382,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       await drawingSession("build");
       // A film with test pictures was checked before the owner saw them.
       const build = PROMPTS.build(s.reviewFrames, s.brief.style, s.brief.shape) + cast;
-      if (s.reviewFrames) {
+      if (recheckOnly("build")) {
+        // Retry after a failed subject check: the same drawing is checked again below, nothing is drawn.
+      } else if (s.reviewFrames) {
         await ai("build", build);
         if (isOpen3d(s.brief.style) && deps.kitBypass) {
           const bypass = await deps.kitBypass();
@@ -363,6 +397,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
           }
         }
       } else await drawAndReview("build", build);
+      await checkSubject("build");
       await finish("build");
     }
     if (s.changing === "drawing") {

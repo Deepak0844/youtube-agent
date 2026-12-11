@@ -295,3 +295,41 @@ describe("anything-3d prompts and seeds", () => {
     expect(PROMPTS.build(false, "anything-3d")).toContain("not mix.py");
   });
 });
+
+describe("anything-3d kit 2: models", () => {
+  it("the prompt says models come only through get_model", () => {
+    const two = PROMPTS.here("anything-3d", 2);
+    expect(two).toContain("find_model");
+    expect(two).toContain("get_model");
+    expect(two).toMatch(/at most 6/i);
+    expect(two).not.toContain('"file": "assets/car.glb"');
+    expect(two).toContain("then get_model the closest one that is not a toy");
+  });
+  it("a kit-1 film keeps its old words", () => {
+    expect(PROMPTS.here("anything-3d", 1)).toBe(PROMPTS.here("anything-3d"));
+    expect(PROMPTS.here("anything-3d")).not.toContain("find_model");
+  });
+  it("the Sketchfab key is in no prompt", () => {
+    const all = [1, 2].flatMap((k) => [PROMPTS.here("anything-3d", k as 1 | 2), PROMPTS.treatment("anything-3d"), PROMPTS.look("anything-3d"), PROMPTS.build(false, "anything-3d"), PROMPTS.fix()]).join("\n");
+    expect(all).not.toMatch(/Token |sketchfab\.com\/v3|api_key/i);
+  });
+});
+
+
+describe("the picked subject in the drawing prompt", () => {
+  const model = { id: "sketchfab:8d1d", source: "sketchfab" as const, name: "Concrete Mixer Truck", author: "doty", licence: "CC-BY" as const, url: "https://x", triangles: 44310, size: [9, 3.5, 2.5] as [number, number, number], pieces: [], smallPieces: 0, pictures: [] };
+  it("kit 2 with a chosen model says to load it and how to move a glued part", () => {
+    const p = PROMPTS.here("anything-3d", 2, { status: "chosen", model });
+    expect(p).toContain("film/assets/models/sketchfab-8d1d.glb");
+    expect(p).toContain("loadSubject");
+    expect(p).toContain("hide(n)");
+    expect(p).toContain("Never build the subject in code");
+  });
+  it("kit 2 with the owner's code choice says so", () => {
+    expect(PROMPTS.here("anything-3d", 2, { status: "code", reason: "no good model" })).toContain("The owner chose to build the subject in code: no good model.");
+  });
+  it("kit 1 and no pick are unchanged", () => {
+    expect(PROMPTS.here("anything-3d", 1, { status: "chosen", model })).toBe(PROMPTS.here("anything-3d", 1));
+    expect(PROMPTS.here("anything-3d", 2, null)).toBe(PROMPTS.here("anything-3d", 2));
+  });
+});

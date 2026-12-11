@@ -21,7 +21,7 @@ const registry = () => {
 
 describe("production handlers", () => {
   it("wires exactly the Mango route's steps and the on-demand ones", () => {
-    expect(Object.keys(productionHandlers(db.pool)).sort()).toEqual(["draft", "look", "qa", "render", "reply_drafts", "seo", "thumbnail"]);
+    expect(Object.keys(productionHandlers(db.pool)).sort()).toEqual(["draft", "look", "qa", "render", "reply_drafts", "seo", "subject", "thumbnail"]);
   });
 
   it("every ffmpeg/ffprobe child goes through the worker's registry", async () => {

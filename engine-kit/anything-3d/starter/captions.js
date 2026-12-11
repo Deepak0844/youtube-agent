@@ -21,9 +21,10 @@ if (typeof window.TEXTS !== "function") window.TEXTS = () => [];
 window.APP_CAPTIONS = true; // tells readcheck the captions are the app's, so a page with no labels of its own passes
 
 export function drawCaption(t) {
-  if (clean) { chip.textContent = ""; return; }
+  if (clean) { chip.textContent = ""; chip.style.display = "none"; return; }
   const hit = tamil
     ? cues.find((c) => t >= c.t0 && t < c.t1)
     : words.find((w) => t >= w.t0 && t < w.t1);
   chip.textContent = hit ? hit.text : "";
+  chip.style.display = hit ? "" : "none"; // an empty box would show as a dark dash
 }

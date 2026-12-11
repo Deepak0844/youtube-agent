@@ -1,9 +1,12 @@
 # The box: where a film AI's terminal commands run (build context: repo root). It holds no secret and no app code.
 # Common system tools are baked in because nothing inside runs as root; the rest comes from pip or npm.
+# gltf-transform slims the 3D models get_model brings in, with no download at film time.
 FROM debian:stable-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends bash ca-certificates curl ffmpeg git nodejs npm python3 python3-pip python3-venv unzip \
  && rm -rf /var/lib/apt/lists/* \
+ && npm install -g --no-fund --no-audit @gltf-transform/cli@4.5.1 \
+ && npm cache clean --force \
  && useradd --uid 10001 --create-home box
 USER 10001:10001
 CMD ["sleep", "infinity"]

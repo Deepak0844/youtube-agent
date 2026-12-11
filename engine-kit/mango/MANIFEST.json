@@ -38,7 +38,7 @@
   "core/render/sheet.py": "1b24e5fed9d5a4df86171fb4e18d6b1cdc4138901efe3044125ff046724711bb",
   "core/render/slot.mjs": "829a0dc3d88fab5f982454a96c796ba9f595909e76578aa49d55dda43f86255c",
   "core/render/srt.py": "027cbf45fa03ef183da5fb8bfdda4064414639c1b023cc2cf1a8db12977bdeb3",
-  "core/render/still.mjs": "e28e7182f2b5769e329b68578d8cd37dea9cfda8b590318f473f5b0a354f5171",
+  "core/render/still.mjs": "5aa2908296667b273a000f989a31c1546a0ec91ac7724ddc180dee538dff246a",
   "core/render/video.mjs": "128ef01b864d4e642900f9de575c03532cd2747c3b5a860ac8cd20bb607c08bd",
   "core/three/post.js": "531c3eca482dadeac5dc5255449aaaf52d69fc755b1c27f1ad3207590a546750",
   "guides/DIRECTOR.md": "520c1b5ca2238ba4a2cba48a165a20b4513ceacf6cd061483d3f61d6e9848196",
