@@ -51,7 +51,7 @@ async function getJson(deps: SourceDeps, url: string, headers: Record<string, st
 
 const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
 /** Every word of the request appears somewhere in the text. */
-const matches = (what: string, text: string) => { const want = words(what), have = new Set(words(text)); return want.length > 0 && want.every((w) => have.has(w) || have.has(w.replace(/s$/, ""))); };
+export const matches = (what: string, text: string) => { const want = words(what), have = new Set(words(text)); return want.length > 0 && want.every((w) => have.has(w) || have.has(w.replace(/s$/, ""))); };
 
 interface SfHit { uid: string; name: string; license?: { label?: string }; faceCount?: number; viewerUrl?: string; user?: { username?: string; displayName?: string }; archives?: Record<string, { size?: number } | undefined>; thumbnails?: { images?: Array<{ url: string; width: number }> } }
 
