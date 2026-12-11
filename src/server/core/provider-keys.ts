@@ -2,14 +2,14 @@
 // vault notice. Pure: no IO. The DB side is src/server/db/provider-keys.ts, the network side src/server/net/key-test.ts.
 // Rule: a test is ONE read-only GET to a hard-coded https host (list models / key info). Nothing here can build a paid call.
 
-export const PROVIDER_IDS = ["anthropic", "openai", "gemini", "deepseek", "openrouter", "groq", "mistral", "xai", "moonshot", "qwen", "together", "siliconflow", "custom", "elevenlabs", "pexels", "pixabay", "google_tts", "azure_speech", "coverr", "fal", "voicestudio", "local_voice", "seedance", "kling", "vertex"] as const;
+export const PROVIDER_IDS = ["anthropic", "openai", "gemini", "deepseek", "openrouter", "groq", "mistral", "xai", "moonshot", "qwen", "together", "siliconflow", "custom", "elevenlabs", "pexels", "pixabay", "google_tts", "azure_speech", "coverr", "fal", "voicestudio", "local_voice", "seedance", "kling", "vertex", "sketchfab"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 export type KeyTestResult = "ok" | "rejected" | "unreachable";
 
 interface ProviderDef {
   id: ProviderId;
   label: string;
-  role: "Language model" | "Voice" | "Image" | "Stock media" | "Video";
+  role: "Language model" | "Voice" | "Image" | "Stock media" | "Video" | "3D models";
   note: string;
   shape: RegExp;
   shapeHint: string;
@@ -47,6 +47,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
   { id: "seedance", label: "Seedance (BytePlus ModelArk)", role: "Video", note: "AI video clips. Paid: each clip is priced and needs your approval first.", shape: new RegExp(`^${printable}{16,300}$`), shapeHint: "16 or more visible characters" },
   { id: "kling", label: "Kling", role: "Video", note: "AI video clips (Kling API key). Paid: each clip is priced and needs your approval first.", shape: new RegExp(`^${printable}{16,300}$`), shapeHint: "16 or more visible characters" },
   { id: "vertex", label: "Google Cloud (Veo)", role: "Video", note: "Paste the whole service-account JSON file of a Google Cloud project with billing and Vertex AI turned on. Paid: each clip is priced and needs your approval first.", shape: /^\{[\s\S]*\}$/, shapeHint: "the whole service-account JSON file", maxLength: 6000, valid: isServiceAccountJson },
+  { id: "sketchfab", label: "Sketchfab", role: "3D models", note: "Optional. Free account token, so Anything in 3D films can download free, licence-checked models.", shape: /^[A-Za-z0-9]{20,64}$/, shapeHint: "letters and digits only" },
 ];
 
 /** A Google Cloud service-account file: JSON with its type, project, client email and private key. */
@@ -132,6 +133,8 @@ export function keyTestRequest(id: ProviderId, key: string): KeyTestRequest | nu
       return null; // "checked on first use"
     case "pexels":
       return { url: "https://api.pexels.com/v1/curated?per_page=1", method: "GET", headers: { authorization: key } };
+    case "sketchfab":
+      return { url: "https://api.sketchfab.com/v3/me", method: "GET", headers: { authorization: `Token ${key}` } }; // your own profile: free
     case "pixabay": {
       const u = new URL("https://pixabay.com/api/");
       u.searchParams.set("key", key); // Pixabay accepts the key only as a query parameter

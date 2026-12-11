@@ -30,14 +30,23 @@ const SAMPLES: Record<string, string> = {
   fal: "12345678-abcd-4abc-8abc-123456789abc:0123456789abcdef0123456789abcdef",
   voicestudio: "my-voicestudio-key-123",
   local_voice: "my-local-voice-key-123",
+  sketchfab: "0123456789abcdef0123456789abcdef",
 };
 
 describe("provider list", () => {
   it("is exactly the owner-approved providers, in order", () => {
     expect(PROVIDERS.map((p) => p.id)).toEqual([
       "anthropic", "openai", "gemini", "deepseek", "openrouter", "groq", "mistral", "xai", "moonshot", "qwen", "together", "siliconflow", "custom",
-      "elevenlabs", "pexels", "pixabay", "google_tts", "azure_speech", "coverr", "fal", "voicestudio", "local_voice", "seedance", "kling", "vertex",
+      "elevenlabs", "pexels", "pixabay", "google_tts", "azure_speech", "coverr", "fal", "voicestudio", "local_voice", "seedance", "kling", "vertex", "sketchfab",
     ]);
+  });
+  it("sketchfab is a provider with a 3D models role", () => {
+    const p = PROVIDERS.find((x) => x.id === "sketchfab");
+    expect(p?.label).toBe("Sketchfab");
+    expect(p?.role).toBe("3D models");
+    expect(checkKeyShape("sketchfab", SAMPLES.sketchfab!).ok).toBe(true);
+    expect(checkKeyShape("sketchfab", "short").ok).toBe(false);
+    expect(checkKeyShape("sketchfab", "has-a-dash-0123456789abcdef").ok).toBe(false);
   });
   it("the new language-model slots are all role Language model", () => {
     for (const id of ["groq", "mistral", "xai", "moonshot", "qwen", "together", "siliconflow", "custom"]) {
@@ -97,6 +106,7 @@ describe("test requests are fixed, free and key-bearing only for the provider", 
     qwen: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models",
     together: "https://api.together.ai/v1/models",
     siliconflow: "https://api.siliconflow.com/v1/models",
+    sketchfab: "https://api.sketchfab.com/v3/me",
   };
   it.each(Object.entries(FIXED))("%s: the whole request (method, url, headers) is exactly the expected object", (id, url) => {
     const k = SAMPLES[id]!;
@@ -115,6 +125,7 @@ describe("test requests are fixed, free and key-bearing only for the provider", 
       qwen: { authorization: `Bearer ${k}` },
       together: { authorization: `Bearer ${k}` },
       siliconflow: { authorization: `Bearer ${k}` },
+      sketchfab: { authorization: `Token ${k}` },
     };
     expect(keyTestRequest(id as never, k)).toStrictEqual({ url, method: "GET", headers: HEADERS[id] });
   });
