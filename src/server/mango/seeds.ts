@@ -31,7 +31,7 @@ export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: 
     if (kitVersion === 1) await cp(path.join(open.kit, "demo-index.html"), path.join(styleDir, "demo", "index.html"));
     const kitDir = path.join(scratch, "kit");
     await mkdir(kitDir, { recursive: true });
-    for (const f of ["real.js", "sets.js", ...(kitVersion === 2 ? ["parts.js"] : [])]) await cp(path.join(open.kit, f), path.join(kitDir, f));
+    for (const f of ["real.js", "sets.js", ...(kitVersion === 2 ? ["parts.js", "action.js"] : [])]) await cp(path.join(open.kit, f), path.join(kitDir, f));
     const worldDir = path.join(scratch, "world");
     await mkdir(worldDir, { recursive: true });
     await cp(path.join(WORLD, "catalog.json"), path.join(worldDir, "catalog.json"));

@@ -160,3 +160,17 @@ describe("kit 2: detail parts", () => {
     expect(guideText()).toContain("./app/parts.js");
   });
 });
+
+describe("kit 2: action tools", () => {
+  const action = () => readFileSync(path.join(KIT, "action.js"), "utf8");
+  it("action.js exports cutaway, wetMass, lumps, pour, liquid, flow, spin", () => {
+    for (const n of ["cutaway", "wetMass", "lumps", "pour", "liquid", "flow", "spin"]) expect(action()).toMatch(new RegExp(`export function ${n}\\b`));
+    expect(action()).not.toMatch(/Math\.random/);
+  });
+  it("the guide's action rules", () => {
+    const g = readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+    expect(g).toContain("open it with the cut-away");
+    expect(g).toContain("never floats");
+    expect(g).toContain("./app/action.js");
+  });
+});

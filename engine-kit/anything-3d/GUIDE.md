@@ -24,6 +24,13 @@ You build the whole scene yourself. No ready places, no fixed cast. Real detail 
 - Real proportions and materials. Small details on the subject; plain shapes far away.
 - Detail floor for anything you build in code: no plain box as a visible part. Rounded edges, seams, bolts and real materials on every part the camera sees; lights with rims, mirrors, and wheels with tread and nuts. Use `import { wheel, lamp, grille, panelLines } from "./app/parts.js"`: `wheel({ r, width })`, `lamp({ w, h, colour })`, `grille({ w, h, slats })` each return a group to place; `panelLines(body, [{ from, to }])` draws door and hatch seams.
 
+## Showing how it works inside
+When the story is about what happens inside a machine (a drum mixing, a tank filling, a pump pushing), open it with the cut-away and show the inside moving. `import { cutaway, wetMass, lumps, pour, liquid, flow, spin } from "./app/action.js"`. Each returns `{ set(t) }`; call every one's `set(t)` in `window.render(t)` before the frame is drawn. `lumps`, `pour` and `flow` also return `{ object }`: add it where it belongs.
+- `cutaway(machine, { open: (t) => 0..1 })`: show the machine closed first, then open its near side.
+- `spin(drum, { axis: "y", speed })`: turning parts. Put the drum inside a group that only tilts; wet mass and liquid go in that group, not in the drum.
+- `wetMass(group, { profile, level })`: concrete, dough or mud inside a lathe-shaped inside (`profile` is the `[r, y]` list you built it with). `liquid(tank, { profile, level: (t) => metres })`: water rising or falling. `flow(path, { kind: "bubbles" })`, `lumps({ along })`, `pour({ from, to })`: what moves through it.
+- The physics stays true: wet mass and liquid stay level with the ground however the container tilts, a lifted piece falls back, and a piece never floats in the air. Cut faces are solid, light grey for concrete, never brown.
+
 ## Rules for people and living things
 - People: hands, backs, silhouettes or far away, never a close face.
 - Animals, plants, organs and other soft natural forms: use a library model or a CC0 download when one exists. If none, show a cut-away, a cross-section or a close detail (scales, a vessel wall). Never a hand-built full body made of spheres.

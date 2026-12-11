@@ -45,6 +45,7 @@ export async function stage({ bg = "sky", floor = null, cam, look = [0, 0, 0], f
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.localClippingEnabled = true; // for cut-aways (action.js)
   renderer.toneMappingExposure = exposure;
   document.body.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
