@@ -12,7 +12,11 @@ interface Gltf {
   buffers?: Array<{ uri?: string }>; images?: Array<{ uri?: string }>;
   extensionsRequired?: string[];
 }
-export interface GlbFacts { outside: string[]; decoders: string[]; triangles: number; size: [number, number, number]; parts: string[] }
+/** One mesh node of the model. `n` numbers the biggest first (1..30); `node` is its index in the file, which the kit maps to. */
+export interface Piece { n: number; node: number; triangles: number; size: [number, number, number]; center: [number, number, number] }
+export interface GlbFacts { outside: string[]; decoders: string[]; triangles: number; size: [number, number, number]; parts: string[]; pieces: Piece[]; smallPieces: number }
+const MAX_PIECES = 30;
+const r2 = (v: number) => Math.round(v * 100) / 100;
 
 const MAX_JSON = 16 * 1024 * 1024;
 const DECODERS = ["KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_texture_basisu", "EXT_texture_webp", "EXT_texture_avif", "KHR_materials_pbrSpecularGlossiness"]; // the last: three.js no longer reads it
@@ -41,6 +45,7 @@ export function glbFacts(buf: Buffer): GlbFacts {
   const nodes = g.nodes ?? [], acc = g.accessors ?? [];
   let triangles = 0;
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], names: string[] = [];
+  const found: Array<{ node: number; triangles: number; lo: number[]; hi: number[] }> = [];
   // A node is visited once: a hostile file whose nodes list each other (or themselves) as children cannot loop.
   const seen = new Set<number>();
   const visit = (i: number, parent: Num16, depth: number) => {
@@ -49,21 +54,35 @@ export function glbFacts(buf: Buffer): GlbFacts {
     seen.add(i);
     const m = mul(parent, trs(n));
     if (typeof n.name === "string" && n.name && depth <= 3 && names.length < 12 && !names.includes(n.name)) names.push(n.name.replace(/[\p{Cc}\p{Cf}]+/gu, " ").slice(0, 60));
+    const piece = { node: i, triangles: 0, lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
     for (const p of (n.mesh !== undefined ? g.meshes?.[n.mesh]?.primitives : undefined) ?? []) {
       const pos = p.attributes?.POSITION !== undefined ? acc[p.attributes.POSITION] : undefined;
       const count = (p.indices !== undefined ? acc[p.indices]?.count : pos?.count) ?? 0, mode = p.mode ?? 4;
-      triangles += mode === 4 ? Math.floor(count / 3) : mode === 5 || mode === 6 ? Math.max(count - 2, 0) : 0;
+      const t = mode === 4 ? Math.floor(count / 3) : mode === 5 || mode === 6 ? Math.max(count - 2, 0) : 0;
+      triangles += t;
+      piece.triangles += t;
       if (pos?.min?.length === 3 && pos.max?.length === 3) {
         for (const c of [0, 1, 2, 3, 4, 5, 6, 7]) {
           const w = apply(m, [c & 1 ? pos.max[0]! : pos.min[0]!, c & 2 ? pos.max[1]! : pos.min[1]!, c & 4 ? pos.max[2]! : pos.min[2]!]);
-          for (const k of [0, 1, 2]) { lo[k] = Math.min(lo[k]!, w[k]!); hi[k] = Math.max(hi[k]!, w[k]!); }
+          for (const k of [0, 1, 2]) {
+            lo[k] = Math.min(lo[k]!, w[k]!); hi[k] = Math.max(hi[k]!, w[k]!);
+            piece.lo[k] = Math.min(piece.lo[k]!, w[k]!); piece.hi[k] = Math.max(piece.hi[k]!, w[k]!);
+          }
         }
       }
     }
+    if (n.mesh !== undefined) found.push(piece);
     for (const c of n.children ?? []) visit(c, m, depth + 1);
   };
   const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   for (const i of g.scenes?.[g.scene ?? 0]?.nodes ?? nodes.map((_, k) => k)) visit(i, I, 0);
   const size = [0, 1, 2].map((k) => (Number.isFinite(lo[k]) ? Math.round((hi[k]! - lo[k]!) * 100) / 100 : 0)) as [number, number, number];
-  return { outside, decoders, triangles, size, parts: names };
+  found.sort((a, b) => b.triangles - a.triangles || a.node - b.node);
+  const pieces = found.slice(0, MAX_PIECES).map((p, k): Piece => {
+    const ok = Number.isFinite(p.lo[0]);
+    return { n: k + 1, node: p.node, triangles: p.triangles,
+      size: [0, 1, 2].map((j) => (ok ? r2(p.hi[j]! - p.lo[j]!) : 0)) as [number, number, number],
+      center: [0, 1, 2].map((j) => (ok ? r2((p.hi[j]! + p.lo[j]!) / 2) : 0)) as [number, number, number] };
+  });
+  return { outside, decoders, triangles, size, parts: names, pieces, smallPieces: Math.max(found.length - MAX_PIECES, 0) };
 }
