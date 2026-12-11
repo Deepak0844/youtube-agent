@@ -56,10 +56,10 @@ If nothing fits, build it in code to the detail floor above, with `./app/parts.j
 Look rules, from real films that looked flat or cluttered:
 
 - Everyone and everything must read at a glance, for a general audience, in one second. Never a one-colour blob.
-- One idea per picture. At most 3 things on screen besides the backdrop. No rows of rivets, bolts or dashes, no stray curves or streaks.
+- One idea per picture. At most 3 things on screen besides the backdrop; the filler `surround()` stands behind counts as backdrop, so keep it low and plain. No long rows of rivets, bolts or dashes (a few real bolts and seams on the subject are right), no stray curves or streaks.
 - The standout dot, arrow or highlight is big (at least 5% of the picture width), bright and used by nothing else. Never a tiny speck.
 - Show a side view flat and level, not tilted, unless the story needs the tilt.
 - Glass and layers: give each layer its own clear colour and a solid backdrop, never muddy dark boxes or see-through stacks. Arrows never cross the part they describe.
 - Keep the upper half clear of large dark shapes: that is where the app draws the word or the spoken line. Put a part name beside the part, not on top of that word.
 - Clouds, trees and other filler are smooth and simple, never lumpy.
-- Everyday things in a bright, friendly world. Not technical cut-aways full of parts the story never names.
+- Everyday things in a bright, friendly world. A cut-away shows only the parts the story names, never a technical diagram full of the rest.

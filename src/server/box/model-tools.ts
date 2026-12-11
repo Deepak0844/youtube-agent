@@ -17,6 +17,7 @@ import { copy, frozenBox, plain, queuedFor, sizeOfFolder } from "./tools";
 const MAX_MODELS = 6;
 const TARGET_TRIANGLES = 300_000;
 const MAX_PREVIEW = 1.5 * 1024 * 1024;
+const MAX_PREVIEWS = 4; // each picture costs the AI tokens on every find_model call
 const MODEL_ID = /^(sketchfab|nasa|polyhaven):([\w-]{1,80})$/;
 const say = (text: string): McpContent[] => [{ type: "text", text }];
 const arg = (args: unknown, key: string): string => { const v = (args as Record<string, unknown> | null)?.[key]; return typeof v === "string" ? v.trim() : ""; };
@@ -65,13 +66,17 @@ async function preview(url: string | null, sources: SourceDeps): Promise<McpCont
 export const cleanText = (v: unknown, n: number): string => String(v ?? "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/ +/g, " ").trim().slice(0, n);
 
 /** What slimming needs: the film's box and the model sources. */
-export interface SlimDeps { box: Box; videoId: string; root: string; signal: AbortSignal; sources: SourceDeps }
+export interface SlimDeps { box: Box; videoId: string; root: string; signal: AbortSignal; sources: SourceDeps; /** Start the box anew first: the film AI may have left programs running in it. */ fresh?: boolean }
 
 /** Download into the box, slim there, and take back one checked GLB into a temp folder of the app's. */
 export async function slimInBox(d: SlimDeps, c: ModelCandidate, safe: string): Promise<{ file: string; facts: GlbFacts; dir: string }> {
   const inBox = boxDir(d.root, d.videoId);
   const frozen = frozenBox(d.box, d.videoId);
   const files = await downloadFiles(c, d.sources).catch((e: unknown) => { throw new ToolMessage(short(e)); });
+  // SECURITY CONTROL: what comes out of this box is stored for every later film with the source's licence label. A program the film
+  // AI left running could rewrite it, so slimming starts from a box with nothing running. Files stay; the shell reads no profile
+  // (box.ts) and python runs isolated (-I), so nothing the AI wrote in the box's home runs here.
+  if (d.fresh) await d.box.start(d.videoId, d.signal).catch((e: unknown) => { throw new ToolMessage(short(e)); });
   const work = `.models/${safe}`;
   await frozen(async () => {
     await mkdir(path.join(inBox, ".models"), { recursive: true });
@@ -85,7 +90,7 @@ export async function slimInBox(d: SlimDeps, c: ModelCandidate, safe: string): P
     `cd /box/${work}`,
     `IN=${quote(files[0]!.name)}`,
     // A Sketchfab glTF comes zipped: unpack it (Python refuses names that climb out) and slim the first model inside.
-    `if [ "$IN" = model.zip ]; then python3 -c "import zipfile; zipfile.ZipFile('model.zip').extractall('src')" && IN=$(find src -type f \\( -name '*.glb' -o -name '*.gltf' \\) | head -n 1); fi`,
+    `if [ "$IN" = model.zip ]; then python3 -I -c "import zipfile; zipfile.ZipFile('model.zip').extractall('src')" && IN=$(find src -type f \\( -name '*.glb' -o -name '*.gltf' \\) | head -n 1); fi`,
     `test -n "$IN"`,
     `slim() { gltf-transform optimize "$IN" out.glb --compress false --texture-compress false --texture-size 2048 --flatten false --join false ${ratio ? `--simplify-ratio ${ratio} --simplify-error 0.01` : "--simplify false"}; }`,
     "{ slim || { sleep 5; slim; }; }", // one more try for a passing fault (the tool itself is in the box image)
@@ -136,7 +141,7 @@ export function modelTools(d: { box: Box; videoId: string; root: string; workDir
         for (const c of all) offered.set(c.id, c);
         const lines = all.map((c) => `${c.id} | ${cleanText(c.name, 100)} | ${c.source} | ${c.licence} by ${cleanText(c.author, 80)} | ${c.triangles ?? "?"} triangles`);
         const out: McpContent[] = say([all.length ? lines.join("\n") : "No usable model found. Build it in code with parts.js.", ...notes].join("\n"));
-        for (const c of all) { const p = await preview(c.preview, d.sources); if (p) out.push({ type: "text", text: `preview of ${c.id}:` }, p); }
+        for (const c of all.slice(0, MAX_PREVIEWS)) { const p = await preview(c.preview, d.sources); if (p) out.push({ type: "text", text: `preview of ${c.id}:` }, p); }
         return out;
       },
     },
@@ -161,7 +166,7 @@ export function modelTools(d: { box: Box; videoId: string; root: string; workDir
         }
         if (!kept) {
           if (!cand || cand.source === "kept") throw new ToolMessage("Call find_model first, then use one of the ids it gives.");
-          const s = await slimInBox(d, cand, safe);
+          const s = await slimInBox({ ...d, fresh: true }, cand, safe);
           try {
             const meta: KeptModel = { id: base, source: cand.source, name: cand.name, licence: cand.licence, author: cand.author, url: cand.url, triangles: s.facts.triangles, bytes: (await stat(s.file)).size, keptAt: new Date().toISOString() };
             kept = { file: await d.cache.put(base, s.file, meta), meta };

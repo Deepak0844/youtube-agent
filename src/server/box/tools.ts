@@ -66,7 +66,8 @@ export async function copy(from: string, to: string, name: string): Promise<void
 /** Runs a film's box tools one at a time, whichever tool asks: a command thaws the box, so no copy may run beside it. */
 export const queuedFor = (videoId: string) => (fn: (a: unknown) => Promise<McpContent[]>) => (args: unknown) => {
   const turn = (turns.get(videoId) ?? Promise.resolve()).then(() => fn(args));
-  turns.set(videoId, turn.catch(() => undefined));
+  const tail = turn.catch(() => undefined).then(() => { if (turns.get(videoId) === tail) turns.delete(videoId); });
+  turns.set(videoId, tail);
   return turn;
 };
 /** Freezes the box, then runs fn: nothing in the box can change a file while the app reads or writes one. */

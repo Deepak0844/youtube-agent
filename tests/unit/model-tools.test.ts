@@ -194,6 +194,22 @@ describe("slimming pieces", () => {
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((s) => s === stop.signal)).toBe(true);
   });
+  it("get_model slims in a box started anew; the subject stage (which starts its own) does not restart", async () => {
+    const { slimInBox } = await import("@/server/box/model-tools");
+    const starts: string[] = [];
+    const counting: Box = { ...fakeBox, start: async (id) => { starts.push(id); } };
+    const c = { id: SUIT, source: "nasa" as const, name: "Suit", licence: "public domain" as const, author: "NASA", url: "https://github.com/nasa", triangles: null, bytes: null, preview: null };
+    await slimInBox({ box: counting, videoId: ID, root, signal: new AbortController().signal, sources: sources() }, c, "nasa-advanced-crew-escape-suit");
+    expect(starts).toHaveLength(0);
+    await slimInBox({ box: counting, videoId: ID, root, signal: new AbortController().signal, sources: sources(), fresh: true }, c, "nasa-advanced-crew-escape-suit");
+    expect(starts).toEqual([ID]);
+  });
+  it("the box's python commands run isolated", async () => {
+    const t = tools();
+    await call("find_model", { what: "Advanced Crew Escape Suit" }, null, t);
+    await call("get_model", { id: SUIT }, null, t);
+    expect(runs[0]).toMatch(/python3 -I /);
+  });
   it("slimInBox works without the film tools", async () => {
     const { slimInBox } = await import("@/server/box/model-tools");
     const c = { id: SUIT, source: "nasa" as const, name: "Suit", licence: "public domain" as const, author: "NASA", url: "https://github.com/nasa", triangles: null, bytes: null, preview: null };
