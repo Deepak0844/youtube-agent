@@ -13,6 +13,8 @@ import { costByStep, FILM_STEP_LABELS, FILM_STEP_VERBS, filmEta, moneyLine, stop
 import { isEnginePause, istTime } from "@/server/engine/limit";
 import { filmStyle, hasLookGate, is3d, isBlender } from "@/server/core/film-form";
 import { loadFilm, type FilmRow, lastFilmRunEnd } from "@/server/db/films";
+import { loadSubject, needsSubject, type Subject } from "@/server/models/subject";
+import { subjectWords } from "@/server/models/subject-search";
 import { redactLine } from "@/server/core/log-redact";
 import { STAGE_NAMES, stagePlan, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
 import { logTime, median, parseFindings, scriptSuggestion, stageViews, type QaFinding, type RunFact, type StageGate, type StageView } from "@/server/core/video-page-view";
@@ -65,6 +67,8 @@ export interface FilmPanelData {
   chat?: { messages: NonNullable<FilmState["chat"]>; pending: string | null };
   /** The made film's new objects. `kept`: this video's one is in the owner's library. */
   objects: Array<{ name: string; src: string | null; kept: boolean }>;
+  /** Anything in 3D kit 2: the subject model picker on the script step. `pictures` are the pieces pictures, signed. */
+  subject?: { needed: boolean; words: string; state: Subject | null; pictures: string[] };
 }
 
 export interface VideoPage {
@@ -191,6 +195,16 @@ async function filmNewObjects(videoId: string, render: { status?: RunStatus; res
   return names.map((name) => ({ name, src: sign?.(`videos/${videoId}/object-${name}.jpg`) ?? null, kept: kept.has(name) }));
 }
 
+/** The subject picker's data: the search words (the topic's, or the ones last used) and the pieces pictures as signed links. */
+async function filmSubject(db: pg.Pool, film: FilmRow, sign: Awaited<ReturnType<typeof mediaSigner>>): Promise<NonNullable<FilmPanelData["subject"]>> {
+  const needed = needsSubject(film);
+  const state = needed ? await loadSubject(db, film.videoId) : null;
+  const words = state?.status === "trying" ? state.words : subjectWords(film.brief.topic);
+  const model = state?.status === "ready" || state?.status === "chosen" ? state.model : null;
+  const pictures = (model?.pictures ?? []).map((f) => sign?.(f) ?? null).filter((x): x is string => x !== null);
+  return { needed, words, state, pictures };
+}
+
 async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<StageName, RunFact>>, results: ReadonlyMap<string, unknown>, live: boolean): Promise<Omit<FilmPanelData, "downloads" | "objects">> {
   const rate = await loadInrRate(db);
   const usedInr = filmUsedInr(film.liveUsd, film.state.spentUsd, rate);
@@ -283,7 +297,7 @@ export async function loadVideoPage(db: pg.Pool, videoId: string): Promise<Video
       return { ...s, detail, label: FILM_STEP_LABELS[step], ...(running && { detail: `${FILM_STEP_VERBS[step]}${s.percent !== null ? ` about ${s.percent}%` : ""}` }) };
     });
   }
-  const panel = film ? { ...(await filmPanel(db, film, facts, new Map([...newest].map(([name, r]) => [name, r.result])), live)), downloads: filmDownloads(film.videoId, { status: runStatus.render, result: newest.get("render")?.result }, sign), objects: await filmNewObjects(film.videoId, { status: runStatus.render, result: newest.get("render")?.result }, sign) } : null;
+  const panel = film ? { ...(await filmPanel(db, film, facts, new Map([...newest].map(([name, r]) => [name, r.result])), live)), subject: await filmSubject(db, film, sign), downloads: filmDownloads(film.videoId, { status: runStatus.render, result: newest.get("render")?.result }, sign), objects: await filmNewObjects(film.videoId, { status: runStatus.render, result: newest.get("render")?.result }, sign) } : null;
 
   // Content. The script shown is the one the owner approved, else the newest draft.
   const body = async (kind: ContentKind) => latestContent(db, videoId, kind);

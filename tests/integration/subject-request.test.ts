@@ -7,10 +7,10 @@ import type { FilmRequest } from "@/server/core/film-form";
 import { approveGate, liveGateHash } from "@/server/db/approvals";
 import { startFilm, type FilmChecks } from "@/server/db/film-create";
 import { setSetting } from "@/server/db/settings";
-import { requestSubject } from "@/server/db/subject-request";
+import { changeSubject, requestSubject } from "@/server/db/subject-request";
 import { addContent } from "@/server/db/videos";
 import type { SourceDeps } from "@/server/models/sources";
-import { loadSubject } from "@/server/models/subject";
+import { loadSubject, saveSubject, type SubjectModel } from "@/server/models/subject";
 import { withTestDb, type TestDb } from "./../support/db";
 
 // A subject pick becomes one queued 'subject' run: only for a kit-2 film, before its script is approved, one at a time,
@@ -74,5 +74,36 @@ describe("subject request", () => {
     const id = await film();
     expect(await ask(id, "sketchfab:abc123")).toEqual({ ok: false, message: "That model is no longer offered. Search again." });
     expect(await loadSubject(db.pool, id)).toBeNull();
+  });
+
+});
+
+describe("changing the pick", () => {
+  const model: SubjectModel = { id: "nasa:rover", source: "nasa", name: "Rover", author: "NASA", licence: "public domain", url: "https://x", triangles: 10, size: [1, 1, 1], pieces: [], smallPieces: 0, pictures: [] };
+  it("confirms a prepared model, and goes back to the search", async () => {
+    const id = await film();
+    await saveSubject(db.pool, id, { status: "ready", model });
+    expect(await changeSubject(db.pool, id, { do: "confirm" })).toEqual({ ok: true });
+    expect(await loadSubject(db.pool, id)).toEqual({ status: "chosen", model });
+    expect(await changeSubject(db.pool, id, { do: "clear" })).toEqual({ ok: true });
+    expect(await loadSubject(db.pool, id)).toBeNull();
+  });
+  it("cannot confirm before a model is prepared, nor change while one is", async () => {
+    const id = await film();
+    expect(await changeSubject(db.pool, id, { do: "confirm" })).toEqual({ ok: false, message: "Pick a model first." });
+    await ask(id);
+    for (const a of [{ do: "clear" as const }, { do: "code" as const, reason: "x" }]) expect(await changeSubject(db.pool, id, a)).toEqual({ ok: false, message: "A model is already being prepared." });
+  });
+  it("Build in code keeps the reason", async () => {
+    const id = await film();
+    expect(await changeSubject(db.pool, id, { do: "code", reason: "  no model looks right  " })).toEqual({ ok: true });
+    expect(await loadSubject(db.pool, id)).toEqual({ status: "code", reason: "no model looks right" });
+  });
+  it("nothing changes once the script is approved", async () => {
+    const id = await film();
+    await saveSubject(db.pool, id, { status: "code", reason: "" });
+    await addContent(db.pool, id, "script", { body: { text: "v1" }, sha256: sha256Hex("script-1") });
+    await approveGate(db.pool, { videoId: id, gate: "script", seenHash: (await liveGateHash(db.pool, id, "script"))!.hash, actor: OWNER });
+    expect(await changeSubject(db.pool, id, { do: "clear" })).toEqual({ ok: false, message: "The script is approved, so the subject is fixed." });
   });
 });

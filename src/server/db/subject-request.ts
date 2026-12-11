@@ -8,6 +8,7 @@ import { approvalState } from "./approvals";
 import { loadFilm } from "./films";
 import { inTx, type EnqueueOnly } from "./pipeline";
 
+const LOCKED = "The script is approved, so the subject is fixed.";
 export type SubjectRequest = { ok: true } | { ok: false; message: string };
 
 /**
@@ -24,7 +25,7 @@ export async function requestSubject(db: pg.Pool, queue: EnqueueOnly, videoId: s
     if (v.rows[0].status === "cancelled") return { ok: false, message: "This video was cancelled." };
     const film = await loadFilm(c, videoId);
     if (!film || !needsSubject(film)) return { ok: false, message: "This film does not use a subject model." };
-    if ((await approvalState(c, videoId, "script")).approved) return { ok: false, message: "The script is approved, so the subject is fixed." };
+    if ((await approvalState(c, videoId, "script")).approved) return { ok: false, message: LOCKED };
     const busy = await c.query("select 1 from stage_runs where video_id = $1 and name = 'subject' and status in ('queued', 'running', 'needs_decision')", [videoId]);
     if (busy.rowCount) return { ok: false, message: "A model is already being prepared." };
     const stageRunId = uuidv7();
@@ -41,4 +42,24 @@ export async function requestSubject(db: pg.Pool, queue: EnqueueOnly, videoId: s
   // After the commit. If Redis is down the row stays queued and the reconciler enqueues it.
   await queue.enqueue(out.stageRunId, 0, 0, out.hash).catch(() => undefined);
   return { ok: true };
+}
+
+/**
+ * The owner confirms the prepared model, chooses Build in code, or goes back to the search. Only before the script is approved,
+ * and never while a model is being prepared (its run would then save over the new choice).
+ */
+export async function changeSubject(db: pg.Pool, videoId: string, a: { do: "confirm" } | { do: "code"; reason: string } | { do: "clear" }): Promise<SubjectRequest> {
+  return inTx(db, async (c): Promise<SubjectRequest> => {
+    const v = await c.query<{ status: string }>("select status from videos where id = $1 for update", [videoId]);
+    if (!v.rows[0]) return { ok: false, message: "That video was not found." };
+    const film = await loadFilm(c, videoId);
+    if (!film || !needsSubject(film)) return { ok: false, message: "This film does not use a subject model." };
+    if ((await approvalState(c, videoId, "script")).approved) return { ok: false, message: LOCKED };
+    const cur = await loadSubject(c, videoId);
+    if (a.do === "clear" && cur?.status === "trying") return { ok: false, message: "A model is already being prepared." };
+    const next = nextSubject(cur, a);
+    if (typeof next === "string") return { ok: false, message: next };
+    await saveSubject(c, videoId, next);
+    return { ok: true };
+  });
 }
