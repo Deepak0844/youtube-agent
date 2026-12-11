@@ -176,6 +176,22 @@ describe("glbFacts pieces", () => {
   });
 });
 
+describe("slimming pieces", () => {
+  it("slimming keeps a model's pieces apart", async () => {
+    const t = tools();
+    await call("find_model", { what: "Advanced Crew Escape Suit" }, null, t);
+    await call("get_model", { id: SUIT }, null, t);
+    expect(runs[0]).toMatch(/--flatten false --join false/);
+  });
+  it("slimInBox works without the film tools", async () => {
+    const { slimInBox } = await import("@/server/box/model-tools");
+    const c = { id: SUIT, source: "nasa" as const, name: "Suit", licence: "public domain" as const, author: "NASA", url: "https://github.com/nasa", triangles: null, bytes: null, preview: null };
+    const s = await slimInBox({ box: fakeBox, videoId: ID, root, signal: new AbortController().signal, sources: sources() }, c, "nasa-advanced-crew-escape-suit");
+    expect(s.facts.triangles).toBe(1);
+    expect(runs).toHaveLength(1);
+  });
+});
+
 describe("review fixes", () => {
   it("glbFacts stops on a node that lists itself as a child", () => {
     expect(glbFacts(glb({ nodes: [{ name: "Loop", mesh: 0, children: [0, 0] }] })).triangles).toBe(1);
