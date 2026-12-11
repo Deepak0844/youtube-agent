@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir, rm } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import { ToolMessage, type McpContent, type McpTool } from "@/server/engine/mcp/protocol";
@@ -12,6 +12,20 @@ import { BOX_LIMITS, type Box } from "./plan";
 // box frozen, so a program still running in it cannot swap a folder for a link while the app reads or writes.
 
 const MODEL_TYPES = [".glb", ".gltf", ".bin"];
+
+/** True for a binary glTF ("glTF" first) or any JSON, whatever the file is named: no allowed asset type starts with "{", and glTF JSON can put its "asset" key far in. */
+async function looksLikeModel(file: string): Promise<boolean> {
+  const h = await open(file, "r");
+  try {
+    const buf = Buffer.alloc(4096);
+    const { bytesRead } = await h.read(buf, 0, buf.length, 0);
+    const head = buf.subarray(0, bytesRead);
+    if (head.subarray(0, 4).toString("latin1") === "glTF") return true;
+    return head.toString("utf8").trimStart().startsWith("{");
+  } finally {
+    await h.close();
+  }
+}
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*){0,2}$/;
 // One at a time per film, whoever asks: a command thaws the box, so no copy may run beside it.
 const turns = new Map<string, Promise<unknown>>();
@@ -109,6 +123,8 @@ export function boxTools(d: { box: Box; videoId: string; root: string; workDir: 
           const size = (await lstat(source).catch(() => null))?.size ?? 0;
           if (size <= MAX_ASSET_BYTES && (await sizeOfFolder(assets)) + size > MAX_ASSETS_BYTES) throw new ToolMessage(`${from} would take the film's assets past ${MAX_ASSETS_BYTES / 1024 / 1024} MB. Remove or shrink some first.`);
           await copy(source, dest, from);
+          // The page's loader reads a model by its contents, not its name: a renamed model must not slip past get_model's licence check.
+          if (await looksLikeModel(dest)) { await rm(dest, { force: true }); throw new ToolMessage("That file is a 3D model. 3D models come in only through get_model, which checks their licence and slims them."); }
           return say(`copied to film/assets/${to}`);
         });
       }),

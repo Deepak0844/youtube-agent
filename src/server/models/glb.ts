@@ -41,11 +41,14 @@ export function glbFacts(buf: Buffer): GlbFacts {
   const nodes = g.nodes ?? [], acc = g.accessors ?? [];
   let triangles = 0;
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], names: string[] = [];
+  // A node is visited once: a hostile file whose nodes list each other (or themselves) as children cannot loop.
+  const seen = new Set<number>();
   const visit = (i: number, parent: Num16, depth: number) => {
     const n = nodes[i];
-    if (!n || depth > 64) return;
+    if (!n || depth > 64 || seen.has(i) || seen.size >= 10_000) return;
+    seen.add(i);
     const m = mul(parent, trs(n));
-    if (n.name && depth <= 3 && names.length < 12 && !names.includes(n.name)) names.push(n.name.replace(/[\p{Cc}\p{Cf}]+/gu, " ").slice(0, 60));
+    if (typeof n.name === "string" && n.name && depth <= 3 && names.length < 12 && !names.includes(n.name)) names.push(n.name.replace(/[\p{Cc}\p{Cf}]+/gu, " ").slice(0, 60));
     for (const p of (n.mesh !== undefined ? g.meshes?.[n.mesh]?.primitives : undefined) ?? []) {
       const pos = p.attributes?.POSITION !== undefined ? acc[p.attributes.POSITION] : undefined;
       const count = (p.indices !== undefined ? acc[p.indices]?.count : pos?.count) ?? 0, mode = p.mode ?? 4;

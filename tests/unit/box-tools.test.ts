@@ -135,3 +135,12 @@ describe("box_get and 3D models", () => {
     expect(log).toEqual([]);
   });
 });
+
+describe("box_get and renamed 3D models", () => {
+  it("box_get refuses a model renamed to a picture", async () => {
+    await writeFile(path.join(box, "truck.png"), Buffer.concat([Buffer.from("glTF"), Buffer.alloc(16)]));
+    await writeFile(path.join(box, "truck.jpg"), ` {"buffers": [{"uri": "data:,${"A".repeat(8000)}"}], "asset": {"version": "2.0"}}`);
+    for (const from of ["truck.png", "truck.jpg"]) await expect(call("box_get", { from, to: from }), from).rejects.toThrow(/get_model/);
+    expect(await assets()).toEqual([]);
+  });
+});

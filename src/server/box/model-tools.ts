@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
+import { mkdtemp, mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ToolMessage, type McpContent, type McpTool } from "@/server/engine/mcp/protocol";
@@ -74,8 +74,8 @@ export function modelTools(d: { box: Box; videoId: string; root: string; workDir
       let total = 0;
       for (const f of files) total += await save(await getDownload(f.url, d.sources), await plain(inBox, `${work}/${f.name}`), MAX_MODEL_BYTES - total);
     });
-    const ratio = c.triangles && c.triangles > TARGET_TRIANGLES ? (TARGET_TRIANGLES / c.triangles).toFixed(3) : null;
-    const command = [
+    const ratioFor = (tris: number | null) => (tris && tris > TARGET_TRIANGLES ? Math.max(TARGET_TRIANGLES / tris, 0.001).toFixed(3) : null);
+    const commandFor = (ratio: string | null) => [
       `cd /box/${work}`,
       `IN=${quote(files[0]!.name)}`,
       // A Sketchfab glTF comes zipped: unpack it (Python refuses names that climb out) and slim the first model inside.
@@ -84,17 +84,22 @@ export function modelTools(d: { box: Box; videoId: string; root: string; workDir
       `slim() { gltf-transform optimize "$IN" out.glb --compress false --texture-compress false --texture-size 2048 ${ratio ? `--simplify-ratio ${ratio} --simplify-error 0.01` : "--simplify false"}; }`,
       "{ slim || { sleep 5; slim; }; }", // one more try for a passing fault (the tool itself is in the box image)
     ].join(" && ");
-    const r = await d.box.run(d.videoId, command, d.signal).catch(() => null);
-    if (!r || r.killed || r.timedOut || r.code !== 0) {
-      const why = !r ? "the box could not run" : r.killed ? "the box was removed" : r.timedOut ? "it took too long" : `exit code ${r.code}`;
-      throw new ToolMessage(`The model could not be slimmed in the box (${why}). Try another model, or build it in code.\n${(r?.output ?? "").slice(-1500)}`);
-    }
     const dir = await mkdtemp(path.join(tmpdir(), "model-"));
     try {
       const file = path.join(dir, "model.glb");
-      await frozen(async () => copy(await plain(inBox, `${work}/out.glb`), file, "the slimmed model"));
-      let facts: GlbFacts;
-      try { facts = glbFacts(await readFile(file)); } catch (e) { throw new ToolMessage(`The slimmed model is not a usable GLB: ${short(e)}`); }
+      const slimOnce = async (ratio: string | null): Promise<GlbFacts> => {
+        const r = await d.box.run(d.videoId, commandFor(ratio), d.signal).catch(() => null);
+        if (!r || r.killed || r.timedOut || r.code !== 0) {
+          const why = !r ? "the box could not run" : r.killed ? "the box was removed" : r.timedOut ? "it took too long" : `exit code ${r.code}`;
+          throw new ToolMessage(`The model could not be slimmed in the box (${why}). Try another model, or build it in code.\n${(r?.output ?? "").slice(-1500)}`);
+        }
+        await frozen(async () => copy(await plain(inBox, `${work}/out.glb`), file, "the slimmed model"));
+        try { return glbFacts(await readFile(file)); } catch (e) { throw new ToolMessage(`The slimmed model is not a usable GLB: ${short(e)}`); }
+      };
+      const first = ratioFor(c.triangles);
+      let facts = await slimOnce(first);
+      // The source's triangle count can be missing (NASA) or wrong: slim once more, from the real count.
+      if (facts.triangles > TARGET_TRIANGLES * 1.5) facts = await slimOnce(ratioFor(facts.triangles / Number(first ?? 1)));
       if (facts.outside.length) throw new ToolMessage(`The slimmed model still needs outside files (${facts.outside.slice(0, 3).join(", ")}), so it cannot be used. Try another model.`);
       if (facts.decoders.length) throw new ToolMessage(`The slimmed model needs a decoder (${facts.decoders.join(", ")}), so it cannot be used. Try another model.`);
       return { file, facts, dir };
@@ -116,7 +121,9 @@ export function modelTools(d: { box: Box; videoId: string; root: string; workDir
         const { found, notes } = await searchModels(what, d.sources).catch((e: unknown) => ({ found: [] as ModelCandidate[], notes: [`The search failed: ${short(e)}`] }));
         const all = [...kept, ...found.filter((f) => !kept.some((k) => k.id === `kept:${f.id}`))].slice(0, 8);
         for (const c of all) offered.set(c.id, c);
-        const lines = all.map((c) => `${c.id} | ${c.name} | ${c.source} | ${c.licence} by ${c.author} | ${c.triangles ?? "?"} triangles`);
+        // Names and authors come from the sources' own pages: strip control characters and cut them short before the AI reads them.
+        const clean = (v: unknown, n: number) => String(v ?? "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/ +/g, " ").trim().slice(0, n);
+        const lines = all.map((c) => `${c.id} | ${clean(c.name, 100)} | ${c.source} | ${c.licence} by ${clean(c.author, 80)} | ${c.triangles ?? "?"} triangles`);
         const out: McpContent[] = say([all.length ? lines.join("\n") : "No usable model found. Build it in code with parts.js.", ...notes].join("\n"));
         for (const c of all) { const p = await preview(c.preview, d.sources); if (p) out.push({ type: "text", text: `preview of ${c.id}:` }, p); }
         return out;
@@ -146,11 +153,14 @@ export function modelTools(d: { box: Box; videoId: string; root: string; workDir
             await rm(s.dir, { recursive: true, force: true });
           }
         }
-        const facts = glbFacts(await readFile(kept.file));
+        let facts: GlbFacts;
+        try { facts = glbFacts(await readFile(kept.file)); } catch (e) { throw new ToolMessage(`The kept model is not a usable GLB: ${short(e)}`); }
         // Into the film by temp file and rename: a stop part way leaves no half model behind.
         const bytes = (await stat(kept.file)).size;
         if ((await sizeOfFolder(path.join(film, "assets"))) + bytes > MAX_ASSETS_BYTES) throw new ToolMessage(`This model would take the film's assets past ${MAX_ASSETS_BYTES / 1024 / 1024} MB. Remove some first.`);
         const dest = await plain(film, rel);
+        // A worker stopped mid-copy leaves a .tmp file, which would stop the whole film from syncing: clear old ones.
+        for (const f of await readdir(path.dirname(dest)).catch(() => [] as string[])) if (f.endsWith(".tmp")) await rm(path.join(path.dirname(dest), f), { force: true });
         const tmp = `${dest}.${process.pid}.tmp`;
         await copy(kept.file, tmp, "the kept model");
         await rename(tmp, dest);

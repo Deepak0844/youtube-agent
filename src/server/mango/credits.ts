@@ -56,7 +56,10 @@ export async function modelsUsed(filmDir: string): Promise<ModelUsed[]> {
 }
 
 export async function rememberModel(filmDir: string, m: ModelUsed): Promise<void> {
-  const all = [...(await modelsUsed(filmDir)).filter((x) => x.id !== m.id), m];
+  // Cut long fields so one odd name cannot make the whole list fail its check (and lose every credit).
+  const cut = (v: string) => v.slice(0, 500);
+  const one = { ...m, id: cut(m.id), file: cut(m.file), name: cut(m.name), author: cut(m.author), url: cut(m.url) };
+  const all = [...(await modelsUsed(filmDir)).filter((x) => x.id !== one.id), one];
   await writeFile(usedFile(filmDir), JSON.stringify(all, null, 1));
 }
 
