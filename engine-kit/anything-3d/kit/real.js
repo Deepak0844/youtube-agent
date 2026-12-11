@@ -3,6 +3,7 @@
 // Import it as ./app/real.js. The app writes this file fresh before every job; never edit it in film/.
 import * as THREE from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -181,5 +182,70 @@ export function filmLight(renderer, scene, camera) {
       if (bokeh.enabled) bokeh.uniforms.focus.value = focus;
       composer.render();
     },
+  };
+}
+
+/** Triangles of the meshes under an object. */
+function trianglesOf(o) {
+  let n = 0;
+  o.traverse((m) => { if (m.isMesh && m.geometry) n += Math.floor((m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3); });
+  return n;
+}
+/** Shown in the frame: it and every parent visible, and in the scene. */
+function shown(o) {
+  for (let x = o; x; x = x.parent) { if (!x.visible) return false; if (x.isScene) return true; }
+  return false;
+}
+
+/**
+ * The subject the owner picked (film/subject.json names its file and numbered pieces). Builds nothing: it loads the real model,
+ * adds it to the scene and returns { root, piece(n), hide(n), show(n) }. Move a piece by its number; hide(n) one glued part to
+ * replace it with a moving copy. The app reads window.APP_SUBJECT to check the film really shows the model.
+ */
+export async function loadSubject({ scene, camera, file = "./subject.json" } = {}) {
+  if (!scene || !camera) throw new Error("loadSubject needs { scene, camera }");
+  const info = await (await fetch(file)).json();
+  const gltf = await new GLTFLoader().loadAsync("./" + info.file);
+  const root = gltf.scene;
+  const byNode = new Map();
+  root.traverse((o) => {
+    const a = gltf.parser.associations.get(o);
+    if (a && a.nodes !== undefined && !byNode.has(a.nodes)) byNode.set(a.nodes, o);
+    if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+  });
+  scene.add(root);
+  const pieces = (info.pieces || []).map((p) => ({ n: p.n, obj: byNode.get(p.node) || null, triangles: p.triangles || (byNode.get(p.node) ? trianglesOf(byNode.get(p.node)) : 0) }));
+  const find = (n) => pieces.find((p) => p.n === n)?.obj || null;
+  const box = new THREE.Box3(), corner = new THREE.Vector3();
+  window.APP_SUBJECT = {
+    file: info.file,
+    loaded: true,
+    report() {
+      const hidden = pieces.filter((p) => !p.obj || !shown(p.obj)).map((p) => p.n);
+      const total = pieces.reduce((s, p) => s + p.triangles, 0) || 1;
+      const visibleShare = pieces.filter((p) => !hidden.includes(p.n)).reduce((s, p) => s + p.triangles, 0) / total;
+      let onScreen = 0;
+      if (shown(root)) {
+        camera.updateMatrixWorld();
+        box.setFromObject(root);
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, behind = 0;
+        for (let i = 0; i < 8; i++) {
+          corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera);
+          if (corner.z > 1) { behind++; continue; }
+          x0 = Math.min(x0, corner.x); x1 = Math.max(x1, corner.x); y0 = Math.min(y0, corner.y); y1 = Math.max(y1, corner.y);
+        }
+        if (behind < 8) {
+          const w = Math.max(0, Math.min(1, x1) - Math.max(-1, x0)), h = Math.max(0, Math.min(1, y1) - Math.max(-1, y0));
+          onScreen = (w * h) / 4;
+        }
+      }
+      return { hidden, visibleShare: Math.round(visibleShare * 1000) / 1000, onScreen: Math.round(onScreen * 1000) / 1000 };
+    },
+  };
+  return {
+    root,
+    piece: find,
+    hide(n) { const o = find(n); if (o) o.visible = false; },
+    show(n) { const o = find(n); if (o) o.visible = true; },
   };
 }
