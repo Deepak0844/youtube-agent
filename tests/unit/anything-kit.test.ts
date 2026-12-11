@@ -191,3 +191,63 @@ describe("kit 2: action tools", () => {
     expect(g).toContain("./app/action.js");
   });
 });
+
+describe("anything-3d kit 2: the subject model", () => {
+  const realJs = () => readFileSync(path.resolve("engine-kit/anything-3d/kit/real.js"), "utf8");
+  const pieces = () => readFileSync(path.resolve("engine-kit/anything-3d/pieces/index.html"), "utf8");
+  it("real.js loads the picked subject and reports its use to the app", () => {
+    const s = realJs();
+    expect(s).toContain("export async function loadSubject");
+    expect(s).toContain("window.APP_SUBJECT");
+    expect(s).toContain("pieceObjects");
+    for (const k of ["hidden", "visibleShare", "onScreen"]) expect(s, k).toContain(k);
+  });
+  it("the pieces page draws front, side and back with numbered colours", () => {
+    const s = pieces();
+    expect(s).toContain("./subject.glb");
+    expect(s).toContain("./pieces.json");
+    expect(s).toContain("window.READY = true");
+    expect(s).toContain("pieceObjects");
+    expect(s).not.toContain("Math.random");
+  });
+});
+
+describe("the stills tool reports the subject model", () => {
+  it("writes subject-report.json from window.APP_SUBJECT", () => {
+    const still = readFileSync(path.resolve("engine-kit/mango/core/render/still.mjs"), "utf8");
+    expect(still).toContain("APP_SUBJECT");
+    expect(still).toContain("subject-report.json");
+  });
+});
+
+describe("the guide's subject model section", () => {
+  it("explains loadSubject and the numbered pieces", () => {
+    const g = readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+    expect(g).toContain("## The subject model");
+    expect(g).toContain("loadSubject");
+    expect(g).toContain("subject.hide(n)");
+  });
+});
+
+describe("finding a subject model's pieces", () => {
+  it("asks the loader for each node, so pieces that share one mesh are all found (proof film 6b2d8fe3: four tyres were lost)", () => {
+    const real = readFileSync(path.join(KIT, "real.js"), "utf8");
+    const pieces = readFileSync(path.resolve("engine-kit/anything-3d/pieces/index.html"), "utf8");
+    expect(real).toContain('getDependency("node"');
+    expect(real).toContain("export async function pieceObjects");
+    expect(pieces).toContain("pieceObjects");
+    for (const text of [real, pieces]) expect(text).not.toContain("associations.get(o)");
+  });
+  it("the model report is read-only and set once, so the film's own page code cannot swap in a fake one", () => {
+    const real = readFileSync(path.join(KIT, "real.js"), "utf8");
+    expect(real).toContain('Object.defineProperty(window, "APP_SUBJECT"');
+    expect(real).toContain("configurable: false");
+    expect(real).toContain("Object.freeze(");
+    expect(real).not.toContain("window.APP_SUBJECT = {");
+    expect(real).not.toContain("The app reads window.APP_SUBJECT");
+  });
+  it("a piece the page cannot find is not counted as hidden", () => {
+    const real = readFileSync(path.join(KIT, "real.js"), "utf8");
+    expect(real).toContain("pieces.filter((p) => p.obj && !shown(p.obj))");
+  });
+});

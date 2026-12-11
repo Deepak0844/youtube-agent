@@ -3,6 +3,7 @@
 // Import it as ./app/real.js. The app writes this file fresh before every job; never edit it in film/.
 import * as THREE from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -181,5 +182,82 @@ export function filmLight(renderer, scene, camera) {
       if (bokeh.enabled) bokeh.uniforms.focus.value = focus;
       composer.render();
     },
+  };
+}
+
+/** Triangles of the meshes under an object. */
+function trianglesOf(o) {
+  let n = 0;
+  o.traverse((m) => { if (m.isMesh && m.geometry) n += Math.floor((m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3); });
+  return n;
+}
+/** Shown in the frame: it and every parent visible, and in the scene. */
+function shown(o) {
+  for (let x = o; x; x = x.parent) { if (!x.visible) return false; if (x.isScene) return true; }
+  return false;
+}
+
+/**
+ * The subject the owner picked (film/subject.json names its file and numbered pieces). Builds nothing: it loads the real model,
+ * adds it to the scene and returns { root, piece(n), hide(n), show(n) }. Move a piece by its number; hide(n) one glued part to
+ * replace it with a moving copy. Call it once.
+ */
+/** The scene object of each glTF node, asked of the loader by its number. The loader's associations table keeps one node per
+ *  shared mesh, so pieces that share a mesh (four identical tyres) would be lost through it. A node not in this scene is left out. */
+export async function pieceObjects(gltf, nodes) {
+  const inside = (o) => { for (let x = o; x; x = x.parent) if (x === gltf.scene) return true; return false; };
+  const out = new Map();
+  for (const i of nodes) {
+    const o = await gltf.parser.getDependency("node", i).catch(() => null);
+    if (o && inside(o)) out.set(i, o);
+  }
+  return out;
+}
+
+export async function loadSubject({ scene, camera, file = "./subject.json" } = {}) {
+  if (!scene || !camera) throw new Error("loadSubject needs { scene, camera }");
+  const info = await (await fetch(file)).json();
+  const gltf = await new GLTFLoader().loadAsync("./" + info.file);
+  const root = gltf.scene;
+  root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const byNode = await pieceObjects(gltf, (info.pieces || []).map((p) => p.node));
+  scene.add(root);
+  const pieces = (info.pieces || []).map((p) => ({ n: p.n, obj: byNode.get(p.node) || null, triangles: p.triangles || (byNode.get(p.node) ? trianglesOf(byNode.get(p.node)) : 0) }));
+  const find = (n) => pieces.find((p) => p.n === n)?.obj || null;
+  const box = new THREE.Box3(), corner = new THREE.Vector3();
+  if (Object.getOwnPropertyDescriptor(window, "APP_SUBJECT")) throw new Error("loadSubject runs once, and nothing else may set window.APP_SUBJECT.");
+  const report = {
+    file: info.file,
+    loaded: true,
+    report() {
+      // A piece the page could not find is left out: it is not the page's doing.
+      const found = pieces.filter((p) => p.obj);
+      const hidden = pieces.filter((p) => p.obj && !shown(p.obj)).map((p) => p.n);
+      const total = found.reduce((s, p) => s + p.triangles, 0) || 1;
+      const visibleShare = found.filter((p) => !hidden.includes(p.n)).reduce((s, p) => s + p.triangles, 0) / total;
+      let onScreen = 0;
+      if (shown(root)) {
+        camera.updateMatrixWorld();
+        box.setFromObject(root);
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, behind = 0;
+        for (let i = 0; i < 8; i++) {
+          corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera);
+          if (corner.z > 1) { behind++; continue; }
+          x0 = Math.min(x0, corner.x); x1 = Math.max(x1, corner.x); y0 = Math.min(y0, corner.y); y1 = Math.max(y1, corner.y);
+        }
+        if (behind < 8) {
+          const w = Math.max(0, Math.min(1, x1) - Math.max(-1, x0)), h = Math.max(0, Math.min(1, y1) - Math.max(-1, y0));
+          onScreen = (w * h) / 4;
+        }
+      }
+      return { hidden, visibleShare: Math.round(visibleShare * 1000) / 1000, onScreen: Math.round(onScreen * 1000) / 1000 };
+    },
+  };
+  Object.defineProperty(window, "APP_SUBJECT", { value: Object.freeze(report), writable: false, configurable: false, enumerable: false });
+  return {
+    root,
+    piece: find,
+    hide(n) { const o = find(n); if (o) o.visible = false; },
+    show(n) { const o = find(n); if (o) o.visible = true; },
   };
 }

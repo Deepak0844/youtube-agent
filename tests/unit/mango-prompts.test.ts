@@ -315,3 +315,21 @@ describe("anything-3d kit 2: models", () => {
   });
 });
 
+
+describe("the picked subject in the drawing prompt", () => {
+  const model = { id: "sketchfab:8d1d", source: "sketchfab" as const, name: "Concrete Mixer Truck", author: "doty", licence: "CC-BY" as const, url: "https://x", triangles: 44310, size: [9, 3.5, 2.5] as [number, number, number], pieces: [], smallPieces: 0, pictures: [] };
+  it("kit 2 with a chosen model says to load it and how to move a glued part", () => {
+    const p = PROMPTS.here("anything-3d", 2, { status: "chosen", model });
+    expect(p).toContain("film/assets/models/sketchfab-8d1d.glb");
+    expect(p).toContain("loadSubject");
+    expect(p).toContain("hide(n)");
+    expect(p).toContain("Never build the subject in code");
+  });
+  it("kit 2 with the owner's code choice says so", () => {
+    expect(PROMPTS.here("anything-3d", 2, { status: "code", reason: "no good model" })).toContain("The owner chose to build the subject in code: no good model.");
+  });
+  it("kit 1 and no pick are unchanged", () => {
+    expect(PROMPTS.here("anything-3d", 1, { status: "chosen", model })).toBe(PROMPTS.here("anything-3d", 1));
+    expect(PROMPTS.here("anything-3d", 2, null)).toBe(PROMPTS.here("anything-3d", 2));
+  });
+});

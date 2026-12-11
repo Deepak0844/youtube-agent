@@ -7,12 +7,12 @@ import { selectBox } from "@/server/box/client";
 import type { Box } from "@/server/box/plan";
 import { modelTools } from "@/server/box/model-tools";
 import { boxTools } from "@/server/box/tools";
-import { secretName } from "@/server/core/provider-keys";
-import { getSecret, hasSecret } from "@/server/db/vault";
 import { modelCache } from "@/server/models/cache";
 import type { SourceDeps } from "@/server/models/sources";
-import { safeFetch } from "@/server/net/safe-fetch";
-import { hostedApiFetch } from "@/server/wiring/image-wire";
+import { vaultModelSources } from "@/server/models/vault-sources";
+import { loadSubject } from "@/server/models/subject";
+import { subjectProblem } from "@/server/models/subject-check";
+import { placeSubject } from "./subject-place";
 import { anythingRenderer, kitVersionOf } from "./anything-renderer";
 import { checkAssets, rememberHosts } from "./credits";
 import { ANYTHING_SYNC } from "./sync";
@@ -54,7 +54,7 @@ import { createMeter, overLimit } from "./budget";
 import { kitBypass, lineTimes, lookTimes } from "./review";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
-import { helperFromEnv, mangoRenderer, stillTime } from "./renderer";
+import { helperFromEnv, mangoRenderer, stillTime, SUBJECT_REPORT } from "./renderer";
 import { seedsFor } from "./seeds";
 import type { FilmDeps, FilmState } from "./steps";
 import { syncFilm } from "./sync";
@@ -198,11 +198,10 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     await box.stop(videoId);
   }
   const kitVersion = open ? kitVersionOf(film.state, film.sourceVideoId ? ((await loadFilm(db, film.sourceVideoId))?.state ?? null) : null) : 1;
+  // Kit 2 main films only: the owner's subject pick (a language version uses its main film's drawing).
+  const subject = open && kitVersion === 2 && !film.sourceVideoId ? await loadSubject(db, videoId) : null;
   // Kit 2 films get real models through the app. The key is read per download and never leaves this process.
-  const modelSources: SourceDeps = a.modelSources ?? {
-    fetch: hostedApiFetch(safeFetch),
-    getKey: async () => ((await hasSecret(db, secretName("sketchfab"))) ? getSecret(db, loadKeyring(), secretName("sketchfab")) : null),
-  };
+  const modelSources: SourceDeps = a.modelSources ?? vaultModelSources(db);
   const drawer = a.renderer ?? (animi ? animiRenderer({ root, runner: pieces().runner, ffmpeg, finish: (c, v, o) => mangoRenderer(pieces()).finish(c, v, o) }) : blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : open ? anythingRenderer({ ...pieces(), kitVersion }) : mangoRenderer(pieces()));
   if (three) {
     const both = drawer as unknown as ThreeDExtras;
@@ -261,6 +260,24 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
 
   return {
     ...(open && { kit: kitVersion }),
+    ...(subject && { subject }),
+    ...(subject?.status === "chosen" && {
+      /** The app's own check that the drawing used the picked model: stills across the voice, and what the page said of each. */
+      async subjectCheck() {
+        await restoreWork();
+        await syncFilm(workDir, filmDir, sync);
+        const total = Object.values(state.voice?.durations ?? {}).reduce((x, y) => x + y, 0);
+        const n = Math.min(24, Math.max(6, Math.ceil(total / 5)));
+        const times = Array.from({ length: n }, (_, i) => stillTime((total * (i + 0.5)) / n));
+        // Always in the processor container: the helper on this computer runs its own copy of the stills tool, which may be
+        // older than the app's and write no report (proof film 6b2d8fe3 failed this way).
+        await (a.renderer ?? anythingRenderer({ ...pieces(), helper: null, kitVersion })).run(ctx, { videoId, size: brief.size, job: { kind: "stills", times } });
+        const file = path.join(filmDir, "stills", SUBJECT_REPORT);
+        const report = await readFile(file, "utf8").then((t) => JSON.parse(t) as unknown, () => null);
+        await rm(file, { force: true });
+        return subjectProblem(report);
+      },
+    }),
     filmDir,
     workDir,
     outDir,
@@ -440,7 +457,11 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           // The bar follows the tools the AI really uses, not only what it chooses to report.
           return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };
-        const seeds = r.seed === "review" ? { refDirs: [{ from: reviewDir, to: "review" }] } : animi ? await animiSeeds(r.seed, scratch, style as AnimiStyleId) : await seedsFor(r.seed, scratch, style as FilmStyle, filmDir, kitVersion);
+        const seeded = r.seed === "review" ? { refDirs: [{ from: reviewDir, to: "review" }] } : animi ? await animiSeeds(r.seed, scratch, style as AnimiStyleId) : await seedsFor(r.seed, scratch, style as FilmStyle, filmDir, kitVersion);
+        // The owner's picked subject goes into every drawing run's film by the app's hand, with its pieces pictures as ref/subject/.
+        const picked = subject?.status === "chosen" && r.seed === "film" && r.step !== "treatment" ? subject.model : null;
+        if (picked) await placeSubject({ root, videoId, workDir, filmDir, refDir: path.join(scratch, "subject"), model: picked });
+        const seeds = picked ? { ...seeded, refDirs: [...(seeded.refDirs ?? []), { from: path.join(scratch, "subject"), to: "subject" }] } : seeded;
         const engine: EngineDeps = { db, config: ctx.config.engine, seeds, tools: judging ? () => [] : tools, ...(a.childRegistry && { registry: a.childRegistry }), ...(openCode && { openCode }), ...a.engine, root: judging ? path.join(engineRoot, "review") : engineRoot };
         const res = await runEngine(engine, {
           videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: choice.runner === "opencode" && r.search ? `${r.prompt}\n\nSearch the web with the web_search tool and read pages with web_fetch.` : r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), runner: choice.runner, model: choice.model, inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: choice.runner === "claude_code" && r.search,

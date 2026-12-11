@@ -1,4 +1,6 @@
 import type pg from "pg";
+import { loadFilm } from "./films";
+import { loadSubject, needsSubject, subjectDone } from "@/server/models/subject";
 import { captionsNeedTick, actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
 import { STALE_MESSAGE, versionsKey, type BreakerStage, type DecisionInput, type GateInput, type OutlineEditInput } from "@/server/core/queue-input";
 import { validateOutline } from "@/server/core/long-form";
@@ -133,6 +135,12 @@ export async function decideGate(db: pg.Pool, q: Queues, actor: GateActor, i: Ga
     if (!r.ok) return refuse(say(r.reason));
     await advance(db, q.stage, i.videoId);
     return { ok: true, message: r.queued ? "Approved. The upload is queued." : "Approved. The upload could not be queued just now; use Send again below." };
+  }
+
+  // An Anything in 3D kit-2 film draws with the subject model the owner picked: its plan is not approved before a pick.
+  if (i.gate === "script") {
+    const film = await loadFilm(db, i.videoId);
+    if (film && needsSubject(film) && !subjectDone(await loadSubject(db, i.videoId))) return refuse("Pick the subject model first (or choose Build in code).");
   }
 
   let seenHash = i.seenHash;

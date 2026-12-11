@@ -4,6 +4,8 @@ import { isAnimiStyle } from "@/server/animi/jobs";
 import { filmStyle, is720, type FilmSize, type FilmStyle, type SlowerPct, type StoryTheme, type GenreId, GENRES, is3d, isOpen3d, isBlender, isCartoonWorld } from "@/server/core/film-form";
 import type { AnimiStyleId } from "@/server/animi/jobs";
 import { SHORT_MAX_S } from "./ladder";
+import type { Subject } from "@/server/models/subject";
+import { subjectFile } from "./subject-place";
 import { ladderBlock, WORD_CAPTIONS } from "./ladder-packs";
 import { storyRules } from "./story";
 import { taleRules } from "./tale";
@@ -246,8 +248,15 @@ const CONDITIONS = " If something is true only for some places, materials or con
 
 const NOT_A_STORY = "Do not turn it into a problem story, a list of myths or tips for the viewer unless the topic or the owner's notes ask for that. A myth or a tip may take one line where the explanation needs it.";
 
+/** The owner's subject pick (kit 2 only): the app has already put the model in the film. */
+const subjectLine = (s?: Subject | null): string => {
+  if (s?.status === "code") return `\n\nThe owner chose to build the subject in code: ${s.reason || "no reason given"}.`;
+  if (s?.status !== "chosen") return "";
+  return `\n\nThe owner picked the subject: ${subjectFile(s.model)}. Load it with loadSubject from ./app/real.js and build the film around it. Its numbered pieces are in film/subject.json and ref/subject/front.jpg, side.jpg, back.jpg. Move a piece by its number. If the part that must move is not its own piece, hide only that piece with hide(n) and build a matching moving copy in code. Never build the subject in code or lay a code-made one over it.`;
+};
+
 export const PROMPTS = {
-  here: (style?: FilmStyle, kit?: 1 | 2) => (is3d(style) ? hereOf(style, kit) : drawingRules(hereOf(style, kit))),
+  here: (style?: FilmStyle, kit?: 1 | 2, subject?: Subject | null) => (is3d(style) ? hereOf(style, kit) : drawingRules(hereOf(style, kit))) + (isOpen3d(style) && kit === 2 ? subjectLine(subject) : ""),
   treatment: (style?: FilmStyle, shape?: Pick<FilmBrief, "shape" | "niche" | "theme" | "genre"> & Partial<Pick<FilmBrief, "seconds">>) => {
     const ladder = shape?.shape === "ladder";
     const short = !!shape?.seconds && shape.seconds[1] <= SHORT_MAX_S;

@@ -9,7 +9,7 @@ export type VideoFormat = "short" | "long";
 export type VideoKind = "mango";
 export type ContentKindName = "outline" | "script" | "beats" | "evidence" | "cost_plan" | "video" | "metadata" | "titles" | "narration" | "captions" | "scenes" | "tsx" | "thumbnail" | "clips" | "chapter_scene" | "look_frames";
 
-export const STAGE_NAMES = ["draft", "look", "render", "qa", "thumbnail", "seo", "reply_drafts"] as const; // thumbnail (long videos), seo (titles, description, tags) and reply_drafts (comment replies): on demand, off the hash chain
+export const STAGE_NAMES = ["draft", "look", "render", "qa", "thumbnail", "seo", "reply_drafts", "subject"] as const; // thumbnail (long videos), seo (titles, description, tags), reply_drafts (comment replies) and subject (the picked 3D model): on demand, off the hash chain
 export type StageName = (typeof STAGE_NAMES)[number];
 
 export interface PlanStep {
@@ -57,6 +57,7 @@ export const STAGE_CONTENT_INPUTS: Readonly<Record<StageName, readonly ContentKi
   thumbnail: [],
   seo: ["script"],
   reply_drafts: [],
+  subject: [],
 };
 
 /** The route for one video. */

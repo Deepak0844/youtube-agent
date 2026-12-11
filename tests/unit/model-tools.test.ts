@@ -70,7 +70,7 @@ const SUIT = "nasa:advanced-crew-escape-suit";
 
 describe("glbFacts", () => {
   it("reads triangles, size, parts and outside files from the JSON part only", () => {
-    expect(glbFacts(glb())).toEqual({ outside: [], decoders: [], triangles: 1, size: [2, 1, 0], parts: ["Body"] });
+    expect(glbFacts(glb())).toEqual({ outside: [], decoders: [], triangles: 1, size: [2, 1, 0], parts: ["Body"], pieces: [{ n: 1, node: 0, triangles: 1, size: [2, 1, 0], center: [1, 0.5, 0] }], smallPieces: 0 });
     const f = glbFacts(glb({ images: [{ uri: "tex.png" }, { uri: "data:image/png;base64,AA" }], extensionsRequired: ["KHR_draco_mesh_compression"] }));
     expect(f.outside).toEqual(["tex.png"]);
     expect(f.decoders).toEqual(["KHR_draco_mesh_compression"]);
@@ -155,6 +155,51 @@ describe("get_model", () => {
     expect(runs.join("")).not.toContain("SECRETKEY");
     expect(logs.join("")).not.toContain("SECRETKEY");
     expect(await readFile(path.join(path.dirname(filmDir), "models-used.json"), "utf8")).not.toContain("SECRETKEY");
+  });
+});
+
+describe("glbFacts pieces", () => {
+  it("glbFacts lists mesh pieces biggest first with node indexes", () => {
+    const f = glbFacts(glb({ nodes: [{ name: "Cab", mesh: 0 }, { name: "Drum", mesh: 1 }], scenes: [{ nodes: [0, 1] }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }, { primitives: [{ attributes: { POSITION: 1 } }] }],
+      accessors: [{ count: 3, min: [0, 0, 0], max: [2, 1, 0] }, { count: 30, min: [0, 0, 0], max: [1, 1, 1] }] }));
+    expect(f.pieces.map((p) => [p.n, p.node, p.triangles])).toEqual([[1, 1, 10], [2, 0, 1]]);
+    expect(f.pieces[0]!.size).toEqual([1, 1, 1]);
+    expect(f.pieces[0]!.center).toEqual([0.5, 0.5, 0.5]);
+    expect(f.smallPieces).toBe(0);
+  });
+  it("glbFacts numbers at most 30 pieces", () => {
+    const n = 35;
+    const f = glbFacts(glb({ nodes: Array.from({ length: n }, () => ({ mesh: 0 })), scenes: [{ nodes: Array.from({ length: n }, (_, i) => i) }] }));
+    expect(f.pieces).toHaveLength(30);
+    expect(f.smallPieces).toBe(5);
+  });
+});
+
+describe("slimming pieces", () => {
+  it("slimming keeps a model's pieces apart", async () => {
+    const t = tools();
+    await call("find_model", { what: "Advanced Crew Escape Suit" }, null, t);
+    await call("get_model", { id: SUIT }, null, t);
+    expect(runs[0]).toMatch(/--flatten false --join false/);
+  });
+  it("a cancel stops the model download: the run's signal reaches every download fetch", async () => {
+    const { slimInBox } = await import("@/server/box/model-tools");
+    const c = { id: SUIT, source: "nasa" as const, name: "Suit", licence: "public domain" as const, author: "NASA", url: "https://github.com/nasa", triangles: null, bytes: null, preview: null };
+    const stop = new AbortController();
+    const base = sources();
+    const seen: Array<AbortSignal | null | undefined> = [];
+    const watched: SourceDeps = { ...base, fetch: async (url, init, o) => { if (url.startsWith("https://raw.githubusercontent.com/")) seen.push(init.signal); return base.fetch(url, init, o); } };
+    await slimInBox({ box: fakeBox, videoId: ID, root, signal: stop.signal, sources: watched }, c, "nasa-advanced-crew-escape-suit");
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((s) => s === stop.signal)).toBe(true);
+  });
+  it("slimInBox works without the film tools", async () => {
+    const { slimInBox } = await import("@/server/box/model-tools");
+    const c = { id: SUIT, source: "nasa" as const, name: "Suit", licence: "public domain" as const, author: "NASA", url: "https://github.com/nasa", triangles: null, bytes: null, preview: null };
+    const s = await slimInBox({ box: fakeBox, videoId: ID, root, signal: new AbortController().signal, sources: sources() }, c, "nasa-advanced-crew-escape-suit");
+    expect(s.facts.triangles).toBe(1);
+    expect(runs).toHaveLength(1);
   });
 });
 
