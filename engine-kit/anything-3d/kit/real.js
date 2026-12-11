@@ -200,7 +200,7 @@ function shown(o) {
 /**
  * The subject the owner picked (film/subject.json names its file and numbered pieces). Builds nothing: it loads the real model,
  * adds it to the scene and returns { root, piece(n), hide(n), show(n) }. Move a piece by its number; hide(n) one glued part to
- * replace it with a moving copy. The app reads window.APP_SUBJECT to check the film really shows the model.
+ * replace it with a moving copy. Call it once.
  */
 /** The scene object of each glTF node, asked of the loader by its number. The loader's associations table keeps one node per
  *  shared mesh, so pieces that share a mesh (four identical tyres) would be lost through it. A node not in this scene is left out. */
@@ -225,7 +225,8 @@ export async function loadSubject({ scene, camera, file = "./subject.json" } = {
   const pieces = (info.pieces || []).map((p) => ({ n: p.n, obj: byNode.get(p.node) || null, triangles: p.triangles || (byNode.get(p.node) ? trianglesOf(byNode.get(p.node)) : 0) }));
   const find = (n) => pieces.find((p) => p.n === n)?.obj || null;
   const box = new THREE.Box3(), corner = new THREE.Vector3();
-  window.APP_SUBJECT = {
+  if (Object.getOwnPropertyDescriptor(window, "APP_SUBJECT")) throw new Error("loadSubject runs once, and nothing else may set window.APP_SUBJECT.");
+  const report = {
     file: info.file,
     loaded: true,
     report() {
@@ -252,6 +253,7 @@ export async function loadSubject({ scene, camera, file = "./subject.json" } = {
       return { hidden, visibleShare: Math.round(visibleShare * 1000) / 1000, onScreen: Math.round(onScreen * 1000) / 1000 };
     },
   };
+  Object.defineProperty(window, "APP_SUBJECT", { value: Object.freeze(report), writable: false, configurable: false, enumerable: false });
   return {
     root,
     piece: find,

@@ -238,6 +238,14 @@ describe("finding a subject model's pieces", () => {
     expect(pieces).toContain("pieceObjects");
     for (const text of [real, pieces]) expect(text).not.toContain("associations.get(o)");
   });
+  it("the model report is read-only and set once, so the film's own page code cannot swap in a fake one", () => {
+    const real = readFileSync(path.join(KIT, "real.js"), "utf8");
+    expect(real).toContain('Object.defineProperty(window, "APP_SUBJECT"');
+    expect(real).toContain("configurable: false");
+    expect(real).toContain("Object.freeze(");
+    expect(real).not.toContain("window.APP_SUBJECT = {");
+    expect(real).not.toContain("The app reads window.APP_SUBJECT");
+  });
   it("a piece the page cannot find is not counted as hidden", () => {
     const real = readFileSync(path.join(KIT, "real.js"), "utf8");
     expect(real).toContain("pieces.filter((p) => p.obj && !shown(p.obj))");

@@ -1,7 +1,9 @@
 import { z } from "zod";
 
-// SECURITY CONTROL: the app, not the drawing AI, decides whether the film used the picked model. The page's loader
-// (kit real.js loadSubject) reports each still frame from the live scene graph; still.mjs writes it as subject-report.json.
+// The app, not the drawing AI, decides whether the film used the picked model. The page's loader (kit real.js loadSubject)
+// reports each still frame from the live scene graph, as a read-only window.APP_SUBJECT set once; still.mjs writes it as
+// subject-report.json. Limit: the page's own code runs in the same window, so a page written to fake the report before
+// loadSubject runs is not caught. This guards against a drawing that skips or hides the model, not against a hostile page.
 
 const reportSchema = z.array(z.object({
   t: z.number(),
