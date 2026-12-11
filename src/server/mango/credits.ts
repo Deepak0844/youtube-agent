@@ -44,13 +44,35 @@ async function filesUnder(dir: string, rel: string): Promise<string[]> {
   return out.sort();
 }
 
+const usedSchema = z.array(z.object({ id: field, file: field, name: field, author: field, licence: z.enum(["CC0", "CC-BY", "public domain"]), url: field })).max(50);
+export type ModelUsed = z.infer<typeof usedSchema>[number];
+const usedFile = (filmDir: string) => path.join(path.dirname(filmDir), "models-used.json");
+const LICENCE_TEXT: Record<ModelUsed["licence"], string> = { "CC0": "CC0", "CC-BY": "CC BY 4.0", "public domain": "public domain" };
+
+/** The models get_model put in this film: kept beside the film folder, where the AI cannot write. */
+export async function modelsUsed(filmDir: string): Promise<ModelUsed[]> {
+  const parsed = usedSchema.safeParse(await readSmall(usedFile(filmDir)));
+  return parsed.success ? parsed.data : [];
+}
+
+export async function rememberModel(filmDir: string, m: ModelUsed): Promise<void> {
+  const all = [...(await modelsUsed(filmDir)).filter((x) => x.id !== m.id), m];
+  await writeFile(usedFile(filmDir), JSON.stringify(all, null, 1));
+}
+
 export async function checkAssets(filmDir: string, hosts: readonly string[]): Promise<{ credits: string[]; warnings: string[] }> {
   const files = await filesUnder(filmDir, "assets");
+  const fetched = new Map((await modelsUsed(filmDir)).map((m) => [m.file, m]));
   const parsed = listSchema.safeParse(await readSmall(path.join(filmDir, "assets.json")));
   const listed = new Map((parsed.success ? parsed.data : []).map((e) => [e.file, e]));
   const credits: string[] = [];
   const warnings: string[] = [];
   for (const file of files) {
+    const m = fetched.get(file); // the app's own record wins over anything the AI wrote
+    if (m) {
+      credits.push(`Model: ${plain(m.name)} by ${plain(m.author)} (${LICENCE_TEXT[m.licence]}, modified), ${plain(m.url)}`);
+      continue;
+    }
     const e = listed.get(file);
     const name = plain(file);
     if (!e) {

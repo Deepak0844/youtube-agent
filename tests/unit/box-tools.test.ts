@@ -55,50 +55,50 @@ describe("run", () => {
 });
 
 describe("box_get", () => {
-  const get = (from: string, to = "car.glb") => call("box_get", { from, to });
+  const get = (from: string, to = "car.hdr") => call("box_get", { from, to });
 
   it("copies a file into film/assets while the box is paused", async () => {
-    await writeFile(path.join(box, "car.glb"), "model");
-    expect(await get("car.glb")).toMatch(/film\/assets\/car\.glb/);
-    expect(await readFile(path.join(workDir, "film", "assets", "car.glb"), "utf8")).toBe("model");
+    await writeFile(path.join(box, "car.hdr"), "model");
+    expect(await get("car.hdr")).toMatch(/film\/assets\/car\.hdr/);
+    expect(await readFile(path.join(workDir, "film", "assets", "car.hdr"), "utf8")).toBe("model");
     expect(log).toEqual(["pause"]);
   });
 
   it("refuses links, the file itself or a folder on the way, with the box paused", async () => {
-    await writeFile(path.join(root, "secret.glb"), "key");
-    await symlink(path.join(root, "secret.glb"), path.join(box, "a.glb"));
+    await writeFile(path.join(root, "secret.hdr"), "key");
+    await symlink(path.join(root, "secret.hdr"), path.join(box, "a.hdr"));
     await symlink(root, path.join(box, "dir"));
-    await expect(get("a.glb")).rejects.toThrow(/a\.glb/);
-    await expect(get("dir/secret.glb")).rejects.toThrow(/dir\/secret\.glb/);
+    await expect(get("a.hdr")).rejects.toThrow(/a\.hdr/);
+    await expect(get("dir/secret.hdr")).rejects.toThrow(/dir\/secret\.hdr/);
     expect(await assets()).toEqual([]);
     expect(log).toEqual(["pause", "pause"]);
   });
 
   it("refuses a path out of the box or out of assets, and a type not allowed", async () => {
-    await writeFile(path.join(box, "car.glb"), "model");
+    await writeFile(path.join(box, "car.hdr"), "model");
     await writeFile(path.join(box, "x.sh"), "x");
-    await expect(get("../../../secret.glb")).rejects.toThrow();
-    await expect(get("car.glb", "../car.glb")).rejects.toThrow();
-    await expect(get("car.glb", ".claude/settings.json")).rejects.toThrow();
+    await expect(get("../../../secret.hdr")).rejects.toThrow();
+    await expect(get("car.hdr", "../car.hdr")).rejects.toThrow();
+    await expect(get("car.hdr", ".claude/settings.json")).rejects.toThrow();
     await expect(get("x.sh", "x.sh")).rejects.toThrow(/x\.sh/);
     expect(await readdir(path.join(workDir, "film"))).toEqual([]);
   });
 
   it("refuses a file over 50 MB and more than 150 MB of assets, naming the file", async () => {
-    await sized(path.join(box, "big.glb"), 50 * MB + 1);
-    await expect(get("big.glb", "big.glb")).rejects.toThrow(/big\.glb.*50 MB/);
+    await sized(path.join(box, "big.hdr"), 50 * MB + 1);
+    await expect(get("big.hdr", "big.hdr")).rejects.toThrow(/big\.hdr.*50 MB/);
     await mkdir(path.join(workDir, "film", "assets"), { recursive: true });
-    for (const n of ["1.glb", "2.glb", "3.glb"]) await sized(path.join(workDir, "film", "assets", n), 49 * MB);
-    await sized(path.join(box, "last.glb"), 4 * MB);
-    await expect(get("last.glb", "last.glb")).rejects.toThrow(/150 MB/);
+    for (const n of ["1.hdr", "2.hdr", "3.hdr"]) await sized(path.join(workDir, "film", "assets", n), 49 * MB);
+    await sized(path.join(box, "last.hdr"), 4 * MB);
+    await expect(get("last.hdr", "last.hdr")).rejects.toThrow(/150 MB/);
     expect(await assets()).toHaveLength(3);
   });
 });
 
 it("refuses a hard link, which could point at a file outside the box", async () => {
-  await writeFile(path.join(root, "secret.glb"), "key");
-  await link(path.join(root, "secret.glb"), path.join(box, "a.glb"));
-  await expect(call("box_get", { from: "a.glb", to: "a.glb" })).rejects.toThrow(/a\.glb/);
+  await writeFile(path.join(root, "secret.hdr"), "key");
+  await link(path.join(root, "secret.hdr"), path.join(box, "a.hdr"));
+  await expect(call("box_get", { from: "a.hdr", to: "a.hdr" })).rejects.toThrow(/a\.hdr/);
 });
 
 it("two tool sets for one film take turns", async () => {
@@ -125,4 +125,13 @@ it("keeps the box folder away from the AI program's folders", () => {
   const engine = defaultEngineRoot();
   const dir = boxDir("/data", ID);
   expect(engine.startsWith(dir) || dir.startsWith(engine)).toBe(false);
+});
+
+describe("box_get and 3D models", () => {
+  it("box_get refuses a .glb", async () => {
+    await writeFile(path.join(box, "truck.glb"), "glTF");
+    for (const to of ["truck.glb", "models/truck.GLTF", "truck.bin"]) await expect(call("box_get", { from: "truck.glb", to }), to).rejects.toThrow(/get_model/);
+    expect(await assets()).toEqual([]);
+    expect(log).toEqual([]);
+  });
 });

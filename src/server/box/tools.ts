@@ -11,6 +11,7 @@ import { BOX_LIMITS, type Box } from "./plan";
 // The film AI's terminal. SECURITY CONTROL: files cross between the box and the AI's folder only here, one at a time, with the
 // box frozen, so a program still running in it cannot swap a folder for a link while the app reads or writes.
 
+const MODEL_TYPES = [".glb", ".gltf", ".bin"];
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*){0,2}$/;
 // One at a time per film, whoever asks: a command thaws the box, so no copy may run beside it.
 const turns = new Map<string, Promise<unknown>>();
@@ -22,14 +23,14 @@ const text = (args: unknown, key: string): string => {
 };
 
 /** A path under `base` with no link anywhere on the way, or a refusal that names it. */
-async function plain(base: string, rel: string): Promise<string> {
+export async function plain(base: string, rel: string): Promise<string> {
   const full = safeWorkPath(base, rel);
   if (!full) throw new ToolMessage(`${rel} is not a path inside the folder.`);
   await noLinks(base, full).catch(() => { throw new ToolMessage(`${rel} goes through a link. Links are not allowed.`); });
   return full;
 }
 
-async function sizeOfFolder(dir: string): Promise<number> {
+export async function sizeOfFolder(dir: string): Promise<number> {
   let n = 0;
   for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
     const p = path.join(dir, e.name);
@@ -38,7 +39,7 @@ async function sizeOfFolder(dir: string): Promise<number> {
   return n;
 }
 
-async function copy(from: string, to: string, name: string): Promise<void> {
+export async function copy(from: string, to: string, name: string): Promise<void> {
   const st = await lstat(from).catch(() => null);
   // A second name for a file (hard link) could be a file from outside the folder.
   if (!st?.isFile() || st.nlink !== 1) throw new ToolMessage(`${name} is not there, or is not a plain file.`);
@@ -48,19 +49,24 @@ async function copy(from: string, to: string, name: string): Promise<void> {
   await copyRegular(from, to, MAX_ASSET_BYTES).catch((e: unknown) => { throw e instanceof KnownFailure ? new ToolMessage(e.message) : e; });
 }
 
+/** Runs a film's box tools one at a time, whichever tool asks: a command thaws the box, so no copy may run beside it. */
+export const queuedFor = (videoId: string) => (fn: (a: unknown) => Promise<McpContent[]>) => (args: unknown) => {
+  const turn = (turns.get(videoId) ?? Promise.resolve()).then(() => fn(args));
+  turns.set(videoId, turn.catch(() => undefined));
+  return turn;
+};
+/** Freezes the box, then runs fn: nothing in the box can change a file while the app reads or writes one. */
+export const frozenBox = (box: Box, videoId: string) => async <T>(fn: () => Promise<T>): Promise<T> => {
+  await box.pause(videoId).catch(() => { throw new ToolMessage("The box is not running, so no file can be copied."); });
+  return fn();
+};
+
 export function boxTools(d: { box: Box; videoId: string; root: string; workDir: string; signal: AbortSignal }): McpTool[] {
   const inBox = boxDir(d.root, d.videoId);
   const film = path.join(d.workDir, "film");
   const assets = path.join(film, "assets");
-  const queued = (fn: (a: unknown) => Promise<McpContent[]>) => (args: unknown) => {
-    const turn = (turns.get(d.videoId) ?? Promise.resolve()).then(() => fn(args));
-    turns.set(d.videoId, turn.catch(() => undefined));
-    return turn;
-  };
-  const frozen = async <T>(fn: () => Promise<T>): Promise<T> => {
-    await d.box.pause(d.videoId).catch(() => { throw new ToolMessage("The box is not running, so no file can be copied."); });
-    return fn();
-  };
+  const queued = queuedFor(d.videoId);
+  const frozen = frozenBox(d.box, d.videoId);
 
   return [
     {
@@ -95,6 +101,7 @@ export function boxTools(d: { box: Box; videoId: string; root: string; workDir: 
       inputSchema: schema(["from", "to"]),
       run: queued(async (a) => {
         const [from, to] = [text(a, "from"), text(a, "to")];
+        if (MODEL_TYPES.includes(path.extname(to).toLowerCase())) throw new ToolMessage("3D models come in only through get_model, which checks their licence and slims them.");
         if (!NAME.test(to) || !ASSET_TYPES.includes(path.extname(to).toLowerCase())) throw new ToolMessage(`${to || "to"} is not allowed: a plain name (letters, digits, . _ -) ending in ${ASSET_TYPES.join(" ")}.`);
         const dest = await plain(film, `assets/${to}`);
         return frozen(async () => {

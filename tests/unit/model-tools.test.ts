@@ -1,0 +1,157 @@
+import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { boxDir } from "@/server/box/box";
+import { modelTools } from "@/server/box/model-tools";
+import type { Box, BoxResult } from "@/server/box/plan";
+import { modelsUsed, rememberModel } from "@/server/mango/credits";
+import { modelCache } from "@/server/models/cache";
+import { glbFacts } from "@/server/models/glb";
+import type { SourceDeps } from "@/server/models/sources";
+
+const ID = "01890000-0000-7000-8000-000000000002";
+
+/** A tiny GLB: one triangle 2 × 1 × 0 m, with optional extra JSON (outside files, extensions). */
+function glb(extra: object = {}): Buffer {
+  const json = { asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: "Body", mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], accessors: [{ count: 3, min: [0, 0, 0], max: [2, 1, 0] }], ...extra };
+  let text = Buffer.from(JSON.stringify(json));
+  text = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
+  const head = Buffer.alloc(20);
+  head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + text.length, 8); head.writeUInt32LE(text.length, 12); head.writeUInt32LE(0x4e4f534a, 16);
+  return Buffer.concat([head, text]);
+}
+
+let root = "", workDir = "", filmDir = "", inBox = "";
+let runs: string[] = [], logs: string[] = [], fetched: string[] = [];
+let slimmed: Buffer = glb();
+let result: BoxResult = { code: 0, output: "done\n", timedOut: false };
+
+const fakeBox: Box = {
+  start: async () => {}, stop: async () => {}, sweep: async () => {}, hosts: async () => [], pause: async () => {},
+  run: async (_id, command) => {
+    runs.push(command);
+    if (result.code === 0 && !result.killed && !result.timedOut) {
+      const dir = /cd \/box\/(\S+)/.exec(command)![1]!;
+      await writeFile(path.join(inBox, dir, "out.glb"), slimmed);
+    }
+    return result;
+  },
+};
+const sources = (key: string | null = null): SourceDeps => ({
+  getKey: async () => key,
+  fetch: async (url) => {
+    fetched.push(url);
+    if (url.startsWith("https://api.polyhaven.com/assets")) return Response.json({});
+    if (url.startsWith("https://raw.githubusercontent.com/")) return new Response(new Uint8Array(glb()));
+    return new Response("no", { status: 404 });
+  },
+});
+
+beforeEach(async () => {
+  const tmp = await realpath(await mkdtemp(path.join(tmpdir(), "modeltools-")));
+  root = path.join(tmp, "data");
+  workDir = path.join(tmp, "work");
+  filmDir = path.join(tmp, "films", "v1", "mango");
+  inBox = boxDir(root, ID);
+  await mkdir(inBox, { recursive: true });
+  await mkdir(path.join(workDir, "film"), { recursive: true });
+  await mkdir(filmDir, { recursive: true });
+  runs = []; logs = []; fetched = [];
+  slimmed = glb();
+  result = { code: 0, output: "done\n", timedOut: false };
+});
+
+const tools = (key: string | null = null) => modelTools({ box: fakeBox, videoId: ID, root, workDir, filmDir, signal: new AbortController().signal, sources: sources(key), cache: modelCache(root), log: (l) => logs.push(l) });
+const call = async (name: string, args: unknown, key: string | null = null, t = tools(key)): Promise<string> =>
+  (await t.find((x) => x.name === name)!.run(args)).map((c) => (c.type === "text" ? c.text : "")).join("");
+const placed = () => readdir(path.join(workDir, "film", "assets", "models")).catch(() => [] as string[]);
+const SUIT = "nasa:advanced-crew-escape-suit";
+
+describe("glbFacts", () => {
+  it("reads triangles, size, parts and outside files from the JSON part only", () => {
+    expect(glbFacts(glb())).toEqual({ outside: [], decoders: [], triangles: 1, size: [2, 1, 0], parts: ["Body"] });
+    const f = glbFacts(glb({ images: [{ uri: "tex.png" }, { uri: "data:image/png;base64,AA" }], extensionsRequired: ["KHR_draco_mesh_compression"] }));
+    expect(f.outside).toEqual(["tex.png"]);
+    expect(f.decoders).toEqual(["KHR_draco_mesh_compression"]);
+    expect(() => glbFacts(Buffer.from("not a model at all"))).toThrow();
+  });
+});
+
+describe("find_model", () => {
+  it("find_model without a key still searches the other sources", async () => {
+    const out = await call("find_model", { what: "Advanced Crew Escape Suit" });
+    expect(out).toContain(SUIT);
+    expect(out).toMatch(/public domain/);
+    expect(out).toMatch(/Sketchfab/);
+    expect(fetched.some((u) => u.includes("sketchfab"))).toBe(false);
+  });
+});
+
+describe("get_model", () => {
+  it("downloads, slims in the box, keeps and places the model, and records it", async () => {
+    const t = tools();
+    await call("find_model", { what: "Advanced Crew Escape Suit" }, null, t);
+    const out = await call("get_model", { id: SUIT }, null, t);
+    expect(out).toMatch(/assets\/models\/nasa-advanced-crew-escape-suit\.glb/);
+    expect(out).toMatch(/2 × 1 × 0 m/);
+    expect(runs[0]).toMatch(/gltf-transform/);
+    expect(runs[0]).not.toMatch(/KEY|Token/);
+    expect(await placed()).toEqual(["nasa-advanced-crew-escape-suit.glb"]);
+    expect((await modelsUsed(filmDir)).map((m) => [m.id, m.licence, m.file])).toEqual([[SUIT, "public domain", "assets/models/nasa-advanced-crew-escape-suit.glb"]]);
+    expect(logs).toContain("subject model: Advanced Crew Escape Suit (nasa)");
+    expect(await modelCache(root).get(SUIT)).not.toBeNull();
+  });
+
+  it("get_model reuses a kept model without fetching", async () => {
+    const src = path.join(root, "in.glb");
+    await mkdir(root, { recursive: true });
+    await writeFile(src, glb());
+    await modelCache(root).put(SUIT, src, { id: SUIT, source: "nasa", name: "Suit", licence: "public domain", author: "NASA", url: "https://github.com/nasa", triangles: 1, bytes: 1, keptAt: "2026-12-11T00:00:00Z" });
+    const out = await call("get_model", { id: `kept:${SUIT}` });
+    expect(out).toMatch(/nasa-advanced-crew-escape-suit\.glb/);
+    expect(fetched).toEqual([]);
+    expect(runs).toEqual([]);
+    expect(await placed()).toEqual(["nasa-advanced-crew-escape-suit.glb"]);
+  });
+
+  it("get_model refuses a seventh model", async () => {
+    for (let i = 1; i <= 6; i++) await rememberModel(filmDir, { id: `nasa:m${i}`, file: `assets/models/nasa-m${i}.glb`, name: `M${i}`, author: "NASA", licence: "public domain", url: "https://x" });
+    const t = tools();
+    await call("find_model", { what: "Advanced Crew Escape Suit" }, null, t);
+    await expect(call("get_model", { id: SUIT }, null, t)).rejects.toThrow(/6 models/);
+    expect(runs).toEqual([]);
+  });
+
+  it("a box that stops mid-slim leaves no file in the film", async () => {
+    result = { code: null, output: "killed", timedOut: false, killed: "disk" } as BoxResult;
+    const t = tools();
+    await call("find_model", { what: "Advanced Crew Escape Suit" }, null, t);
+    await expect(call("get_model", { id: SUIT }, null, t)).rejects.toThrow(/could not be slimmed/);
+    expect(await placed()).toEqual([]);
+    expect(await modelsUsed(filmDir)).toEqual([]);
+  });
+
+  it("refuses a model that still names outside files after slimming", async () => {
+    slimmed = glb({ images: [{ uri: "textures/wood.jpg" }] });
+    const t = tools();
+    await call("find_model", { what: "Advanced Crew Escape Suit" }, null, t);
+    await expect(call("get_model", { id: SUIT }, null, t)).rejects.toThrow(/outside files/);
+    expect(await placed()).toEqual([]);
+    expect(await modelCache(root).get(SUIT)).toBeNull();
+  });
+
+  it("refuses an id find_model did not give", async () => {
+    await expect(call("get_model", { id: SUIT })).rejects.toThrow(/find_model/);
+    await expect(call("get_model", { id: "nasa:../../x" })).rejects.toThrow(/find_model/);
+  });
+
+  it("puts no key anywhere in the box or film", async () => {
+    const t = tools("abcdefghij0123456789SECRETKEY");
+    await call("find_model", { what: "Advanced Crew Escape Suit" }, "abcdefghij0123456789SECRETKEY", t);
+    await call("get_model", { id: SUIT }, "abcdefghij0123456789SECRETKEY", t);
+    expect(runs.join("")).not.toContain("SECRETKEY");
+    expect(logs.join("")).not.toContain("SECRETKEY");
+    expect(await readFile(path.join(path.dirname(filmDir), "models-used.json"), "utf8")).not.toContain("SECRETKEY");
+  });
+});
