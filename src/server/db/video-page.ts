@@ -210,7 +210,7 @@ async function filmPanel(db: pg.Pool, film: FilmRow, facts: Partial<Record<Stage
   const st = film.state;
   const working = st.changing === "drawing" || (st.reviewFrames && st.done.includes("voice") && !st.done.includes("look") && !st.gate);
   const chat = film.brief.style === "anything-3d" ? { messages: st.chat ?? [], pending: working ? st.notes : null } : undefined;
-  return { ...(chat && { chat }), style: filmStyle(film.brief.style)?.label ?? "Unknown", limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), nextLimitInr: nextFilmLimit(film.limitInr, usedInr, 100), steps: costByStep(film.state.rows, rate), running, paused, allowMore, memory: allowMore ? memoryNote(await lastFilmRunEnd(db, film.videoId), new Date(), "Allow more and run again") : null };
+  return { ...(chat && { chat }), style: filmStyle(film.brief.style)?.label ?? "Unknown", limitInr: film.limitInr, usedInr, money: moneyLine(usedInr, film.limitInr), nextLimitInr: nextFilmLimit(film.limitInr, usedInr + Math.ceil((film.state.reloadUsd ?? 0) * rate), 100), steps: costByStep(film.state.rows, rate), running, paused, allowMore, memory: allowMore ? memoryNote(await lastFilmRunEnd(db, film.videoId), new Date(), "Allow more and run again") : null };
 }
 
 /** Signed links to the film's cover pictures, in time order; none when the folder is missing. */

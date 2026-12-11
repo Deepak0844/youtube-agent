@@ -46,19 +46,33 @@ export const overLimit = (spentUsd: number, rate: number, stopInr = FILM_STOP_IN
   return inr > stopInr ? `Stopped: this film reached about ₹${Math.round(inr)}, over its ₹${stopInr} limit.` : null;
 };
 
+/**
+ * Before a run carries on a saved chat: Claude may have to write all of it into its cache again, at the dearest rate. With
+ * less room than that, the first reply passes the limit and the money buys nothing (a film lost ₹130 this way).
+ */
+export const noRoomToReload = (spentUsd: number, reloadUsd: number | undefined, rate: number, stopInr = FILM_STOP_INR): string | null =>
+  reloadUsd !== undefined && (spentUsd + reloadUsd) * rate > stopInr
+    ? `Stopped: reopening this film's chat can cost about ₹${Math.ceil(reloadUsd * rate)}, which would take it over its ₹${stopInr} limit.`
+    : null;
+
 export function createMeter(o: { stopInr?: number; rate: number; spentUsd: number }) {
   const stopInr = o.stopInr ?? FILM_STOP_INR;
   const replies = new Map<string, { usd: number }>();
   const written = new Map<string, number>();
   const total = () => o.spentUsd + [...replies.values()].reduce((a, r) => a + r.usd, 0);
+  let reload: number | null = null;
   return {
     usd: total,
+    /** What writing the latest reply's whole chat into the cache again would cost, or null when it cannot be told. */
+    reloadUsd: () => reload,
     /** Takes one reply's figures; a sentence means: stop the run now. */
     watch(m: ReplyUsage): string | null {
       if (m.model === "<synthetic>") return null;
       written.set(m.id, Math.max(written.get(m.id) ?? 0, m.chars));
       const usd = m.costUsd !== undefined ? m.costUsd : m.searches ? m.searches * SEARCH_USD : usdOf(m.model, { ...m.usage, output_tokens: Math.max(n(m.usage.output_tokens), Math.ceil(written.get(m.id)! / CHARS_PER_TOKEN)) });
       if (usd === null) return `Stopped: the app has no price for the model ${/^[a-z0-9][a-z0-9.-]{0,59}$/i.test(m.model) ? m.model : "it reported"}, so it cannot hold the rupee limit.`;
+      const chat = n(m.usage.input_tokens) + n(m.usage.cache_read_input_tokens) + n(m.usage.cache_creation_input_tokens);
+      if (chat) reload = usdOf(m.model, { cache_creation_input_tokens: chat });
       replies.set(m.id, { usd: Math.max(usd, replies.get(m.id)?.usd ?? 0) }); // a reply never gets cheaper
       return overLimit(total(), o.rate, stopInr);
     },

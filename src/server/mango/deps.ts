@@ -43,7 +43,7 @@ import { createTurns } from "@/server/animi/queue";
 import { animiTools, SYNC as ANIMI_SYNC } from "@/server/animi/tools";
 import { blenderRenderer } from "./blender-renderer";
 import { cartoonRenderer } from "./cartoon-renderer";
-import { createMeter, overLimit } from "./budget";
+import { createMeter, noRoomToReload, overLimit } from "./budget";
 import { kitBypass, lineTimes, lookTimes } from "./review";
 import { renderAndCheck } from "./check";
 import { fontTool } from "./fonts";
@@ -341,7 +341,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       }
     },
     async ai(r) {
-      const over = overLimit(state.spentUsd, rate, film.limitInr);
+      const over = overLimit(state.spentUsd, rate, film.limitInr) ?? (r.session.resume ? noRoomToReload(state.spentUsd, state.reloadUsd, rate, film.limitInr) : null);
       if (over) return { ok: false, limit: false, notStarted: true, message: over, usd: 0 };
       ctx.log(`AI: ${r.step}`);
       progress.step(r.step);
@@ -431,8 +431,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         ctx.signal.throwIfAborted();
         drawerLost.signal.throwIfAborted(); // the same way: not the film's fault, and Retry carries the session on
         const spent = meter.usd() - state.spentUsd;
-        if (res.ok) return { ok: true, usd: res.usage.costUsdEquiv || spent, usage: res.usage, turns: res.turns, text: res.text };
-        const used = { usd: spent, usage: res.usage, turns: res.turns };
+        const reloadUsd = meter.reloadUsd() ?? undefined;
+        if (res.ok) return { ok: true, usd: res.usage.costUsdEquiv || spent, usage: res.usage, turns: res.turns, text: res.text, reloadUsd };
+        const used = { usd: spent, usage: res.usage, turns: res.turns, reloadUsd };
         return res.limit ? { ok: false, limit: true, resumeAt: res.resumeAt, ...used } : { ok: false, limit: false, message: res.message, noSession: res.noSession ?? false, ...used };
       } finally {
         if (held) note();
