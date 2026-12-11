@@ -151,7 +151,7 @@ export function researchPrompt(c: ResearchContext): string {
   const d = cleanText(c.channel.description, DESCRIPTION_IN_PROMPT);
   const rules = typeRules(c.channel.type);
   return [
-    `Suggest up to ${MAX_IDEAS_PER_RUN} new topics for short videos (about 40 seconds, one idea each, easy to show on screen, accurate) for ONE YouTube channel, described in the blocks below. Write every topic and hook in plain words so a general audience understands it immediately without specialist jargon. The videos are narrated in ${langName(c.channel.language)}; write the ideas in English.`,
+    `Suggest up to ${MAX_IDEAS_PER_RUN} new topics for short videos (about 40 seconds, one idea each, easy to show on screen, accurate) for ONE YouTube channel, described in the blocks below. The videos are narrated in ${langName(c.channel.language)}; write the ideas in English.`,
     d ? "The channel description is a hard limit: every topic must be inside the subject and audience it describes." : "The channel has no description: follow its type and the topics it already has.",
     "Every topic must come from the numbered evidence block: give the numbers of the items that show people care about it. Drop a topic no item supports. Cite every item that supports it: a topic backed by several videos or pages is better than one backed by a single hit. Do not retell one video: if a video already answers the question, ask a different one about the same thing (a failure, a limit, a comparison), so we do not compete with it head on.",
     "Do not repeat or rephrase any topic in the first block.",
