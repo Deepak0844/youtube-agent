@@ -23,8 +23,8 @@ const field = (form: FormData, name: string, max: number): string => {
   return typeof v === "string" ? v.trim().slice(0, max) : "";
 };
 
-async function guard(form: FormData): Promise<{ ok: true; videoId: string } | { ok: false; message: string }> {
-  await requireOwner();
+/** After requireOwner (each action calls it first): the Origin check, then the form's video id. */
+async function checked(form: FormData): Promise<{ ok: true; videoId: string } | { ok: false; message: string }> {
   const origin = await assertActionOrigin();
   if (origin) return { ok: false, message: origin };
   const id = parseIdForm(form, "videoId");
@@ -32,7 +32,8 @@ async function guard(form: FormData): Promise<{ ok: true; videoId: string } | { 
 }
 
 export async function searchSubjectAction(_prev: SubjectSearchState, form: FormData): Promise<SubjectSearchState> {
-  const g = await guard(form);
+  await requireOwner();
+  const g = await checked(form);
   if (!g.ok) return { ok: false, message: g.message };
   const words = field(form, "words", 120);
   if (!words) return { ok: false, message: "Type a few words that name the subject." };
@@ -42,27 +43,31 @@ export async function searchSubjectAction(_prev: SubjectSearchState, form: FormD
 }
 
 export async function trySubjectAction(_prev: SubjectActionState, form: FormData): Promise<SubjectActionState> {
-  const g = await guard(form);
+  await requireOwner();
+  const g = await checked(form);
   if (!g.ok) return g;
   const r = await requestSubject(getPool(), webStageQueue(), g.videoId, field(form, "id", 100), field(form, "words", 120), { sources: vaultModelSources(getPool()), root: storageRoot() });
   refresh();
   return r.ok ? { ok: true } : r;
 }
 
-const change = (a: Parameters<typeof changeSubject>[2]) => async (_prev: SubjectActionState, form: FormData): Promise<SubjectActionState> => {
-  const g = await guard(form);
+async function change(form: FormData, a: Parameters<typeof changeSubject>[2]): Promise<SubjectActionState> {
+  const g = await checked(form);
   if (!g.ok) return g;
-  const r = await changeSubject(getPool(), g.videoId, a.do === "code" ? { do: "code", reason: field(form, "reason", 300) } : a);
+  const r = await changeSubject(getPool(), g.videoId, a);
   refresh();
   return r.ok ? { ok: true } : r;
-};
+}
 
-export async function confirmSubjectAction(prev: SubjectActionState, form: FormData): Promise<SubjectActionState> {
-  return change({ do: "confirm" })(prev, form);
+export async function confirmSubjectAction(_prev: SubjectActionState, form: FormData): Promise<SubjectActionState> {
+  await requireOwner();
+  return change(form, { do: "confirm" });
 }
-export async function codeSubjectAction(prev: SubjectActionState, form: FormData): Promise<SubjectActionState> {
-  return change({ do: "code", reason: "" })(prev, form);
+export async function codeSubjectAction(_prev: SubjectActionState, form: FormData): Promise<SubjectActionState> {
+  await requireOwner();
+  return change(form, { do: "code", reason: field(form, "reason", 300) });
 }
-export async function clearSubjectAction(prev: SubjectActionState, form: FormData): Promise<SubjectActionState> {
-  return change({ do: "clear" })(prev, form);
+export async function clearSubjectAction(_prev: SubjectActionState, form: FormData): Promise<SubjectActionState> {
+  await requireOwner();
+  return change(form, { do: "clear" });
 }
