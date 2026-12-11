@@ -83,6 +83,8 @@ export function modelTools(d: { box: Box; videoId: string; root: string; workDir
       `test -n "$IN"`,
       `slim() { gltf-transform optimize "$IN" out.glb --compress false --texture-compress false --texture-size 2048 ${ratio ? `--simplify-ratio ${ratio} --simplify-error 0.01` : "--simplify false"}; }`,
       "{ slim || { sleep 5; slim; }; }", // one more try for a passing fault (the tool itself is in the box image)
+      // three.js no longer reads the old spec-gloss materials (the model draws white): turn them into metal-rough ones.
+      "gltf-transform metalrough out.glb out.glb",
     ].join(" && ");
     const dir = await mkdtemp(path.join(tmpdir(), "model-"));
     try {
@@ -143,6 +145,11 @@ export function modelTools(d: { box: Box; videoId: string; root: string; workDir
         if (!used.some((u) => u.id === base) && used.length >= MAX_MODELS) throw new ToolMessage(`This film already uses ${MAX_MODELS} models, the most allowed. Reuse one of them, or build the rest in code.`);
         let kept = await d.cache.get(base).catch(() => null);
         const cand = offered.get(id) ?? offered.get(base) ?? (kept ? { ...kept.meta, preview: null } : undefined);
+        // A model kept by an older slim that the page cannot use (outside files, a decoder, old materials) is slimmed again.
+        if (kept) {
+          const old = await readFile(kept.file).then(glbFacts).catch(() => null);
+          if (!old || old.outside.length || old.decoders.length) kept = null;
+        }
         if (!kept) {
           if (!cand || cand.source === "kept") throw new ToolMessage("Call find_model first, then use one of the ids it gives.");
           const s = await slim(cand, safe);

@@ -163,6 +163,31 @@ describe("review fixes", () => {
     expect(glbFacts(glb({ nodes: [{ name: "Loop", mesh: 0, children: [0, 0] }] })).triangles).toBe(1);
   });
 
+  it("slimming turns old spec-gloss materials into ones three.js reads", async () => {
+    const t = tools();
+    await call("find_model", { what: "Advanced Crew Escape Suit" }, null, t);
+    await call("get_model", { id: SUIT }, null, t);
+    expect(runs[0]).toMatch(/gltf-transform metalrough out\.glb out\.glb/);
+  });
+
+  it("refuses a model that still needs spec-gloss materials", async () => {
+    slimmed = glb({ extensionsRequired: ["KHR_materials_pbrSpecularGlossiness"] });
+    const t = tools();
+    await call("find_model", { what: "Advanced Crew Escape Suit" }, null, t);
+    await expect(call("get_model", { id: SUIT }, null, t)).rejects.toThrow(/KHR_materials_pbrSpecularGlossiness/);
+    expect(await placed()).toEqual([]);
+  });
+
+  it("re-slims a kept model that still needs spec-gloss materials", async () => {
+    const src = path.join(root, "old.glb");
+    await mkdir(root, { recursive: true });
+    await writeFile(src, glb({ extensionsRequired: ["KHR_materials_pbrSpecularGlossiness"] }));
+    await modelCache(root).put(SUIT, src, { id: SUIT, source: "nasa", name: "Suit", licence: "public domain", author: "NASA", url: "https://github.com/nasa", triangles: 1, bytes: 1, keptAt: "2026-12-11T00:00:00Z" });
+    await call("get_model", { id: `kept:${SUIT}` });
+    expect(runs).toHaveLength(1);
+    expect(await placed()).toEqual(["nasa-advanced-crew-escape-suit.glb"]);
+  });
+
   it("glbFacts skips a part name that is not text", () => {
     expect(glbFacts(glb({ nodes: [{ name: 5, mesh: 0 }] })).parts).toEqual([]);
   });

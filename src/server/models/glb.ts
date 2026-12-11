@@ -15,7 +15,7 @@ interface Gltf {
 export interface GlbFacts { outside: string[]; decoders: string[]; triangles: number; size: [number, number, number]; parts: string[] }
 
 const MAX_JSON = 16 * 1024 * 1024;
-const DECODERS = ["KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_texture_basisu", "EXT_texture_webp", "EXT_texture_avif"];
+const DECODERS = ["KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_texture_basisu", "EXT_texture_webp", "EXT_texture_avif", "KHR_materials_pbrSpecularGlossiness"]; // the last: three.js no longer reads it
 
 function trs(n: Node): Num16 {
   if (n.matrix?.length === 16) return n.matrix;
