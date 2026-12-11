@@ -8,6 +8,7 @@ import { SpokenDifferently } from "@/ui/domain/spoken-differently";
 import { Pill } from "@/ui/primitives/pill";
 import { FilmPlan, SkippedFacts } from "../../queue/film-plan";
 import { GateContentView } from "../../queue/gate-card";
+import { SubjectPicker } from "./subject-picker";
 import { ScriptBox } from "./switches";
 
 const asObj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -79,6 +80,7 @@ export function Script({ p, card, rate }: { p: VideoPage; card: GateItem | undef
       head={p.script ? <span className="flex items-center gap-2"><Pill tone={p.script.approved ? "positive" : "warning"}>{p.script.approved ? "Approved script" : "Draft, not approved yet"}</Pill><span className="text-small text-muted">v{p.script.version}</span></span> : null}
       notice={
         <>
+          {p.film?.subject?.needed ? <SubjectPicker videoId={p.head.id} subject={p.film.subject} approved={p.script?.approved ?? false} /> : null}
           {plan && plan.skipped.length > 0 ? <SkippedFacts skipped={plan.skipped} /> : null}
           {p.scriptSuggestion ? <p data-testid="type-suggestion" className="m-0 text-small text-muted [overflow-wrap:anywhere]">Suggested video type: {p.scriptSuggestion.name}. {p.scriptSuggestion.reason} This is only a suggestion; the type is not changed.</p> : null}
         </>

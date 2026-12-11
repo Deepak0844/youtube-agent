@@ -2,6 +2,7 @@ import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { is3d, isCartoonWorld, isOpen3d, type FilmStyle } from "@/server/core/film-form";
 import type { WorkspaceSeeds } from "@/server/engine/workspace";
+import { kitDirs } from "./anything-renderer";
 import type { AiRequest } from "./steps";
 
 // The read-only files a film's AI run gets, laid out in a scratch folder. The treatment gets no demo: it is not there
@@ -13,20 +14,29 @@ const WORLD = path.resolve("engine-kit/cartoon-world");
 const KIT_WEB = path.resolve("engine-kit/mango-world");
 const KIT_OPEN = path.resolve("engine-kit/anything-3d");
 
-export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: FilmStyle, filmDir?: string): Promise<WorkspaceSeeds> {
+export async function seedsFor(seed: AiRequest["seed"], scratch: string, style: FilmStyle, filmDir?: string, kitVersion: 1 | 2 = 1): Promise<WorkspaceSeeds> {
   const three = is3d(style);
   const web = isCartoonWorld(style);
   if (isOpen3d(style)) {
     const styleDir = path.join(scratch, "style");
     await mkdir(styleDir, { recursive: true });
-    await cp(path.join(KIT_OPEN, "GUIDE.md"), path.join(styleDir, "STYLE.md"));
+    const open = kitDirs(kitVersion);
+    await cp(open.guide, path.join(styleDir, "STYLE.md"));
     if (seed !== "film") {
       const guides = path.join(scratch, "guides");
       await cp(path.join(KIT, "guides", "DIRECTOR.md"), path.join(guides, "DIRECTOR.md"));
       return { refDirs: [{ from: guides, to: "guides" }, { from: styleDir, to: "style" }] };
     }
     await cp(path.join(KIT_OPEN, "starter"), path.join(styleDir, "demo"), { recursive: true });
-    return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: styleDir, to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };
+    if (kitVersion === 1) await cp(path.join(open.kit, "demo-index.html"), path.join(styleDir, "demo", "index.html"));
+    const kitDir = path.join(scratch, "kit");
+    await mkdir(kitDir, { recursive: true });
+    for (const f of ["real.js", "sets.js", ...(kitVersion === 2 ? ["parts.js", "action.js", "labels.js"] : [])]) await cp(path.join(open.kit, f), path.join(kitDir, f));
+    const worldDir = path.join(scratch, "world");
+    await mkdir(worldDir, { recursive: true });
+    await cp(path.join(WORLD, "catalog.json"), path.join(worldDir, "catalog.json"));
+    await cp(path.join(WORLD, "sheets"), path.join(worldDir, "sheets"), { recursive: true });
+    return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: styleDir, to: "style" }, { from: kitDir, to: "kit" }, { from: worldDir, to: "world" }, { from: path.join(KIT, "core"), to: "core" }] };
   }
   if (!three && seed === "film") {
     return { refDirs: [{ from: path.join(KIT, "guides"), to: "guides" }, { from: path.join(KIT, "styles", style), to: "style" }, { from: path.join(KIT, "core"), to: "core" }] };

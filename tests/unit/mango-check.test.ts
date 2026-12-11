@@ -24,7 +24,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const ctx = () => ({ attemptDir: dir("attempt"), signal: new AbortController().signal, claim: { stageRunId: "r1" }, log: () => undefined }) as unknown as StageContext;
-function deps(o: { volume?: string; video?: string; dur?: number; readcheck?: string[]; heard?: string; drawFails?: string; helperDown?: boolean } = {}): CheckDeps {
+function deps(o: { volume?: string; video?: string; dur?: number; readcheck?: string[]; readcode?: number; heard?: string; drawFails?: string; helperDown?: boolean } = {}): CheckDeps {
   const dur = o.dur ?? 4;
   return {
     ctx: ctx(), videoId: ID, filmDir: dir("film"), workDir: dir("work"), outDir: dir("out"), size: "1080x1920", seconds: [3, 5], lang: "en", ffmpeg: ffmpegRunner(ctx()),
@@ -40,7 +40,7 @@ function deps(o: { volume?: string; video?: string; dur?: number; readcheck?: st
           return { where: "gpu", files: ["video.mp4"], code: 0, lines: [] };
         }
         if (req.job.kind === "stills") { mkdirSync(dir("film", "stills"), { recursive: true }); writeFileSync(dir("film", "stills", `t_${req.job.times[0]}.jpg`), "poster"); return { where: "gpu", files: [`stills/t_${req.job.times[0]}.jpg`], code: 0, lines: [] }; }
-        return { where: "gpu", files: [], code: o.readcheck ? 1 : 0, lines: o.readcheck ?? [] };
+        return { where: "gpu", files: [], code: o.readcode ?? (o.readcheck ? 1 : 0), lines: o.readcheck ?? [] };
       },
       async finish() {
         const finalPath = dir("attempt", "final.mp4");
@@ -95,6 +95,10 @@ describe("renderAndCheck", () => {
     const r = await renderAndCheck(deps({ drawFails: "The drawing step failed (exit 1). Last lines: [pageerror] boom" }));
     expect(r).toEqual({ finalPath: "", failures: ["The drawing step failed (exit 1). Last lines: [pageerror] boom"] });
   });
+  it("still fails a readcheck that could not run", async () => {
+    const lines = ["readcheck: NOT CHECKED — the page has no window.TEXTS(t). This is not a pass."];
+    expect((await renderAndCheck(deps({ readcode: 2, readcheck: lines }))).failures.join()).toMatch(/reading time/);
+  }, 60_000);
   it("a render helper that stopped is no fault of the film: it is raised, so no fix round is paid for", async () => {
     await expect(renderAndCheck(deps({ helperDown: true }))).rejects.toBeInstanceOf(NotProcessedError);
   });

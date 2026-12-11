@@ -27,6 +27,11 @@ import { thumbnailAttempt } from "./stages/thumbnail";
 import { replyDraftsAttempt } from "./stages/reply-drafts";
 import { fetchKeywords } from "@/server/providers/keywords";
 import { seoAttempt } from "./stages/seo";
+import { subjectAttempt } from "./stages/subject";
+import { selectBox } from "@/server/box/client";
+import { mangoRenderer } from "@/server/mango/renderer";
+import { loadSubject, saveSubject } from "@/server/models/subject";
+import { vaultModelSources } from "@/server/models/vault-sources";
 import type { StageDeps } from "./stages/deps";
 import { filmDraftAttempt, filmLookAttempt, filmRenderAttempt } from "./stages/film";
 import { qaAttempt } from "./stages/qa";
@@ -111,6 +116,12 @@ export function productionHandlers(pool: pg.Pool, env: { childRegistry?: ChildRe
     thumbnail: withAttempt(fin, thumbnailAttempt(deps)),
     seo,
     reply_drafts: replyDrafts,
+    // On demand only: the subject model the owner picked on the script step, prepared in the box (no AI, no spend).
+    subject: withAttempt(fin, subjectAttempt({
+      root: deps.root, box: selectBox(process.env, deps.root), sources: vaultModelSources(pool),
+      subjects: { load: (id) => loadSubject(pool, id), save: (id, s) => saveSubject(pool, id, s) },
+      drawPieces: (ctx, dir) => mangoRenderer({ root: deps.root, helper: null, runner: selectRunner(process.env, { storageRoot: deps.root, docker: { runChild: (spec) => runChild(spec, { registry: env.childRegistry }) } }), ...(env.workerId !== undefined && { workerId: env.workerId }) }).drawDir(ctx, dir, [0, 1, 2], "720x1280"),
+    })),
   };
 }
 

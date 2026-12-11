@@ -1,0 +1,1544 @@
+[
+ {
+  "id": "1999-rq36-asteroid",
+  "name": "1999 RQ36 asteroid",
+  "path": "3D Models/1999 RQ36 asteroid/1999 RQ36 asteroid.glb",
+  "bytes": 329596
+ },
+ {
+  "id": "70-meter-dish",
+  "name": "70 meter dish",
+  "path": "3D Models/70-meter Dish/70 meter dish.glb",
+  "bytes": 2216584
+ },
+ {
+  "id": "active-cavity-irradiance-monitor-satellite-acrimsat-a",
+  "name": "Active Cavity Irradiance Monitor Satellite (AcrimSAT) (A)",
+  "path": "3D Models/Active Cavity Irradiance Monitor Satellite (AcrimSAT) (A)/Active Cavity Irradiance Monitor Satellite (AcrimSAT) (A).glb",
+  "bytes": 2115124
+ },
+ {
+  "id": "active-cavity-irradiance-monitor-satellite-acrimsat-b",
+  "name": "Active Cavity Irradiance Monitor Satellite (AcrimSAT) (B)",
+  "path": "3D Models/Active Cavity Irradiance Monitor Satellite (AcrimSAT) (B)/Active Cavity Irradiance Monitor Satellite (AcrimSAT) (B).glb",
+  "bytes": 1091672
+ },
+ {
+  "id": "advanced-composition-explorer",
+  "name": "Advanced Composition Explorer",
+  "path": "3D Models/Advanced Composition Explorer/Advanced Composition Explorer.glb",
+  "bytes": 2030760
+ },
+ {
+  "id": "advanced-crew-escape-suit",
+  "name": "Advanced Crew Escape Suit",
+  "path": "3D Models/Advanced Crew Escape Suit/Advanced Crew Escape Suit.glb",
+  "bytes": 858408
+ },
+ {
+  "id": "advanced-technology-large-aperture-space-telescope-atlast",
+  "name": "Advanced Technology Large-Aperture Space Telescope (ATLAST)",
+  "path": "3D Models/Advanced Technology Large-Aperture Space Telescope (ATLAST)/Advanced Technology Large-Aperture Space Telescope (ATLAST).glb",
+  "bytes": 465864
+ },
+ {
+  "id": "aeronomy-of-ice-in-the-mesosphere",
+  "name": "Aeronomy of Ice in the Mesosphere",
+  "path": "3D Models/Aeronomy of Ice in the Mesosphere/Aeronomy of Ice in the Mesosphere.glb",
+  "bytes": 323372
+ },
+ {
+  "id": "agena-target-vehicle",
+  "name": "Agena Target Vehicle",
+  "path": "3D Models/Agena Target Vehicle/Agena Target Vehicle.glb",
+  "bytes": 1156596
+ },
+ {
+  "id": "apollo-lunar-module",
+  "name": "Apollo Lunar Module",
+  "path": "3D Models/Apollo Lunar Module/Apollo Lunar Module.glb",
+  "bytes": 716840
+ },
+ {
+  "id": "apollo-soyuz",
+  "name": "Apollo Soyuz",
+  "path": "3D Models/Apollo Soyuz/Apollo Soyuz.glb",
+  "bytes": 952608
+ },
+ {
+  "id": "aqua-a",
+  "name": "Aqua (A)",
+  "path": "3D Models/Aqua (A)/Aqua (A).glb",
+  "bytes": 1994440
+ },
+ {
+  "id": "aqua-b",
+  "name": "Aqua (B)",
+  "path": "3D Models/Aqua (B)/Aqua (B).glb",
+  "bytes": 1104016
+ },
+ {
+  "id": "aqua-c",
+  "name": "Aqua (C)",
+  "path": "3D Models/Aqua (C)/Aqua (C).glb",
+  "bytes": 1321604
+ },
+ {
+  "id": "aquarius-a",
+  "name": "Aquarius (A)",
+  "path": "3D Models/Aquarius (A)/Aquarius (A).glb",
+  "bytes": 1137428
+ },
+ {
+  "id": "aquarius-b-compact",
+  "name": "Aquarius (B) (compact)",
+  "path": "3D Models/Aquarius (B)/Aquarius (B) (compact).glb",
+  "bytes": 3797408
+ },
+ {
+  "id": "aquarius-b-unfurled",
+  "name": "Aquarius (B) (unfurled)",
+  "path": "3D Models/Aquarius (B)/Aquarius (B) (unfurled).glb",
+  "bytes": 3720696
+ },
+ {
+  "id": "ares-1-a",
+  "name": "Ares 1 (A)",
+  "path": "3D Models/Ares 1 (A)/Ares 1 (A).glb",
+  "bytes": 98128
+ },
+ {
+  "id": "ares-1-b",
+  "name": "Ares 1 (B)",
+  "path": "3D Models/Ares 1 (B)/Ares 1 (B).glb",
+  "bytes": 99136
+ },
+ {
+  "id": "argo",
+  "name": "Argo",
+  "path": "3D Models/Argo/Argo.glb",
+  "bytes": 42572
+ },
+ {
+  "id": "astronaut",
+  "name": "Astronaut",
+  "path": "3D Models/Astronaut/Astronaut.glb",
+  "bytes": 762988
+ },
+ {
+  "id": "astronaut-glove",
+  "name": "Astronaut Glove",
+  "path": "3D Models/Astronaut Glove/Astronaut Glove.glb",
+  "bytes": 661976
+ },
+ {
+  "id": "atlas-6-friendship-7",
+  "name": "Atlas 6 (Friendship 7)",
+  "path": "3D Models/Atlas 6 (Friendship 7)/Atlas 6 (Friendship 7).glb",
+  "bytes": 1026724
+ },
+ {
+  "id": "atlas-7-aurora-7",
+  "name": "Atlas 7 (Aurora 7)",
+  "path": "3D Models/Atlas 7 (Aurora 7)/Atlas 7 (Aurora 7).glb",
+  "bytes": 1026872
+ },
+ {
+  "id": "atlas-9-faith-7",
+  "name": "Atlas 9 (Faith 7)",
+  "path": "3D Models/Atlas 9 (Faith 7)/Atlas 9 (Faith 7).glb",
+  "bytes": 1025820
+ },
+ {
+  "id": "atmosphere-space-transition-region-explorer-astre",
+  "name": "Atmosphere-Space Transition Region Explorer (ASTRE)",
+  "path": "3D Models/Atmosphere-Space Transition Region Explorer (ASTRE)/Atmosphere-Space Transition Region Explorer (ASTRE).glb",
+  "bytes": 583552
+ },
+ {
+  "id": "aura-a",
+  "name": "Aura (A)",
+  "path": "3D Models/Aura (A)/Aura (A).glb",
+  "bytes": 476264
+ },
+ {
+  "id": "aura-b",
+  "name": "Aura (B)",
+  "path": "3D Models/Aura (B)/Aura (B).glb",
+  "bytes": 1411492
+ },
+ {
+  "id": "aura-c",
+  "name": "Aura (C)",
+  "path": "3D Models/Aura (C)/Aura (C).glb",
+  "bytes": 518348
+ },
+ {
+  "id": "aura-d",
+  "name": "Aura (D)",
+  "path": "3D Models/Aura (D)/Aura (D).glb",
+  "bytes": 982112
+ },
+ {
+  "id": "base-station",
+  "name": "Base Station",
+  "path": "3D Models/Base Station/Base Station.glb",
+  "bytes": 21752
+ },
+ {
+  "id": "ben-franklin",
+  "name": "Ben Franklin",
+  "path": "3D Models/Ben Franklin/Ben Franklin.glb",
+  "bytes": 13892144
+ },
+ {
+  "id": "bp-tauri",
+  "name": "BP Tauri",
+  "path": "3D Models/BP Tauri/BP Tauri.glb",
+  "bytes": 4620884
+ },
+ {
+  "id": "cassini-assembly",
+  "name": "Cassini Assembly",
+  "path": "3D Models/Cassini Assembly/Cassini Assembly.glb",
+  "bytes": 2388308
+ },
+ {
+  "id": "cassini-huygens-a",
+  "name": "Cassini-Huygens (A)",
+  "path": "3D Models/Cassini-Huygens (A)/Cassini-Huygens (A).glb",
+  "bytes": 1660492
+ },
+ {
+  "id": "cassini-huygens-a-without-cassini",
+  "name": "Cassini-Huygens (A) (without Cassini)",
+  "path": "3D Models/Cassini-Huygens (A)/Cassini-Huygens (A) (without Cassini).glb",
+  "bytes": 1014092
+ },
+ {
+  "id": "cassini-huygens-a-without-hyugens",
+  "name": "Cassini-Huygens (A) (without Hyugens)",
+  "path": "3D Models/Cassini-Huygens (A)/Cassini-Huygens (A) (without Hyugens).glb",
+  "bytes": 1653316
+ },
+ {
+  "id": "cassini-huygens-b",
+  "name": "Cassini-Huygens (B)",
+  "path": "3D Models/Cassini-Huygens (B)/Cassini-Huygens (B).glb",
+  "bytes": 413640
+ },
+ {
+  "id": "cassiopeia-a-supernova",
+  "name": "Cassiopeia A Supernova",
+  "path": "3D Models/Cassiopeia A Supernova/Cassiopeia A Supernova.glb",
+  "bytes": 10475620
+ },
+ {
+  "id": "cassiopeia-a-supernova-b-2023",
+  "name": "Cassiopeia A Supernova (B) (2023)",
+  "path": "3D Models/Cassiopeia A Supernova (B) (2023)/Cassiopeia A Supernova (B) (2023).glb",
+  "bytes": 15932656
+ },
+ {
+  "id": "cassiopeia-a-supernova-c-2025",
+  "name": "Cassiopeia A Supernova (C) (2025)",
+  "path": "3D Models/Cassiopeia A Supernova (C) (2025)/Cassiopeia A Supernova (C) (2025).glb",
+  "bytes": 8502472
+ },
+ {
+  "id": "chandra-x-ray-observatory",
+  "name": "Chandra X-ray Observatory",
+  "path": "3D Models/Chandra X-ray Observatory/Chandra X-ray Observatory.glb",
+  "bytes": 998500
+ },
+ {
+  "id": "clementine",
+  "name": "Clementine",
+  "path": "3D Models/Clementine/Clementine.glb",
+  "bytes": 3025380
+ },
+ {
+  "id": "cloud-aerosol-lidar-and-infrared-pathfinder-satellite-calips",
+  "name": "Cloud-Aerosol Lidar and Infrared Pathfinder Satellite (CALIPSO)",
+  "path": "3D Models/Cloud-Aerosol Lidar and Infrared Pathfinder Satellite (CALIPSO)/Cloud-Aerosol Lidar and Infrared Pathfinder Satellite (CALIPSO).glb",
+  "bytes": 536084
+ },
+ {
+  "id": "cloudsat-a",
+  "name": "CloudSat (A)",
+  "path": "3D Models/CloudSat (A)/CloudSat (A).glb",
+  "bytes": 267656
+ },
+ {
+  "id": "cloudsat-b",
+  "name": "CloudSat (B)",
+  "path": "3D Models/CloudSat (B)/CloudSat (B).glb",
+  "bytes": 623792
+ },
+ {
+  "id": "cloudsat-c",
+  "name": "CloudSat (C)",
+  "path": "3D Models/CloudSat (C)/CloudSat (C).glb",
+  "bytes": 705152
+ },
+ {
+  "id": "cluster",
+  "name": "Cluster",
+  "path": "3D Models/Cluster/Cluster.glb",
+  "bytes": 148336
+ },
+ {
+  "id": "cluster-ii",
+  "name": "Cluster II",
+  "path": "3D Models/Cluster II/Cluster II.glb",
+  "bytes": 838556
+ },
+ {
+  "id": "communication-and-navigation-outage-forecast-system-cnofs",
+  "name": "Communication and Navigation Outage Forecast System (CNOFS)",
+  "path": "3D Models/Communication and Navigation Outage Forecast System (CNOFS)/Communication and Navigation Outage Forecast System (CNOFS).glb",
+  "bytes": 1484180
+ },
+ {
+  "id": "constellation-x",
+  "name": "Constellation-X",
+  "path": "3D Models/Constellation-X/Constellation-X.glb",
+  "bytes": 249696
+ },
+ {
+  "id": "cosmic-origins-spectrograph",
+  "name": "Cosmic Origins Spectrograph",
+  "path": "3D Models/Cosmic Origins Spectrograph/Cosmic Origins Spectrograph.glb",
+  "bytes": 440592
+ },
+ {
+  "id": "crab-nebula",
+  "name": "Crab Nebula",
+  "path": "3D Printing/Crab Nebula/Crab Nebula.glb",
+  "bytes": 2209524
+ },
+ {
+  "id": "crawler",
+  "name": "Crawler",
+  "path": "3D Models/Crawler/Crawler.glb",
+  "bytes": 1629892
+ },
+ {
+  "id": "crew-lock-bag",
+  "name": "Crew Lock Bag",
+  "path": "3D Models/Crew Lock Bag/Crew Lock Bag.glb",
+  "bytes": 609256
+ },
+ {
+  "id": "cubesat-1-ru-generic",
+  "name": "CubeSat - 1 RU Generic",
+  "path": "3D Models/CubeSat - 1 RU Generic/CubeSat - 1 RU Generic.glb",
+  "bytes": 149424
+ },
+ {
+  "id": "cubesat-2-ru-generic",
+  "name": "CubeSat - 2 RU Generic",
+  "path": "3D Models/CubeSat - 2 RU Generic/CubeSat - 2 RU Generic.glb",
+  "bytes": 206108
+ },
+ {
+  "id": "cubesat-icecube",
+  "name": "CubeSat - ICECube",
+  "path": "3D Models/CubeSat - ICECube/CubeSat - ICECube.glb",
+  "bytes": 309684
+ },
+ {
+  "id": "cubesat-mirata",
+  "name": "CubeSat - MiRaTa",
+  "path": "3D Models/CubeSat - MiRaTa/CubeSat - MiRaTa.glb",
+  "bytes": 444564
+ },
+ {
+  "id": "cyclone-global-navigation-satellite-system-cygnss",
+  "name": "Cyclone Global Navigation Satellite System (CYGNSS)",
+  "path": "3D Models/Cyclone Global Navigation Satellite System (CYGNSS)/Cyclone Global Navigation Satellite System (CYGNSS).glb",
+  "bytes": 1622924
+ },
+ {
+  "id": "cygnus-loop-supernova",
+  "name": "Cygnus Loop Supernova",
+  "path": "3D Models/Cygnus Loop Supernova/Cygnus Loop Supernova.glb",
+  "bytes": 2888172
+ },
+ {
+  "id": "dawn",
+  "name": "Dawn",
+  "path": "3D Models/Dawn/Dawn.glb",
+  "bytes": 927020
+ },
+ {
+  "id": "deep-impact",
+  "name": "Deep Impact",
+  "path": "3D Models/Deep Impact (EPOXI)/Deep Impact.glb",
+  "bytes": 1537224
+ },
+ {
+  "id": "deep-space-1",
+  "name": "Deep Space 1",
+  "path": "3D Models/Deep Space 1/Deep Space 1.glb",
+  "bytes": 934676
+ },
+ {
+  "id": "deep-space-climate-observatory-dscovr-triana",
+  "name": "Deep Space Climate Observatory (DSCOVR) (Triana)",
+  "path": "3D Models/Deep Space Climate Observatory (DSCOVR) (Triana)/Deep Space Climate Observatory (DSCOVR) (Triana).glb",
+  "bytes": 112488
+ },
+ {
+  "id": "deep-space-network-34-meter",
+  "name": "Deep Space Network 34-meter",
+  "path": "3D Models/Deep Space Network 34-meter/Deep Space Network 34-meter.glb",
+  "bytes": 2903116
+ },
+ {
+  "id": "deep-space-network-70-meter",
+  "name": "Deep Space Network 70-meter",
+  "path": "3D Models/Deep Space Network 70-meter/Deep Space Network 70-meter.glb",
+  "bytes": 1867668
+ },
+ {
+  "id": "deformation-ecosystem-structure-and-dynamics-of-ice-desdyni",
+  "name": "Deformation, Ecosystem Structure, and Dynamics of Ice (DESDynI)",
+  "path": "3D Models/Deformation, Ecosystem Structure, and Dynamics of Ice (DESDynI)/Deformation, Ecosystem Structure, and Dynamics of Ice (DESDynI).glb",
+  "bytes": 449352
+ },
+ {
+  "id": "earth-observing-1-eo-1",
+  "name": "Earth Observing-1 (EO-1)",
+  "path": "3D Models/Earth Observing-1 (EO-1)/Earth Observing-1 (EO-1).glb",
+  "bytes": 224580
+ },
+ {
+  "id": "epoxi",
+  "name": "EPOXI",
+  "path": "3D Models/Deep Impact (EPOXI)/EPOXI.glb",
+  "bytes": 2870776
+ },
+ {
+  "id": "epoxi-without-impactor",
+  "name": "EPOXI (without impactor)",
+  "path": "3D Models/Deep Impact (EPOXI)/EPOXI (without impactor).glb",
+  "bytes": 2581204
+ },
+ {
+  "id": "esas-crew-module",
+  "name": "ESAS Crew Module",
+  "path": "3D Models/ESAS Crew Module/ESAS Crew Module.glb",
+  "bytes": 7664
+ },
+ {
+  "id": "eva-suit",
+  "name": "EVA suit",
+  "path": "3D Models/Space Shuttle Parts/EVA suit.glb",
+  "bytes": 715864
+ },
+ {
+  "id": "explorer-jupiter-c-rocket",
+  "name": "Explorer Jupiter-C Rocket",
+  "path": "3D Models/Explorer Jupiter-C Rocket/Explorer Jupiter-C Rocket.glb",
+  "bytes": 149372
+ },
+ {
+  "id": "external-tank",
+  "name": "External tank",
+  "path": "3D Models/Space Shuttle Parts/External tank.glb",
+  "bytes": 848352
+ },
+ {
+  "id": "extravehicular-mobility-unit",
+  "name": "Extravehicular Mobility Unit",
+  "path": "3D Models/Extravehicular Mobility Unit/Extravehicular Mobility Unit.glb",
+  "bytes": 3448904
+ },
+ {
+  "id": "far-ultraviolet-spectroscopic-explorer",
+  "name": "Far Ultraviolet Spectroscopic Explorer",
+  "path": "3D Models/Far Ultraviolet Spectroscopic Explorer/Far Ultraviolet Spectroscopic Explorer.glb",
+  "bytes": 236704
+ },
+ {
+  "id": "fermi-gamma-ray-large-area-space-telescope",
+  "name": "Fermi Gamma-ray Large Area Space Telescope",
+  "path": "3D Models/Fermi Gamma-ray Large Area Space Telescope/Fermi Gamma-ray Large Area Space Telescope.glb",
+  "bytes": 1379016
+ },
+ {
+  "id": "firefly",
+  "name": "Firefly",
+  "path": "3D Models/Firefly/Firefly.glb",
+  "bytes": 293692
+ },
+ {
+  "id": "flight-system-support",
+  "name": "Flight System Support",
+  "path": "3D Models/Flight System Support/Flight System Support.glb",
+  "bytes": 443068
+ },
+ {
+  "id": "g292-0-1-8-supernova-remnant",
+  "name": "G292.0+1.8 Supernova Remnant",
+  "path": "3D Models/G292.0+1.8 Supernova Remnant/G292.0+1.8 Supernova Remnant.glb",
+  "bytes": 1200552
+ },
+ {
+  "id": "galileo",
+  "name": "Galileo",
+  "path": "3D Models/Galileo/Galileo.glb",
+  "bytes": 248532
+ },
+ {
+  "id": "gamma-ray-observatory",
+  "name": "Gamma Ray Observatory",
+  "path": "3D Models/Gamma Ray Observatory/Gamma Ray Observatory.glb",
+  "bytes": 65368
+ },
+ {
+  "id": "gantry",
+  "name": "Gantry",
+  "path": "3D Models/Gantry/Gantry.glb",
+  "bytes": 1386348
+ },
+ {
+  "id": "gateway-core",
+  "name": "Gateway Core",
+  "path": "3D Models/Gateway/Gateway Core.glb",
+  "bytes": 66214552
+ },
+ {
+  "id": "gemini",
+  "name": "Gemini",
+  "path": "3D Models/Gemini/Gemini.glb",
+  "bytes": 1387812
+ },
+ {
+  "id": "gemini-spacesuit",
+  "name": "Gemini Spacesuit",
+  "path": "3D Models/Gemini Spacesuit/Gemini Spacesuit.glb",
+  "bytes": 2876516
+ },
+ {
+  "id": "geostationary-operational-environmental-satellites",
+  "name": "Geostationary Operational Environmental Satellites",
+  "path": "3D Models/Geostationary Operational Environmental Satellites/Geostationary Operational Environmental Satellites.glb",
+  "bytes": 335620
+ },
+ {
+  "id": "geotailsat",
+  "name": "GeoTailSAT",
+  "path": "3D Models/GeoTailSAT/GeoTailSAT.glb",
+  "bytes": 91504
+ },
+ {
+  "id": "global-hawk",
+  "name": "Global Hawk",
+  "path": "3D Models/Global Hawk/Global Hawk.glb",
+  "bytes": 1184092
+ },
+ {
+  "id": "global-precipitation-measurement",
+  "name": "Global Precipitation Measurement",
+  "path": "3D Models/Global Precipitation Measurement/Global Precipitation Measurement.glb",
+  "bytes": 2257008
+ },
+ {
+  "id": "gravity-recovery-and-climate-experiment-grace-a",
+  "name": "Gravity Recovery and Climate Experiment (GRACE) (A)",
+  "path": "3D Models/Gravity Recovery and Climate Experiment (GRACE) (A)/Gravity Recovery and Climate Experiment (GRACE) (A).glb",
+  "bytes": 22620
+ },
+ {
+  "id": "gravity-recovery-and-climate-experiment-grace-b",
+  "name": "Gravity Recovery and Climate Experiment (GRACE) (B)",
+  "path": "3D Models/Gravity Recovery and Climate Experiment (GRACE) (B)/Gravity Recovery and Climate Experiment (GRACE) (B).glb",
+  "bytes": 1777600
+ },
+ {
+  "id": "grease-gun",
+  "name": "Grease gun",
+  "path": "3D Models/Grease Gun/Grease gun.glb",
+  "bytes": 48596
+ },
+ {
+  "id": "habitat-demonstration-unit-part-1",
+  "name": "Habitat Demonstration Unit (part 1)",
+  "path": "3D Models/Habitat Demonstration Unit/Habitat Demonstration Unit (part 1).glb",
+  "bytes": 516748
+ },
+ {
+  "id": "habitat-demonstration-unit-part-2",
+  "name": "Habitat Demonstration Unit (part 2)",
+  "path": "3D Models/Habitat Demonstration Unit/Habitat Demonstration Unit (part 2).glb",
+  "bytes": 710988
+ },
+ {
+  "id": "hammer",
+  "name": "Hammer",
+  "path": "3D Models/Hammer/Hammer.glb",
+  "bytes": 10912
+ },
+ {
+  "id": "headquarters-building",
+  "name": "Headquarters Building",
+  "path": "3D Models/Headquarters Building/Headquarters Building.glb",
+  "bytes": 212508
+ },
+ {
+  "id": "helmet",
+  "name": "Helmet",
+  "path": "3D Models/Helmet/Helmet.glb",
+  "bytes": 232496
+ },
+ {
+  "id": "hessi-rhessi",
+  "name": "HESSI-RHESSI",
+  "path": "3D Models/HESSI-RHESSI/HESSI-RHESSI.glb",
+  "bytes": 230764
+ },
+ {
+  "id": "high-energy-transient-explorer",
+  "name": "High Energy Transient Explorer",
+  "path": "3D Models/High Energy Transient Explorer/High Energy Transient Explorer.glb",
+  "bytes": 61836
+ },
+ {
+  "id": "hinode-solar-b",
+  "name": "Hinode (Solar-B)",
+  "path": "3D Models/Hinode (Solar-B)/Hinode (Solar-B).glb",
+  "bytes": 276248
+ },
+ {
+  "id": "hubble-space-telescope-a",
+  "name": "Hubble Space Telescope (A)",
+  "path": "3D Models/Hubble Space Telescope (A)/Hubble Space Telescope (A).glb",
+  "bytes": 1694988
+ },
+ {
+  "id": "hubble-space-telescope-b",
+  "name": "Hubble Space Telescope (B)",
+  "path": "3D Models/Hubble Space Telescope (B)/Hubble Space Telescope (B).glb",
+  "bytes": 5140096
+ },
+ {
+  "id": "ice-clouds-and-land-elevation-satellite-2-icesat-2-a",
+  "name": "Ice, Clouds, and Land Elevation Satellite-2 (ICESat-2) (A)",
+  "path": "3D Models/Ice, Clouds, and Land Elevation Satellite-2 (ICESat-2) (A)/Ice, Clouds, and Land Elevation Satellite-2 (ICESat-2) (A).glb",
+  "bytes": 1499504
+ },
+ {
+  "id": "ice-clouds-and-land-elevation-satellite-2-icesat-2-b",
+  "name": "Ice, Clouds, and Land Elevation Satellite-2 (ICESat-2) (B)",
+  "path": "3D Models/Ice, Clouds, and Land Elevation Satellite-2 (ICESat-2) (B)/Ice, Clouds, and Land Elevation Satellite-2 (ICESat-2) (B).glb",
+  "bytes": 2000752
+ },
+ {
+  "id": "ice-clouds-and-land-elevation-satellite-2-icesat-2-c",
+  "name": "Ice, Clouds, and Land Elevation Satellite-2 (ICESat-2) (C)",
+  "path": "3D Models/Ice, Clouds, and Land Elevation Satellite-2 (ICESat-2) (C)/Ice, Clouds, and Land Elevation Satellite-2 (ICESat-2) (C).glb",
+  "bytes": 9059632
+ },
+ {
+  "id": "ice-clouds-and-land-elevation-satellite-icesat-a",
+  "name": "Ice, Clouds, and Land Elevation Satellite (ICESat) (A)",
+  "path": "3D Models/Ice, Clouds, and Land Elevation Satellite (ICESat) (A)/Ice, Clouds, and Land Elevation Satellite (ICESat) (A).glb",
+  "bytes": 1151936
+ },
+ {
+  "id": "ice-clouds-and-land-elevation-satellite-icesat-b",
+  "name": "Ice, Clouds, and Land Elevation Satellite (ICESat) (B)",
+  "path": "3D Models/Ice, Clouds, and Land Elevation Satellite (ICESat) (B)/Ice, Clouds, and Land Elevation Satellite (ICESat) (B).glb",
+  "bytes": 2848564
+ },
+ {
+  "id": "infrared-camera",
+  "name": "Infrared Camera",
+  "path": "3D Models/Infrared Camera/Infrared Camera.glb",
+  "bytes": 145640
+ },
+ {
+  "id": "ingenuity-mars-helicopter",
+  "name": "Ingenuity Mars Helicopter",
+  "path": "3D Models/Ingenuity Mars Helicopter/Ingenuity Mars Helicopter.glb",
+  "bytes": 2019408
+ },
+ {
+  "id": "insight-cruise-lander-arm-deployed",
+  "name": "InSight Cruise Lander (arm deployed)",
+  "path": "3D Models/InSight Cruise Lander/InSight Cruise Lander (arm deployed).glb",
+  "bytes": 3949036
+ },
+ {
+  "id": "insight-cruise-lander-panels-deployed",
+  "name": "InSight Cruise Lander (panels deployed)",
+  "path": "3D Models/InSight Cruise Lander/InSight Cruise Lander (panels deployed).glb",
+  "bytes": 3948936
+ },
+ {
+  "id": "insight-cruise-lander-panels-stowed",
+  "name": "InSight Cruise Lander (panels stowed)",
+  "path": "3D Models/InSight Cruise Lander/InSight Cruise Lander (panels stowed).glb",
+  "bytes": 3727616
+ },
+ {
+  "id": "insight-cruise-lander-stowed",
+  "name": "InSight Cruise Lander (stowed)",
+  "path": "3D Models/InSight Cruise Lander/InSight Cruise Lander (stowed).glb",
+  "bytes": 3990572
+ },
+ {
+  "id": "international-space-station-iss",
+  "name": "International Space Station (ISS)",
+  "path": "3D Models/International Space Station (ISS) (D) (IGOAL)/International Space Station (ISS).glb",
+  "bytes": 95875648
+ },
+ {
+  "id": "international-space-station-iss-a",
+  "name": "International Space Station (ISS) (A)",
+  "path": "3D Models/International Space Station (ISS) (A)/International Space Station (ISS) (A).glb",
+  "bytes": 39708
+ },
+ {
+  "id": "international-space-station-iss-b",
+  "name": "International Space Station (ISS) (B)",
+  "path": "3D Models/International Space Station (ISS) (B)/International Space Station (ISS) (B).glb",
+  "bytes": 476992
+ },
+ {
+  "id": "international-x-ray-observatory",
+  "name": "International X-ray Observatory",
+  "path": "3D Models/International X-ray Observatory/International X-ray Observatory.glb",
+  "bytes": 1224540
+ },
+ {
+  "id": "interstellar-boundary-explorer-ibex",
+  "name": "Interstellar Boundary Explorer (IBEX)",
+  "path": "3D Models/Interstellar Boundary Explorer (IBEX)/Interstellar Boundary Explorer (IBEX).glb",
+  "bytes": 1306616
+ },
+ {
+  "id": "ionospheric-connection-explorer-icon",
+  "name": "Ionospheric Connection Explorer (ICON)",
+  "path": "3D Models/Ionospheric Connection Explorer (ICON)/Ionospheric Connection Explorer (ICON).glb",
+  "bytes": 2619708
+ },
+ {
+  "id": "james-webb-space-telescope-a",
+  "name": "James Webb Space Telescope (A)",
+  "path": "3D Models/James Webb Space Telescope (A)/James Webb Space Telescope (A).glb",
+  "bytes": 4710016
+ },
+ {
+  "id": "james-webb-space-telescope-b",
+  "name": "James Webb Space Telescope (B)",
+  "path": "3D Models/James Webb Space Telescope (B)/James Webb Space Telescope (B).glb",
+  "bytes": 1004248
+ },
+ {
+  "id": "jason-1",
+  "name": "Jason 1",
+  "path": "3D Models/Jason 1/Jason 1.glb",
+  "bytes": 592740
+ },
+ {
+  "id": "jason-continuity-of-service-sentinel-6",
+  "name": "Jason Continuity of Service (Sentinel-6)",
+  "path": "3D Models/Jason Continuity of Service (Sentinel-6)/Jason Continuity of Service (Sentinel-6).glb",
+  "bytes": 2108496
+ },
+ {
+  "id": "jsc-mission-control-room",
+  "name": "JSC Mission Control Room",
+  "path": "3D Models/JSC Mission Control Room/JSC Mission Control Room.glb",
+  "bytes": 185220
+ },
+ {
+  "id": "juno-a",
+  "name": "Juno (A)",
+  "path": "3D Models/Juno (A)/Juno (A).glb",
+  "bytes": 8999028
+ },
+ {
+  "id": "juno-b",
+  "name": "Juno (B)",
+  "path": "3D Models/Juno (B)/Juno (B).glb",
+  "bytes": 262360
+ },
+ {
+  "id": "kepler-a",
+  "name": "Kepler (A)",
+  "path": "3D Models/Kepler (A)/Kepler (A).glb",
+  "bytes": 2003276
+ },
+ {
+  "id": "kepler-b",
+  "name": "Kepler (B)",
+  "path": "3D Models/Kepler (B)/Kepler (B).glb",
+  "bytes": 9656
+ },
+ {
+  "id": "landsat-1-2-and-3",
+  "name": "Landsat 1, 2, and 3",
+  "path": "3D Models/Landsat 1, 2, and 3/Landsat 1, 2, and 3.glb",
+  "bytes": 16351272
+ },
+ {
+  "id": "landsat-4-and-5",
+  "name": "Landsat 4 and 5",
+  "path": "3D Models/Landsat 4 and 5/Landsat 4 and 5.glb",
+  "bytes": 11069784
+ },
+ {
+  "id": "landsat-7",
+  "name": "Landsat 7",
+  "path": "3D Models/Landsat 7/Landsat 7.glb",
+  "bytes": 160156
+ },
+ {
+  "id": "landsat-8",
+  "name": "Landsat 8",
+  "path": "3D Models/Landsat 8/Landsat 8.glb",
+  "bytes": 780280
+ },
+ {
+  "id": "laser-interferometer-space-antenna-lisa-2006",
+  "name": "Laser Interferometer Space Antenna (LISA) (2006)",
+  "path": "3D Models/Laser Interferometer Space Antenna (LISA) (2006)/Laser Interferometer Space Antenna (LISA) (2006).glb",
+  "bytes": 300608
+ },
+ {
+  "id": "lunar-atmosphere-and-dust-environment-explorer-ladee",
+  "name": "Lunar Atmosphere and Dust Environment Explorer (LADEE)",
+  "path": "3D Models/Lunar Atmosphere and Dust Environment Explorer (LADEE)/Lunar Atmosphere and Dust Environment Explorer (LADEE).glb",
+  "bytes": 235468
+ },
+ {
+  "id": "lunar-laser-communications-demonstration-llcd",
+  "name": "Lunar Laser Communications Demonstration (LLCD)",
+  "path": "3D Models/Lunar Laser Communications Demonstration (LLCD)/Lunar Laser Communications Demonstration (LLCD).glb",
+  "bytes": 1048648
+ },
+ {
+  "id": "lunar-reconnaissance-orbiter-a",
+  "name": "Lunar Reconnaissance Orbiter (A)",
+  "path": "3D Models/Lunar Reconnaissance Orbiter (A)/Lunar Reconnaissance Orbiter (A).glb",
+  "bytes": 654500
+ },
+ {
+  "id": "lunar-reconnaissance-orbiter-b",
+  "name": "Lunar Reconnaissance Orbiter (B)",
+  "path": "3D Models/Lunar Reconnaissance Orbiter (B)/Lunar Reconnaissance Orbiter (B).glb",
+  "bytes": 2902744
+ },
+ {
+  "id": "magellan",
+  "name": "Magellan",
+  "path": "3D Models/Magellan/Magellan.glb",
+  "bytes": 3156768
+ },
+ {
+  "id": "magnetospheric-multiscale-mms-a",
+  "name": "Magnetospheric Multiscale (MMS) (A)",
+  "path": "3D Models/Magnetospheric Multiscale (MMS) (A)/Magnetospheric Multiscale (MMS) (A).glb",
+  "bytes": 335808
+ },
+ {
+  "id": "magnetospheric-multiscale-mms-b",
+  "name": "Magnetospheric Multiscale (MMS) (B)",
+  "path": "3D Models/Magnetospheric Multiscale (MMS) (B)/Magnetospheric Multiscale (MMS) (B).glb",
+  "bytes": 1181276
+ },
+ {
+  "id": "mark-iii-spacesuit",
+  "name": "Mark III Spacesuit",
+  "path": "3D Models/Mark III Spacesuit/Mark III Spacesuit.glb",
+  "bytes": 894092
+ },
+ {
+  "id": "mars-2020-perseverance-rover",
+  "name": "Mars 2020 Perseverance Rover",
+  "path": "3D Models/Mars 2020 Perseverance Rover/Mars 2020 Perseverance Rover.glb",
+  "bytes": 4987176
+ },
+ {
+  "id": "mars-atmosphere-and-volatile-evolution-maven-a",
+  "name": "Mars Atmosphere and Volatile EvolutioN (MAVEN) (A)",
+  "path": "3D Models/Mars Atmosphere and Volatile EvolutioN (MAVEN) (A)/Mars Atmosphere and Volatile EvolutioN (MAVEN) (A).glb",
+  "bytes": 10465800
+ },
+ {
+  "id": "mars-atmosphere-and-volatile-evolution-maven-b",
+  "name": "Mars Atmosphere and Volatile EvolutioN (MAVEN) (B)",
+  "path": "3D Models/Mars Atmosphere and Volatile EvolutioN (MAVEN) (B)/Mars Atmosphere and Volatile EvolutioN (MAVEN) (B).glb",
+  "bytes": 11696720
+ },
+ {
+  "id": "mars-exploration-rover-opportunity-mer-b",
+  "name": "Mars Exploration Rover - Opportunity (MER-B)",
+  "path": "3D Models/Mars Exploration Rover - Opportunity (MER-B)/Mars Exploration Rover - Opportunity (MER-B).glb",
+  "bytes": 36668
+ },
+ {
+  "id": "mars-global-surveyor",
+  "name": "Mars Global Surveyor",
+  "path": "3D Models/Mars Global Surveyor/Mars Global Surveyor.glb",
+  "bytes": 1921268
+ },
+ {
+  "id": "mars-global-surveyor-launch",
+  "name": "Mars Global Surveyor (launch)",
+  "path": "3D Models/Mars Global Surveyor/Mars Global Surveyor (launch).glb",
+  "bytes": 58252
+ },
+ {
+  "id": "mars-global-surveyor-mapping",
+  "name": "Mars Global Surveyor (mapping)",
+  "path": "3D Models/Mars Global Surveyor/Mars Global Surveyor (mapping).glb",
+  "bytes": 55184
+ },
+ {
+  "id": "mars-global-surveyor-moi",
+  "name": "Mars Global Surveyor (MOI)",
+  "path": "3D Models/Mars Global Surveyor/Mars Global Surveyor (MOI).glb",
+  "bytes": 53352
+ },
+ {
+  "id": "mars-odyssey",
+  "name": "Mars Odyssey",
+  "path": "3D Models/Mars Odyssey/Mars Odyssey.glb",
+  "bytes": 5801372
+ },
+ {
+  "id": "mars-reconnaissance-orbiter-mro-a",
+  "name": "Mars Reconnaissance Orbiter (MRO) (A)",
+  "path": "3D Models/Mars Reconnaissance Orbiter (MRO) (A)/Mars Reconnaissance Orbiter (MRO) (A).glb",
+  "bytes": 2652460
+ },
+ {
+  "id": "mars-reconnaissance-orbiter-mro-b",
+  "name": "Mars Reconnaissance Orbiter (MRO) (B)",
+  "path": "3D Models/Mars Reconnaissance Orbiter (MRO) (B)/Mars Reconnaissance Orbiter (MRO) (B).glb",
+  "bytes": 16544
+ },
+ {
+  "id": "mars-reconnaissance-orbiter-mro-c",
+  "name": "Mars Reconnaissance Orbiter (MRO) (C)",
+  "path": "3D Models/Mars Reconnaissance Orbiter (MRO) (C)/Mars Reconnaissance Orbiter (MRO) (C).glb",
+  "bytes": 1219800
+ },
+ {
+  "id": "mercury-spacesuit",
+  "name": "Mercury Spacesuit",
+  "path": "3D Models/Mercury Spacesuit/Mercury Spacesuit.glb",
+  "bytes": 513884
+ },
+ {
+  "id": "mercury-surface-space-environment-geochemistry-and-ranging-m",
+  "name": "MErcury Surface, Space ENvironment, GEochemistry, and Ranging (MESSENGER)",
+  "path": "3D Models/MErcury Surface, Space ENvironment, GEochemistry, and Ranging (MESSENGER)/MErcury Surface, Space ENvironment, GEochemistry, and Ranging (MESSENGER).glb",
+  "bytes": 2673396
+ },
+ {
+  "id": "mir",
+  "name": "Mir",
+  "path": "3D Models/Mir/Mir.glb",
+  "bytes": 20884
+ },
+ {
+  "id": "mobile-launcher-assembled",
+  "name": "Mobile Launcher (assembled)",
+  "path": "3D Models/Mobile Launcher/Mobile Launcher (assembled).glb",
+  "bytes": 198480
+ },
+ {
+  "id": "mobile-launcher-pad-only",
+  "name": "Mobile Launcher (pad only)",
+  "path": "3D Models/Mobile Launcher/Mobile Launcher (pad only).glb",
+  "bytes": 149408
+ },
+ {
+  "id": "nancy-grace-roman-space-telescope-a",
+  "name": "Nancy Grace Roman Space Telescope (A)",
+  "path": "3D Models/Nancy Grace Roman Space Telescope (A)/Nancy Grace Roman Space Telescope (A).glb",
+  "bytes": 2672000
+ },
+ {
+  "id": "nancy-grace-roman-space-telescope-b",
+  "name": "Nancy Grace Roman Space Telescope (B)",
+  "path": "3D Models/Nancy Grace Roman Space Telescope (B)/Nancy Grace Roman Space Telescope (B).glb",
+  "bytes": 342672
+ },
+ {
+  "id": "near-shoemaker",
+  "name": "NEAR Shoemaker",
+  "path": "3D Models/NEAR Shoemaker/NEAR Shoemaker.glb",
+  "bytes": 701808
+ },
+ {
+  "id": "ocean-surface-topography-mission-ostm-jason-2",
+  "name": "Ocean Surface Topography Mission (OSTM Jason-2)",
+  "path": "3D Models/Ocean Surface Topography Mission (OSTM Jason-2)/Ocean Surface Topography Mission (OSTM Jason-2).glb",
+  "bytes": 924688
+ },
+ {
+  "id": "orbital-replacement-unit",
+  "name": "Orbital Replacement Unit",
+  "path": "3D Models/Orbital Replacement Unit/Orbital Replacement Unit.glb",
+  "bytes": 585684
+ },
+ {
+  "id": "orbiter-docking-system",
+  "name": "Orbiter Docking System",
+  "path": "3D Models/Space Shuttle Parts/Orbiter Docking System.glb",
+  "bytes": 841040
+ },
+ {
+  "id": "orbiting-carbon-observatory-oco-2",
+  "name": "Orbiting Carbon Observatory (OCO) 2",
+  "path": "3D Models/Orbiting Carbon Observatory (OCO) 2/Orbiting Carbon Observatory (OCO) 2.glb",
+  "bytes": 280060
+ },
+ {
+  "id": "osiris-rex",
+  "name": "OSIRIS-REx",
+  "path": "3D Models/Origins, Spectral Interpretation, Resource Identification, and Security - Regolith Explorer (OSIRIS-REx)/OSIRIS-REx.glb",
+  "bytes": 1281308
+ },
+ {
+  "id": "parker-solar-probe",
+  "name": "Parker Solar Probe",
+  "path": "3D Models/Parker Solar Probe/Parker Solar Probe.glb",
+  "bytes": 443572
+ },
+ {
+  "id": "payload",
+  "name": "Payload",
+  "path": "3D Models/Space Shuttle Parts/Payload.glb",
+  "bytes": 516016
+ },
+ {
+  "id": "pioneer-10",
+  "name": "Pioneer 10",
+  "path": "3D Models/Pioneer 10/Pioneer 10.glb",
+  "bytes": 2049840
+ },
+ {
+  "id": "pistol-grip-tool",
+  "name": "Pistol Grip Tool",
+  "path": "3D Models/Pistol Grip Tool/Pistol Grip Tool.glb",
+  "bytes": 236300
+ },
+ {
+  "id": "polar",
+  "name": "Polar",
+  "path": "3D Models/Polar/Polar.glb",
+  "bytes": 98592
+ },
+ {
+  "id": "polar-operational-environmental-satellite-poes",
+  "name": "Polar Operational Environmental Satellite (POES)",
+  "path": "3D Models/Polar Operational Environmental Satellite (POES)/Polar Operational Environmental Satellite (POES).glb",
+  "bytes": 1158944
+ },
+ {
+  "id": "quick-scatterometer-quikscat",
+  "name": "Quick Scatterometer (QuikSCAT)",
+  "path": "3D Models/Quick Scatterometer (QuikSCAT)/Quick Scatterometer (QuikSCAT).glb",
+  "bytes": 4461708
+ },
+ {
+  "id": "radar-satellite-1-radarsat-1",
+  "name": "Radar Satellite-1 (RADARSAT-1)",
+  "path": "3D Models/Radar Satellite-1 (RADARSAT-1)/Radar Satellite-1 (RADARSAT-1).glb",
+  "bytes": 68148
+ },
+ {
+  "id": "radome",
+  "name": "Radome",
+  "path": "3D Models/Radome/Radome.glb",
+  "bytes": 824128
+ },
+ {
+  "id": "ratchet",
+  "name": "Ratchet",
+  "path": "3D Models/Ratchet/Ratchet.glb",
+  "bytes": 33508
+ },
+ {
+  "id": "redstone-3-freedom-7",
+  "name": "Redstone 3 (Freedom 7)",
+  "path": "3D Models/Redstone 3 (Freedom 7)/Redstone 3 (Freedom 7).glb",
+  "bytes": 1028400
+ },
+ {
+  "id": "regolith-advanced-surface-systems-operations-robot-rassor",
+  "name": "Regolith Advanced Surface Systems Operations Robot (RASSOR)",
+  "path": "3D Models/Regolith Advanced Surface Systems Operations Robot (RASSOR)/Regolith Advanced Surface Systems Operations Robot (RASSOR).glb",
+  "bytes": 6283464
+ },
+ {
+  "id": "robonaut-2",
+  "name": "Robonaut 2",
+  "path": "3D Models/Robonaut 2/Robonaut 2.glb",
+  "bytes": 1066836
+ },
+ {
+  "id": "rosetta",
+  "name": "Rosetta",
+  "path": "3D Models/Rosetta/Rosetta.glb",
+  "bytes": 2262728
+ },
+ {
+  "id": "satellite-for-scientific-applications-sac-c",
+  "name": "Satellite for Scientific Applications (SAC-C)",
+  "path": "3D Models/Satellite for Scientific Applications (SAC-C)/Satellite for Scientific Applications (SAC-C).glb",
+  "bytes": 73608
+ },
+ {
+  "id": "satellite-kit-body-1",
+  "name": "Satellite Kit body 1",
+  "path": "3D Models/Satellite Kit/Satellite Kit body 1.glb",
+  "bytes": 2916
+ },
+ {
+  "id": "satellite-kit-body-2",
+  "name": "Satellite Kit body 2",
+  "path": "3D Models/Satellite Kit/Satellite Kit body 2.glb",
+  "bytes": 5256
+ },
+ {
+  "id": "satellite-kit-body-3",
+  "name": "Satellite Kit body 3",
+  "path": "3D Models/Satellite Kit/Satellite Kit body 3.glb",
+  "bytes": 4944
+ },
+ {
+  "id": "satellite-kit-radio-1",
+  "name": "Satellite Kit radio 1",
+  "path": "3D Models/Satellite Kit/Satellite Kit radio 1.glb",
+  "bytes": 8436
+ },
+ {
+  "id": "satellite-kit-radio-2",
+  "name": "Satellite Kit radio 2",
+  "path": "3D Models/Satellite Kit/Satellite Kit radio 2.glb",
+  "bytes": 8752
+ },
+ {
+  "id": "satellite-kit-radio-3",
+  "name": "Satellite Kit radio 3",
+  "path": "3D Models/Satellite Kit/Satellite Kit radio 3.glb",
+  "bytes": 9012
+ },
+ {
+  "id": "satellite-kit-wings-1",
+  "name": "Satellite Kit wings 1",
+  "path": "3D Models/Satellite Kit/Satellite Kit wings 1.glb",
+  "bytes": 4860
+ },
+ {
+  "id": "satellite-kit-wings-2",
+  "name": "Satellite Kit wings 2",
+  "path": "3D Models/Satellite Kit/Satellite Kit wings 2.glb",
+  "bytes": 8172
+ },
+ {
+  "id": "satellite-kit-wings-3",
+  "name": "Satellite Kit wings 3",
+  "path": "3D Models/Satellite Kit/Satellite Kit wings 3.glb",
+  "bytes": 14820
+ },
+ {
+  "id": "saturn-v",
+  "name": "Saturn V",
+  "path": "3D Models/Saturn V/Saturn V.glb",
+  "bytes": 927212
+ },
+ {
+  "id": "seastar",
+  "name": "SeaStar",
+  "path": "3D Models/SeaStar/SeaStar.glb",
+  "bytes": 24048
+ },
+ {
+  "id": "skylab",
+  "name": "Skylab",
+  "path": "3D Models/Skylab/Skylab.glb",
+  "bytes": 98396
+ },
+ {
+  "id": "solar-and-heliospheric-observatory",
+  "name": "Solar and Heliospheric Observatory",
+  "path": "3D Models/Solar and Heliospheric Observatory/Solar and Heliospheric Observatory.glb",
+  "bytes": 83268
+ },
+ {
+  "id": "solar-dynamics-observatory",
+  "name": "Solar Dynamics Observatory",
+  "path": "3D Models/Solar Dynamics Observatory/Solar Dynamics Observatory.glb",
+  "bytes": 497844
+ },
+ {
+  "id": "solar-radiation-and-climate-experiment-sorce",
+  "name": "Solar Radiation and Climate Experiment (SORCE)",
+  "path": "3D Models/Solar Radiation and Climate Experiment (SORCE)/Solar Radiation and Climate Experiment (SORCE).glb",
+  "bytes": 366492
+ },
+ {
+  "id": "solar-sail-concept",
+  "name": "Solar Sail Concept",
+  "path": "3D Models/Solar Sail Concept/Solar Sail Concept.glb",
+  "bytes": 235524
+ },
+ {
+  "id": "solar-terrestrial-relations-observatory-stereo",
+  "name": "Solar TErrestrial RElations Observatory (STEREO)",
+  "path": "3D Models/Solar TErrestrial RElations Observatory (STEREO)/Solar TErrestrial RElations Observatory (STEREO).glb",
+  "bytes": 354212
+ },
+ {
+  "id": "solid-rocket-booster",
+  "name": "Solid Rocket Booster",
+  "path": "3D Models/Space Shuttle Parts/Solid Rocket Booster.glb",
+  "bytes": 2665460
+ },
+ {
+  "id": "space-exploration-vehicle",
+  "name": "Space Exploration Vehicle",
+  "path": "3D Models/Space Exploration Vehicle/Space Exploration Vehicle.glb",
+  "bytes": 22431576
+ },
+ {
+  "id": "space-shuttle-a",
+  "name": "Space Shuttle (A)",
+  "path": "3D Models/Space Shuttle (A)/Space Shuttle (A).glb",
+  "bytes": 1194068
+ },
+ {
+  "id": "space-shuttle-b",
+  "name": "Space Shuttle (B)",
+  "path": "3D Models/Space Shuttle (B)/Space Shuttle (B).glb",
+  "bytes": 11348
+ },
+ {
+  "id": "space-shuttle-c",
+  "name": "Space Shuttle (C)",
+  "path": "3D Models/Space Shuttle (C)/Space Shuttle (C).glb",
+  "bytes": 26132
+ },
+ {
+  "id": "space-shuttle-d",
+  "name": "Space Shuttle (D)",
+  "path": "3D Models/Space Shuttle (D)/Space Shuttle (D).glb",
+  "bytes": 2471932
+ },
+ {
+  "id": "space-shuttle-d-door-prt",
+  "name": "Space Shuttle (D) door-prt",
+  "path": "3D Models/Space Shuttle (D)/Space Shuttle (D) door-prt.glb",
+  "bytes": 36044
+ },
+ {
+  "id": "space-shuttle-d-door-stb",
+  "name": "Space Shuttle (D) door-stb",
+  "path": "3D Models/Space Shuttle (D)/Space Shuttle (D) door-stb.glb",
+  "bytes": 36024
+ },
+ {
+  "id": "space-shuttle-d-eng",
+  "name": "Space Shuttle (D) eng",
+  "path": "3D Models/Space Shuttle (D)/Space Shuttle (D) eng.glb",
+  "bytes": 480216
+ },
+ {
+  "id": "space-shuttle-d-rcs",
+  "name": "Space Shuttle (D) rcs",
+  "path": "3D Models/Space Shuttle (D)/Space Shuttle (D) rcs.glb",
+  "bytes": 480224
+ },
+ {
+  "id": "space-shuttle-remote-manipulator-system-canadarm",
+  "name": "Space Shuttle Remote Manipulator System (Canadarm)",
+  "path": "3D Models/Space Shuttle Remote Manipulator System (Canadarm)/Space Shuttle Remote Manipulator System (Canadarm).glb",
+  "bytes": 271276
+ },
+ {
+  "id": "space-systems-loral-ssl-1300",
+  "name": "Space Systems Loral (SSL-1300)",
+  "path": "3D Models/Space Systems Loral (SSL-1300)/Space Systems Loral (SSL-1300).glb",
+  "bytes": 510324
+ },
+ {
+  "id": "spartan-201",
+  "name": "Spartan 201",
+  "path": "3D Models/Spartan 201/Spartan 201.glb",
+  "bytes": 137564
+ },
+ {
+  "id": "spitzer-space-telescope",
+  "name": "Spitzer Space Telescope",
+  "path": "3D Models/Spitzer Space Telescope/Spitzer Space Telescope.glb",
+  "bytes": 251388
+ },
+ {
+  "id": "stardust",
+  "name": "Stardust",
+  "path": "3D Models/Stardust/Stardust.glb",
+  "bytes": 3800544
+ },
+ {
+  "id": "stardust-capsule",
+  "name": "Stardust capsule",
+  "path": "3D Models/Stardust/Stardust capsule.glb",
+  "bytes": 2282444
+ },
+ {
+  "id": "stardust-capsule-closed",
+  "name": "Stardust capsule closed",
+  "path": "3D Models/Stardust/Stardust capsule closed.glb",
+  "bytes": 3779840
+ },
+ {
+  "id": "stardust-without-capsule",
+  "name": "Stardust without capsule",
+  "path": "3D Models/Stardust/Stardust without capsule.glb",
+  "bytes": 3757216
+ },
+ {
+  "id": "station-explorer-for-x-ray-timing-and-navigation-sextant",
+  "name": "Station Explorer for X-Ray Timing and Navigation (SEXTANT)",
+  "path": "3D Models/Station Explorer for X-Ray Timing and Navigation (SEXTANT)/Station Explorer for X-Ray Timing and Navigation (SEXTANT).glb",
+  "bytes": 2632772
+ },
+ {
+  "id": "submillimeter-wave-astronomy-satellite-swas",
+  "name": "Submillimeter Wave Astronomy Satellite (SWAS)",
+  "path": "3D Models/Submillimeter Wave Astronomy Satellite (SWAS)/Submillimeter Wave Astronomy Satellite (SWAS).glb",
+  "bytes": 150296
+ },
+ {
+  "id": "suomi-national-polar-orbiting-partnership-suomi-npp",
+  "name": "Suomi National Polar-orbiting Partnership (Suomi NPP)",
+  "path": "3D Models/Suomi National Polar-orbiting Partnership (Suomi NPP)/Suomi National Polar-orbiting Partnership (Suomi NPP).glb",
+  "bytes": 2283576
+ },
+ {
+  "id": "super-lightweight-interchangeable",
+  "name": "Super Lightweight Interchangeable",
+  "path": "3D Models/Super Lightweight Interchangeable/Super Lightweight Interchangeable.glb",
+  "bytes": 1129164
+ },
+ {
+  "id": "suzaku",
+  "name": "Suzaku",
+  "path": "3D Models/Suzaku/Suzaku.glb",
+  "bytes": 386852
+ },
+ {
+  "id": "swift",
+  "name": "Swift",
+  "path": "3D Models/Swift/Swift.glb",
+  "bytes": 211404
+ },
+ {
+  "id": "tall-dish-dish",
+  "name": "Tall Dish (dish)",
+  "path": "3D Models/Tall Dish/Tall Dish (dish).glb",
+  "bytes": 1390916
+ },
+ {
+  "id": "tall-dish-post",
+  "name": "Tall Dish (post)",
+  "path": "3D Models/Tall Dish/Tall Dish (post).glb",
+  "bytes": 244516
+ },
+ {
+  "id": "tall-dish-turntable",
+  "name": "Tall Dish (turntable)",
+  "path": "3D Models/Tall Dish/Tall Dish (turntable).glb",
+  "bytes": 50680
+ },
+ {
+  "id": "terra",
+  "name": "Terra",
+  "path": "3D Models/Terra/Terra.glb",
+  "bytes": 2150600
+ },
+ {
+  "id": "tether",
+  "name": "Tether",
+  "path": "3D Models/Tether/Tether.glb",
+  "bytes": 491904
+ },
+ {
+  "id": "time-history-of-events-and-macroscale-interactions-during-su",
+  "name": "Time History of Events and Macroscale Interactions During Substorms (THEMIS)",
+  "path": "3D Models/Time History of Events and Macroscale Interactions During Substorms (THEMIS)/Time History of Events and Macroscale Interactions During Substorms (THEMIS).glb",
+  "bytes": 682092
+ },
+ {
+  "id": "topex-poseidon",
+  "name": "TOPEX-Poseidon",
+  "path": "3D Models/TOPEX-Poseidon/TOPEX-Poseidon.glb",
+  "bytes": 214264
+ },
+ {
+  "id": "total-ozone-mapping-spectrometer-toms",
+  "name": "Total Ozone Mapping Spectrometer (TOMS)",
+  "path": "3D Models/Total Ozone Mapping Spectrometer (TOMS)/Total Ozone Mapping Spectrometer (TOMS).glb",
+  "bytes": 98620
+ },
+ {
+  "id": "tracking-and-data-relay-satellites-tdrs-a",
+  "name": "Tracking and Data Relay Satellites (TDRS) (A)",
+  "path": "3D Models/Tracking and Data Relay Satellites (TDRS) (A)/Tracking and Data Relay Satellites (TDRS) (A).glb",
+  "bytes": 96792
+ },
+ {
+  "id": "tracking-and-data-relay-satellites-tdrs-b",
+  "name": "Tracking and Data Relay Satellites (TDRS) (B)",
+  "path": "3D Models/Tracking and Data Relay Satellites (TDRS) (B)/Tracking and Data Relay Satellites (TDRS) (B).glb",
+  "bytes": 975956
+ },
+ {
+  "id": "tracking-and-data-relay-satellites-tdrs-c",
+  "name": "Tracking and Data Relay Satellites (TDRS) (C)",
+  "path": "3D Models/Tracking and Data Relay Satellites (TDRS) (C)/Tracking and Data Relay Satellites (TDRS) (C).glb",
+  "bytes": 2127504
+ },
+ {
+  "id": "tracking-and-data-relay-satellites-tdrs-c-left-antenna",
+  "name": "Tracking and Data Relay Satellites (TDRS) (C) (left antenna)",
+  "path": "3D Models/Tracking and Data Relay Satellites (TDRS) (C)/Tracking and Data Relay Satellites (TDRS) (C) (left antenna).glb",
+  "bytes": 2917112
+ },
+ {
+  "id": "tracking-and-data-relay-satellites-tdrs-c-right-antenna",
+  "name": "Tracking and Data Relay Satellites (TDRS) (C) (right antenna)",
+  "path": "3D Models/Tracking and Data Relay Satellites (TDRS) (C)/Tracking and Data Relay Satellites (TDRS) (C) (right antenna).glb",
+  "bytes": 2916768
+ },
+ {
+  "id": "tracking-and-data-relay-satellites-tdrs-d",
+  "name": "Tracking and Data Relay Satellites (TDRS) (D)",
+  "path": "3D Models/Tracking and Data Relay Satellites (TDRS) (D)/Tracking and Data Relay Satellites (TDRS) (D).glb",
+  "bytes": 1795448
+ },
+ {
+  "id": "tracking-and-data-relay-satellites-trds-e",
+  "name": "Tracking and Data Relay Satellites (TRDS) (E)",
+  "path": "3D Models/Tracking and Data Relay Satellites (TRDS) (E)/Tracking and Data Relay Satellites (TRDS) (E).glb",
+  "bytes": 216892
+ },
+ {
+  "id": "transiting-exoplanet-survey-satellite-tess-a",
+  "name": "Transiting Exoplanet Survey Satellite (TESS) (A)",
+  "path": "3D Models/Transiting Exoplanet Survey Satellite (TESS) (A)/Transiting Exoplanet Survey Satellite (TESS) (A).glb",
+  "bytes": 206576
+ },
+ {
+  "id": "transiting-exoplanet-survey-satellite-tess-b",
+  "name": "Transiting Exoplanet Survey Satellite (TESS) (B)",
+  "path": "3D Models/Transiting Exoplanet Survey Satellite (TESS) (B)/Transiting Exoplanet Survey Satellite (TESS) (B).glb",
+  "bytes": 1693644
+ },
+ {
+  "id": "tropical-rainfall-measuring-mission-trmm",
+  "name": "Tropical Rainfall Measuring Mission (TRMM)",
+  "path": "3D Models/Tropical Rainfall Measuring Mission (TRMM)/Tropical Rainfall Measuring Mission (TRMM).glb",
+  "bytes": 195804
+ },
+ {
+  "id": "tselina-2",
+  "name": "Tselina-2",
+  "path": "3D Models/Tselina-2/Tselina-2.glb",
+  "bytes": 558920
+ },
+ {
+  "id": "ulysses",
+  "name": "Ulysses",
+  "path": "3D Models/Ulysses/Ulysses.glb",
+  "bytes": 2462656
+ },
+ {
+  "id": "van-allen-probes",
+  "name": "Van Allen Probes",
+  "path": "3D Models/Van Allen Probes/Van Allen Probes.glb",
+  "bytes": 933260
+ },
+ {
+  "id": "vehicle-assembly-building-vab",
+  "name": "Vehicle Assembly Building (VAB)",
+  "path": "3D Models/Vehicle Assembly Building (VAB)/Vehicle Assembly Building (VAB).glb",
+  "bytes": 6505624
+ },
+ {
+  "id": "viking-lander",
+  "name": "Viking Lander",
+  "path": "3D Models/Viking Lander/Viking Lander.glb",
+  "bytes": 1849384
+ },
+ {
+  "id": "voyager-probe-a",
+  "name": "Voyager Probe (A)",
+  "path": "3D Models/Voyager Probe (A)/Voyager Probe (A).glb",
+  "bytes": 285936
+ },
+ {
+  "id": "voyager-probe-b",
+  "name": "Voyager Probe (B)",
+  "path": "3D Models/Voyager Probe (B)/Voyager Probe (B).glb",
+  "bytes": 1720864
+ },
+ {
+  "id": "voyager-probe-b-antenna",
+  "name": "Voyager Probe (B) (antenna)",
+  "path": "3D Models/Voyager Probe (B)/Voyager Probe (B) (antenna).glb",
+  "bytes": 166352
+ },
+ {
+  "id": "wide-field-infrared-explorer-wire",
+  "name": "Wide-Field Infrared Explorer (WIRE)",
+  "path": "3D Models/Wide-Field Infrared Explorer (WIRE)/Wide-Field Infrared Explorer (WIRE).glb",
+  "bytes": 375404
+ },
+ {
+  "id": "wide-field-planetary-camera",
+  "name": "Wide Field Planetary Camera",
+  "path": "3D Models/Wide Field Planetary Camera/Wide Field Planetary Camera.glb",
+  "bytes": 289468
+ },
+ {
+  "id": "wilkinson-microwave-anisotropy-probe-wmap",
+  "name": "Wilkinson Microwave Anisotropy Probe (WMAP)",
+  "path": "3D Models/Wilkinson Microwave Anisotropy Probe (WMAP)/Wilkinson Microwave Anisotropy Probe (WMAP).glb",
+  "bytes": 1180264
+ },
+ {
+  "id": "wind",
+  "name": "Wind",
+  "path": "3D Models/Wind/Wind.glb",
+  "bytes": 233988
+ },
+ {
+  "id": "wrench",
+  "name": "Wrench",
+  "path": "3D Models/Wrench/Wrench.glb",
+  "bytes": 30720
+ },
+ {
+  "id": "x-57",
+  "name": "X-57",
+  "path": "3D Models/X-57/X-57.glb",
+  "bytes": 13302236
+ },
+ {
+  "id": "z2-spacesuit",
+  "name": "Z2 Spacesuit",
+  "path": "3D Models/Z2 Spacesuit/Z2 Spacesuit.glb",
+  "bytes": 16933148
+ }
+]

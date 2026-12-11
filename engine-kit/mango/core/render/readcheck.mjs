@@ -8,7 +8,8 @@
 //   Text that never fully enters the frame (cropped at the edge, a ticker running out of frame) is reported as "never fully visible".
 //   Text the viewer isn't meant to read in full (a shop sign in a fly-through, a label the camera sweeps past, the fine-print licence credits
 //   on an end card) can carry pass: true: it is listed as passing and not timed. Anything the film needs the viewer to read must not be marked.
-// Exit code: 0 all pass; 1 some fail; 2 the check couldn't run (the page has no window.TEXTS, or the whole film never returned any text) — this does not count as a pass.
+// Exit code: 0 all pass (also a page whose captions are the app's — window.APP_CAPTIONS — and which shows no other labels); 1 some fail;
+//   2 the check couldn't run (no window.TEXTS, window.DUR is not a positive number, or the whole film never returned any text) — this does not count as a pass.
 import { openDemo, closeServer, requireDemo, takeSize } from './page.mjs';
 const args = process.argv.slice(2), { w: VW, h: VH } = takeSize(args), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const dir = args[0]; requireDemo(dir);
@@ -34,11 +35,16 @@ const res = await page.evaluate(({ STEP }) => {
     for (const k in seen) if (!vis.has(k)) seen[k].done = true;   // only the first continuous on-screen stretch counts
   }
   for (const k in partial) if (seen[k]) delete partial[k];
-  return { seen: Object.values(seen), partial: Object.values(partial), passing: Object.values(passing) };
+  return { seen: Object.values(seen), partial: Object.values(partial), passing: Object.values(passing), appCaptions: window.APP_CAPTIONS === true };
 }, { STEP });
 await browser.close(); closeServer();
 
-if (res.noTexts || res.noDur || (!res.seen.length && !res.partial.length && !res.passing.length)) {
+const empty = !res.noTexts && !res.noDur && !res.seen.length && !res.partial.length && !res.passing.length;
+if (empty && res.appCaptions) {   // the app draws the captions; the page added no labels of its own
+  console.log('readcheck: no extra on-screen labels');
+  process.exit(0);
+}
+if (res.noTexts || res.noDur || empty) {
   console.error('readcheck: NOT CHECKED — ' + (res.noTexts ? 'the page has no window.TEXTS(t) (see the header of core/render/readcheck.mjs for the contract).'
     : res.noDur ? 'window.DUR is not a positive number.' : 'window.TEXTS(t) never returned any text over the whole film.') + ' This is not a pass.');
   process.exit(2);

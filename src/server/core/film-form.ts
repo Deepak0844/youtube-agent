@@ -83,11 +83,13 @@ export const isCartoonWorld = (style: string | undefined): boolean => style === 
 export const is3d = (style: string | undefined): boolean => isBlender(style) || isCartoonWorld(style);
 /** Free-form 3D: the AI writes the whole page and has a sealed terminal. Not one of the two kit looks. */
 export const isOpen3d = (style: string | undefined): boolean => style === "anything-3d";
+/** The looks a film can also be made in the other language: the pictures are kept, only the words and voice change. */
+export const versionOk = (style: string | undefined): boolean => isCartoonWorld(style) || isOpen3d(style);
 /** Films over 90 seconds are for the looks drawn in the browser as flat pictures: not 3D, not paid stop-motion. */
 export const longLook = (style: string | undefined): boolean => !is3d(style) && !isOpen3d(style) && !isAnimiStyle(style);
 /** The lengths the form offers for a look and script type. The schema refuses the same ones. */
 export const lengthsFor = (style: string, shape: ScriptShape) =>
-  FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && longLook(style))));
+  FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && (longLook(style) || isOpen3d(style)))));
 /** Whether the film stops for the owner at test pictures: a Blender film always, a browser 3D film when asked. */
 export const hasLookGate = (brief: { style?: string; checkPictures?: boolean } | undefined): boolean => isBlender(brief?.style) || ((isCartoonWorld(brief?.style) || isOpen3d(brief?.style)) && brief?.checkPictures === true);
 /**
@@ -178,12 +180,12 @@ export const filmRequestSchema = z.object({
   .refine((f) => isAnimiStyle(f.style) || f.pictureBudgetInr === undefined, "Only a stop-motion film has a picture budget.")
   .refine((f) => !isAnimiStyle(f.style) || f.lang === "en", "Stop-motion films are English only for now.")
   .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.")
-  .refine((f) => !f.also?.length || f.style === "cartoon-world", "An extra language is only available for 3D Cartoon World (Mango) films yet.")
+  .refine((f) => !f.also?.length || versionOk(f.style), "An extra language is only available for 3D Cartoon World and Anything in 3D films yet.")
   .refine((f) => !f.also?.some((a) => a.lang === f.lang), "Pick the other language for the extra film.")
   .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")
   .refine((f) => f.seconds[0] !== 12 || f.shape !== "story", "A 12 to 18 second film cannot be a kids story.")
-  .refine((f) => f.seconds[1] <= 90 || longLook(f.style), "Films over 90 seconds are for 2D looks only.")
+  .refine((f) => f.seconds[1] <= 90 || longLook(f.style) || isOpen3d(f.style), "Films over 90 seconds are for 2D looks only.")
   .refine((f) => f.seconds[1] <= 90 || f.shape !== "story", "A kids story is at most 90 seconds.")
   .refine((f) => f.shape !== "tale" || f.genre !== undefined, "Pick a genre for the story.")
   .refine((f) => !f.genre || f.shape === "tale", "A genre needs the story script type.")

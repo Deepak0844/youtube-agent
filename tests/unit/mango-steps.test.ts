@@ -492,7 +492,7 @@ describe("the director check", () => {
     expect(w.runs.find((r) => r.step === "review")!.prompt).toMatch(/close cartoon face/);
     expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
   });
-  it("sends an Anything in 3D page back once when it bypasses the kit, even if the pictures look fine", async () => {
+  it("sends an Anything in 3D page back once when it bypasses the kit without paying for judge first", async () => {
     const bypass = { line: "kit", wrong: "14 hand-made materials", show: "use mat.*" };
     let calls = 0;
     const w = world({ ai: (r) => (r.step === "review" ? says("[]") : undefined) });
@@ -501,11 +501,11 @@ describe("the director check", () => {
     const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });
     await runFilm(w.deps, s);
     await runFilm(w.deps, s, { approve: true });
-    expect(steps(w.runs)).toEqual(["treatment", "look", "review", "look", "review"]);
-    expect(w.runs[3]!.prompt).toContain("14 hand-made materials");
+    expect(steps(w.runs)).toEqual(["treatment", "look", "look", "review"]);
+    expect(w.runs[2]!.prompt).toContain("14 hand-made materials");
     expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
   });
-  it("keeps the kit finding when the second page still bypasses it", async () => {
+  it("keeps the kit finding when the second page still bypasses it, and still looks at the pictures", async () => {
     const bypass = { line: "kit", wrong: "still hand-made", show: "use mat.*" };
     const w = world({ ai: (r) => (r.step === "review" ? says("[]") : undefined) });
     w.deps.reviewSheet = async () => true;
@@ -513,7 +513,23 @@ describe("the director check", () => {
     const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });
     await runFilm(w.deps, s);
     await runFilm(w.deps, s, { approve: true });
+    expect(steps(w.runs)).toEqual(["treatment", "look", "look", "review"]);
     expect(s.review).toEqual({ stage: "done", checked: true, open: [bypass] });
+  });
+  it("preserves the treatment session into drawing for Anything in 3D and checks kitBypass after build too", async () => {
+    const bypass = { line: "kit", wrong: "post-look raw materials", show: "use mat.*" };
+    let calls = 0;
+    const w = world({ ai: (r) => (r.step === "review" ? says("[]") : undefined) });
+    w.deps.reviewSheet = async () => true;
+    w.deps.kitBypass = async () => (++calls === 2 ? bypass : null);
+    const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    expect(w.runs[1]!.session).toEqual({ id: w.runs[0]!.session.id, resume: true });
+    await runFilm(w.deps, s, { approve: true });
+    expect(steps(w.runs)).toEqual(["treatment", "look", "review", "build", "build"]);
+    expect(w.runs[4]!.prompt).toContain("post-look raw materials");
+    expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
   });
   it("never runs the kit check for Cartoon world", async () => {
     let calls = 0;
@@ -631,5 +647,78 @@ describe("the chat about a film", () => {
     broken = true;
     await runFilm(w.deps, s, { change: "lost" });
     expect(s.chat!.at(-1)!.note).toBe("change 30");
+  });
+});
+
+describe("the subject model check", () => {
+  const open3d: FilmBrief = { ...brief, style: "anything-3d" };
+  it("a look drawing that did not use the picked model fails with the reason and sets no gate", async () => {
+    const w = world();
+    w.deps.kit = 2;
+    w.deps.subjectCheck = async () => "The film does not use the subject model you picked.";
+    const s = newFilmState(open3d, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toEqual({ status: "failed", message: "The film does not use the subject model you picked. Retry checks the same drawing again, free." });
+    expect(s.gate).toBeNull();
+  });
+  it("Retry after a failed check re-checks the same look drawing without paying for a new one", async () => {
+    const w = world();
+    w.deps.kit = 2;
+    let fail = true;
+    w.deps.subjectCheck = async () => (fail ? "The film does not use the subject model you picked." : null);
+    const s = newFilmState(open3d, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    const drawn = steps(w.runs).filter((x) => x === "look").length;
+    fail = false;
+    expect(await runFilm(w.deps, s)).toMatchObject({ status: "waiting", gate: "look" });
+    expect(steps(w.runs).filter((x) => x === "look").length).toBe(drawn);
+  });
+  it("a second failure on the same drawing says the next Retry redraws and costs money, and it does", async () => {
+    const w = world();
+    w.deps.kit = 2;
+    w.deps.subjectCheck = async () => "Most of the subject model is hidden.";
+    const s = newFilmState(open3d, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    const drawn = steps(w.runs).filter((x) => x === "look").length;
+    expect(await runFilm(w.deps, s)).toEqual({ status: "failed", message: "Most of the subject model is hidden. It failed again on the same drawing, so Retry now redraws this step with the AI, which costs money." });
+    expect(steps(w.runs).filter((x) => x === "look").length).toBe(drawn);
+    expect(await runFilm(w.deps, s)).toEqual({ status: "failed", message: "Most of the subject model is hidden. Retry checks the same drawing again, free." });
+    expect(steps(w.runs).filter((x) => x === "look").length).toBeGreaterThan(drawn);
+  });
+  it("Retry after a failed full drawing check re-checks without a new build run", async () => {
+    const w = world();
+    w.deps.kit = 2;
+    let fail = true;
+    w.deps.subjectCheck = async () => (fail ? "Most of the subject model is hidden." : null);
+    const s = newFilmState(open3d);
+    await runFilm(w.deps, s);
+    await runFilm(w.deps, s, { approve: true });
+    const built = steps(w.runs).filter((x) => x === "build").length;
+    fail = false;
+    await runFilm(w.deps, s);
+    expect(steps(w.runs).filter((x) => x === "build").length).toBe(built);
+    expect(s.done).toContain("build");
+    expect(s.subjectFail).toBeUndefined();
+  });
+  it("a drawing that used it reaches the look gate", async () => {
+    const w = world();
+    w.deps.kit = 2;
+    let checks = 0;
+    w.deps.subjectCheck = async () => { checks++; return null; };
+    const s = newFilmState(open3d, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "waiting", gate: "look" });
+    expect(checks).toBe(1);
+  });
+  it("the full drawing is checked too", async () => {
+    const w = world();
+    w.deps.kit = 2;
+    w.deps.subjectCheck = async () => "Most of the subject model is hidden.";
+    const s = newFilmState(open3d);
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toEqual({ status: "failed", message: "Most of the subject model is hidden. Retry checks the same drawing again, free." });
+    expect(s.done).not.toContain("build");
   });
 });

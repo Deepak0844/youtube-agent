@@ -96,7 +96,10 @@ describe("film form: an extra language", () => {
   it("refuses the main language again, a second extra language, and another style", () => {
     expect(parseFilmRequest({ ...cw, also: [{ lang: "en", channelId: null }] })).toEqual({ ok: false, message: "Pick the other language for the extra film." });
     expect(parseFilmRequest({ ...cw, also: [{ lang: "ta", channelId: null }, { lang: "ta", channelId: null }] })).toMatchObject({ ok: false });
-    expect(parseFilmRequest({ ...asked, also: [{ lang: "ta", channelId: null }] })).toEqual({ ok: false, message: "An extra language is only available for 3D Cartoon World (Mango) films yet." });
+    expect(parseFilmRequest({ ...asked, also: [{ lang: "ta", channelId: null }] })).toEqual({ ok: false, message: "An extra language is only available for 3D Cartoon World and Anything in 3D films yet." });
+  });
+  it("Anything in 3D can ask for the other language too", () => {
+    expect(parseFilmRequest({ ...cw, style: "anything-3d", also: [{ lang: "ta", channelId: null }] })).toMatchObject({ ok: true, value: { style: "anything-3d", also: [{ lang: "ta", channelId: null }] } });
   });
   it("reads the hidden field of the form, and says plainly when it is not valid", () => {
     expect(parseFilmForm(form({ also: JSON.stringify([{ lang: "ta", channelId: null }]) }))).toMatchObject({ ok: true, value: { also: [{ lang: "ta", channelId: null }] } });
@@ -108,16 +111,20 @@ describe("film form: an extra language", () => {
 describe("film form: long 2D lengths", () => {
   const ids = (style: string, shape: "explain" | "ladder" | "story") => lengthsFor(style, shape).map((l) => l.id);
 
-  it("offers 90 to 150 seconds for 2D looks only, never for a kids story", () => {
+  it("offers 90 to 150 seconds for 2D looks and Anything in 3D, never for a kids story", () => {
     expect(ids("whiteboard", "explain")).toEqual(["30-60", "60-90", "12-18", "90-120", "120-150"]);
-    expect(ids("whiteboard", "ladder")).toEqual(expect.arrayContaining(["90-120", "120-150"]));
+    expect(ids("anything-3d", "ladder")).toEqual(expect.arrayContaining(["90-120", "120-150"]));
     for (const style of ["cartoon-world", "blender-3d", "clay"]) expect(ids(style, "explain")).toEqual(["30-60", "60-90", "12-18"]);
     expect(ids("whiteboard", "story")).toEqual(["30-60", "60-90", "15-30"]);
   });
-  it("takes a long 2D film and refuses a long 3D, stop-motion or kids story one", () => {
-    for (const seconds of [[90, 120], [120, 150]]) expect(parseFilmRequest({ ...asked, style: "whiteboard", seconds })).toMatchObject({ ok: true, value: { seconds } });
+  it("takes a long 2D or Anything in 3D film and refuses a long kit, stop-motion or kids story one", () => {
+    for (const seconds of [[90, 120], [120, 150]]) {
+      expect(parseFilmRequest({ ...asked, style: "whiteboard", seconds })).toMatchObject({ ok: true, value: { seconds } });
+      expect(parseFilmRequest({ ...asked, style: "anything-3d", seconds })).toMatchObject({ ok: true, value: { seconds } });
+    }
     const long = { ...asked, seconds: [120, 150] };
     expect(parseFilmRequest({ ...long, style: "cartoon-world" })).toEqual({ ok: false, message: "Films over 90 seconds are for 2D looks only." });
+    expect(parseFilmRequest({ ...long, style: "blender-3d" })).toEqual({ ok: false, message: "Films over 90 seconds are for 2D looks only." });
     expect(parseFilmRequest({ ...long, style: "clay", pictureBudgetInr: 600 })).toEqual({ ok: false, message: "Films over 90 seconds are for 2D looks only." });
     expect(parseFilmRequest({ ...long, shape: "story" })).toEqual({ ok: false, message: "A kids story is at most 90 seconds." });
   });

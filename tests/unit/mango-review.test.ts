@@ -78,4 +78,21 @@ describe("kitBypass", () => {
   it("does not count the kit's own file or comments", () => {
     expect(kitBypass(["// new THREE.MeshStandardMaterial( is not allowed\n" + kit(3)])).toBeNull();
   });
+  it("parses stage options with nested braces and recognises aliased room/studio/outdoor scenes", () => {
+    expect(kitBypass([kit(8) + '\nawait stage({ fog: { near: 5 }, bg: "#c9cdd3", cam: [0, 2, 10] });'])!.wrong).toMatch(/flat colour/);
+    expect(kitBypass([kit(8) + '\nawait stage({ bg: "#cfe2f3", cam: [0, 3, 20] });\nroom(world.scene, { palette: palettes.warm });'])).toBeNull();
+  });
 });
+
+describe("kit 2 materials and logos", () => {
+  const raw = (n: number) => Array.from({ length: n }, (_, i) => `const m${i} = new THREE.MeshStandardMaterial({ color: "#fff" });`).join("\n");
+  it("kitBypass counts paint and chrome as kit materials", () => {
+    const paint = Array.from({ length: 3 }, (_, i) => `const p${i} = mat.paint("#f39c12");`).join("\n") + `\nconst c = mat.chrome();`;
+    expect(kitBypass([raw(7) + paint])).toBeNull();
+  });
+  it("the anything-3d review flags a visible brand logo or name", () => {
+    expect(reviewPrompt("a truck", "anything-3d")).toContain("brand logo or name");
+    expect(reviewPrompt("a truck")).not.toContain("brand logo or name");
+  });
+});
+

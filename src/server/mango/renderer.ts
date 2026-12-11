@@ -78,6 +78,9 @@ export interface Drawn {
 
 const OUTPUT: Record<MangoJob["kind"], string | null> = { video: "video.mp4", events: "events.json", stills: "stills", readcheck: null };
 const STILL = /^t_[0-9.]{1,12}\.jpg$/;
+/** Beside the stills: what the subject loader reported for each frame. */
+export const SUBJECT_REPORT = "subject-report.json";
+const MAX_REPORT = 1024 * 1024;
 /** A still is named from its time (t_<time>.jpg): two decimals keep every name short and plain, so none is dropped. */
 export const stillTime = (t: number): number => Math.round(t * 100) / 100;
 
@@ -127,6 +130,8 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
           for (const f of (await readdir(path.join(outDir, "stills")).catch(() => [])).filter((x) => STILL.test(x))) {
             await take(path.join(outDir, "stills", f), path.join(filmDir, "stills", f));
           }
+          // What the page said about the subject model, for the app's own check (subject-check.ts): a plain file, small.
+          await copyRegular(path.join(outDir, "stills", SUBJECT_REPORT), path.join(filmDir, "stills", SUBJECT_REPORT), MAX_REPORT).catch(() => undefined);
         } else if (!(await take(path.join(outDir, out), path.join(filmDir, out)))) {
           throw new KnownFailure(`The drawing step made no usable ${out}.`);
         }
@@ -182,6 +187,15 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
       } finally {
         if (!done) await clear().catch(() => undefined);
       }
+    },
+    /** Stills of a page in `dir` (not a film folder), always in the processor container: the subject's pieces pictures. */
+    async drawDir(ctx: StageContext, dir: string, times: number[], size: MangoRequest["size"]): Promise<string[]> {
+      const job = { kind: "stills" as const, times };
+      await rm(path.join(dir, "stills"), { recursive: true, force: true });
+      const r = await inContainer(ctx, { videoId: "00000000-0000-0000-0000-000000000000", size, job }, dir);
+      if (r.timedOut) throw new KnownFailure("The pieces pictures took too long and were stopped.");
+      if (r.code !== 0) throw new KnownFailure(`The pieces pictures could not be drawn (exit ${r.code}). Last lines: ${r.lines.slice(-3).join(" | ")}`.slice(0, 600));
+      return (await listed(dir, job)).map((f) => path.join(dir, f));
     },
     /** Sound and join: `<film>/video.mp4` plus the film's own sound script, in the sound container. */
     async finish(ctx: StageContext, videoId: string, o: { fps: 24 | 30; grain: number }): Promise<{ finalPath: string; mixPath: string }> {

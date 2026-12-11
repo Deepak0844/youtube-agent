@@ -65,10 +65,10 @@ const LOG_CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2
 export const logTime = (at: Date): string => LOG_CLOCK.format(at);
 
 export const STAGE_LABELS: Record<StageName, string> = {
-  draft: "Draft", look: "Test pictures", render: "Render", qa: "Check", thumbnail: "Thumbnail", seo: "Titles", reply_drafts: "Reply drafts",
+  draft: "Draft", look: "Test pictures", render: "Render", qa: "Check", thumbnail: "Thumbnail", seo: "Titles", reply_drafts: "Reply drafts", subject: "Subject model",
 };
 const VERB: Record<StageName, string> = {
-  draft: "Drafting", look: "Making test pictures", render: "Rendering", qa: "Checking quality", thumbnail: "Drawing the thumbnail", seo: "Writing titles", reply_drafts: "Drafting replies",
+  draft: "Drafting", look: "Making test pictures", render: "Rendering", qa: "Checking quality", thumbnail: "Drawing the thumbnail", seo: "Writing titles", reply_drafts: "Drafting replies", subject: "Preparing the model",
 };
 
 /** Samples needed before a time estimate is shown. */

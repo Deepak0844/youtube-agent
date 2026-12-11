@@ -1,12 +1,15 @@
 // Ready-made sets. Call one right after stage(); the subject stands at the origin, y=0 is the floor, the camera looks from +z.
 // The app writes this file fresh before every job; never edit it in film/.
 import { THREE, mat, shapes, add } from "./real.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 /** A big set needs a big shadow volume: the stage sun only covers a small box by default. */
-export const widen = (scene, r = 30) => { const sun = scene.children.find((c) => c.isDirectionalLight); if (!sun) return; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 0.5, far: 160 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.mapSize.set(4096, 4096); sun.shadow.needsUpdate = true; };
+export const widen = (scene, r = 30) => { const sun = scene.children.find((c) => c.isDirectionalLight); if (!sun) return; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 0.5, far: 160 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.mapSize.set(2048, 2048); sun.shadow.needsUpdate = true; };
 export const palettes = {
   warm: { wall: "#e9d8c4", floor: "#b98a5e", accent: "#d9542b", ink: "#2b2f3a", cyc: "#efe6da" },
   cool: { wall: "#dfe8ef", floor: "#8a9bab", accent: "#f08a24", ink: "#1f2a3a", cyc: "#e6edf3" },
   fresh: { wall: "#e7efe0", floor: "#9db98a", accent: "#e8553d", ink: "#26352b", cyc: "#eef4e8" },
+  /** Grey yard ground: roads, sites, towns, factories. Green (fresh) is for a park, field or farm only. */
+  site: { wall: "#e4e1db", floor: "#a8a49c", accent: "#f08a24", ink: "#2b2f3a", cyc: "#e9e6e0" },
 };
 /** A curved studio backdrop: floor sweeping up into a wall, no seam. */
 export function studio(scene, { palette = palettes.warm, floor = "wood" } = {}) {
@@ -38,7 +41,6 @@ export function room(scene, { palette = palettes.warm } = {}) {
   add(scene, shapes.rbox(W, 0.9, 0.3, 0.08), mat.plastic("#f6f2ec"), [0, 0.45, wallZ + 0.75]); // baseboard
   const rug = add(scene, shapes.rbox(14, 0.12, 9, 0.05), new THREE.MeshStandardMaterial({ color: palette.accent, roughness: 1 }), [0, 0.06, 1]);
   rug.castShadow = false;
-  scene.background = new THREE.Color("#cfe2f3");
   widen(scene, 28);
 }
 /** Open ground under the real sky, with haze to the horizon. */
@@ -47,4 +49,76 @@ export function outdoor(scene, { palette = palettes.fresh } = {}) {
   g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
   scene.fog = new THREE.Fog("#cfdde8", 25, 140);
   widen(scene, 40);
+}
+
+// Things that belong to each place: `near` stand close round the subject (low, so they never hide it), `far` stand behind.
+const PLACES = {
+  site: { near: ["cone", "barrel", "rock", "shovel", "bucket", "cone", "rock"], far: ["house-b", "neem", "lorry", "workshop", "apartment", "light-pole"] },
+  street: { near: ["cone", "sign-board", "bicycle", "motorbike", "light-pole", "bush"], far: ["shop", "house-a", "house-c", "car", "bus-stop", "neem", "apartment"] },
+  farm: { near: ["crop-row", "rock", "bucket", "bush", "grass-patch", "hand-pump"], far: ["hut", "house-village", "neem", "coconut", "banana", "well", "palm-small"] },
+  home: { near: ["bicycle", "pot", "bush", "bucket", "chair", "grass-patch"], far: ["house-a", "house-b", "house-c", "neem", "coconut", "car"] },
+  factory: { near: ["barrel", "pipe", "cone", "water-tank", "barrel"], far: ["workshop", "lorry", "apartment", "light-pole", "water-tank"] },
+};
+/** The library rock is a boulder: round a subject it stands in as stones. */
+const SCALE = { rock: 0.35 };
+/** Low enough to stand between a camera and the subject without hiding it. */
+const LOW = new Set(["cone", "rock", "bucket", "bush", "grass-patch", "pot", "crop-row", "barrel", "pipe"]);
+const loaded = new Map();
+const library = (name) => {
+  if (!loaded.has(name)) loaded.set(name, new GLTFLoader().loadAsync(new URL(`./models/${name}.glb`, import.meta.url).href).then((g) => g.scene));
+  return loaded.get(name);
+};
+/** The same numbers every render, so a frame drawn twice looks the same. */
+const rng = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+
+/**
+ * Fills the ground round the subject with things that belong to the place, so no shot shows a bare floor.
+ * `around`: the subject (an object) or the radius in metres kept clear round the origin. `clear`: more [x, z, radius] circles
+ * kept empty (a pour, a road, the path of anything that moves). `at`: the place's centre when the subject is not at the origin.
+ * `camera`: [x, z] of a shot's camera. Low things then also stand at the near left and right, so the bottom of that shot is not
+ * bare floor; none stands on the line from the camera to the subject.
+ * Call it after the subject is built, before window.READY. Returns the group it added.
+ */
+export async function surround(scene, { place = "site", around = 4, clear = [], at = [0, 0], seed = 7, count = 1, camera = null, wide = 0.21 } = {}) {
+  const kinds = PLACES[place] ?? PLACES.site;
+  let r0 = around;
+  if (typeof around === "object") {
+    const b = new THREE.Box3().setFromObject(around);
+    r0 = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2 + 0.8;
+    at = [(b.max.x + b.min.x) / 2, (b.max.z + b.min.z) / 2];
+  }
+  const group = new THREE.Group();
+  const taken = clear.map(([x, z, r]) => [x, z, r]);
+  const rand = rng(seed);
+  const put = async (name, rMin, rMax, spot = null) => {
+    const m = (await library(name)).clone(true);
+    m.scale.setScalar(SCALE[name] ?? 1);
+    const b = new THREE.Box3().setFromObject(m), size = b.getSize(new THREE.Vector3()), r = Math.max(size.x, size.z) / 2;
+    for (let tries = 0; tries < 30; tries++) {
+      const a = rand() * Math.PI * 2, d = rMin + rand() * (rMax - rMin);
+      const [x, z] = spot ? spot(tries) : [at[0] + Math.sin(a) * d, at[1] + Math.cos(a) * d];
+      if (taken.some(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) < tr + r + 0.3)) continue;
+      taken.push([x, z, r]);
+      const o = new THREE.Group(); o.add(m); o.rotation.y = rand() * Math.PI * 2;
+      o.position.set(x, 0, z); m.position.set(-(b.max.x + b.min.x) / 2, -b.min.y, -(b.max.z + b.min.z) / 2);
+      o.traverse((c) => { if (c.isMesh) c.castShadow = c.receiveShadow = true; });
+      group.add(o);
+      return;
+    }
+  };
+  for (let i = 0; i < Math.round(14 * count); i++) await put(kinds.near[i % kinds.near.length], r0 + 0.6, r0 + 6);
+  for (let i = 0; i < Math.round(12 * count); i++) await put(kinds.far[i % kinds.far.length], r0 + 11, r0 + 30);
+  if (camera) {
+    // Between the camera and the subject, toward the picture's left and right edges (a tall picture is narrow: `wide` is
+    // the tangent of half its width as seen from the camera), so they fill the bottom corners and never stand in front of it.
+    const dx = at[0] - camera[0], dz = at[1] - camera[1], far = Math.hypot(dx, dz), low = kinds.near.filter((n) => LOW.has(n));
+    const ux = dx / far, uz = dz / far;
+    const spot = (i) => () => {
+      const along = far * (0.3 + rand() * 0.4), side = (i % 2 ? 1 : -1) * along * wide * (0.55 + rand() * 0.4);
+      return [camera[0] + ux * along - uz * side, camera[1] + uz * along + ux * side];
+    };
+    for (let i = 0; i < Math.round(6 * count) && far > r0 + 1; i++) await put(low[i % low.length], 0, 0, spot(i));
+  }
+  scene.add(group);
+  return group;
 }

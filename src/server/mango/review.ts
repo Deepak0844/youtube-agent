@@ -29,8 +29,24 @@ export function parseFindings(text: string | null | undefined): Finding[] | null
 }
 
 const RAW_MATERIAL = /new\s+THREE\.Mesh(?:Standard|Physical|Basic|Lambert|Phong|Toon)Material\s*\(/g;
-const KIT_MATERIAL = /\bmat\.(?:steel|brushed|plastic|rubber|wood|stone|glass|wet|emissive)\s*\(/g;
+const KIT_MATERIAL = /\bmat\.(?:steel|brushed|plastic|paint|chrome|rubber|wood|stone|glass|wet|emissive)\s*\(/g;
 const withoutComments = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+function stageOptions(text: string): string {
+  const out: string[] = [];
+  for (const m of text.matchAll(/\bstage\s*\(\s*\{/g)) {
+    let i = m.index! + m[0].length;
+    let depth = 1;
+    const start = i;
+    while (i < text.length && depth > 0) {
+      if (text[i] === "{") depth++;
+      else if (text[i] === "}") depth--;
+      i++;
+    }
+    if (depth === 0) out.push(text.slice(start, i - 1));
+  }
+  return out.join("\n");
+}
 
 /** An Anything in 3D page that builds most of its materials by hand instead of with the kit (./app/real.js). A free check
  *  on the page's own text, never a failed film: it becomes one finding for the redraw. */
@@ -40,8 +56,8 @@ export function kitBypass(sources: string[]): Finding | null {
   const kit = text.match(KIT_MATERIAL)?.length ?? 0;
   const handMade = raw >= 6 && raw > kit * 2;
   // A flat colour behind the film with no floor is an empty void; the real sky (the default), a floor or a ready-made set are not.
-  const options = /\bstage\(\s*\{([^}]*)\}/.exec(text)?.[1] ?? "";
-  const flat = /\bbg\s*:\s*["']#[0-9a-fA-F]{3,8}["']/.test(options) && !/\bfloor\s*:/.test(options) && !/\b(room|studio|outdoor)\(\s*scene/.test(text);
+  const options = stageOptions(text);
+  const flat = /\bbg\s*:\s*["']#[0-9a-fA-F]{3,8}["']/.test(options) && !/\bfloor\s*:/.test(options) && !/\b(?:room|studio|outdoor)\s*\(/.test(text);
   if (!handMade && !flat) return null;
   return {
     line: "kit",
@@ -66,7 +82,7 @@ export function lookTimes(picked: number[], lines: Array<{ t: number }>): number
 }
 
 /** What a real-look film is held to as well: a picture breaking any of these is a fault, as if the thing were not shown. */
-const REAL_LOOK_CHECK = "This film must look real, never like a toy. Also call it a fault when a line's pictures show: something that takes more than one second to read; a plain flat-colour box or sphere where a real material belongs; a one-colour blob or a close cartoon face for a person; no single bright standout; a dark block or large shape in the bottom fifth, where the captions go; a tilted or cluttered picture; or an animal, plant or organ built from spheres; or a flat plain colour backdrop with no setting (no room, cabin, ground or sky) in most pictures.";
+const REAL_LOOK_CHECK = "This film must show real detail in bright, clean light, never a toy of plain boxes. Also call it a fault when a line's pictures show: something that takes more than one second to read; a plain flat-colour box or sphere where a real material belongs; a one-colour blob or a close cartoon face for a person; no single bright standout; a dark block or large shape in the upper half, where the captions go; a visible brand logo or name on anything; a tilted or cluttered picture; or an animal, plant or organ built from spheres; or a flat plain colour backdrop with no setting (no room, cabin, ground or sky) in most pictures.";
 
 export const reviewPrompt = (topic: string, style?: FilmStyle): string => `Read ref/review/lines.txt and every picture ref/review/sheet-*.jpg. Write no file.
 You are seeing a short explainer for the first time, on a phone. Topic: ${topic}
