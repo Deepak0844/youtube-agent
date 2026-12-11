@@ -303,6 +303,7 @@ describe("anything-3d kit 2: models", () => {
     expect(two).toContain("get_model");
     expect(two).toMatch(/at most 6/i);
     expect(two).not.toContain('"file": "assets/car.glb"');
+    expect(two).toContain("then get_model the closest one that is not a toy");
   });
   it("a kit-1 film keeps its old words", () => {
     expect(PROMPTS.here("anything-3d", 1)).toBe(PROMPTS.here("anything-3d"));

@@ -54,6 +54,11 @@ describe("the starter page and the guide", () => {
   it("the guide tells the AI to skip toy-like models", () => {
     expect(guide()).toContain("Skip a cartoon, toy, low-poly or stylised model");
   });
+  it("the guide makes a found real model the subject and keeps library models in the background", () => {
+    expect(guide()).toContain("you must get_model it and build the film around it");
+    expect(guide()).toContain("never for the subject or a real machine or vehicle");
+    expect(guide()).toContain("say in a milestone which model you picked");
+  });
   it("the kit-1 guide keeps its own Poly Haven steps", () => {
     const v1 = readFileSync(path.resolve("engine-kit/anything-3d/GUIDE-v1.md"), "utf8");
     for (const k of ["api.polyhaven.com/assets?t=models", "/files/<id>", "box_get"]) expect(v1, k).toContain(k);
