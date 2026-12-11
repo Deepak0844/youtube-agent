@@ -219,3 +219,12 @@ describe("the stills tool reports the subject model", () => {
     expect(still).toContain("subject-report.json");
   });
 });
+
+describe("the guide's subject model section", () => {
+  it("explains loadSubject and the numbered pieces", () => {
+    const g = readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+    expect(g).toContain("## The subject model");
+    expect(g).toContain("loadSubject");
+    expect(g).toContain("subject.hide(n)");
+  });
+});

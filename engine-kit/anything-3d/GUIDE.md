@@ -36,6 +36,13 @@ When the story is about what happens inside a machine (a drum mixing, a tank fil
 - Animals, plants, organs and other soft natural forms: use one from `find_model` when one exists (a library one only small, in the background). If none, show a cut-away, a cross-section or a close detail (scales, a vessel wall). Never a hand-built full body made of spheres.
 - If a real thing is missing and cannot be found, simplify it to a clean version in real materials and keep the story clear.
 
+## The subject model
+When the owner picked the subject on the script step, the app has already put it in the film: the prompt names its file. Use it; do not call find_model for the subject.
+- Load it: `const subject = await loadSubject({ scene, camera })` from `./app/real.js`. It reads `film/subject.json`, adds the model to the scene and returns `{ root, piece(n), hide(n), show(n) }`. Scale and place `subject.root` like any model.
+- Its pieces are numbered, biggest first: `ref/subject/front.jpg`, `side.jpg` and `back.jpg` show each number in its own colour. Move a part with `subject.piece(n)` (rotate or move that object).
+- If the part that must move is glued into a bigger piece, hide only that piece with `subject.hide(n)` and build a matching moving copy in code in its place. Hide at most one piece.
+- Never build the subject in code, and never lay a code-made one over it or hide the model's root. The app checks every drawing: the model must be loaded, mostly visible and on screen in most frames, or the step fails.
+
 ## A real model first, code only if none
 A real model looks real; a hand-built one looks like a toy. For the subject, and for any real machine, vehicle, animal or building the film shows:
 1. `find_model(what)`: a few plain words ("cement mixer truck"). It lists models you may use (kept ones first, then NASA, Poly Haven and Sketchfab; only CC0, CC BY and public domain), with a preview picture of each. Pick the one that looks most like the real thing. Skip a cartoon, toy, low-poly or stylised model (bulging shapes, flat bright colours, chunky wheels): it makes the film look like a toy. When one of them is the subject and not a toy, you must get_model it and build the film around it: a code-built or library subject next to a real model that was found is a mistake. Only if every one is missing or a toy, build the subject in code; either way, say in a milestone which model you picked, or why none fit.

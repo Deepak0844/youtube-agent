@@ -649,3 +649,36 @@ describe("the chat about a film", () => {
     expect(s.chat!.at(-1)!.note).toBe("change 30");
   });
 });
+
+describe("the subject model check", () => {
+  const open3d: FilmBrief = { ...brief, style: "anything-3d" };
+  it("a look drawing that did not use the picked model fails with the reason and sets no gate", async () => {
+    const w = world();
+    w.deps.kit = 2;
+    w.deps.subjectCheck = async () => "The film does not use the subject model you picked.";
+    const s = newFilmState(open3d, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toEqual({ status: "failed", message: "The film does not use the subject model you picked." });
+    expect(s.gate).toBeNull();
+    expect(s.review).toBeUndefined(); // Retry draws again instead of checking the same drawing forever
+  });
+  it("a drawing that used it reaches the look gate", async () => {
+    const w = world();
+    w.deps.kit = 2;
+    let checks = 0;
+    w.deps.subjectCheck = async () => { checks++; return null; };
+    const s = newFilmState(open3d, { reviewFrames: true });
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toMatchObject({ status: "waiting", gate: "look" });
+    expect(checks).toBe(1);
+  });
+  it("the full drawing is checked too", async () => {
+    const w = world();
+    w.deps.kit = 2;
+    w.deps.subjectCheck = async () => "Most of the subject model is hidden.";
+    const s = newFilmState(open3d);
+    await runFilm(w.deps, s);
+    expect(await runFilm(w.deps, s, { approve: true })).toEqual({ status: "failed", message: "Most of the subject model is hidden." });
+    expect(s.done).not.toContain("build");
+  });
+});

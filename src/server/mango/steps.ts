@@ -12,6 +12,7 @@ import { briefText, PROMPTS as MANGO_PROMPTS, type FilmBrief } from "./prompts";
 import type { FilmSeed } from "@/server/db/films";
 import { parseLabels, translationProblems } from "./translation-check";
 import { parseLines, type FilmLine, type Voiced } from "./voice";
+import type { Subject } from "@/server/models/subject";
 
 // The order of a film: research and treatment (owner), voice, sample frames (owner, only if asked for), build, render and
 // check, one fix round. All AI steps are one session, as the terminal's film was (plan 2026-11-30, option A). Everything it
@@ -56,6 +57,10 @@ export interface FilmDeps {
   reviewSheet?(durations: Record<string, number>, only?: string[]): Promise<boolean>;
   /** Anything in 3D only: a free look at the page's own text for a page that bypasses the kit. */
   kitBypass?(): Promise<Finding | null>;
+  /** Anything in 3D kit 2: the owner's subject pick, told to every new drawing session. */
+  subject?: Subject | null;
+  /** Anything in 3D kit 2 with a picked model: why the drawing did not use it, or null. Runs after the look and the build. */
+  subjectCheck?(): Promise<string | null>;
   save(state: FilmState): Promise<void>;
   now(): number;
   newId(): string;
@@ -162,7 +167,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     await deps.save(s);
     const from = deps.now();
     // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
-    const asked = !resume && step !== "treatment" ? `${PROMPTS.here(s.brief.style, deps.kit ?? s.kit)}\n\n${PROMPTS.reread}\n\n${task}` : task;
+    const asked = !resume && step !== "treatment" ? `${animi ? ANIMI_PROMPTS.here() : MANGO_PROMPTS.here(s.brief.style, deps.kit ?? s.kit, deps.subject)}\n\n${PROMPTS.reread}\n\n${task}` : task;
     // Only the film's first run starts from an empty folder: every later one needs the files the earlier runs wrote.
     const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: o.search ?? step === "treatment", inputs: inputs(), keepWork: resume || step !== "treatment" });
     // Refused before anything started (the film is over its limit): nothing changed, so the open step and its session stay
@@ -262,6 +267,14 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     const visual = left ?? found.filter((f) => f.line !== "kit");
     await done(true, [...(again ? [again] : []), ...visual]);
   };
+  /** The app's own check that the drawing used the picked model. A failure stops the step (no redo); Retry draws again. */
+  const checkSubject = async () => {
+    const problem = deps.subjectCheck ? await deps.subjectCheck() : null;
+    if (!problem) return;
+    delete s.review;
+    await deps.save(s);
+    throw new Stop({ status: "failed", message: problem });
+  };
   const finish = async (step: FilmState["done"][number]) => {
     s.done.push(step);
     await deps.save(s);
@@ -345,6 +358,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (s.reviewFrames && !animi && !version && !s.done.includes("look")) {
       await drawingSession("look");
       await drawAndReview("look", PROMPTS.look(s.brief.style, s.brief.shape) + cast);
+      await checkSubject();
       let times: unknown;
       try { times = JSON.parse(await need("film/FRAMES.json")); } catch (e) { if (e instanceof Stop) throw e; }
       if (!Array.isArray(times) || times.length < 1 || times.length > 6 || !times.every((t) => typeof t === "number" && t >= 0 && t <= 600)) throw new Stop({ status: "failed", message: "film/FRAMES.json must list 1 to 6 times in seconds." });
@@ -367,6 +381,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
           }
         }
       } else await drawAndReview("build", build);
+      await checkSubject();
       await finish("build");
     }
     if (s.changing === "drawing") {
