@@ -79,6 +79,8 @@ export interface FilmState {
   appliedLookSendBack?: string;
   /** Stop at three sample frames before the build. Off by default. */
   reviewFrames: boolean;
+  /** Anything in 3D: the kit version the film started with (2 = bright look, models, action). Absent: an older film, kit 1. */
+  kit?: 2;
   /** The step whose run was started and has not finished: its session is continued. */
   open: AiStep | null;
   voice: { durations: Record<string, number>; words: Voiced["words"] } | null;
@@ -98,7 +100,7 @@ export interface FilmState {
   spentUsd: number;
   rows: ReportRow[];
 }
-export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [] });
+export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [], ...(isOpen3d(brief.style) && { kit: 2 as const }) });
 
 export type FilmOutcome =
   | { status: "waiting"; gate: Gate; files: string[] }

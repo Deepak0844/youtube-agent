@@ -6,7 +6,7 @@ import { boxDir } from "@/server/box/box";
 import { selectBox } from "@/server/box/client";
 import type { Box } from "@/server/box/plan";
 import { boxTools } from "@/server/box/tools";
-import { anythingRenderer } from "./anything-renderer";
+import { anythingRenderer, kitVersionOf } from "./anything-renderer";
 import { checkAssets, rememberHosts } from "./credits";
 import { ANYTHING_SYNC } from "./sync";
 import { filmStyle, frameOf, type FilmStyle, is3d, isBlender, isCartoonWorld, isOpen3d, isWide } from "@/server/core/film-form";
@@ -188,7 +188,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     if (why) throw new KnownFailure(why);
     await box.stop(videoId);
   }
-  const drawer = a.renderer ?? (animi ? animiRenderer({ root, runner: pieces().runner, ffmpeg, finish: (c, v, o) => mangoRenderer(pieces()).finish(c, v, o) }) : blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : open ? anythingRenderer(pieces()) : mangoRenderer(pieces()));
+  const kitVersion = open ? kitVersionOf(film.state, film.sourceVideoId ? ((await loadFilm(db, film.sourceVideoId))?.state ?? null) : null) : 1;
+  const drawer = a.renderer ?? (animi ? animiRenderer({ root, runner: pieces().runner, ffmpeg, finish: (c, v, o) => mangoRenderer(pieces()).finish(c, v, o) }) : blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : open ? anythingRenderer({ ...pieces(), kitVersion }) : mangoRenderer(pieces()));
   if (three) {
     const both = drawer as unknown as ThreeDExtras;
     // Asked before anything: a film that cannot be drawn must not use the AI or the voice first.
@@ -423,7 +424,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           // The bar follows the tools the AI really uses, not only what it chooses to report.
           return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };
-        const seeds = r.seed === "review" ? { refDirs: [{ from: reviewDir, to: "review" }] } : animi ? await animiSeeds(r.seed, scratch, style as AnimiStyleId) : await seedsFor(r.seed, scratch, style as FilmStyle, filmDir);
+        const seeds = r.seed === "review" ? { refDirs: [{ from: reviewDir, to: "review" }] } : animi ? await animiSeeds(r.seed, scratch, style as AnimiStyleId) : await seedsFor(r.seed, scratch, style as FilmStyle, filmDir, kitVersion);
         const engine: EngineDeps = { db, config: ctx.config.engine, seeds, tools: judging ? () => [] : tools, ...(a.childRegistry && { registry: a.childRegistry }), ...(openCode && { openCode }), ...a.engine, root: judging ? path.join(engineRoot, "review") : engineRoot };
         const res = await runEngine(engine, {
           videoId, stageRunId: ctx.claim.stageRunId, kind: "film", prompt: choice.runner === "opencode" && r.search ? `${r.prompt}\n\nSearch the web with the web_search tool and read pages with web_fetch.` : r.prompt, long: false, signal: AbortSignal.any([ctx.signal, drawerLost.signal]), runner: choice.runner, model: choice.model, inputs: r.inputs, keepWork: r.keepWork, session: r.session, search: choice.runner === "claude_code" && r.search,
