@@ -63,14 +63,14 @@ describe("each Anything in 3D film keeps the kit it started with", () => {
     expect(readFileSync(path.join(dir("kit"), "real.js"))).toEqual(readFileSync(path.join(kitDirs(1).kit, "real.js")));
   });
 
-  it("lay and seeds give kit 2 films parts.js and action.js, and kit 1 films neither", async () => {
+  it("lay and seeds give kit 2 films parts.js, action.js and labels.js, and kit 1 films neither", async () => {
     await lay(2);
-    for (const f of ["parts.js", "action.js"]) expect(existsSync(path.join(film, "app", f)), f).toBe(true);
+    for (const f of ["parts.js", "action.js", "labels.js"]) expect(existsSync(path.join(film, "app", f)), f).toBe(true);
     await lay(1);
-    for (const f of ["parts.js", "action.js"]) expect(existsSync(path.join(film, "app", f)), f).toBe(false);
+    for (const f of ["parts.js", "action.js", "labels.js"]) expect(existsSync(path.join(film, "app", f)), f).toBe(false);
     const seeds = await seedsFor("film", path.join(root, "s2"), "anything-3d", undefined, 2);
     const kit = (seeds.refDirs ?? []).find((d) => d.to === "kit")!.from;
-    for (const f of ["parts.js", "action.js"]) expect(existsSync(path.join(kit, f)), f).toBe(true);
+    for (const f of ["parts.js", "action.js", "labels.js"]) expect(existsSync(path.join(kit, f)), f).toBe(true);
   });
 });
 

@@ -6,7 +6,7 @@ const args = process.argv.slice(2), { w, h } = takeSize(args), opt = (k, d) => {
 const dir = args[0]; requireDemo(dir);
 const Q = opt('--q', ''), out = opt('--out', path.join(dir, 'events.json'));
 const { browser, page } = await openDemo(dir, { w, h, q: Q, gl: false });   // reads the timeline, draws nothing
-const ev = await page.evaluate(() => ({ dur: window.DUR, ev: window.EV || [] }));
+const ev = await page.evaluate(() => ({ dur: window.DUR, ev: window.EV || [], ...(window.APP_LABELS && { labels: window.APP_LABELS }) }));   // APP_LABELS: Anything in 3D part names (kit labels.js)
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(ev, null, 0));
 console.log('events', ev.ev.length, 'dur', ev.dur, '→', out);

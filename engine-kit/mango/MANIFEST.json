@@ -30,9 +30,9 @@
   "core/lib.js": "f6aafa10a156d52b066a39b9445b4d23f3261b326042a92b95bdea4ba71bac24",
   "core/post/crt.js": "19d5385b5df36026dd13075a7a0fef2bc7c8763e8f3d719316dbf62ad4872a5c",
   "core/render/browser.mjs": "d582720f496d9a4ec1a42f7cbd54873e6f6946adb8548bcb30ef70b5e69e9c0f",
-  "core/render/events.mjs": "868162427a899c439603d57c8e7227d00c55773eae2d994a13f3a5832e99bc8b",
+  "core/render/events.mjs": "230095216a887aa1828fcf9cda410e222c1419d6106b7768e9312cbf223d88e0",
   "core/render/mux.sh": "999b744b7e809abf227b0a29a5ac81ffd9581ad1d4d54c40a86d9a9d9f547662",
-  "core/render/page.mjs": "a3cf41c27de69f2a5a136b9f469a86985811dd3dcb2c8d59a1e70239d3015c0e",
+  "core/render/page.mjs": "bd35ed34b26b4593bfdc0de47c32a167f84b883d3795e1b36013dcb3e41b2e65",
   "core/render/readcheck.mjs": "b44c1868797ed597b9030f722ad39c81bcce3f73f16296f5e3ebb5f03cbf1d78",
   "core/render/serve.mjs": "e62e0578aefc64c9e25e5622fcecec2d97f3aed2390cc4fc3b7b74b9b5152df7",
   "core/render/sheet.py": "1b24e5fed9d5a4df86171fb4e18d6b1cdc4138901efe3044125ff046724711bb",
@@ -437,5 +437,6 @@
   "styles/whiteboard/demo/mix.py": "d8b83bb85cd64e76e07d878306267e9c57401459e458b79aa6d755c28d71c85d",
   "styles/whiteboard/demo/test.js": "4a7888da2f70485356912c8806d457106e90c56aa695965f9b7143019df85a3e",
   "styles/whiteboard/poster.jpg": "949eedc3dbbfea79de95148608f22616eb91b2be8a8f847dc14fb3100aa26d09",
-  "styles/whiteboard/style.json": "63d63af2f3a88af1f1ada8e0545539617cf4e142ace15f94358709d7efda2c4f"
+  "styles/whiteboard/style.json": "63d63af2f3a88af1f1ada8e0545539617cf4e142ace15f94358709d7efda2c4f",
+  "core/render/page-warp.mjs": "be85a83522d31864b8268864ed19a9280cb11b91a21d40ec731725aadee8563c"
 }

@@ -2,7 +2,7 @@
 
 import { useActionState, startTransition, useRef, useState } from "react";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { type FilmSize, FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, isOpen3d, matchesLook, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
+import { type FilmSize, FILM_LANGUAGES, FILM_LENGTHS, FILM_PACES, FILM_SIZES, FILM_STYLES, GENRES, is3d, lengthsFor, longLook, PICTURE_BUDGET_INR, isBlender, isCartoonWorld, isOpen3d, matchesLook, versionOk, NOTES_MAX, STORY_THEMES, stylePoster, stylesFor, suitsShape, TOPIC_MAX, type ScriptShape } from "@/server/core/film-form";
 import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
@@ -81,7 +81,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
   const otherLabel = FILM_LANGUAGES.find((l) => l.id === otherLang)!.label;
   const alsoChannels = channels.filter((c) => c.language === otherLang);
   const alsoChannelNow = alsoChannel !== null && (alsoChannel === "" || alsoChannels.some((c) => c.channelId === alsoChannel)) ? alsoChannel : (alsoChannels[0]?.channelId ?? "");
-  const alsoNow = alsoOn && isCartoonWorld(style);
+  const alsoNow = alsoOn && versionOk(style);
   // null: not picked, so the voice follows the language.
   const [voicePick, setVoice] = useState<string | null>(lock ? (lock.voice ?? "") : null);
   const [alsoVoicePick, setAlsoVoice] = useState<string | null>(null);
@@ -329,7 +329,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
             <div role="radiogroup" aria-labelledby="film-lang-label" className="flex flex-wrap gap-2">
               {FILM_LANGUAGES.filter((l) => !lock || l.id === lock.lang).map((l) => <Choice key={l.id} name="lang" value={l.id} checked={lang === l.id} disabled={stopMotion && l.id !== "en"} onChange={() => { setLang(l.id); setAlsoChannel(null); setVoice(null); setAlsoVoice(null); clearHooks(); clearIdeas(); }} className="items-center px-3">{l.label}</Choice>)}
             </div>
-            {isCartoonWorld(style) ? (
+            {versionOk(style) ? (
               <div className="flex flex-col gap-2">
                 <label className="flex min-h-11 items-center gap-2 text-body sm:min-h-8">
                   <input type="checkbox" data-testid="film-also" checked={alsoOn} onChange={(e) => setAlsoOn(e.target.checked)} className={cn("size-5 shrink-0 accent-[var(--text)]", focusRing)} />
@@ -357,7 +357,7 @@ export function NewFilmForm({ requestId, limitInr, channels, prefill = null, fro
                   </>
                 ) : null}
               </div>
-            ) : <p data-testid="film-also-unavailable" className="m-0 text-small text-muted">Another-language version is only for 3D Cartoon World (Mango) films for now.</p>}
+            ) : <p data-testid="film-also-unavailable" className="m-0 text-small text-muted">Another-language version is only for 3D Cartoon World and Anything in 3D films for now.</p>}
             <input type="hidden" name="also" value={alsoNow ? JSON.stringify([{ lang: otherLang, channelId: alsoChannelNow || null, ...(alsoVoice && { voice: alsoVoice }) }]) : ""} />
           </div>
 

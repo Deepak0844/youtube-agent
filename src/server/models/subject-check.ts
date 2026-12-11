@@ -21,8 +21,11 @@ export function subjectProblem(report: unknown): string | null {
   const r = reportSchema.safeParse(report);
   if (!r.success) return "The film does not use the subject model you picked.";
   const frames = r.data;
-  if (frames.some((f) => f.hidden.length > MAX_HIDDEN)) return "More than one piece of the subject model is hidden.";
-  if (frames.some((f) => f.visibleShare < MIN_VISIBLE)) return "Most of the subject model is hidden.";
+  // A shot can leave the whole model out (another place, a close-up of something else): only shots that show it are judged
+  // for hidden pieces. How often it is on screen is checked below.
+  const shown = frames.filter((f) => f.visibleShare > 0 || f.onScreen > 0);
+  if (shown.some((f) => f.hidden.length > MAX_HIDDEN)) return "More than one piece of the subject model is hidden.";
+  if (shown.some((f) => f.visibleShare < MIN_VISIBLE)) return "Most of the subject model is hidden.";
   if (frames.filter((f) => f.onScreen >= MIN_ON_SCREEN).length * 2 < frames.length) return "The subject model is off screen in most frames.";
   return null;
 }

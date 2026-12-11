@@ -295,7 +295,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
       const main = film.sourceVideoId ? await loadFilm(db, film.sourceVideoId) : null;
       if (!film.seed || !sourceDir || !main?.state.voice) throw new KnownFailure("The main film's voice is not saved, so this film cannot follow its timing.");
       await restoreWork();
-      await retimeFilm({ sourceDir, workDir, filmDir, seed: film.seed, sourceDurations: main.state.voice.durations, durations });
+      await retimeFilm({ sourceDir, workDir, filmDir, seed: film.seed, sourceDurations: main.state.voice.durations, durations, open });
     },
     async frames(times) {
       if (!three && !open) throw new KnownFailure("The app has no sample-frame step.");

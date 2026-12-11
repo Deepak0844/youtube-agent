@@ -65,7 +65,18 @@ describe("anythingRenderer", () => {
     await draw("events");
     expect(read("words.json").map((w: { text: string }) => w.text)).toEqual(["A", "lift", "stops."]);
     expect(read("cues.json")).toEqual([{ t0: 0.5, t1: 2, text: "A lift stops." }]);
-    expect(read("events.json")).toEqual({ dur: 4, ev: [{ type: "pop", t: 1 }], lines: { l1: 0.5 } });
+    expect(read("events.json")).toEqual({ dur: 4, ev: [{ type: "pop", t: 1 }], lines: { l1: 0.5 }, texts: [] });
+  });
+
+  it("keeps the part names the page gave through label(), for a language version to translate", async () => {
+    said = { dur: 4, ev: [{ type: "line", id: "l1", t: 0.5 }], labels: { drum: "Drum", chute: "Chute" } };
+    await draw("events");
+    expect(read("events.json").texts).toEqual([{ id: "drum", text: "Drum" }, { id: "chute", text: "Chute" }]);
+  });
+
+  it("refuses part names that are not short words by a plain id", async () => {
+    said = { dur: 4, ev: [{ type: "line", id: "l1", t: 0.5 }], labels: { "Bad Id": "Drum" } };
+    await expect(draw("events")).rejects.toThrow(/label/);
   });
 
   it("asks the page for its times before any other job", async () => {

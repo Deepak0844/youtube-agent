@@ -251,3 +251,35 @@ describe("finding a subject model's pieces", () => {
     expect(real).toContain("pieces.filter((p) => p.obj && !shown(p.obj))");
   });
 });
+
+describe("part names a language version can translate", () => {
+  it("the guide, the captions and the events tool are wired for it", () => {
+    const guide = readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+    expect(guide).toContain('import { label } from "./app/labels.js"');
+    expect(guide).toContain("label(");
+    expect(readFileSync(path.resolve("engine-kit/anything-3d/starter/captions.js"), "utf8")).toContain("window.APP_VOICE_T");
+    expect(readFileSync(path.resolve("engine-kit/mango/core/render/events.mjs"), "utf8")).toContain("APP_LABELS");
+  });
+});
+
+describe("kit 2: filled places and tight framing", () => {
+  const sets = () => readFileSync(path.join(KIT, "sets.js"), "utf8");
+  const guide = () => readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+  it("sets.js offers a grey site ground and surround()", () => {
+    expect(sets()).toMatch(/site: \{[^}]*floor: "#a8a49c"/);
+    expect(sets()).toMatch(/export async function surround\b/);
+    for (const p of ["site", "street", "farm", "home", "factory"]) expect(sets()).toContain(`${p}: {`);
+    expect(sets()).toContain("camera = null");
+  });
+  it("every model surround() places is in the library", () => {
+    const names = new Set([...sets().slice(sets().indexOf("const PLACES"), sets().indexOf("const loaded")).matchAll(/"([a-z-]+)"/g)].map((m) => m[1] as string));
+    expect(names.size).toBeGreaterThan(15);
+    for (const n of names) expect(existsSync(path.resolve("engine-kit/cartoon-world/models", `${n}.glb`)), n).toBe(true);
+  });
+  it("the old palettes keep their colours, so older films look the same", () => {
+    expect(sets()).toContain('fresh: { wall: "#e7efe0", floor: "#9db98a"');
+  });
+  it("the guide asks for grey ground, a filled place and tight framing", () => {
+    for (const k of ["palettes.site", "surround(scene", "camera: [x, z]", "fills at least half the picture", "a third of the picture", "Never cut off"]) expect(guide(), k).toContain(k);
+  });
+});

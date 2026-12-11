@@ -20,7 +20,9 @@ document.body.append(box);
 if (typeof window.TEXTS !== "function") window.TEXTS = () => [];
 window.APP_CAPTIONS = true; // tells readcheck the captions are the app's, so a page with no labels of its own passes
 
-export function drawCaption(t) {
+export function drawCaption(page) {
+  // A film made again in another language: the app runs the page in its old time and gives the new voice's time here.
+  const t = typeof window.APP_VOICE_T === "number" ? window.APP_VOICE_T : page;
   if (clean) { chip.textContent = ""; chip.style.display = "none"; return; }
   const hit = tamil
     ? cues.find((c) => t >= c.t0 && t < c.t1)

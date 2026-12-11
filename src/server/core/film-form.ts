@@ -83,6 +83,8 @@ export const isCartoonWorld = (style: string | undefined): boolean => style === 
 export const is3d = (style: string | undefined): boolean => isBlender(style) || isCartoonWorld(style);
 /** Free-form 3D: the AI writes the whole page and has a sealed terminal. Not one of the two kit looks. */
 export const isOpen3d = (style: string | undefined): boolean => style === "anything-3d";
+/** The looks a film can also be made in the other language: the pictures are kept, only the words and voice change. */
+export const versionOk = (style: string | undefined): boolean => isCartoonWorld(style) || isOpen3d(style);
 /** Films over 90 seconds are for the looks drawn in the browser as flat pictures: not 3D, not paid stop-motion. */
 export const longLook = (style: string | undefined): boolean => !is3d(style) && !isOpen3d(style) && !isAnimiStyle(style);
 /** The lengths the form offers for a look and script type. The schema refuses the same ones. */
@@ -178,7 +180,7 @@ export const filmRequestSchema = z.object({
   .refine((f) => isAnimiStyle(f.style) || f.pictureBudgetInr === undefined, "Only a stop-motion film has a picture budget.")
   .refine((f) => !isAnimiStyle(f.style) || f.lang === "en", "Stop-motion films are English only for now.")
   .refine((f) => (!f.hook && !f.niche) || f.shape === "ladder", "A topic area or a hook needs the ladder shape.")
-  .refine((f) => !f.also?.length || f.style === "cartoon-world", "An extra language is only available for 3D Cartoon World (Mango) films yet.")
+  .refine((f) => !f.also?.length || versionOk(f.style), "An extra language is only available for 3D Cartoon World and Anything in 3D films yet.")
   .refine((f) => !f.also?.some((a) => a.lang === f.lang), "Pick the other language for the extra film.")
   .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")
