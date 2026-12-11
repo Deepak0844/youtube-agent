@@ -109,7 +109,7 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
   if (fs.existsSync(warpFile)) {
     let anchors;
     try { anchors = JSON.parse(fs.readFileSync(warpFile, 'utf8')).anchors; } catch { anchors = null; }
-    try { await page.evaluate(warpWindow, anchors); }
+    try { await page.evaluate(`(${warpWindow.toString()})(window, ${JSON.stringify(anchors ?? null)})`); }   // evaluate passes one argument, so the call is sent whole
     catch (e) { console.error(`the film's time could not be moved to the new voice: ${String(e.message).split('\n')[0]}`); await quit(); }
   }
   return { browser, page };

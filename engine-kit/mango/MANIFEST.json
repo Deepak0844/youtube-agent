@@ -32,7 +32,7 @@
   "core/render/browser.mjs": "d582720f496d9a4ec1a42f7cbd54873e6f6946adb8548bcb30ef70b5e69e9c0f",
   "core/render/events.mjs": "230095216a887aa1828fcf9cda410e222c1419d6106b7768e9312cbf223d88e0",
   "core/render/mux.sh": "999b744b7e809abf227b0a29a5ac81ffd9581ad1d4d54c40a86d9a9d9f547662",
-  "core/render/page.mjs": "aa7ed752e4d2cb4b6214b1a0cf6d2fca0b1912969c7d96302b5b14577619da80",
+  "core/render/page.mjs": "bd35ed34b26b4593bfdc0de47c32a167f84b883d3795e1b36013dcb3e41b2e65",
   "core/render/readcheck.mjs": "b44c1868797ed597b9030f722ad39c81bcce3f73f16296f5e3ebb5f03cbf1d78",
   "core/render/serve.mjs": "e62e0578aefc64c9e25e5622fcecec2d97f3aed2390cc4fc3b7b74b9b5152df7",
   "core/render/sheet.py": "1b24e5fed9d5a4df86171fb4e18d6b1cdc4138901efe3044125ff046724711bb",

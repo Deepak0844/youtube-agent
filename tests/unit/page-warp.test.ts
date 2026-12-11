@@ -45,4 +45,9 @@ describe("warpWindow", () => {
     expect(src).toContain("warpWindow");
     expect(src).not.toMatch(/['"]warp\.json['"]/);
   });
+  it("the loader sends the page the whole call, because Playwright passes only one argument (found on a real page)", () => {
+    const src = readFileSync(path.resolve("engine-kit/mango/core/render/page.mjs"), "utf8");
+    expect(src).toContain("warpWindow.toString()");
+    expect(src).not.toContain("page.evaluate(warpWindow, anchors)");
+  });
 });
