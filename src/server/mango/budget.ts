@@ -47,13 +47,24 @@ export const overLimit = (spentUsd: number, rate: number, stopInr = FILM_STOP_IN
 };
 
 /**
- * Before a run carries on a saved chat: Claude may have to write all of it into its cache again, at the dearest rate. With
- * less room than that, the first reply passes the limit and the money buys nothing (a film lost ₹130 this way).
+ * A resumed chat can cost more to reopen than its last reply suggests: a film's reopening cost ₹130 where the last reply put it
+ * near ₹45 (2026-12-11, the cut-off run had no reply to measure). So the estimate is doubled, and some room must be left for
+ * work after it, or the money buys nothing.
  */
-export const noRoomToReload = (spentUsd: number, reloadUsd: number | undefined, rate: number, stopInr = FILM_STOP_INR): string | null =>
-  reloadUsd !== undefined && (spentUsd + reloadUsd) * rate > stopInr
-    ? `Stopped: reopening this film's chat can cost about ₹${Math.ceil(reloadUsd * rate)}, which would take it over its ₹${stopInr} limit.`
+export const RELOAD_MARGIN = 2;
+export const WORK_ROOM_INR = 40;
+
+/**
+ * Before a run carries on a saved chat: Claude may have to write all of it into its cache again, at the dearest rate. With
+ * less room than that (and a little work after it), the first reply passes the limit and the money buys nothing.
+ */
+export const noRoomToReload = (spentUsd: number, reloadUsd: number | undefined, rate: number, stopInr = FILM_STOP_INR): string | null => {
+  if (reloadUsd === undefined) return null;
+  const needInr = reloadUsd * RELOAD_MARGIN * rate + WORK_ROOM_INR;
+  return spentUsd * rate + needInr > stopInr
+    ? `Stopped: reopening this film's chat can cost about ₹${Math.ceil(reloadUsd * RELOAD_MARGIN * rate)}, and it needs ₹${WORK_ROOM_INR} more to do any work, which would take it over its ₹${stopInr} limit. Allow more first.`
     : null;
+};
 
 export function createMeter(o: { stopInr?: number; rate: number; spentUsd: number }) {
   const stopInr = o.stopInr ?? FILM_STOP_INR;

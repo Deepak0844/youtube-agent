@@ -77,7 +77,8 @@ describe("reloading a film's chat", () => {
 
   it("refuses a run when the room left is smaller than the reload (the ₹130 restart that drew nothing)", () => {
     expect(noRoomToReload(505 / 95.05, 1.384, 95.05, 605)).toContain("over its ₹605 limit");
-    expect(noRoomToReload(505 / 95.05, 1.384, 95.05, 737)).toBeNull();
+    expect(noRoomToReload(505 / 95.05, 1.384, 95.05, 737)).toContain("Allow more first"); // doubled estimate (₹263) + ₹40 work room
+    expect(noRoomToReload(505 / 95.05, 1.384, 95.05, 810)).toBeNull();
     expect(noRoomToReload(505 / 95.05, undefined, 95.05, 605)).toBeNull(); // a film saved before this was counted
   });
 });
