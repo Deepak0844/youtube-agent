@@ -63,7 +63,7 @@ describe("subject request", () => {
     await addContent(db.pool, id, "script", { body: { text: "v1" }, sha256: sha256Hex("script-1") });
     const r = await approveGate(db.pool, { videoId: id, gate: "script", seenHash: (await liveGateHash(db.pool, id, "script"))!.hash, actor: OWNER });
     expect(r.ok).toBe(true);
-    expect(await ask(id)).toEqual({ ok: false, message: "The script is approved, so the subject model is locked." });
+    expect(await ask(id)).toEqual({ ok: false, message: "The script is approved, so the subject is fixed." });
   });
   it("refuses a kit-1 film", async () => {
     const id = await film();

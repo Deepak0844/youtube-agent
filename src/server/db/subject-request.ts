@@ -24,7 +24,7 @@ export async function requestSubject(db: pg.Pool, queue: EnqueueOnly, videoId: s
     if (v.rows[0].status === "cancelled") return { ok: false, message: "This video was cancelled." };
     const film = await loadFilm(c, videoId);
     if (!film || !needsSubject(film)) return { ok: false, message: "This film does not use a subject model." };
-    if ((await approvalState(c, videoId, "script")).approved) return { ok: false, message: "The script is approved, so the subject model is locked." };
+    if ((await approvalState(c, videoId, "script")).approved) return { ok: false, message: "The script is approved, so the subject is fixed." };
     const busy = await c.query("select 1 from stage_runs where video_id = $1 and name = 'subject' and status in ('queued', 'running', 'needs_decision')", [videoId]);
     if (busy.rowCount) return { ok: false, message: "A model is already being prepared." };
     const stageRunId = uuidv7();
