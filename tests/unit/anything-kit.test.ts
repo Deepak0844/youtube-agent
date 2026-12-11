@@ -45,7 +45,16 @@ describe("the starter page and the guide", () => {
     expect(guide()).toContain("./app/real.js");
   });
   it("guide_says_how_to_find_and_load_a_real_model", () => {
-    for (const k of ["api.polyhaven.com/assets?t=models", "/files/<id>", "GLTFLoader", "assets.json", "box_get"]) expect(guide(), k).toContain(k);
+    for (const k of ["find_model", "get_model", "GLTFLoader", "front, side and back", "./assets/models/"]) expect(guide(), k).toContain(k);
+  });
+  it("the guide no longer tells the AI to curl Poly Haven", () => {
+    for (const k of ["curl", "api.polyhaven.com", "dl.polyhaven.org"]) expect(guide(), k).not.toContain(k);
+    expect(guide()).toMatch(/logo/i);
+  });
+  it("the kit-1 guide keeps its own Poly Haven steps", () => {
+    const v1 = readFileSync(path.resolve("engine-kit/anything-3d/GUIDE-v1.md"), "utf8");
+    for (const k of ["api.polyhaven.com/assets?t=models", "/files/<id>", "box_get"]) expect(v1, k).toContain(k);
+    expect(v1).not.toContain("find_model");
   });
   it("guide_has_the_people_organic_and_simplify_rules", () => {
     expect(guide()).toContain("never a close face");

@@ -267,6 +267,29 @@ describe("filmDeps", () => {
     expect(log).toEqual([]);
   }, 30_000);
 
+  const modelCalls = async (kit: 1 | 2): Promise<string[]> => {
+    const seen: string[] = [];
+    const { w, a } = await openArgs(openBox().box);
+    if (kit === 2) a.film.state.kit = 2;
+    else delete a.film.state.kit;
+    a.modelSources = { getKey: async () => null, fetch: async (url) => { seen.push(url); return Response.json({}); } };
+    const deps = await filmDeps(a);
+    const running = deps.ai({ ...request({ mode: "call", tool: "find_model", arguments: { what: "cement mixer" } }), step: "build", seed: "film" });
+    if (kit === 2) await until(async () => seen.length > 0);
+    else await new Promise((r) => setTimeout(r, 2000)); // a tool that is not offered is never run
+    w.abort.abort(new Error("the owner stopped it"));
+    await running.catch(() => undefined);
+    return seen;
+  };
+
+  it("kit-2 anything-3d build offers find_model and get_model", async () => {
+    expect((await modelCalls(2)).some((u) => u.startsWith("https://api.polyhaven.com/"))).toBe(true);
+  }, 30_000);
+
+  it("a kit-1 film does not", async () => {
+    expect(await modelCalls(1)).toEqual([]);
+  }, 30_000);
+
   it("copies the model files of a free-form film", async () => {
     const { w, a } = await openArgs(openBox().box);
     const work = path.join(root, "engine", "videos", w.videoId, "engine", "work", "film", "assets");

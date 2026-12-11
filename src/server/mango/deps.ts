@@ -5,7 +5,14 @@ import type pg from "pg";
 import { boxDir } from "@/server/box/box";
 import { selectBox } from "@/server/box/client";
 import type { Box } from "@/server/box/plan";
+import { modelTools } from "@/server/box/model-tools";
 import { boxTools } from "@/server/box/tools";
+import { secretName } from "@/server/core/provider-keys";
+import { getSecret, hasSecret } from "@/server/db/vault";
+import { modelCache } from "@/server/models/cache";
+import type { SourceDeps } from "@/server/models/sources";
+import { safeFetch } from "@/server/net/safe-fetch";
+import { hostedApiFetch } from "@/server/wiring/image-wire";
 import { anythingRenderer, kitVersionOf } from "./anything-renderer";
 import { checkAssets, rememberHosts } from "./credits";
 import { ANYTHING_SYNC } from "./sync";
@@ -81,6 +88,8 @@ type ThreeDExtras = Pick<ReturnType<typeof blenderRenderer>, "ready" | "clean" |
 export interface FilmWiringArgs {
   /** Tests only: the free-form look's box. */
   box?: Box;
+  /** Tests only: where find_model and get_model look and download (default: the fixed hosts through safeFetch, the vault's Sketchfab key). */
+  modelSources?: SourceDeps;
   db: pg.Pool;
   ctx: StageContext;
   /** The storage root. */
@@ -189,6 +198,11 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
     await box.stop(videoId);
   }
   const kitVersion = open ? kitVersionOf(film.state, film.sourceVideoId ? ((await loadFilm(db, film.sourceVideoId))?.state ?? null) : null) : 1;
+  // Kit 2 films get real models through the app. The key is read per download and never leaves this process.
+  const modelSources: SourceDeps = a.modelSources ?? {
+    fetch: hostedApiFetch(safeFetch),
+    getKey: async () => ((await hasSecret(db, secretName("sketchfab"))) ? getSecret(db, loadKeyring(), secretName("sketchfab")) : null),
+  };
   const drawer = a.renderer ?? (animi ? animiRenderer({ root, runner: pieces().runner, ffmpeg, finish: (c, v, o) => mangoRenderer(pieces()).finish(c, v, o) }) : blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : open ? anythingRenderer({ ...pieces(), kitVersion }) : mangoRenderer(pieces()));
   if (three) {
     const both = drawer as unknown as ThreeDExtras;
@@ -246,6 +260,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   };
 
   return {
+    ...(open && { kit: kitVersion }),
     filmDir,
     workDir,
     outDir,
@@ -420,7 +435,8 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           const mine = new Set(["milestone", "voice_lines", "sound_check", "events"]);
           const offered = r.step === "treatment" ? [...all.filter((t) => t.name === "milestone"), ...webOf(ws)]
             : animi ? [...all.filter((t) => mine.has(t.name)), ...animiTools({ ctx, runner: pieces().runner, workDir: ws.workDir, filmDir, ffmpeg, onTool: (n) => progress.tool(n), ...(pictures && { turns: pictures.turns }) }), ...(pictures ? imageTools(pictures) : [])]
-            : three ? all : [...all, fontTool({ filmDir }), ...(boxed ? boxTools({ box: box!, videoId, root, workDir: ws.workDir, signal: ctx.signal }) : [])];
+            : three ? all : [...all, fontTool({ filmDir }), ...(boxed ? boxTools({ box: box!, videoId, root, workDir: ws.workDir, signal: ctx.signal }) : []),
+              ...(boxed && kitVersion === 2 ? modelTools({ box: box!, videoId, root, workDir: ws.workDir, filmDir, signal: ctx.signal, sources: modelSources, cache: modelCache(root), log: (l) => ctx.log(l) }) : [])];
           // The bar follows the tools the AI really uses, not only what it chooses to report.
           return offered.map((t): McpTool => ({ ...t, run: (args) => (progress.tool(t.name), t.run(args)) }));
         };

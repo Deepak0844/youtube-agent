@@ -95,7 +95,9 @@ describe("get_model", () => {
     const out = await call("get_model", { id: SUIT }, null, t);
     expect(out).toMatch(/assets\/models\/nasa-advanced-crew-escape-suit\.glb/);
     expect(out).toMatch(/2 × 1 × 0 m/);
-    expect(runs[0]).toMatch(/gltf-transform/);
+    expect(runs[0]).toMatch(/(^|[ {])gltf-transform optimize/);
+    expect(runs[0]).not.toMatch(/npx|npm/); // the tool is in the box image: slimming downloads nothing
+    expect(runs[0]).toMatch(/slim \|\| \{ sleep 5; slim; \}/); // one more try after a network blip
     expect(runs[0]).not.toMatch(/KEY|Token/);
     expect(await placed()).toEqual(["nasa-advanced-crew-escape-suit.glb"]);
     expect((await modelsUsed(filmDir)).map((m) => [m.id, m.licence, m.file])).toEqual([[SUIT, "public domain", "assets/models/nasa-advanced-crew-escape-suit.glb"]]);

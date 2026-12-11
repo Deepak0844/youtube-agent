@@ -76,13 +76,13 @@ export function modelTools(d: { box: Box; videoId: string; root: string; workDir
     });
     const ratio = c.triangles && c.triangles > TARGET_TRIANGLES ? (TARGET_TRIANGLES / c.triangles).toFixed(3) : null;
     const command = [
-      `mkdir -p "\${npm_config_prefix:-$HOME/.npm-global}/lib"`, // the box names this npm folder but does not make it
       `cd /box/${work}`,
       `IN=${quote(files[0]!.name)}`,
       // A Sketchfab glTF comes zipped: unpack it (Python refuses names that climb out) and slim the first model inside.
       `if [ "$IN" = model.zip ]; then python3 -c "import zipfile; zipfile.ZipFile('model.zip').extractall('src')" && IN=$(find src -type f \\( -name '*.glb' -o -name '*.gltf' \\) | head -n 1); fi`,
       `test -n "$IN"`,
-      `npx -y @gltf-transform/cli@4 optimize "$IN" out.glb --compress false --texture-compress false --texture-size 2048 ${ratio ? `--simplify-ratio ${ratio} --simplify-error 0.01` : "--simplify false"}`,
+      `slim() { gltf-transform optimize "$IN" out.glb --compress false --texture-compress false --texture-size 2048 ${ratio ? `--simplify-ratio ${ratio} --simplify-error 0.01` : "--simplify false"}; }`,
+      "{ slim || { sleep 5; slim; }; }", // one more try for a passing fault (the tool itself is in the box image)
     ].join(" && ");
     const r = await d.box.run(d.videoId, command, d.signal).catch(() => null);
     if (!r || r.killed || r.timedOut || r.code !== 0) {

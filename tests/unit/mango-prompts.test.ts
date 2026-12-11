@@ -295,3 +295,22 @@ describe("anything-3d prompts and seeds", () => {
     expect(PROMPTS.build(false, "anything-3d")).toContain("not mix.py");
   });
 });
+
+describe("anything-3d kit 2: models", () => {
+  it("the prompt says models come only through get_model", () => {
+    const two = PROMPTS.here("anything-3d", 2);
+    expect(two).toContain("find_model");
+    expect(two).toContain("get_model");
+    expect(two).toMatch(/at most 6/i);
+    expect(two).not.toContain('"file": "assets/car.glb"');
+  });
+  it("a kit-1 film keeps its old words", () => {
+    expect(PROMPTS.here("anything-3d", 1)).toBe(PROMPTS.here("anything-3d"));
+    expect(PROMPTS.here("anything-3d")).not.toContain("find_model");
+  });
+  it("the Sketchfab key is in no prompt", () => {
+    const all = [1, 2].flatMap((k) => [PROMPTS.here("anything-3d", k as 1 | 2), PROMPTS.treatment("anything-3d"), PROMPTS.look("anything-3d"), PROMPTS.build(false, "anything-3d"), PROMPTS.fix()]).join("\n");
+    expect(all).not.toMatch(/Token |sketchfab\.com\/v3|api_key/i);
+  });
+});
+

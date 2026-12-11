@@ -48,6 +48,8 @@ export interface FilmDeps {
   retime?(durations: Record<string, number>): Promise<void>;
   /** Draws the sample frames for the owner to look at; returns their files. */
   frames(times: number[]): Promise<string[]>;
+  /** An Anything in 3D film: the kit it really draws with (a language version keeps its main film's). */
+  kit?: 1 | 2;
   /** `warnings` are for the owner only: they never start a fix round. */
   render(): Promise<{ finalPath: string; failures: string[]; warnings?: string[] }>;
   /** Draws the director check's pictures (all lines, or only these); false when they cannot be made. */
@@ -160,7 +162,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     await deps.save(s);
     const from = deps.now();
     // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
-    const asked = !resume && step !== "treatment" ? `${PROMPTS.here(s.brief.style)}\n\n${PROMPTS.reread}\n\n${task}` : task;
+    const asked = !resume && step !== "treatment" ? `${PROMPTS.here(s.brief.style, deps.kit ?? s.kit)}\n\n${PROMPTS.reread}\n\n${task}` : task;
     // Only the film's first run starts from an empty folder: every later one needs the files the earlier runs wrote.
     const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: o.search ?? step === "treatment", inputs: inputs(), keepWork: resume || step !== "treatment" });
     // Refused before anything started (the film is over its limit): nothing changed, so the open step and its session stay

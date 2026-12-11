@@ -33,16 +33,16 @@ When the story is about what happens inside a machine (a drum mixing, a tank fil
 
 ## Rules for people and living things
 - People: hands, backs, silhouettes or far away, never a close face.
-- Animals, plants, organs and other soft natural forms: use a library model or a CC0 download when one exists. If none, show a cut-away, a cross-section or a close detail (scales, a vessel wall). Never a hand-built full body made of spheres.
+- Animals, plants, organs and other soft natural forms: use a library model or one from `find_model` when one exists. If none, show a cut-away, a cross-section or a close detail (scales, a vessel wall). Never a hand-built full body made of spheres.
 - If a real thing is missing and cannot be found, simplify it to a clean version in real materials and keep the story clear.
 
-## Finding a real model (Poly Haven, CC0, tried and working)
-A real scanned model looks real; a hand-built one looks like a toy. In the box:
-1. Search: `curl -s https://api.polyhaven.com/assets?t=models` is a JSON map of id to {name, tags, categories}. Pick an id whose name or tags fit (animals are under category `creature`; there are also heads, shells, food and props).
-2. Files: `curl -s https://api.polyhaven.com/files/<id>`; read `["gltf"]["1k"]["gltf"]`: its `url` is the .gltf and its `include` map lists the .bin and texture files, each with a `url` and the relative path to save it under. Download them all, keeping those relative paths, only from `https://dl.polyhaven.org/`.
-3. Bring them in with one `box_get(from, to)` per file, keeping the layout the .gltf expects: `to` is `<id>/<id>_1k.gltf`, `<id>/<id>.bin` and `<id>/textures/<file>.jpg` (at most three names deep; the folders are made for you). Proven from the box: it reaches api.polyhaven.com and dl.polyhaven.org through the gate and has curl and python3. List the model in `film/assets.json` with license "CC0", the Poly Haven url and author.
-4. Load it: `import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"`, `await new GLTFLoader().loadAsync("./assets/<id>/<id>_1k.gltf")`. Scale it to the height you want, stand it on the ground (move it by the bottom of its bounding box), set `castShadow` and `receiveShadow` on its meshes, and light it with the kit's `stage`.
-If no model fits the topic, do not build one from spheres: use the cut-away or close-detail rule above.
+## A real model first, code only if none
+A real model looks real; a hand-built one looks like a toy. For the subject, and for any real machine, vehicle, animal or building the film shows:
+1. `find_model(what)`: a few plain words ("cement mixer truck"). It lists models you may use (kept ones first, then NASA, Poly Haven and Sketchfab; only CC0, CC BY and public domain), with a preview picture of each. Pick the one that looks most like the real thing.
+2. `get_model(id)`: the app downloads it, slims it to one GLB and puts it in `film/assets/models/`. It tells you its size in metres and its main parts, and adds the credit itself. At most 6 models a film. You cannot bring a model in any other way: `box_get` refuses one, and nothing goes in `assets.json` for it.
+3. Load it: `import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"`, `await new GLTFLoader().loadAsync("./assets/models/<file>.glb")`. Scale it to its real size, stand it on the ground (move it by the bottom of its bounding box), set `castShadow` and `receiveShadow` on its meshes, and light it with the kit's `stage`. Then look at it with `still` from the front, side and back before you build the film around it.
+4. A visible logo or brand name on a model: hide that part, or paint over it with the kit's `mat.paint`. If you cannot, use another model.
+If nothing fits, build it in code to the detail floor above, with `./app/parts.js`. Never a body made of spheres: use the cut-away or close-detail rule above.
 
 Look rules, from real films that looked flat or cluttered:
 

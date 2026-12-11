@@ -84,6 +84,9 @@ const ANYTHING_LINES: ReadonlyArray<readonly [start: string, line: string]> = [
   ["- film/cues.json", "- Captions are the app's: import { drawCaption } from \"./app/captions.js\" and call it in render(t). Give window.EV a {type: \"line\", id, t} for the second each line of lines.json starts (and add window.TEXTS(t) returning [] if no extra labels are shown, or [{id, text, x0, y0, x1, y1}] for any labels you add)."],
 ];
 const HERE_ANYTHING = HERE.split("\n").map((line) => ANYTHING_LINES.find(([start]) => line.startsWith(start))?.[1] ?? line).join("\n");
+/** Kit 2 films get real models only through the app: find_model and get_model check the licence, slim and credit them. */
+const MODELS_LINE = "- 3D models of real things come in only through find_model(what) and get_model(id): the app checks the licence, slims the model, puts it in film/assets/models/ and credits it. For the subject and any real machine, vehicle, animal or building, call find_model first; build in code (with ./app/parts.js) only when nothing fits. At most 6 models a film. Never download a model yourself: box_get refuses one. Anything else you download (textures, sky pictures) must be CC0 or CC-BY, never a logo or a real person's likeness; list each file you bring into film/assets/ in film/assets.json: [{\"file\": \"assets/sky.hdr\", \"url\", \"license\": \"CC0\" or \"CC-BY\", \"author\"}]. fetch_font(family, weights, text) still gets an open font into film/fonts/. Write music and hits in film/bed.py (def bed(dur) returns mono float32 at 48000). The app writes mix.py and places the voice. Never write mix.py.";
+const HERE_ANYTHING_2 = HERE_ANYTHING.split("\n").map((line) => (line.startsWith("- Download only what is CC0") ? MODELS_LINE : line)).join("\n");
 
 export { isBlender };
 
@@ -124,7 +127,7 @@ const BROWSER_LINES: ReadonlyArray<readonly [start: string, line: string]> = [
 ];
 const HERE_CARTOON = HERE_3D.split("\n").map((line) => BROWSER_LINES.find(([start]) => line.startsWith(start))?.[1] ?? line).join("\n");
 
-const hereOf = (style: FilmStyle | undefined): string => (isBlender(style) ? HERE_3D : isCartoonWorld(style) ? HERE_CARTOON : isOpen3d(style) ? HERE_ANYTHING : HERE);
+const hereOf = (style: FilmStyle | undefined, kit?: 1 | 2): string => (isBlender(style) ? HERE_3D : isCartoonWorld(style) ? HERE_CARTOON : isOpen3d(style) ? (kit === 2 ? HERE_ANYTHING_2 : HERE_ANYTHING) : HERE);
 
 /** A web drawing run works in small steps: "few replies" made it plan the whole film in one huge reply. Research keeps HERE as it was. */
 const drawingRules = (here: string): string => here.replace("- Write each file whole, in one go. Every reply re-reads everything so far, so use few replies.", "- Every reply re-reads everything so far: read every file you need in one reply, call the checks together, and make all the edits one look asks for in the same reply.")
@@ -244,7 +247,7 @@ const CONDITIONS = " If something is true only for some places, materials or con
 const NOT_A_STORY = "Do not turn it into a problem story, a list of myths or tips for the viewer unless the topic or the owner's notes ask for that. A myth or a tip may take one line where the explanation needs it.";
 
 export const PROMPTS = {
-  here: (style?: FilmStyle) => (is3d(style) ? hereOf(style) : drawingRules(hereOf(style))),
+  here: (style?: FilmStyle, kit?: 1 | 2) => (is3d(style) ? hereOf(style, kit) : drawingRules(hereOf(style, kit))),
   treatment: (style?: FilmStyle, shape?: Pick<FilmBrief, "shape" | "niche" | "theme" | "genre"> & Partial<Pick<FilmBrief, "seconds">>) => {
     const ladder = shape?.shape === "ladder";
     const short = !!shape?.seconds && shape.seconds[1] <= SHORT_MAX_S;
