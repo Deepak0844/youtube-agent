@@ -84,6 +84,14 @@ export async function retimeFilm(a: RetimeInput): Promise<void> {
     await rm(to, { recursive: true, force: true });
     await copyRegular(path.join(a.sourceDir, rel), to, MAX_FILE);
   }
+  // What the app recorded about the drawing's downloads sits beside the film folder: without it the version loses the models' credits.
+  for (const name of ["models-used.json", "box-hosts.json"]) {
+    const from = path.join(path.dirname(a.sourceDir), name);
+    if (!(await lstat(from).catch(() => null))) continue;
+    const to = path.join(path.dirname(a.filmDir), name);
+    await rm(to, { recursive: true, force: true });
+    await copyRegular(from, to, MAX_FILE);
+  }
   if (a.seed.turns) await writeFile(path.join(base, a.seed.turns.name), a.seed.turns.text);
   const warp = a.open ? "page-warp.json" : "warp.json";
   await rm(path.join(a.filmDir, warp), { force: true });

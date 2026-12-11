@@ -1,5 +1,5 @@
 import { existsSync, mkdtempSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -65,6 +65,20 @@ describe("retimeFilm", () => {
     expect(JSON.parse(await readFile(path.join(w.film, "page-warp.json"), "utf8"))).toEqual({ anchors: [[0, 0], [1, 1], [7.5, 4], [9.5, 6], [11.5, 8]] });
     expect(existsSync(path.join(w.film, "warp.json"))).toBe(false);
     expect(await readFile(path.join(w.film, "assets", "models", "sketchfab-8d1d.glb"), "utf8")).toBe("glb");
+  });
+
+  it("brings the app's own record of the downloads, so the version credits the same models", async () => {
+    const w = await world();
+    const main = path.join(root, "videos", "main", "mango");
+    const mine = path.join(root, "videos", "version", "mango");
+    await cp(w.src, main, { recursive: true });
+    await put(path.join(main, ".synced.json"), JSON.stringify(["film.js", "lines.json"]));
+    await mkdir(mine, { recursive: true });
+    await put(path.join(main, "..", "models-used.json"), '[{"id":"a"}]');
+    await put(path.join(main, "..", "box-hosts.json"), '["example.org"]');
+    await retimeFilm(asked(w, { sourceDir: main, filmDir: mine, open: true }));
+    expect(await readFile(path.join(mine, "..", "models-used.json"), "utf8")).toBe('[{"id":"a"}]');
+    expect(await readFile(path.join(mine, "..", "box-hosts.json"), "utf8")).toBe('["example.org"]');
   });
 
   it("a Cartoon World version keeps warp.json only, read by its own page", async () => {
