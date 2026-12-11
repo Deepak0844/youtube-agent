@@ -11,6 +11,7 @@ import { decideGate } from "@/server/db/queue-actions";
 import { claimStage, commitStage, getStage } from "@/server/db/stages";
 import { addContent } from "@/server/db/videos";
 import { loadFilm } from "@/server/db/films";
+import { needsSubject } from "@/server/models/subject";
 import { ensureChannel } from "../support/channel-fixture";
 import { filmAtPlanGate, filmMade } from "../support/film";
 import { withTestDb, type TestDb } from "../support/db";
@@ -83,6 +84,16 @@ describe("approving a finished film that asked for another language", () => {
     expect(film.state).toMatchObject({ done: [], reviewFrames: false });
     expect((await db.pool.query("select language, kind from videos where id = $1", [made!.video_id])).rows[0]).toEqual({ language: "ta", kind: "mango" });
     expect(started.length).toBeGreaterThan(0);
+  });
+
+  it("makes the language film of an Anything in 3D film too: same look, no subject pick of its own", async () => {
+    const main = await finishedFilm({ style: "anything-3d" });
+    expect(await approve(main)).toMatchObject({ ok: true });
+    const [made] = await versions(main);
+    const film = (await loadFilm(db.pool, made!.video_id))!;
+    expect(film.brief).toMatchObject({ lang: "ta", style: "anything-3d", source: { videoId: main } });
+    expect(film.seed).toMatchObject({ texts: { tap: "Tap" } });
+    expect(needsSubject(film)).toBe(false);
   });
 
   it("makes it once, however many times the approval is sent", async () => {

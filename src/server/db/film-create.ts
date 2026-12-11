@@ -5,7 +5,7 @@ import type pg from "pg";
 import { actorProblem, ACTOR_REASON, type GateActor } from "@/server/core/approvals";
 import { puppetProblem } from "@/server/animi/puppet-for";
 import { isAnimiStyle } from "@/server/animi/jobs";
-import { filmStyle, hasLookGate, isBlender, isWide, parseFilmRequest, type FilmRequest } from "@/server/core/film-form";
+import { filmStyle, hasLookGate, isBlender, isWide, parseFilmRequest, versionOk, type FilmRequest } from "@/server/core/film-form";
 import { KnownFailure } from "@/server/core/paid-call";
 import { approvalReaders } from "@/server/db/approval-readers";
 import type { FilmBrief } from "@/server/mango/prompts";
@@ -145,7 +145,7 @@ export async function startFilm(db: pg.Pool, queue: EnqueueOnly, actor: GateActo
  */
 export async function versionSeed(db: pg.Pool, root: string, mainVideoId: string): Promise<FilmSeed | null> {
   const film = await loadFilm(db, mainVideoId);
-  if (!film || film.also.length === 0 || film.brief.style !== "cartoon-world") return null;
+  if (!film || film.also.length === 0 || !versionOk(film.brief.style)) return null;
   const approved = await approvedScript(db, mainVideoId);
   if (!approved.ok) return null;
   const { lines, treatment, facts } = approved.script;
@@ -166,7 +166,7 @@ export async function versionSeed(db: pg.Pool, root: string, mainVideoId: string
  */
 export async function makeVersions(client: pg.PoolClient, mainVideoId: string, seed: FilmSeed | null): Promise<string[]> {
   const film = await loadFilm(client, mainVideoId);
-  if (!film || !seed || film.also.length === 0 || film.brief.style !== "cartoon-world") return [];
+  if (!film || !seed || film.also.length === 0 || !versionOk(film.brief.style)) return [];
   const made: string[] = [];
   for (const a of film.also) {
     const connected = a.channelId !== null && (await client.query("select 1 from youtube_channels where channel_id = $1 and status = 'connected'", [a.channelId])).rowCount === 1;

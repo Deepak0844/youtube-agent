@@ -96,7 +96,10 @@ describe("film form: an extra language", () => {
   it("refuses the main language again, a second extra language, and another style", () => {
     expect(parseFilmRequest({ ...cw, also: [{ lang: "en", channelId: null }] })).toEqual({ ok: false, message: "Pick the other language for the extra film." });
     expect(parseFilmRequest({ ...cw, also: [{ lang: "ta", channelId: null }, { lang: "ta", channelId: null }] })).toMatchObject({ ok: false });
-    expect(parseFilmRequest({ ...asked, also: [{ lang: "ta", channelId: null }] })).toEqual({ ok: false, message: "An extra language is only available for 3D Cartoon World (Mango) films yet." });
+    expect(parseFilmRequest({ ...asked, also: [{ lang: "ta", channelId: null }] })).toEqual({ ok: false, message: "An extra language is only available for 3D Cartoon World and Anything in 3D films yet." });
+  });
+  it("Anything in 3D can ask for the other language too", () => {
+    expect(parseFilmRequest({ ...cw, style: "anything-3d", also: [{ lang: "ta", channelId: null }] })).toMatchObject({ ok: true, value: { style: "anything-3d", also: [{ lang: "ta", channelId: null }] } });
   });
   it("reads the hidden field of the form, and says plainly when it is not valid", () => {
     expect(parseFilmForm(form({ also: JSON.stringify([{ lang: "ta", channelId: null }]) }))).toMatchObject({ ok: true, value: { also: [{ lang: "ta", channelId: null }] } });
