@@ -269,7 +269,9 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const total = Object.values(state.voice?.durations ?? {}).reduce((x, y) => x + y, 0);
         const n = Math.min(24, Math.max(6, Math.ceil(total / 5)));
         const times = Array.from({ length: n }, (_, i) => stillTime((total * (i + 0.5)) / n));
-        await renderer.run(ctx, { videoId, size: brief.size, job: { kind: "stills", times } });
+        // Always in the processor container: the helper on this computer runs its own copy of the stills tool, which may be
+        // older than the app's and write no report (proof film 6b2d8fe3 failed this way).
+        await (a.renderer ?? anythingRenderer({ ...pieces(), helper: null, kitVersion })).run(ctx, { videoId, size: brief.size, job: { kind: "stills", times } });
         const file = path.join(filmDir, "stills", SUBJECT_REPORT);
         const report = await readFile(file, "utf8").then((t) => JSON.parse(t) as unknown, () => null);
         await rm(file, { force: true });

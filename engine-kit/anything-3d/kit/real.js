@@ -202,17 +202,25 @@ function shown(o) {
  * adds it to the scene and returns { root, piece(n), hide(n), show(n) }. Move a piece by its number; hide(n) one glued part to
  * replace it with a moving copy. The app reads window.APP_SUBJECT to check the film really shows the model.
  */
+/** The scene object of each glTF node, asked of the loader by its number. The loader's associations table keeps one node per
+ *  shared mesh, so pieces that share a mesh (four identical tyres) would be lost through it. A node not in this scene is left out. */
+export async function pieceObjects(gltf, nodes) {
+  const inside = (o) => { for (let x = o; x; x = x.parent) if (x === gltf.scene) return true; return false; };
+  const out = new Map();
+  for (const i of nodes) {
+    const o = await gltf.parser.getDependency("node", i).catch(() => null);
+    if (o && inside(o)) out.set(i, o);
+  }
+  return out;
+}
+
 export async function loadSubject({ scene, camera, file = "./subject.json" } = {}) {
   if (!scene || !camera) throw new Error("loadSubject needs { scene, camera }");
   const info = await (await fetch(file)).json();
   const gltf = await new GLTFLoader().loadAsync("./" + info.file);
   const root = gltf.scene;
-  const byNode = new Map();
-  root.traverse((o) => {
-    const a = gltf.parser.associations.get(o);
-    if (a && a.nodes !== undefined && !byNode.has(a.nodes)) byNode.set(a.nodes, o);
-    if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
-  });
+  root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const byNode = await pieceObjects(gltf, (info.pieces || []).map((p) => p.node));
   scene.add(root);
   const pieces = (info.pieces || []).map((p) => ({ n: p.n, obj: byNode.get(p.node) || null, triangles: p.triangles || (byNode.get(p.node) ? trianglesOf(byNode.get(p.node)) : 0) }));
   const find = (n) => pieces.find((p) => p.n === n)?.obj || null;
@@ -221,9 +229,11 @@ export async function loadSubject({ scene, camera, file = "./subject.json" } = {
     file: info.file,
     loaded: true,
     report() {
-      const hidden = pieces.filter((p) => !p.obj || !shown(p.obj)).map((p) => p.n);
-      const total = pieces.reduce((s, p) => s + p.triangles, 0) || 1;
-      const visibleShare = pieces.filter((p) => !hidden.includes(p.n)).reduce((s, p) => s + p.triangles, 0) / total;
+      // A piece the page could not find is left out: it is not the page's doing.
+      const found = pieces.filter((p) => p.obj);
+      const hidden = pieces.filter((p) => p.obj && !shown(p.obj)).map((p) => p.n);
+      const total = found.reduce((s, p) => s + p.triangles, 0) || 1;
+      const visibleShare = found.filter((p) => !hidden.includes(p.n)).reduce((s, p) => s + p.triangles, 0) / total;
       let onScreen = 0;
       if (shown(root)) {
         camera.updateMatrixWorld();
