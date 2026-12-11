@@ -183,6 +183,15 @@ export function mangoRenderer(deps: { root: string; helper: Helper | null; runne
         if (!done) await clear().catch(() => undefined);
       }
     },
+    /** Stills of a page in `dir` (not a film folder), always in the processor container: the subject's pieces pictures. */
+    async drawDir(ctx: StageContext, dir: string, times: number[], size: MangoRequest["size"]): Promise<string[]> {
+      const job = { kind: "stills" as const, times };
+      await rm(path.join(dir, "stills"), { recursive: true, force: true });
+      const r = await inContainer(ctx, { videoId: "00000000-0000-0000-0000-000000000000", size, job }, dir);
+      if (r.timedOut) throw new KnownFailure("The pieces pictures took too long and were stopped.");
+      if (r.code !== 0) throw new KnownFailure(`The pieces pictures could not be drawn (exit ${r.code}). Last lines: ${r.lines.slice(-3).join(" | ")}`.slice(0, 600));
+      return (await listed(dir, job)).map((f) => path.join(dir, f));
+    },
     /** Sound and join: `<film>/video.mp4` plus the film's own sound script, in the sound container. */
     async finish(ctx: StageContext, videoId: string, o: { fps: 24 | 30; grain: number }): Promise<{ finalPath: string; mixPath: string }> {
       return mixAndJoin(ctx, { runner: deps.runner, filmDir: await filmDirOf(deps.root, videoId), ...o, ...(deps.workerId !== undefined && { workerId: deps.workerId }) });

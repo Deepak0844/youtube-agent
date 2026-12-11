@@ -7,12 +7,9 @@ import { selectBox } from "@/server/box/client";
 import type { Box } from "@/server/box/plan";
 import { modelTools } from "@/server/box/model-tools";
 import { boxTools } from "@/server/box/tools";
-import { secretName } from "@/server/core/provider-keys";
-import { getSecret, hasSecret } from "@/server/db/vault";
 import { modelCache } from "@/server/models/cache";
 import type { SourceDeps } from "@/server/models/sources";
-import { safeFetch } from "@/server/net/safe-fetch";
-import { hostedApiFetch } from "@/server/wiring/image-wire";
+import { vaultModelSources } from "@/server/models/vault-sources";
 import { anythingRenderer, kitVersionOf } from "./anything-renderer";
 import { checkAssets, rememberHosts } from "./credits";
 import { ANYTHING_SYNC } from "./sync";
@@ -199,10 +196,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
   }
   const kitVersion = open ? kitVersionOf(film.state, film.sourceVideoId ? ((await loadFilm(db, film.sourceVideoId))?.state ?? null) : null) : 1;
   // Kit 2 films get real models through the app. The key is read per download and never leaves this process.
-  const modelSources: SourceDeps = a.modelSources ?? {
-    fetch: hostedApiFetch(safeFetch),
-    getKey: async () => ((await hasSecret(db, secretName("sketchfab"))) ? getSecret(db, loadKeyring(), secretName("sketchfab")) : null),
-  };
+  const modelSources: SourceDeps = a.modelSources ?? vaultModelSources(db);
   const drawer = a.renderer ?? (animi ? animiRenderer({ root, runner: pieces().runner, ffmpeg, finish: (c, v, o) => mangoRenderer(pieces()).finish(c, v, o) }) : blender ? blenderRenderer(pieces()) : cartoon ? cartoonRenderer({ ...pieces(), ffmpeg }) : open ? anythingRenderer({ ...pieces(), kitVersion }) : mangoRenderer(pieces()));
   if (three) {
     const both = drawer as unknown as ThreeDExtras;

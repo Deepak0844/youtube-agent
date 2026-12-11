@@ -1,4 +1,4 @@
-import { cp, rm, writeFile } from "node:fs/promises";
+import { copyFile, cp, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { KnownFailure } from "@/server/core/paid-call";
@@ -40,6 +40,15 @@ async function lay(filmDir: string, version: 1 | 2): Promise<void> {
   await cp(path.join(KIT, "assets"), path.join(app, "kit", "assets"), { recursive: true });
   await cp(path.join(LIBRARY, "models"), path.join(app, "models"), { recursive: true });
   await cp(path.join(LIBRARY, "catalog.json"), path.join(app, "catalog.json"));
+}
+
+/** The subject's pieces page in `dir` (made anew): the kit-2 app, the pieces page as index.html, the model and its numbered pieces. */
+export async function layPiecesPage(dir: string, glbFile: string, pieces: ReadonlyArray<{ n: number; node: number }>): Promise<void> {
+  await rm(dir, { recursive: true, force: true });
+  await lay(dir, 2);
+  await cp(path.join(OPEN, "pieces", "index.html"), path.join(dir, "index.html"));
+  await copyFile(glbFile, path.join(dir, "subject.glb"));
+  await writeFile(path.join(dir, "pieces.json"), JSON.stringify(pieces.map((p) => ({ n: p.n, node: p.node }))));
 }
 
 async function write(filmDir: string, name: string, body: unknown): Promise<void> {
