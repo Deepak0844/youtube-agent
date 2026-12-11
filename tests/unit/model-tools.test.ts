@@ -183,6 +183,17 @@ describe("slimming pieces", () => {
     await call("get_model", { id: SUIT }, null, t);
     expect(runs[0]).toMatch(/--flatten false --join false/);
   });
+  it("a cancel stops the model download: the run's signal reaches every download fetch", async () => {
+    const { slimInBox } = await import("@/server/box/model-tools");
+    const c = { id: SUIT, source: "nasa" as const, name: "Suit", licence: "public domain" as const, author: "NASA", url: "https://github.com/nasa", triangles: null, bytes: null, preview: null };
+    const stop = new AbortController();
+    const base = sources();
+    const seen: Array<AbortSignal | null | undefined> = [];
+    const watched: SourceDeps = { ...base, fetch: async (url, init, o) => { if (url.startsWith("https://raw.githubusercontent.com/")) seen.push(init.signal); return base.fetch(url, init, o); } };
+    await slimInBox({ box: fakeBox, videoId: ID, root, signal: stop.signal, sources: watched }, c, "nasa-advanced-crew-escape-suit");
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((s) => s === stop.signal)).toBe(true);
+  });
   it("slimInBox works without the film tools", async () => {
     const { slimInBox } = await import("@/server/box/model-tools");
     const c = { id: SUIT, source: "nasa" as const, name: "Suit", licence: "public domain" as const, author: "NASA", url: "https://github.com/nasa", triangles: null, bytes: null, preview: null };

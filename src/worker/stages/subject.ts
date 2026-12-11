@@ -61,13 +61,15 @@ export function subjectAttempt(d: SubjectStageDeps): AttemptHandler {
       let model: SubjectModel;
       try {
         const meta: KeptModel = { id: base, source: cand.source, name: cand.name, licence: cand.licence, author: cand.author, url: cand.url, triangles: s.facts.triangles, bytes: (await stat(s.file)).size, keptAt: new Date().toISOString() };
-        const file = await cache.put(base, s.file, meta);
         const dir = path.join(d.root, "videos", videoId, "subject");
-        // The film keeps its own copy: the piece numbers below belong to this file, and another film's pick re-slims the shared one.
+        // The film keeps its own copy of its own slim: the piece numbers below belong to this file. The shared store is only for
+        // search, and another film preparing the same model at the same time may replace it.
         await mkdir(dir, { recursive: true });
-        await copyFile(file, path.join(dir, "model.glb"));
+        const own = path.join(dir, "model.glb");
+        await copyFile(s.file, own);
+        await cache.put(base, s.file, meta);
         const page = path.join(dir, "page");
-        await layPiecesPage(page, file, s.facts.pieces);
+        await layPiecesPage(page, own, s.facts.pieces);
         const stills = await d.drawPieces(ctx, page);
         if (stills.length < SIDES.length) throw new KnownFailure("The pieces pictures were not all made. Try again.");
         const pictures: string[] = [];

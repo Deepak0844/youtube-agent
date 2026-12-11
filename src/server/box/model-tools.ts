@@ -78,7 +78,7 @@ export async function slimInBox(d: SlimDeps, c: ModelCandidate, safe: string): P
     const dir = await plain(inBox, work);
     await rm(dir, { recursive: true, force: true });
     let total = 0;
-    for (const f of files) total += await save(await getDownload(f.url, d.sources), await plain(inBox, `${work}/${f.name}`), MAX_MODEL_BYTES - total);
+    for (const f of files) total += await save(await getDownload(f.url, d.sources, undefined, d.signal), await plain(inBox, `${work}/${f.name}`), MAX_MODEL_BYTES - total);
   });
   const ratioFor = (tris: number | null) => (tris && tris > TARGET_TRIANGLES ? Math.max(TARGET_TRIANGLES / tris, 0.001).toFixed(3) : null);
   const commandFor = (ratio: string | null) => [

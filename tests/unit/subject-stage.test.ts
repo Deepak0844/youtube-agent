@@ -1,12 +1,25 @@
 import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { StageContext } from "@/server/core/stage-handler";
 import type { Box, BoxResult } from "@/server/box/plan";
 import type { Subject } from "@/server/models/subject";
 import type { SourceDeps } from "@/server/models/sources";
 import { subjectAttempt } from "@/worker/stages/subject";
+
+// Another film preparing the same model at the same moment: its slim lands in the shared store right after this one's.
+let otherFilmPuts = false;
+vi.mock("@/server/models/cache", async (orig) => {
+  const real = await orig<typeof import("@/server/models/cache")>();
+  return {
+    ...real,
+    modelCache: (r: string) => {
+      const c = real.modelCache(r);
+      return { ...c, put: async (...a: Parameters<typeof c.put>) => { const f = await c.put(...a); if (otherFilmPuts) await writeFile(f, "OTHER FILM"); return f; } };
+    },
+  };
+});
 
 const ID = "01890000-0000-7000-8000-000000000003";
 const RUN = "01890000-0000-7000-8000-0000000000aa";
@@ -47,7 +60,7 @@ const attempt = () => subjectAttempt({
 beforeEach(async () => {
   root = await realpath(await mkdtemp(path.join(tmpdir(), "subjstage-")));
   stored = { status: "trying", id: SUIT, words: "Advanced Crew Escape Suit", stageRunId: RUN };
-  started = 0; stopped = 0;
+  started = 0; stopped = 0; otherFilmPuts = false;
   result = { code: 0, output: "", timedOut: false };
 });
 
@@ -75,6 +88,13 @@ describe("subject stage", () => {
     await attempt()(ctx);
     const own = await readFile(path.join(root, "videos", ID, "subject", "model.glb"));
     expect(own.length).toBeGreaterThan(0);
+  });
+  it("two films preparing the same model at once: each keeps and shows its own slim, never the other's", async () => {
+    otherFilmPuts = true;
+    await attempt()(ctx);
+    const own = await readFile(path.join(root, "videos", ID, "subject", "model.glb"));
+    expect(own.equals(glb())).toBe(true);
+    expect((await readFile(path.join(root, "videos", ID, "subject", "page", "subject.glb"))).equals(glb())).toBe(true);
   });
   it("any other error still settles the pick as failed, so the film is never stuck at 'preparing'", async () => {
     const boom = new Error("socket hang up");

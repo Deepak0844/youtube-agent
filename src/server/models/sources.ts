@@ -135,11 +135,11 @@ export async function downloadFiles(c: ModelCandidate, deps: SourceDeps): Promis
 }
 
 /** Fetch one checked file link with no headers; one redirect is followed only to another download host. */
-export async function getDownload(url: string, deps: Pick<SourceDeps, "fetch">, timeoutMs = 120_000): Promise<Response> {
-  const first = await deps.fetch(checkDownloadUrl(url), { method: "GET" }, { timeoutMs, maxRedirects: 0 });
+export async function getDownload(url: string, deps: Pick<SourceDeps, "fetch">, timeoutMs = 120_000, signal?: AbortSignal): Promise<Response> {
+  const first = await deps.fetch(checkDownloadUrl(url), { method: "GET", ...(signal && { signal }) }, { timeoutMs, maxRedirects: 0 });
   if (![301, 302, 303, 307, 308].includes(first.status)) return first;
   const to = first.headers.get("location");
   await first.body?.cancel().catch(() => undefined);
   if (!to) throw new Error("A model download redirected nowhere.");
-  return deps.fetch(checkDownloadUrl(new URL(to, url).href), { method: "GET" }, { timeoutMs, maxRedirects: 0 });
+  return deps.fetch(checkDownloadUrl(new URL(to, url).href), { method: "GET", ...(signal && { signal }) }, { timeoutMs, maxRedirects: 0 });
 }
