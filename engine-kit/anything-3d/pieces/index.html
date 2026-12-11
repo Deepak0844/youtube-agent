@@ -43,6 +43,8 @@ const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.V
 // Fit the model's sphere in the narrower of the two view angles (a Shorts frame is tall and thin).
 const vfov = THREE.MathUtils.degToRad(camera.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
 const dist = (size.length() / 2) / Math.sin(Math.min(vfov, hfov) / 2) * 1.05;
+// The stage's camera only sees a few hundred metres: a model in centimetres or millimetres (a tower 82,800 units tall) was cut away whole and the pictures came out empty.
+camera.near = dist / 100; camera.far = dist * 20; camera.updateProjectionMatrix();
 const view = document.createElement("div"); view.className = "v"; document.body.appendChild(view);
 const at = new THREE.Vector3();
 
