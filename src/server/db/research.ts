@@ -256,7 +256,7 @@ export async function decideCandidate(db: pg.Pool, ownerChannelId: string, compe
 export type AddResult = { ok: true; title: string } | Failure;
 export async function addByHandle(db: pg.Pool, ring: Ring, http: GoogleHttp, rowId: string, ref: string, sessionId: string, opts: { now?: Date } = {}): Promise<AddResult> {
   const parsed = parseChannelRef(ref);
-  if (!parsed) return { ok: false, reason: "Give a channel id (starts with UC) or a handle that starts with @." };
+  if (!parsed) return { ok: false, reason: "Give a channel id (starts with UC), a @handle, or a YouTube channel URL." };
   const opened = await openApi(db, ring, http, rowId, opts.now ?? new Date());
   if ("ok" in opened) return opened;
   const { api, owner } = opened;
@@ -270,12 +270,42 @@ export async function addByHandle(db: pg.Pool, ring: Ring, http: GoogleHttp, row
   if (!found) return { ok: false, reason: "That channel was not found." };
   if (found.id === owner.channelId) return { ok: false, reason: "That is your own channel." };
   await db.query(
-    "insert into research_watch (owner_channel_id, competitor_id, title, added_by) values ($1, $2, $3, 'owner-handle') on conflict (owner_channel_id, competitor_id) do update set refreshed_at = now()",
-    [owner.channelId, found.id, found.title],
+    `insert into research_watch (owner_channel_id, competitor_id, title, description, default_language, added_by)
+     values ($1, $2, $3, $4, $5, 'owner-handle')
+     on conflict (owner_channel_id, competitor_id) do update
+       set title = excluded.title, description = excluded.description, default_language = excluded.default_language, refreshed_at = now()`,
+    [owner.channelId, found.id, found.title, found.description, found.language],
   );
   await db.query("update research_candidates set status = 'watching' where owner_channel_id = $1 and competitor_id = $2", [owner.channelId, found.id]);
   await recordAudit(db, "research.added", { ownerChannelId: owner.channelId, competitorId: found.id, sessionId });
   return { ok: true, title: found.title };
+}
+
+export type RemoveResult = { ok: true } | Failure;
+/** Drop one watched channel and the videos stored for it. No YouTube call. */
+export async function removeWatched(db: pg.Pool, rowId: string, competitorId: string, sessionId: string): Promise<RemoveResult> {
+  const { rows } = await db.query<{ channel_id: string }>("select channel_id from youtube_channels where id = $1", [rowId]);
+  const ownerId = rows[0]?.channel_id;
+  if (!ownerId) return { ok: false, reason: "That channel is not connected." };
+  const c = await db.connect();
+  try {
+    await c.query("begin");
+    const gone = await c.query("delete from research_watch where owner_channel_id = $1 and competitor_id = $2", [ownerId, competitorId]);
+    if ((gone.rowCount ?? 0) === 0) {
+      await c.query("rollback");
+      return { ok: false, reason: "That channel is not on the watch list." };
+    }
+    await c.query("delete from research_videos where owner_channel_id = $1 and competitor_id = $2", [ownerId, competitorId]);
+    await c.query("update research_candidates set status = 'rejected', refreshed_at = now() where owner_channel_id = $1 and competitor_id = $2 and status = 'watching'", [ownerId, competitorId]);
+    await c.query("commit");
+  } catch (e) {
+    await c.query("rollback").catch(() => undefined);
+    throw e;
+  } finally {
+    c.release();
+  }
+  await recordAudit(db, "research.removed", { ownerChannelId: ownerId, competitorId, sessionId });
+  return { ok: true };
 }
 
 // ---- refresh and mine ----
@@ -289,8 +319,21 @@ export async function refreshWatched(db: pg.Pool, ring: Ring, http: GoogleHttp, 
   let videos = 0;
   let stopped = false;
   try {
+    if (watched.length > 0) {
+      try {
+        const meta = await channelStats(api, watched.map((w) => w.competitor_id));
+        for (const m of meta) {
+          await db.query(
+            "update research_watch set title = $3, description = $4, default_language = $5 where owner_channel_id = $1 and competitor_id = $2",
+            [owner.channelId, m.id, m.title, m.description, m.language],
+          );
+        }
+      } catch (e) {
+        if (e instanceof Stop) throw e; // quota: the upload refresh below would stop too
+      }
+    }
     for (const w of watched) {
-      for (const v of await recentUploads(api, w.competitor_id, 15)) {
+      for (const v of await recentUploads(api, w.competitor_id, 20)) {
         if (v.channelId !== w.competitor_id) continue; // an answer about another channel is not stored under this one
         await db.query(
           `insert into research_videos (owner_channel_id, competitor_id, video_id, title, published_at, views, duration_s) values ($1, $2, $3, $4, $5, $6, $7)

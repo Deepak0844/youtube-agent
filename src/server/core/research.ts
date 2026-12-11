@@ -198,9 +198,31 @@ export function parseWikimediaTop(body: unknown, n: number): TrendItem[] {
   return out;
 }
 
-/** Owner input for "add by @handle": a UC channel id or a @handle. */
+const HANDLE = /^@[\p{L}\p{M}\p{N}._-]{3,60}$/u;
+const YOUTUBE_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com"]);
+
+/** Owner input for "add by @handle": a UC channel id, a @handle (ASCII or Unicode), or a YouTube channel URL. */
 export function parseChannelRef(raw: string): { kind: "id"; id: string } | { kind: "handle"; handle: string } | null {
   const s = raw.trim();
   if (CHANNEL_ID.test(s)) return { kind: "id", id: s };
-  return /^@[A-Za-z0-9._-]{3,60}$/.test(s) ? { kind: "handle", handle: s } : null;
+  if (HANDLE.test(s)) return { kind: "handle", handle: s };
+  if (!s.startsWith("https://")) return null;
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    return null;
+  }
+  if (!YOUTUBE_HOSTS.has(u.hostname.toLowerCase())) return null;
+  const segs = u.pathname.split("/").filter(Boolean);
+  if (segs[0]?.startsWith("@")) {
+    try {
+      const h = decodeURIComponent(segs[0]);
+      return HANDLE.test(h) ? { kind: "handle", handle: h } : null;
+    } catch {
+      return null;
+    }
+  }
+  if (segs[0] === "channel" && segs[1] && CHANNEL_ID.test(segs[1])) return { kind: "id", id: segs[1] };
+  return null;
 }

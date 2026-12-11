@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { channelDue, channelLang, IDEA_FRESH_DAYS, RESEARCH_CAP_USD, SEEDS_CAP_USD, parseResearchIdeas, parseSeeds, researchPrompt, seedsPrompt, type ChannelResearchState } from "@/server/core/idea-research";
+import { channelDue, channelLang, IDEA_FRESH_DAYS, RESEARCH_CAP_USD, SEEDS_CAP_USD, parseResearchIdeas, parseSeeds, researchPrompt, seedsPrompt, type ChannelResearchState, type ReferenceChannel } from "@/server/core/idea-research";
 import type { Evidence } from "@/server/core/idea-score";
 import { learningNotes } from "@/server/core/insights";
 import { outliers as findOutliers } from "@/server/core/research";
@@ -57,11 +57,14 @@ export async function researchState(db: Pick<pg.Pool, "query">, istDate: string)
   return { hoursSinceLastRun: r.hours === null ? null : Number(r.hours), runsToday: Number(r.today), channels: await connectedChannels(db) };
 }
 
+const cleanSample = (title: string): string => title.replace(/#shorts?\b/gi, "").replace(/\s+/g, " ").trim();
+
 async function context(db: pg.Pool, now: Date, ch: ChannelRow) {
-  const [known, own, recent, vids, shorts] = await Promise.all([
+  const [known, own, recent, watched, vids, shorts] = await Promise.all([
     db.query<{ topic: string }>("select topic from (select topic, created_at from ideas union all select topic, created_at from videos) t order by created_at desc"),
     db.query<{ topic: string }>("select topic from (select topic, created_at from ideas where channel_id = $1 union all select topic, created_at from videos where channel_id = $1) t order by created_at desc", [ch.channelId]),
     db.query<{ topic: string }>("select topic from videos where channel_id = $1 order by created_at desc limit 20", [ch.channelId]),
+    db.query<{ competitor_id: string; title: string; description: string; default_language: string }>("select competitor_id, title, description, default_language from research_watch where owner_channel_id = $1 order by added_at desc limit 5", [ch.channelId]),
     db.query<{ video_id: string; competitor_id: string; title: string; published_at: Date | null; views: string }>("select video_id, competitor_id, title, published_at, views::text from research_videos where owner_channel_id = $1", [ch.channelId]),
     loadInsightShorts(db),
   ]);
@@ -69,7 +72,16 @@ async function context(db: pg.Pool, now: Date, ch: ChannelRow) {
   const breakouts: Evidence[] = findOutliers(vids.rows.map((r) => ({ videoId: r.video_id, competitorId: r.competitor_id, title: r.title, publishedAt: r.published_at, views: Number(r.views) })), now)
     .filter((o) => !seen.has(o.title) && !!seen.add(o.title))
     .map((o, i) => ({ n: i + 1, kind: "video", phrase: "watched channel", url: `https://www.youtube.com/shorts/${o.videoId}`, title: o.title, views: o.views, subs: null, xMedian: o.xMedian, ageDays: o.ageDays }));
-  return { known: known.rows.map((r) => r.topic), own: own.rows.map((r) => r.topic), recent: recent.rows.map((r) => r.topic), breakouts, notes: learningNotes(shorts) };
+  const referenceTitles: string[] = [];
+  const references: ReferenceChannel[] = watched.rows.map((w) => {
+    const mine = vids.rows.filter((v) => v.competitor_id === w.competitor_id);
+    const byViews = [...mine].sort((a, b) => Number(b.views) - Number(a.views)).slice(0, 4);
+    const byDate = [...mine].sort((a, b) => (b.published_at?.getTime() ?? 0) - (a.published_at?.getTime() ?? 0)).slice(0, 2);
+    const sampleTitles = [...new Set([...byViews, ...byDate].map((v) => cleanSample(v.title)).filter(Boolean))].slice(0, 6);
+    referenceTitles.push(...mine.map((v) => cleanSample(v.title)).filter(Boolean));
+    return { title: w.title, description: w.description, language: w.default_language, sampleTitles };
+  });
+  return { known: known.rows.map((r) => r.topic), own: own.rows.map((r) => r.topic), recent: recent.rows.map((r) => r.topic), breakouts, references, referenceTitles, notes: learningNotes(shorts) };
 }
 
 export interface ResearchOptions {
@@ -140,7 +152,7 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
       const { rows } = await db.query<{ n: string }>("select count(*)::text as n from audit_log where event = 'ideas.researched' and detail->>'channelId' = $1 and at >= $2::date", [ch.channelId, day]);
       const period = `${day}.${Number(rows[0]!.n) + 1}.${ch.channelId}`;
       const language = channelLang(ch.language);
-      const seeds = await ask(seedsPrompt({ title: ch.title, description: ch.description, language, recentTitles: c.recent, ytTopics: ch.ytTopics, breakoutTitles: c.breakouts.map((b) => b.title), knownType: ch.type }), `${period}.seeds`, SEEDS_CAP_USD);
+      const seeds = await ask(seedsPrompt({ title: ch.title, description: ch.description, language, recentTitles: c.recent, ytTopics: ch.ytTopics, breakoutTitles: c.breakouts.map((b) => b.title), knownType: ch.type, references: c.references }), `${period}.seeds`, SEEDS_CAP_USD);
       if (!seeds) continue;
       const { type: found, phrases } = parseSeeds(seeds.text);
       const type = ch.type || found;
@@ -156,13 +168,13 @@ export async function runIdeaResearch(db: pg.Pool, model: InsightsModel, by: By,
       if (gathered.evidence.length === 0) problems.add("found no videos or pages to work from, so no ideas were written");
       else {
         const out = await ask(
-          researchPrompt({ channel: { title: ch.title, language, description: ch.description, type }, existing: [...new Set([...c.own, ...c.known])], others, recentTitles: c.recent, notes: c.notes, evidence: gathered.evidence }),
+          researchPrompt({ channel: { title: ch.title, language, description: ch.description, type }, existing: [...new Set([...c.own, ...c.known])], others, recentTitles: c.recent, references: c.references, notes: c.notes, evidence: gathered.evidence }),
           period, RESEARCH_CAP_USD, IDEAS_OUTPUT_TOKENS,
         );
         if (out) {
           spent += out.spent;
           overCap ||= out.overCap;
-          for (const i of parseResearchIdeas(out.text, c.known, gathered.evidence, type)) {
+          for (const i of parseResearchIdeas(out.text, c.known, gathered.evidence, type, c.referenceTitles)) {
             const r = await addResearchIdea(db, i, sessionId, i.general && others.length ? null : ch.channelId);
             if (!r.ok) continue;
             await saveIdeaProof(db, r.id, i);

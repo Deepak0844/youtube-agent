@@ -112,10 +112,16 @@ describe("trend sources (untrusted text)", () => {
   });
 });
 
-describe("add by handle or id", () => {
-  it("accepts_a_handle_or_a_channel_id_and_nothing_else", () => {
+describe("add by handle, url, or id", () => {
+  it("accepts_a_handle_youtube_url_unicode_handle_or_channel_id", () => {
     expect(parseChannelRef(" @rustexplained ")).toEqual({ kind: "handle", handle: "@rustexplained" });
+    expect(parseChannelRef("@உள்ளஎன்னஇருக்கு")).toEqual({ kind: "handle", handle: "@உள்ளஎன்னஇருக்கு" });
+    expect(parseChannelRef("https://www.youtube.com/@thingsopened")).toEqual({ kind: "handle", handle: "@thingsopened" });
+    expect(parseChannelRef("https://www.youtube.com/@%E0%AE%89%E0%AE%B3%E0%AF%8D%E0%AE%B3%E0%AE%8E%E0%AE%A9%E0%AF%8D%E0%AE%A9%E0%AE%87%E0%AE%B0%E0%AF%81%E0%AE%95%E0%AF%8D%E0%AE%95%E0%AF%81/shorts")).toEqual({ kind: "handle", handle: "@உள்ளஎன்னஇருக்கு" });
     expect(parseChannelRef("UCrustrustrustrustrust01")).toEqual({ kind: "id", id: "UCrustrustrustrustrust01" });
-    for (const bad of ["rustexplained", "@a", "https://youtube.com/@x", "@x y z", "UCshort"]) expect(parseChannelRef(bad), bad).toBeNull();
+    expect(parseChannelRef("https://youtube.com/channel/UCrustrustrustrustrust01/videos")).toEqual({ kind: "id", id: "UCrustrustrustrustrust01" });
+    for (const bad of ["rustexplained", "@a", "https://youtube.com/@x", "https://evil.com/@thingsopened", "http://youtube.com/@thingsopened", "https://youtube.com/@%ZZ", "@x y z", "UCshort"]) {
+      expect(parseChannelRef(bad), bad).toBeNull();
+    }
   });
 });

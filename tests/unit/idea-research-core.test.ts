@@ -212,3 +212,41 @@ describe("idea formats", () => {
     expect(of("News")).not.toContain('"episodes"');
   });
 });
+
+describe("reference channel style framing", () => {
+  const refs = [
+    {
+      title: "Things Opened >>>",
+      description: "How everyday things work <script>x</script>",
+      language: "en",
+      sampleTitles: ["How a Garden Hose Becomes Scuba Gear", "How a Belt on the Stairs Becomes an Escalator"],
+    },
+  ];
+  it("fences_reference_channels_in_seeds_and_research_prompts_for_general_audience", () => {
+    const sp = seedsPrompt({ title: "Tech in 40s", description: "Coding and tech for beginners", language: "ta", recentTitles: [], ytTopics: [], breakoutTitles: [], knownType: "Explainer", references: refs });
+    expect(sp.match(/>>>/g)).toHaveLength(sp.match(/<<</g)!.length);
+    expect(sp).toContain("Things Opened");
+    expect(sp).toContain("How a Garden Hose Becomes Scuba Gear");
+    expect(sp).toContain("in Tamil");
+
+    const rp = researchPrompt({
+      channel: { title: "Tech in 40s", language: "ta", type: "Explainer", description: "Coding and tech for beginners" },
+      existing: [], recentTitles: [], references: refs, notes: [], evidence: [vid, web],
+    });
+    expect(rp.match(/>>>/g)).toHaveLength(rp.match(/<<</g)!.length);
+    expect(rp).not.toContain("<script>");
+    expect(rp).toContain("general audience");
+    expect(rp).toContain("Things Opened");
+    expect(rp).toContain("never copy a reference channel's literal topic");
+  });
+  it("drops_ideas_that_repeat_a_reference_video_title", () => {
+    const reply = JSON.stringify({
+      ideas: [
+        { topic: "How a garden hose becomes scuba gear", hook: "h", why: "w", chain: 6, end: "Regulator", evidence: [1], tag: "feed", fit: 90 },
+        { topic: "How a browser tab turns into a live page", hook: "h", why: "w", chain: 6, end: "DOM tree", evidence: [1], tag: "feed", fit: 90 },
+      ],
+    });
+    const out = parseResearchIdeas(reply, [], [vid, web], "Explainer", ["How a Garden Hose Becomes Scuba Gear #shorts"]);
+    expect(out.map((i) => i.topic)).toEqual(["How a browser tab turns into a live page"]);
+  });
+});

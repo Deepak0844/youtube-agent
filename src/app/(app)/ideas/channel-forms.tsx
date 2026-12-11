@@ -5,7 +5,7 @@ import { cn, control, fade, focusRing } from "@/ui/lib/cn";
 import { Button } from "@/ui/primitives/button";
 import { Label } from "@/ui/primitives/label";
 import { SUBS_CEILINGS, WINNER_LANGS } from "@/server/core/winners";
-import { addChannelAction, decideAction, findCompetitorsAction, findWinnersAction, refreshWatchedAction, type ResearchState, type WinnersState } from "./channel-actions";
+import { addChannelAction, decideAction, findCompetitorsAction, findWinnersAction, refreshWatchedAction, removeWatchedAction, type ResearchState, type WinnersState } from "./channel-actions";
 
 const field = cn("w-full min-w-0 rounded-control border border-control bg-surface px-3 text-body text-text placeholder:text-faint", control, fade, focusRing);
 
@@ -52,14 +52,26 @@ export function DecideButtons({ channel, competitor, title }: { channel: string;
   );
 }
 
+export function RemoveWatch({ row, competitor, title }: { row: string; competitor: string; title: string }) {
+  const [state, action, pending] = useActionState<ResearchState, FormData>(removeWatchedAction, {});
+  return (
+    <form action={action}>
+      <input type="hidden" name="row" value={row} />
+      <input type="hidden" name="competitor" value={competitor} />
+      <Button type="submit" variant="ghost" size="sm" loading={pending} aria-label={`Remove ${title}`}>Remove</Button>
+      {state.message ? <span role="alert" className="text-small text-pill-negative-ink">{state.message}</span> : null}
+    </form>
+  );
+}
+
 export function AddChannelForm({ row }: { row: string }) {
   const [state, action, pending] = useActionState<ResearchState, FormData>(addChannelAction, {});
   return (
     <form action={action} className="flex flex-wrap items-end gap-4">
       <input type="hidden" name="row" value={row} />
       <div className="flex min-w-0 flex-col gap-2">
-        <Label htmlFor="r-ref">Channel handle or id</Label>
-        <input id="r-ref" name="ref" type="text" required maxLength={80} placeholder="@handle or UC…" className={field} />
+        <Label htmlFor="r-ref">Channel handle, URL, or id</Label>
+        <input id="r-ref" name="ref" type="text" required maxLength={256} placeholder="@handle, channel URL, or UC…" className={field} />
       </div>
       <Button type="submit" loading={pending}>Add channel</Button>
       <Msg s={state} id="add-msg" />

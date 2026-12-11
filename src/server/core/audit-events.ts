@@ -50,6 +50,7 @@ export const AUDIT_EVENTS = {
   "research.winners": "Shorts that beat their channel's size were looked up on YouTube (detail: who asked, owner channel, keyword, language, subscriber ceiling, videos checked, how many found, searches today). Nothing found is stored.",
   "research.decided": "The owner chose Watch or Not relevant for a suggested channel (detail: owner channel id, competitor id, decision, session id)",
   "research.added": "The owner added a competitor channel to watch (detail: owner channel id, competitor id, session id)",
+  "research.removed": "The owner stopped watching a channel (detail: owner channel id, competitor id, session id)",
   "research.refreshed": "Watched channels' public stats were refreshed from YouTube (detail: who asked, owner channel id, channels and videos counted)",
   "research.trends": "Trend lists were refreshed from Hacker News and Wikimedia (detail: who asked, item counts, sources that failed)",
   "research.trends_switched": "The owner turned the general trend lists on or off for one channel (detail: owner channel id, on, session id)",

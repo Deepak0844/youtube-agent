@@ -6,7 +6,7 @@ import { requireOwner } from "@/lib/auth/require-owner";
 import { loadKeyring } from "@/server/db/master-key";
 import { getPool } from "@/server/db/pool";
 import { SUBS_CEILINGS, WINNER_LANGS, winnerKeyword, type Winner } from "@/server/core/winners";
-import { addByHandle, decideCandidate, discoverCompetitors, findWinners, refreshWatched } from "@/server/db/research";
+import { addByHandle, decideCandidate, discoverCompetitors, findWinners, refreshWatched, removeWatched } from "@/server/db/research";
 import { defaultGoogleHttp } from "@/server/db/youtube-channels";
 
 export interface ResearchState {
@@ -76,11 +76,27 @@ export async function addChannelAction(_prev: ResearchState, form: FormData): Pr
   if (origin) return { message: origin };
   const row = pick(form, "row", UUID);
   const ref = form.get("ref");
-  if (!row || typeof ref !== "string" || ref.length > 80) return { message: "Pick a channel and give a handle or channel id." };
+  if (!row || typeof ref !== "string" || ref.length > 256) return { message: "Pick a channel and give a handle, YouTube URL, or channel id." };
   try {
     const r = await addByHandle(getPool(), loadKeyring, defaultGoogleHttp, row, ref, owner.sessionId);
     refresh();
     return r.ok ? { ok: true, message: `Now watching ${r.title}.` } : { message: r.reason };
+  } catch {
+    return { message: BUSY };
+  }
+}
+
+export async function removeWatchedAction(_prev: ResearchState, form: FormData): Promise<ResearchState> {
+  const owner = await requireOwner();
+  const origin = await assertActionOrigin();
+  if (origin) return { message: origin };
+  const row = pick(form, "row", UUID);
+  const competitor = pick(form, "competitor", CHANNEL);
+  if (!row || !competitor) return { message: "That channel could not be read." };
+  try {
+    const r = await removeWatched(getPool(), row, competitor, owner.sessionId);
+    refresh();
+    return r.ok ? { ok: true } : { message: r.reason };
   } catch {
     return { message: BUSY };
   }
