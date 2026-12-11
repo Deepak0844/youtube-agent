@@ -117,3 +117,32 @@ describe("the guide and kit after the airplane test", () => {
     });
   });
 });
+
+describe("kit 2: the brighter look", () => {
+  const guideText = () => readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+  it("exports paint, chrome, fitShadows and filmLight", () => {
+    expect(real()).toMatch(/\bpaint:\s*\(/);
+    expect(real()).toMatch(/\bchrome:\s*\(/);
+    expect(real()).toMatch(/export function fitShadows\b/);
+    expect(real()).toMatch(/export function filmLight\b/);
+    expect(real()).toContain("HemisphereLight");
+    expect(real()).toMatch(/exposure = 1\.12/);
+  });
+  it("the guide asks for real detail in bright, clean light", () => {
+    expect(guideText()).toContain("Real detail in bright, clean light");
+    expect(guideText()).not.toContain("never like a toy");
+    expect(guideText()).toContain("filmLight");
+  });
+  it("the starter page uses the film light and fitted shadows", () => {
+    const page = readFileSync(path.resolve("engine-kit/anything-3d/starter/index.html"), "utf8");
+    expect(page).toContain("filmLight(");
+    expect(page).toContain("fitShadows(");
+  });
+});
+
+describe("the app's captions", () => {
+  it("hide the word box when no word is spoken", () => {
+    const c = readFileSync(path.resolve("engine-kit/anything-3d/starter/captions.js"), "utf8");
+    expect(c).toMatch(/chip\.style\.display = hit \? "" : "none"/);
+  });
+});

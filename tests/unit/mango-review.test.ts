@@ -83,3 +83,16 @@ describe("kitBypass", () => {
     expect(kitBypass([kit(8) + '\nawait stage({ bg: "#cfe2f3", cam: [0, 3, 20] });\nroom(world.scene, { palette: palettes.warm });'])).toBeNull();
   });
 });
+
+describe("kit 2 materials and logos", () => {
+  const raw = (n: number) => Array.from({ length: n }, (_, i) => `const m${i} = new THREE.MeshStandardMaterial({ color: "#fff" });`).join("\n");
+  it("kitBypass counts paint and chrome as kit materials", () => {
+    const paint = Array.from({ length: 3 }, (_, i) => `const p${i} = mat.paint("#f39c12");`).join("\n") + `\nconst c = mat.chrome();`;
+    expect(kitBypass([raw(7) + paint])).toBeNull();
+  });
+  it("the anything-3d review flags a visible brand logo or name", () => {
+    expect(reviewPrompt("a truck", "anything-3d")).toContain("brand logo or name");
+    expect(reviewPrompt("a truck")).not.toContain("brand logo or name");
+  });
+});
+

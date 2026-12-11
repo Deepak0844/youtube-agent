@@ -1,8 +1,14 @@
-// The real-look kit: a real sky for light, filmic tone mapping, physical materials, rounded shapes, and people that have no face.
+// The kit (version 2): real detail in bright, clean light. A real sky and a soft sky fill, filmic tone mapping, glossy
+// physical materials, rounded shapes, film light (contact shadows, close-up blur) and people that have no face.
 // Import it as ./app/real.js. The app writes this file fresh before every job; never edit it in film/.
 import * as THREE from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 export { THREE };
 
 const ASSETS = "./app/kit/assets/";
@@ -29,8 +35,8 @@ function tex(file, rep = [1, 1], colour = true) {
   return t;
 }
 
-/** The page's renderer, scene lit by the real sky, a sun, and a camera. bg is a colour or "sky". */
-export async function stage({ bg = "sky", floor = null, cam, look = [0, 0, 0], fov = 30, exposure = 0.95, envIntensity = 0.9, sunI = 2.6, rot = 2.6 } = {}) {
+/** The page's renderer, scene lit by the real sky, a soft sky fill, a sun, and a camera. bg is a colour or "sky". */
+export async function stage({ bg = "sky", floor = null, cam, look = [0, 0, 0], fov = 30, exposure = 1.12, envIntensity = 1.15, sunI = 3.4, rot = 2.6 } = {}) {
   if (!cam) throw new Error("stage needs cam: [x, y, z]");
   const W = window.innerWidth || 1080;
   const H = window.innerHeight || 1920;
@@ -57,7 +63,8 @@ export async function stage({ bg = "sky", floor = null, cam, look = [0, 0, 0], f
   Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, far: 40 });
   sun.shadow.bias = -0.0003;
   sun.shadow.normalBias = 0.02;
-  scene.add(sun);
+  scene.add(sun, sun.target);
+  scene.add(new THREE.HemisphereLight("#e8f4ff", "#e9d2ad", 0.55)); // no shadow is ever black
   const camera = new THREE.PerspectiveCamera(fov, W / H, 0.1, 300);
   camera.position.set(...cam);
   camera.lookAt(...look);
@@ -74,6 +81,8 @@ export const mat = {
   steel: (c = "#c9ced6") => new THREE.MeshPhysicalMaterial({ color: c, metalness: 1, roughness: 0.28, clearcoat: 0.2 }),
   brushed: (c = "#d5d9df") => new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.9, roughness: 0.38, map: tex("metal_d.jpg", [3, 3]), normalMap: tex("metal_n.jpg", [3, 3], false), normalScale: new THREE.Vector2(0.4, 0.4) }),
   plastic: (c) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
+  paint: (c) => new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.25, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08 }),
+  chrome: (c = "#eef1f4") => new THREE.MeshPhysicalMaterial({ color: c, metalness: 1, roughness: 0.12 }),
   rubber: (c = "#222428") => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }),
   wood: (rep = [2, 2]) => new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.6, map: tex("wood_d.jpg", rep), normalMap: tex("wood_n.jpg", rep, false) }),
   stone: (rep = [4, 4]) => new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.85, map: tex("concrete_d.jpg", rep), normalMap: tex("concrete_n.jpg", rep, false) }),
@@ -137,3 +146,39 @@ export const people = {
     return g;
   },
 };
+
+/** Fits the sun's shadow box to one object (the subject), so it casts a sharp, visible shadow on the ground. */
+export function fitShadows(scene, object, margin = 2) {
+  const sun = scene.children.find((c) => c.isDirectionalLight);
+  if (!sun) return;
+  const sphere = new THREE.Box3().setFromObject(object).getBoundingSphere(new THREE.Sphere());
+  const r = sphere.radius + margin;
+  const dir = sun.position.clone().sub(sun.target.position).normalize();
+  sun.target.position.copy(sphere.center);
+  sun.position.copy(sphere.center).addScaledVector(dir, r * 3);
+  Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: r * 6 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.needsUpdate = true;
+}
+
+/** Film light: soft contact shadows on every frame, and a blurred background when render({ focus }) gives the
+ *  distance in metres to keep sharp (close-ups). Call its render() in window.render(t) instead of renderer.render. */
+export function filmLight(renderer, scene, camera) {
+  const size = renderer.getSize(new THREE.Vector2());
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const ao = new GTAOPass(scene, camera, size.x, size.y);
+  ao.blendIntensity = 1;
+  ao.updateGtaoMaterial({ radius: 0.5, distanceFallOff: 1, thickness: 1 });
+  composer.addPass(ao);
+  const bokeh = new BokehPass(scene, camera, { focus: 5, aperture: 0.012, maxblur: 0.01 });
+  composer.addPass(bokeh);
+  composer.addPass(new OutputPass());
+  return {
+    render({ focus } = {}) {
+      bokeh.enabled = typeof focus === "number" && focus > 0;
+      if (bokeh.enabled) bokeh.uniforms.focus.value = focus;
+      composer.render();
+    },
+  };
+}

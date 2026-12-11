@@ -1,13 +1,14 @@
 # Anything in 3D
 
-You build the whole scene yourself. No ready places, no fixed cast. It must look real, never like a toy.
+You build the whole scene yourself. No ready places, no fixed cast. Real detail in bright, clean light: glossy paint, chrome, glass and rubber, every part shaped, a soft fill so no shadow is black. Never a toy made of plain boxes.
 
 **Start from the kit.** `./app/real.js` is the app's tested real-look kit; the starter page `ref/style/demo/index.html` uses it. Import it before you write any shape:
-`import { stage, mat, shapes, add, people, THREE } from "./app/real.js"`.
+`import { stage, mat, shapes, add, people, fitShadows, filmLight, THREE } from "./app/real.js"`.
 - `stage({bg, floor, cam, look, fov})` gives the renderer, a real sky for light and reflections, filmic tone mapping, a sun with soft shadows, and the camera. The real sky is also shown behind by default; pass `bg: "#rrggbb"` only for a studio backdrop. Never draw your own flat clouds.
 - **Pick a ready-made set first:** `import { studio, room, outdoor, palettes } from "./app/sets.js"`, then call one right after `stage()`: `studio(scene, { palette: palettes.cool })` (curved backdrop and wood floor, for objects), `room(scene, { palette })` (floor, wall, window onto the real sky, rug, for anything indoors), `outdoor(scene, { palette })` (ground to the horizon under the real sky). Palettes: `warm`, `cool`, `fresh`. Stand the subject at the origin on the floor, camera from +z. Use a different set or palette when the place changes; vary the camera between shots.
 - Build every material with `mat.*` and every shape with `shapes.*`. The app reads your page: one that builds most materials by hand (`new THREE.MeshStandardMaterial(...)`) is sent back once to be redrawn with the kit.
-- `mat.steel / brushed / plastic / rubber / wood / stone / glass / wet / emissive` are real materials. Never a plain flat-colour box or sphere.
+- `mat.paint / chrome / steel / brushed / plastic / rubber / wood / stone / glass / wet / emissive` are real materials. `mat.paint(colour)` is glossy car paint: use it for the subject's painted body. Never a plain flat-colour box or sphere.
+- Light the film like a film: `const light = filmLight(renderer, scene, camera)` once, then `light.render()` in `window.render(t)` instead of `renderer.render(...)`; on a close-up pass `light.render({ focus: <metres from camera to the subject> })` to blur the background. Call `fitShadows(scene, subject)` after you build the subject so it casts a clear shadow on the ground.
 - `shapes.rbox / lathe / tube / extrude / airfoilWing` are rounded, bevelled shapes. Everything has a small bevel; nothing is a sharp primitive.
 - `people.hands / silhouette / far` are people without faces. Use them, never a close face.
 - Models you may use without downloading are in `./app/models/` at runtime (inspect their names and sizes in `ref/world/catalog.json` and preview sheets in `ref/world/sheets/` while writing code). Kit signatures are in `ref/kit/real.js` and `ref/kit/sets.js`. More free models and textures (CC0 or CC-BY) can come through the box.
