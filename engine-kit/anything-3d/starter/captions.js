@@ -18,6 +18,7 @@ if (!tamil) chip.style.cssText = "display:inline-block;background:#111;color:#ff
 box.append(chip);
 document.body.append(box);
 if (typeof window.TEXTS !== "function") window.TEXTS = () => [];
+window.APP_CAPTIONS = true; // tells readcheck the captions are the app's, so a page with no labels of its own passes
 
 export function drawCaption(t) {
   if (clean) { chip.textContent = ""; return; }

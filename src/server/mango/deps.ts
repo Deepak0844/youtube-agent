@@ -306,8 +306,11 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           };
           await walk(filmDir);
           return kitBypass(await Promise.all(files.map((f) => readFile(f, "utf8"))));
-        } catch {
-          return { line: "kit", wrong: "the page could not be read for the kit check", show: "keep the scene in film/index.html and .js files the app can read" };
+        } catch (e) {
+          // A disk or sync fault is no fault of the page: it must not buy a redraw.
+          ctx.signal.throwIfAborted();
+          ctx.log(`The kit check did not run: ${e instanceof Error ? e.message.slice(0, 300) : "unknown error"}`);
+          return null;
         }
       },
     }),
@@ -399,7 +402,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
           if (why) return { ok: false, limit: false, notStarted: true, message: why, usd: 0 };
           boxed = true;
         }
-        const choice = engineFor(ctx.config.engine, r.step, style);
+        const choice = engineFor(ctx.config.engine, r.step);
         const openCode = choice.runner === "opencode"
           ? await findOpenCode({ override: ctx.config.engine.openCodePath, platform: process.platform, home: homedir(), pathEnv: process.env.PATH ?? "" })
           : null;

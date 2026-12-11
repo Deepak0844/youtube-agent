@@ -1,4 +1,3 @@
-import type { FilmStyle } from "./film-form";
 import { SETTINGS, parseSetting, type SettingKey } from "./settings-registry";
 
 export interface QaTrack {
@@ -30,8 +29,7 @@ export type Runner = "claude_code" | "opencode";
 const CLAUDE_MODELS = { sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" } as const;
 
 /** The program and model of one film step: "treatment" (research, script, translation) or a drawing step. */
-export function engineFor(e: EngineConfig["engine"], step: string, style?: FilmStyle): { runner: Runner; model: string } {
-  void style; // Anything in 3D uses the same model as every other look: the one in settings.
+export function engineFor(e: EngineConfig["engine"], step: string): { runner: Runner; model: string } {
   const research = step === "treatment";
   const runner = research ? e.researchRunner : e.buildRunner;
   return { runner, model: runner === "opencode" ? (research ? e.openCodeResearchModel : e.openCodeBuildModel) : CLAUDE_MODELS[e.model] };

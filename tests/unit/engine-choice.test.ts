@@ -10,8 +10,6 @@ describe("engineFor", () => {
     const c = buildEngineConfig(new Map());
     for (const step of ["treatment", "look", "build", "fix"]) expect(engineFor(c.engine, step).runner).toBe("claude_code");
     expect(engineFor(c.engine, "build").model).toBe("claude-sonnet-5-5");
-    expect(engineFor(c.engine, "build", "anything-3d").model).toBe("claude-sonnet-5-5");
-    expect(engineFor(c.engine, "treatment", "anything-3d").model).toBe("claude-sonnet-5-5");
   });
   it("research and drawing are chosen apart", () => {
     const c = buildEngineConfig(new Map([["engine.build_runner", "opencode"]]));
