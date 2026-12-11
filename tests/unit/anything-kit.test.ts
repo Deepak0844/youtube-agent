@@ -51,6 +51,9 @@ describe("the starter page and the guide", () => {
     for (const k of ["curl", "api.polyhaven.com", "dl.polyhaven.org"]) expect(guide(), k).not.toContain(k);
     expect(guide()).toMatch(/logo/i);
   });
+  it("the guide tells the AI to skip toy-like models", () => {
+    expect(guide()).toContain("Skip a cartoon, toy, low-poly or stylised model");
+  });
   it("the kit-1 guide keeps its own Poly Haven steps", () => {
     const v1 = readFileSync(path.resolve("engine-kit/anything-3d/GUIDE-v1.md"), "utf8");
     for (const k of ["api.polyhaven.com/assets?t=models", "/files/<id>", "box_get"]) expect(v1, k).toContain(k);
