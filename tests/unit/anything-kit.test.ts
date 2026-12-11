@@ -251,3 +251,13 @@ describe("finding a subject model's pieces", () => {
     expect(real).toContain("pieces.filter((p) => p.obj && !shown(p.obj))");
   });
 });
+
+describe("part names a language version can translate", () => {
+  it("the guide, the captions and the events tool are wired for it", () => {
+    const guide = readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+    expect(guide).toContain('import { label } from "./app/labels.js"');
+    expect(guide).toContain("label(");
+    expect(readFileSync(path.resolve("engine-kit/anything-3d/starter/captions.js"), "utf8")).toContain("window.APP_VOICE_T");
+    expect(readFileSync(path.resolve("engine-kit/mango/core/render/events.mjs"), "utf8")).toContain("APP_LABELS");
+  });
+});

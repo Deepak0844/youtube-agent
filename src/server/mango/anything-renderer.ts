@@ -25,7 +25,8 @@ export const kitDirs = (version: 1 | 2): { kit: string; guide: string } =>
 export const kitVersionOf = (state: { kit?: 2 }, main: { kit?: 2 } | null): 1 | 2 => ((main ?? state).kit === 2 ? 2 : 1);
 const LIBRARY = path.resolve("engine-kit/cartoon-world");
 const MAX_FILE = 512 * 1024;
-const pageSchema = z.object({ dur: z.number().finite().positive().max(600), ev: z.array(z.record(z.string(), z.unknown())).max(2000) });
+const pageSchema = z.object({ dur: z.number().finite().positive().max(600), ev: z.array(z.record(z.string(), z.unknown())).max(2000), labels: z.record(z.string(), z.unknown()).optional() });
+const LABEL_ID = /^[a-z0-9_-]{1,40}$/;
 
 type Drawer = Pick<ReturnType<typeof mangoRenderer>, "run" | "finish">;
 
@@ -36,7 +37,7 @@ async function lay(filmDir: string, version: 1 | 2): Promise<void> {
   await cp(path.join(STARTER, "captions.js"), path.join(app, "captions.js"));
   await cp(path.join(KIT, "real.js"), path.join(app, "real.js"));
   await cp(path.join(KIT, "sets.js"), path.join(app, "sets.js"));
-  if (version === 2) for (const f of ["parts.js", "action.js"]) await cp(path.join(KIT, f), path.join(app, f));
+  if (version === 2) for (const f of ["parts.js", "action.js", "labels.js"]) await cp(path.join(KIT, f), path.join(app, f));
   await cp(path.join(KIT, "assets"), path.join(app, "kit", "assets"), { recursive: true });
   await cp(path.join(LIBRARY, "models"), path.join(app, "models"), { recursive: true });
   await cp(path.join(LIBRARY, "catalog.json"), path.join(app, "catalog.json"));
@@ -79,7 +80,13 @@ async function describe(filmDir: string): Promise<void> {
   }
   if (!Object.keys(lines).length) throw wrong('window.EV gives no LINES: add {type:"line", id, t} for the second each voice line starts');
   const spoken = await spokenCaptions(filmDir, dur, lines, "the page", 1, true).catch((e: Error) => { throw new KnownFailure(e.message.slice(0, 500)); });
-  await write(filmDir, "events.json", { dur, ev: sounds, lines });
+  // The part names the page gave through label(): a language version translates these.
+  const texts: Array<{ id: string; text: string }> = [];
+  for (const [id, text] of Object.entries(said.data.labels ?? {}).slice(0, 200)) {
+    if (!LABEL_ID.test(id) || typeof text !== "string" || !text.trim() || text.length > 200) throw wrong("a part name from label(id, words) needs an id in small letters, numbers, - and _ and at most 200 characters of words");
+    texts.push({ id, text });
+  }
+  await write(filmDir, "events.json", { dur, ev: sounds, lines, texts });
   await write(filmDir, "words.json", spoken.words);
   await write(filmDir, "cues.json", spoken.cues);
 }
