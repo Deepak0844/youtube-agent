@@ -30,10 +30,11 @@ export interface AiRequest {
   inputs: Record<string, string>;
   keepWork: boolean;
 }
-export type AiOutcome =
+/** `reloadUsd`: what reopening the run's saved chat can cost, as of its last reply. */
+export type AiOutcome = { reloadUsd?: number } & (
   | { ok: true; usd: number; usage: EngineUsage; turns: number; text?: string }
   | { ok: false; limit: true; resumeAt: Date; usd: number; usage?: EngineUsage; turns?: number }
-  | { ok: false; limit: false; message: string; noSession?: boolean; notStarted?: boolean; usd: number; usage?: EngineUsage; turns?: number };
+  | { ok: false; limit: false; message: string; noSession?: boolean; notStarted?: boolean; usd: number; usage?: EngineUsage; turns?: number });
 
 export interface FilmDeps {
   ai(r: AiRequest): Promise<AiOutcome>;
@@ -96,6 +97,8 @@ export interface FilmState {
   review?: { stage: "checking" | "redraw" | "rechecking" | "done"; checked: boolean; open: Finding[] };
   finalPath: string | null;
   spentUsd: number;
+  /** What reopening the film's saved chat can cost: its size at the last reply, priced as a fresh cache write. */
+  reloadUsd?: number;
   rows: ReportRow[];
 }
 export const newFilmState = (brief: FilmBrief, o: { reviewFrames?: boolean } = {}): FilmState => ({ brief, done: [], gate: null, notes: null, reviewFrames: o.reviewFrames ?? false, open: null, voice: null, checks: null, fixed: false, finalPath: null, spentUsd: 0, rows: [] });
@@ -171,6 +174,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
       throw new Stop({ status: "failed", message: r.message });
     }
     s.spentUsd += r.usd;
+    if (r.reloadUsd !== undefined) s.reloadUsd = r.reloadUsd;
     const u = r.usage; // a stopped run reports what it used too
     s.rows.push({ step, minutes: (deps.now() - from) / 60_000, turns: r.turns ?? 0, input: u?.inputTokens ?? 0, output: u?.outputTokens ?? 0, cacheRead: u?.cacheReadTokens ?? 0, cacheWrite: u?.cacheCreationTokens ?? 0, usd: r.usd });
     if (!r.ok) {

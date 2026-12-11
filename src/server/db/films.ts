@@ -76,10 +76,10 @@ export async function raiseFilmLimit(db: pg.Pool, videoId: string, expectedInr: 
   if (!Number.isInteger(addInr) || addInr <= 0 || !Number.isInteger(expectedInr) || expectedInr + addInr > 5000) return tooHigh;
   const rate = await loadInrRate(db);
   return atomic(db, async (q) => {
-    const film = await q.query<{ live_usd: string; spent_usd: string | null }>("select live_usd, state->>'spentUsd' as spent_usd from films where video_id = $1 and limit_inr = $2 for update", [videoId, expectedInr]);
+    const film = await q.query<{ live_usd: string; spent_usd: string | null; reload_usd: string | null }>("select live_usd, state->>'spentUsd' as spent_usd, state->>'reloadUsd' as reload_usd from films where video_id = $1 and limit_inr = $2 for update", [videoId, expectedInr]);
     const row = film.rows[0];
     if (!row) return { ok: false, message: "The limit changed while you were looking. Reload the page." };
-    const to = nextFilmLimit(expectedInr, filmUsedInr(Number(row.live_usd), Number(row.spent_usd ?? 0), rate), addInr);
+    const to = nextFilmLimit(expectedInr, filmUsedInr(Number(row.live_usd), Number(row.spent_usd ?? 0), rate) + Math.ceil(Number(row.reload_usd ?? 0) * rate), addInr);
     if (to > 5000) return tooHigh;
     await q.query("update films set limit_inr = $2, updated_at = now() where video_id = $1", [videoId, to]);
     await recordAudit(q as pg.PoolClient, "film.limit_raised", { videoId, from: expectedInr, to, sessionId: actor.sessionId });

@@ -137,7 +137,7 @@ export const filmUsedInr = (liveUsd: number, spentUsd: number, rate: number): nu
 
 /**
  * The limit "Allow more" gives. The step is added to what is already used when that is past the limit (the reply that hit
- * the stop can go far over it), so there is always that much room.
+ * the stop can go far over it), so there is always that much room. `usedInr` includes what reopening the film's chat can cost.
  */
 export const nextFilmLimit = (limitInr: number, usedInr: number, addInr: number): number => Math.max(limitInr, usedInr) + addInr;
 

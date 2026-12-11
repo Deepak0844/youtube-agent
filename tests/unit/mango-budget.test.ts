@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMeter, overLimit, SEARCH_USD, usdOf } from "@/server/mango/budget";
+import { createMeter, noRoomToReload, overLimit, SEARCH_USD, usdOf } from "@/server/mango/budget";
 
 const U = (over: Record<string, unknown> = {}) => ({ input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, ...over });
 
@@ -60,5 +60,24 @@ describe("overLimit, before a run starts", () => {
     expect(overLimit(5, 95, 400)).toBe("Stopped: this film reached about ₹475, over its ₹400 limit.");
     expect(overLimit(4, 95, 400)).toBeNull();
     expect(overLimit(4, 95, 500)).toBeNull();
+  });
+});
+
+describe("reloading a film's chat", () => {
+  const reply = (id: string, read: number, write: number) => ({ id, model: "claude-sonnet-5-5", usage: { input_tokens: 0, cache_read_input_tokens: read, cache_creation_input_tokens: write }, chars: 0 });
+
+  it("prices writing the whole of the latest reply's chat again", () => {
+    const m = createMeter({ rate: 95.05, spentUsd: 0, stopInr: 5000 });
+    expect(m.reloadUsd()).toBeNull();
+    m.watch(reply("a", 0, 100_000));
+    m.watch(reply("b", 340_000, 6_000));
+    m.watch({ id: "s", model: "claude-sonnet-5-5", usage: {}, chars: 0, searches: 1 });
+    expect(m.reloadUsd()).toBeCloseTo(1.384, 3); // 346,000 tokens at $4 a million
+  });
+
+  it("refuses a run when the room left is smaller than the reload (the ₹130 restart that drew nothing)", () => {
+    expect(noRoomToReload(505 / 95.05, 1.384, 95.05, 605)).toContain("over its ₹605 limit");
+    expect(noRoomToReload(505 / 95.05, 1.384, 95.05, 737)).toBeNull();
+    expect(noRoomToReload(505 / 95.05, undefined, 95.05, 605)).toBeNull(); // a film saved before this was counted
   });
 });

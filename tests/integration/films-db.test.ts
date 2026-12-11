@@ -100,6 +100,16 @@ describe("raising a film's limit", () => {
     expect(await audits()).toMatchObject([{ detail: { from: 400, to: 603 } }]);
   });
 
+  it("also makes room to reopen the film's saved chat", async () => {
+    const v = await film();
+    const rate = await loadInrRate(db.pool);
+    await recordLiveSpend(db.pool, v, 505 / rate);
+    await db.pool.query("update films set state = jsonb_set(state, '{reloadUsd}', to_jsonb($2::numeric)) where video_id = $1", [v, 130 / rate]);
+    await raiseFilmLimit(db.pool, v, 400, 100, OWNER);
+    expect((await loadFilm(db.pool, v))!.limitInr).toBeGreaterThanOrEqual(735);
+    expect((await loadFilm(db.pool, v))!.limitInr).toBeLessThanOrEqual(736);
+  });
+
   it("refuses anyone but the signed-in owner", async () => {
     const v = await film();
     for (const who of [{ kind: "token", sessionId: OWNER.sessionId }, { kind: "system" }, null]) {
