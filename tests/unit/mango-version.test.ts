@@ -56,6 +56,23 @@ describe("retimeFilm", () => {
     expect(JSON.parse(await readFile(path.join(w.film, "warp.json"), "utf8"))).toEqual({ anchors: [[0, 0], [1, 1], [7.5, 4], [9.5, 6], [11.5, 8]] });
   });
 
+  it("an Anything in 3D version gets its warp as page-warp.json (the app wraps the AI's page), never warp.json", async () => {
+    const w = await world();
+    await put(path.join(w.src, "assets", "models", "sketchfab-8d1d.glb"), "glb");
+    await put(path.join(w.src, ".synced.json"), JSON.stringify(["index.html", "assets/models/sketchfab-8d1d.glb", "lines.json"]));
+    await put(path.join(w.src, "index.html"), "<html>");
+    await retimeFilm(asked(w, { open: true }));
+    expect(JSON.parse(await readFile(path.join(w.film, "page-warp.json"), "utf8"))).toEqual({ anchors: [[0, 0], [1, 1], [7.5, 4], [9.5, 6], [11.5, 8]] });
+    expect(existsSync(path.join(w.film, "warp.json"))).toBe(false);
+    expect(await readFile(path.join(w.film, "assets", "models", "sketchfab-8d1d.glb"), "utf8")).toBe("glb");
+  });
+
+  it("a Cartoon World version keeps warp.json only, read by its own page", async () => {
+    const w = await world();
+    await retimeFilm(asked(w));
+    expect(existsSync(path.join(w.film, "page-warp.json"))).toBe(false);
+  });
+
   it("refuses when the new labels are not the main film's labels, before it changes anything", async () => {
     const w = await world();
     await writeFile(path.join(w.work, "film", "labels.json"), '{"other":"x"}');

@@ -4,7 +4,7 @@ import { KnownFailure } from "@/server/core/paid-call";
 import type { FilmSeed } from "@/server/db/films";
 import { safeWorkPath } from "@/server/engine/mcp/work-paths";
 import { copyRegular } from "@/server/storage/regular-file";
-import { syncFilm } from "./sync";
+import { ANYTHING_SYNC, syncFilm } from "./sync";
 import { parseLabels, translationProblems } from "./translation-check";
 import { warpAnchors } from "./warp";
 
@@ -54,6 +54,9 @@ export interface RetimeInput {
   /** How long the main film's voice says each line, and the new voice. */
   sourceDurations: Record<string, number>;
   durations: Record<string, number>;
+  /** An Anything in 3D film: the AI wrote its page, so the app's loader moves its time (page-warp.json), and its files are synced
+   *  as that look's are (models included). */
+  open?: boolean;
 }
 
 /**
@@ -82,7 +85,8 @@ export async function retimeFilm(a: RetimeInput): Promise<void> {
     await copyRegular(path.join(a.sourceDir, rel), to, MAX_FILE);
   }
   if (a.seed.turns) await writeFile(path.join(base, a.seed.turns.name), a.seed.turns.text);
-  await rm(path.join(a.filmDir, "warp.json"), { force: true });
-  await writeFile(path.join(a.filmDir, "warp.json"), JSON.stringify({ anchors }), { flag: "wx" });
-  await syncFilm(a.workDir, a.filmDir);
+  const warp = a.open ? "page-warp.json" : "warp.json";
+  await rm(path.join(a.filmDir, warp), { force: true });
+  await writeFile(path.join(a.filmDir, warp), JSON.stringify({ anchors }), { flag: "wx" });
+  await syncFilm(a.workDir, a.filmDir, a.open ? ANYTHING_SYNC : undefined);
 }

@@ -4,6 +4,7 @@
 import { chromium } from 'playwright-core';
 import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 import { serve, pageURL } from './serve.mjs';
+import { warpWindow } from './page-warp.mjs';
 import { createRequire } from 'module';
 import { EXE, ARGS, SANDBOX, lockArgs, warnIfSoftwareGL, WATCH_GL_LOST, GL_LOST_HELP, glLost } from './browser.mjs';
 export { GL_LOST_HELP, glLost };
@@ -102,6 +103,15 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
     await quit();
   }
   await warnIfSoftwareGL(page);
+  // A language version of a page the AI wrote: its time moves to the new voice (see page-warp.mjs). A kit page reads its own
+  // warp file, so it is never moved twice.
+  const warpFile = path.join(dir, 'page-warp.json');
+  if (fs.existsSync(warpFile)) {
+    let anchors;
+    try { anchors = JSON.parse(fs.readFileSync(warpFile, 'utf8')).anchors; } catch { anchors = null; }
+    try { await page.evaluate(warpWindow, anchors); }
+    catch (e) { console.error(`the film's time could not be moved to the new voice: ${String(e.message).split('\n')[0]}`); await quit(); }
+  }
   return { browser, page };
 }
 export function closeServer() { if (srv) srv.server.close(); }
