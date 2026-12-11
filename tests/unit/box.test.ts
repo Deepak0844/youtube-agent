@@ -88,7 +88,7 @@ describe("createBox", () => {
   it("passes the command to the shell as one argument", async () => {
     const { calls, box } = fake((a) => (isCommand(a) ? { lines: ["hello"] } : {}));
     expect(await box.run(ID, "echo hello; rm -rf /", signal)).toEqual({ code: 0, output: "hello\n", timedOut: false });
-    expect(calls.find(isCommand)!.slice(-3)).toEqual(["bash", "-lc", "echo hello; rm -rf /"]);
+    expect(calls.find(isCommand)!.slice(-5)).toEqual(["bash", "--noprofile", "--norc", "-c", "echo hello; rm -rf /"]);
   });
 
   it("says when a command ran out of time", async () => {

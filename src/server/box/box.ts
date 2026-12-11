@@ -81,7 +81,7 @@ export function createBox(deps: { exec: BoxExec; root: string; mountRoot: string
       const poll = setInterval(() => { checking ??= check().catch(() => undefined).finally(() => { checking = undefined; }); }, deps.checkMs ?? DISK_CHECK_MS);
       try {
         // `timeout` inside the box: killing the docker client does not stop the command.
-        const r = await docker(["exec", name, "/usr/bin/timeout", "-k", "5", String(BOX_LIMITS.commandMs / 1000), "bash", "-lc", command], { signal, timeoutMs: BOX_LIMITS.commandMs + 30_000, keep: BOX_LIMITS.outputChars });
+        const r = await docker(["exec", name, "/usr/bin/timeout", "-k", "5", String(BOX_LIMITS.commandMs / 1000), "bash", "--noprofile", "--norc", "-c", command], { signal, timeoutMs: BOX_LIMITS.commandMs + 30_000, keep: BOX_LIMITS.outputChars });
         await checking;
         await check();
         return { code: r.code, output: r.output, timedOut: r.timedOut || r.code === 124, ...(full ? { killed: "disk" as const } : {}) };
