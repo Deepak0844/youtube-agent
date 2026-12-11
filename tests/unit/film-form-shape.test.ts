@@ -108,16 +108,20 @@ describe("film form: an extra language", () => {
 describe("film form: long 2D lengths", () => {
   const ids = (style: string, shape: "explain" | "ladder" | "story") => lengthsFor(style, shape).map((l) => l.id);
 
-  it("offers 90 to 150 seconds for 2D looks only, never for a kids story", () => {
+  it("offers 90 to 150 seconds for 2D looks and Anything in 3D, never for a kids story", () => {
     expect(ids("whiteboard", "explain")).toEqual(["30-60", "60-90", "12-18", "90-120", "120-150"]);
-    expect(ids("whiteboard", "ladder")).toEqual(expect.arrayContaining(["90-120", "120-150"]));
+    expect(ids("anything-3d", "ladder")).toEqual(expect.arrayContaining(["90-120", "120-150"]));
     for (const style of ["cartoon-world", "blender-3d", "clay"]) expect(ids(style, "explain")).toEqual(["30-60", "60-90", "12-18"]);
     expect(ids("whiteboard", "story")).toEqual(["30-60", "60-90", "15-30"]);
   });
-  it("takes a long 2D film and refuses a long 3D, stop-motion or kids story one", () => {
-    for (const seconds of [[90, 120], [120, 150]]) expect(parseFilmRequest({ ...asked, style: "whiteboard", seconds })).toMatchObject({ ok: true, value: { seconds } });
+  it("takes a long 2D or Anything in 3D film and refuses a long kit, stop-motion or kids story one", () => {
+    for (const seconds of [[90, 120], [120, 150]]) {
+      expect(parseFilmRequest({ ...asked, style: "whiteboard", seconds })).toMatchObject({ ok: true, value: { seconds } });
+      expect(parseFilmRequest({ ...asked, style: "anything-3d", seconds })).toMatchObject({ ok: true, value: { seconds } });
+    }
     const long = { ...asked, seconds: [120, 150] };
     expect(parseFilmRequest({ ...long, style: "cartoon-world" })).toEqual({ ok: false, message: "Films over 90 seconds are for 2D looks only." });
+    expect(parseFilmRequest({ ...long, style: "blender-3d" })).toEqual({ ok: false, message: "Films over 90 seconds are for 2D looks only." });
     expect(parseFilmRequest({ ...long, style: "clay", pictureBudgetInr: 600 })).toEqual({ ok: false, message: "Films over 90 seconds are for 2D looks only." });
     expect(parseFilmRequest({ ...long, shape: "story" })).toEqual({ ok: false, message: "A kids story is at most 90 seconds." });
   });

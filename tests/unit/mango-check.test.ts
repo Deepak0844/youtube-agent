@@ -24,11 +24,10 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const ctx = () => ({ attemptDir: dir("attempt"), signal: new AbortController().signal, claim: { stageRunId: "r1" }, log: () => undefined }) as unknown as StageContext;
-function deps(o: { volume?: string; video?: string; dur?: number; readcheck?: string[]; readcode?: number; allowNoTexts?: boolean; heard?: string; drawFails?: string; helperDown?: boolean } = {}): CheckDeps {
+function deps(o: { volume?: string; video?: string; dur?: number; readcheck?: string[]; readcode?: number; heard?: string; drawFails?: string; helperDown?: boolean } = {}): CheckDeps {
   const dur = o.dur ?? 4;
   return {
     ctx: ctx(), videoId: ID, filmDir: dir("film"), workDir: dir("work"), outDir: dir("out"), size: "1080x1920", seconds: [3, 5], lang: "en", ffmpeg: ffmpegRunner(ctx()),
-    ...(o.allowNoTexts !== undefined && { allowNoTexts: o.allowNoTexts }),
     narration: "No flame at all here",
     transcriber: { transcribe: async () => (o.heard ?? "no flame at all here").split(" ").map((word, i) => ({ word, startS: i, endS: i + 1 })) },
     renderer: {
@@ -96,9 +95,8 @@ describe("renderAndCheck", () => {
     const r = await renderAndCheck(deps({ drawFails: "The drawing step failed (exit 1). Last lines: [pageerror] boom" }));
     expect(r).toEqual({ finalPath: "", failures: ["The drawing step failed (exit 1). Last lines: [pageerror] boom"] });
   });
-  it("allows exit code 2 (no extra labels) only when allowNoTexts is enabled", async () => {
-    const lines = ["readcheck: NOT CHECKED — window.TEXTS(t) never returned any text over the whole film. This is not a pass."];
-    expect((await renderAndCheck(deps({ readcode: 2, readcheck: lines, allowNoTexts: true }))).failures).toEqual([]);
+  it("still fails a readcheck that could not run", async () => {
+    const lines = ["readcheck: NOT CHECKED — the page has no window.TEXTS(t). This is not a pass."];
     expect((await renderAndCheck(deps({ readcode: 2, readcheck: lines }))).failures.join()).toMatch(/reading time/);
   }, 60_000);
   it("a render helper that stopped is no fault of the film: it is raised, so no fix round is paid for", async () => {

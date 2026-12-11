@@ -78,6 +78,19 @@ describe("anythingRenderer", () => {
     await expect(draw("events")).rejects.toThrow(/LINES/);
   });
 
+  it("replaces mix.py with the app's voice mix before the sound is joined", async () => {
+    writeFileSync(path.join(film, "mix.py"), "the model wrote this");
+    const made = anythingRenderer({
+      root, helper: null, runner: {} as never,
+      inner: { run: async () => ({ where: "gpu", files: [], code: 0, lines: [] }), finish: async () => ({ finalPath: "f", mixPath: "m" }) },
+    });
+    await made.finish(ctx, ID, { fps: 24, grain: 0 });
+    const mix = readFileSync(path.join(film, "mix.py"), "utf8");
+    expect(mix).toContain("voice is silent");
+    expect(mix).toContain("bed.py");
+    expect(mix).not.toContain("the model wrote this");
+  });
+
   it("rejects when a voice line runs past window.DUR", async () => {
     said = { dur: 4, ev: [{ type: "line", id: "l1", t: 3 }] };
     await expect(draw("events")).rejects.toThrow(/after DUR 4s/);

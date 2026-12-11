@@ -253,13 +253,10 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     if (s.rows.length === before) return done(true, found); // no room for the redraw: the faults are shown instead
     await at("rechecking", found);
     const again = found.some((f) => f.line === "kit") && deps.kitBypass ? await deps.kitBypass() : null;
-    if (again && found.every((f) => f.line === "kit")) {
-      await done(true, [again]);
-      return;
-    }
     const lines = [...new Set(found.filter((f) => f.line !== "kit").map((f) => f.line))];
-    const left = await judge(lines.length ? lines : undefined); // a kit-only redraw rewrote the page: look at every picture once
-    await done(true, [...(again ? [again] : []), ...(left ?? found.filter((f) => f.line !== "kit"))]);
+    const left = await judge(lines.length ? lines : undefined); // always look at the pictures, including after a kit redraw
+    const visual = left ?? found.filter((f) => f.line !== "kit");
+    await done(true, [...(again ? [again] : []), ...visual]);
   };
   const finish = async (step: FilmState["done"][number]) => {
     s.done.push(step);
@@ -360,10 +357,9 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
           if (bypass) {
             await ai("build", redrawPrompt([bypass]), { optional: true });
             const still = await deps.kitBypass();
-            if (still) {
-              s.review = { stage: "done", checked: true, open: [still] };
-              await deps.save(s);
-            }
+            const open = (s.review?.open ?? []).filter((f) => f.line !== "kit");
+            s.review = { stage: "done", checked: true, open: still ? [...open, still] : open };
+            await deps.save(s);
           }
         }
       } else await drawAndReview("build", build);

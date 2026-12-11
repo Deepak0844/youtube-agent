@@ -113,7 +113,7 @@ describe("the guide and kit after the airplane test", () => {
       expect(guide()).toContain("ref/kit/real.js");
       expect(guide()).toContain("ref/world/catalog.json");
       expect(guide()).toContain("window.TEXTS");
-      expect(guide()).toContain("bottom 20% to 36%");
+      expect(guide()).toContain("upper half");
     });
   });
 });

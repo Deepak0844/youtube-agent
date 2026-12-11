@@ -104,10 +104,11 @@ describe("the Anything in 3D look", () => {
     expect([isOpen3d("anything-3d"), isOpen3d("cartoon-world"), isOpen3d(undefined)]).toEqual([true, false, false]);
     expect(is3d("anything-3d")).toBe(false);
   });
-  it("is tall only, at most 90 seconds, and built for the ladder script", () => {
+  it("is tall only, up to 150 seconds, and built for the ladder script", () => {
     expect(parseFilmRequest({ ...open, size: "1920x1080" })).toEqual({ ok: false, message: "A 3D film is tall only." });
     expect(longLook("anything-3d")).toBe(false);
-    expect(parseFilmRequest({ ...open, seconds: [90, 120] })).toMatchObject({ ok: false });
+    expect(parseFilmRequest({ ...open, seconds: [90, 120] })).toMatchObject({ ok: true, value: { seconds: [90, 120] } });
+    expect(parseFilmRequest({ ...open, seconds: [120, 150] })).toMatchObject({ ok: true, value: { seconds: [120, 150] } });
     expect([suitsShape("anything-3d", "ladder"), suitsShape("anything-3d", "story")]).toEqual([true, false]);
   });
   it("stops at test pictures when asked, and keeps that choice", () => {

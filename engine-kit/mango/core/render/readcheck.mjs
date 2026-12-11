@@ -8,7 +8,7 @@
 //   Text that never fully enters the frame (cropped at the edge, a ticker running out of frame) is reported as "never fully visible".
 //   Text the viewer isn't meant to read in full (a shop sign in a fly-through, a label the camera sweeps past, the fine-print licence credits
 //   on an end card) can carry pass: true: it is listed as passing and not timed. Anything the film needs the viewer to read must not be marked.
-// Exit code: 0 all pass; 1 some fail; 2 the check couldn't run (the page has no window.TEXTS, or the whole film never returned any text) — this does not count as a pass.
+// Exit code: 0 all pass, including a film whose TEXTS function returns no labels; 1 some fail; 2 the check couldn't run (the page has no window.TEXTS, or window.DUR is not a positive number) — this does not count as a pass.
 import { openDemo, closeServer, requireDemo, takeSize } from './page.mjs';
 const args = process.argv.slice(2), { w: VW, h: VH } = takeSize(args), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const dir = args[0]; requireDemo(dir);
@@ -38,10 +38,14 @@ const res = await page.evaluate(({ STEP }) => {
 }, { STEP });
 await browser.close(); closeServer();
 
-if (res.noTexts || res.noDur || (!res.seen.length && !res.partial.length && !res.passing.length)) {
+if (res.noTexts || res.noDur) {
   console.error('readcheck: NOT CHECKED — ' + (res.noTexts ? 'the page has no window.TEXTS(t) (see the header of core/render/readcheck.mjs for the contract).'
-    : res.noDur ? 'window.DUR is not a positive number.' : 'window.TEXTS(t) never returned any text over the whole film.') + ' This is not a pass.');
+    : 'window.DUR is not a positive number.') + ' This is not a pass.');
   process.exit(2);
+}
+if (!res.seen.length && !res.partial.length && !res.passing.length) {
+  console.log('readcheck: no extra on-screen labels');
+  process.exit(0);
 }
 const isCJK = ch => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(ch);
 const need = text => { let cjk = 0, other = 0; for (const ch of text) { if (/\s/.test(ch)) continue; isCJK(ch) ? cjk++ : other++; } return Math.max(MIN, cjk / CJK + other / LATIN + PAD); };

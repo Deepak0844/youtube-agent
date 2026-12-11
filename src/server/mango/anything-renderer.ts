@@ -80,6 +80,11 @@ export function anythingRenderer(deps: { root: string; helper: Helper | null; ru
       await describe(filmDir);
       return req.job.kind === "events" ? events : inner.run(ctx, req);
     },
-    finish: inner.finish,
+    async finish(ctx: StageContext, videoId: string, o: { fps: 24 | 30; grain: number }) {
+      const filmDir = await filmDirOf(deps.root, videoId);
+      await rm(path.join(filmDir, "mix.py"), { force: true });
+      await cp(path.join(STARTER, "mix.py"), path.join(filmDir, "mix.py"));
+      return inner.finish(ctx, videoId, o);
+    },
   };
 }

@@ -289,7 +289,9 @@ describe("anything-3d prompts and seeds", () => {
     expect(PROMPTS.look("anything-3d")).not.toContain("sound_check");
     expect(PROMPTS.look("anything-3d")).toContain("ref/kit/real.js");
     const brief720 = briefText({ topic: "wells", size: "720x1280", seconds: [30, 60], lang: "en", style: "anything-3d" });
-    expect(brief720).toContain("Build it exactly as for 1080x1920");
-    expect(brief720).not.toContain("--size");
+    expect(brief720).toContain("The browser window is exactly 720x1280");
+    expect(brief720).not.toContain("1080x1920");
+    expect(PROMPTS.build(false, "anything-3d")).toContain("film/bed.py");
+    expect(PROMPTS.build(false, "anything-3d")).toContain("not mix.py");
   });
 });

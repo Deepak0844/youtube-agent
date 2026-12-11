@@ -57,8 +57,6 @@ export interface FilmToolDeps {
   three?: boolean;
   /** A browser cartoon film (film.js in the app's own 3D kit). */
   cartoon?: boolean;
-  /** Anything in 3D uses ./app/captions.js; allow window.TEXTS returning [] when no extra labels exist. */
-  allowNoTexts?: boolean;
   /** Told when a tool finds the drawer gone: more AI work cannot fix that, so the app can stop the run. */
   onDrawerLost?(e: RendererUnavailable): void;
   /** The narration the owner approved: nothing else is voiced. */
@@ -273,7 +271,6 @@ export function filmTools(d: FilmToolDeps): McpTool[] {
       run: guarded(async () => {
         const r = await draw({ kind: "readcheck" });
         if (r.code === 0) return say("readcheck: all texts pass");
-        if (d.allowNoTexts && r.code === 2 && r.lines.some((l) => /never returned any text/i.test(l))) return say("readcheck: no extra on-screen labels (captions handled by app)");
         const bad = r.lines.filter((l) => l.startsWith("BAD"));
         const late = notSpoken(bad, d.approvedLines);
         if (r.code === 1 && bad.length > 0) return say(late.length ? `${late.length} texts do not stay long enough:\n${late.slice(0, 20).join("\n")}` : "readcheck: all texts pass");

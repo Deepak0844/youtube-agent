@@ -87,7 +87,7 @@ export const isOpen3d = (style: string | undefined): boolean => style === "anyth
 export const longLook = (style: string | undefined): boolean => !is3d(style) && !isOpen3d(style) && !isAnimiStyle(style);
 /** The lengths the form offers for a look and script type. The schema refuses the same ones. */
 export const lengthsFor = (style: string, shape: ScriptShape) =>
-  FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && longLook(style))));
+  FILM_LENGTHS.filter((l) => (l.id === "15-30" ? shape === "story" : l.id === "12-18" ? shape !== "story" && shape !== "tale" : l.seconds[1] <= 90 || (shape !== "story" && (longLook(style) || isOpen3d(style)))));
 /** Whether the film stops for the owner at test pictures: a Blender film always, a browser 3D film when asked. */
 export const hasLookGate = (brief: { style?: string; checkPictures?: boolean } | undefined): boolean => isBlender(brief?.style) || ((isCartoonWorld(brief?.style) || isOpen3d(brief?.style)) && brief?.checkPictures === true);
 /**
@@ -183,7 +183,7 @@ export const filmRequestSchema = z.object({
   .refine((f) => !f.theme || f.shape === "story", "A story theme needs the kids story shape.")
   .refine((f) => f.seconds[0] !== 15 || f.shape === "story", "A 15 to 30 second film must be a kids story.")
   .refine((f) => f.seconds[0] !== 12 || f.shape !== "story", "A 12 to 18 second film cannot be a kids story.")
-  .refine((f) => f.seconds[1] <= 90 || longLook(f.style), "Films over 90 seconds are for 2D looks only.")
+  .refine((f) => f.seconds[1] <= 90 || longLook(f.style) || isOpen3d(f.style), "Films over 90 seconds are for 2D looks only.")
   .refine((f) => f.seconds[1] <= 90 || f.shape !== "story", "A kids story is at most 90 seconds.")
   .refine((f) => f.shape !== "tale" || f.genre !== undefined, "Pick a genre for the story.")
   .refine((f) => !f.genre || f.shape === "tale", "A genre needs the story script type.")

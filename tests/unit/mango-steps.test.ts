@@ -505,7 +505,7 @@ describe("the director check", () => {
     expect(w.runs[2]!.prompt).toContain("14 hand-made materials");
     expect(s.review).toEqual({ stage: "done", checked: true, open: [] });
   });
-  it("keeps the kit finding when the second page still bypasses it, and skips judge", async () => {
+  it("keeps the kit finding when the second page still bypasses it, and still looks at the pictures", async () => {
     const bypass = { line: "kit", wrong: "still hand-made", show: "use mat.*" };
     const w = world({ ai: (r) => (r.step === "review" ? says("[]") : undefined) });
     w.deps.reviewSheet = async () => true;
@@ -513,7 +513,7 @@ describe("the director check", () => {
     const s = newFilmState({ ...brief, style: "anything-3d" }, { reviewFrames: true });
     await runFilm(w.deps, s);
     await runFilm(w.deps, s, { approve: true });
-    expect(steps(w.runs)).toEqual(["treatment", "look", "look"]);
+    expect(steps(w.runs)).toEqual(["treatment", "look", "look", "review"]);
     expect(s.review).toEqual({ stage: "done", checked: true, open: [bypass] });
   });
   it("preserves the treatment session into drawing for Anything in 3D and checks kitBypass after build too", async () => {
