@@ -211,3 +211,11 @@ describe("anything-3d kit 2: the subject model", () => {
     expect(s).not.toContain("Math.random");
   });
 });
+
+describe("the stills tool reports the subject model", () => {
+  it("writes subject-report.json from window.APP_SUBJECT", () => {
+    const still = readFileSync(path.resolve("engine-kit/mango/core/render/still.mjs"), "utf8");
+    expect(still).toContain("APP_SUBJECT");
+    expect(still).toContain("subject-report.json");
+  });
+});
