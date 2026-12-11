@@ -36,6 +36,7 @@ async function lay(filmDir: string, version: 1 | 2): Promise<void> {
   await cp(path.join(STARTER, "captions.js"), path.join(app, "captions.js"));
   await cp(path.join(KIT, "real.js"), path.join(app, "real.js"));
   await cp(path.join(KIT, "sets.js"), path.join(app, "sets.js"));
+  if (version === 2) await cp(path.join(KIT, "parts.js"), path.join(app, "parts.js"));
   await cp(path.join(KIT, "assets"), path.join(app, "kit", "assets"), { recursive: true });
   await cp(path.join(LIBRARY, "models"), path.join(app, "models"), { recursive: true });
   await cp(path.join(LIBRARY, "catalog.json"), path.join(app, "catalog.json"));

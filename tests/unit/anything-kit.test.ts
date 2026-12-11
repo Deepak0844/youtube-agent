@@ -146,3 +146,17 @@ describe("the app's captions", () => {
     expect(c).toMatch(/chip\.style\.display = hit \? "" : "none"/);
   });
 });
+
+describe("kit 2: detail parts", () => {
+  const parts = () => readFileSync(path.join(KIT, "parts.js"), "utf8");
+  const guideText = () => readFileSync(path.resolve("engine-kit/anything-3d/GUIDE.md"), "utf8");
+  it("parts.js exports wheel, lamp, grille, panelLines", () => {
+    for (const n of ["wheel", "lamp", "grille", "panelLines"]) expect(parts()).toMatch(new RegExp(`export function ${n}\\b`));
+    expect(parts()).toContain('from "./real.js"');
+  });
+  it("the guide sets the detail floor", () => {
+    expect(guideText()).toContain("no plain box as a visible part");
+    expect(guideText()).toContain("lights with rims, mirrors, and wheels with tread and nuts");
+    expect(guideText()).toContain("./app/parts.js");
+  });
+});

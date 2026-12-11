@@ -22,6 +22,7 @@ You build the whole scene yourself. No ready places, no fixed cast. Real detail 
 - Captions are the app's. English is one spoken word at a time, white, in a black box in the upper half. Tamil is the spoken line at the top. Do not draw those yourself. Add only a short name, when a part needs one, with an arrow. Return `[{ id, text, x0, y0, x1, y1 }]` from `window.TEXTS(t)` for those names so `readcheck` verifies reading time; if there are none, leave `window.TEXTS = () => []`.
 - The camera moves for a reason: to reach the thing the voice is saying.
 - Real proportions and materials. Small details on the subject; plain shapes far away.
+- Detail floor for anything you build in code: no plain box as a visible part. Rounded edges, seams, bolts and real materials on every part the camera sees; lights with rims, mirrors, and wheels with tread and nuts. Use `import { wheel, lamp, grille, panelLines } from "./app/parts.js"`: `wheel({ r, width })`, `lamp({ w, h, colour })`, `grille({ w, h, slats })` each return a group to place; `panelLines(body, [{ from, to }])` draws door and hatch seams.
 
 ## Rules for people and living things
 - People: hands, backs, silhouettes or far away, never a close face.

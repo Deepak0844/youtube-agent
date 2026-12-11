@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -62,4 +62,15 @@ describe("each Anything in 3D film keeps the kit it started with", () => {
     expect(readFileSync(path.join(dir("style"), "STYLE.md"))).toEqual(readFileSync(kitDirs(1).guide));
     expect(readFileSync(path.join(dir("kit"), "real.js"))).toEqual(readFileSync(path.join(kitDirs(1).kit, "real.js")));
   });
+
+  it("lay and seeds give kit 2 films parts.js, and kit 1 films none", async () => {
+    await lay(2);
+    for (const f of ["parts.js"]) expect(existsSync(path.join(film, "app", f)), f).toBe(true);
+    await lay(1);
+    for (const f of ["parts.js"]) expect(existsSync(path.join(film, "app", f)), f).toBe(false);
+    const seeds = await seedsFor("film", path.join(root, "s2"), "anything-3d", undefined, 2);
+    const kit = (seeds.refDirs ?? []).find((d) => d.to === "kit")!.from;
+    for (const f of ["parts.js"]) expect(existsSync(path.join(kit, f)), f).toBe(true);
+  });
 });
+
