@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 
 // The kit needs a browser; the maths does not. Stand in for real.js so action.js loads in Node.
 vi.mock("../../engine-kit/anything-3d/kit/real.js", () => ({ THREE: {}, mat: {}, shapes: {}, add: () => {} }));
-// @ts-expect-error -- plain browser module from the kit, no types
 import { levelX, radiusAt } from "../../engine-kit/anything-3d/kit/action.js";
 
 describe("anything-3d action maths", () => {
