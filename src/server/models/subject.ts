@@ -69,6 +69,15 @@ export async function loadSubject(db: Db, videoId: string): Promise<Subject | nu
   return parsed.success ? parsed.data : null;
 }
 
+/** The saved pick, except that a pick still "trying" whose run is no longer queued or running (it crashed, timed out or was
+ *  cancelled) counts as failed: the owner can then try again, pick another or build in code. */
+export async function loadLiveSubject(db: Db, videoId: string): Promise<Subject | null> {
+  const s = await loadSubject(db, videoId);
+  if (s?.status !== "trying") return s;
+  const r = await db.query("select 1 from stage_runs where id = $1 and status in ('queued', 'running', 'needs_decision')", [s.stageRunId]);
+  return r.rowCount ? s : { status: "failed", id: s.id, message: "Preparing that model stopped. Try again or pick another." };
+}
+
 export async function saveSubject(db: Db, videoId: string, s: Subject | null): Promise<void> {
   await db.query("update films set subject = $2::jsonb, updated_at = now() where video_id = $1", [videoId, s === null ? null : JSON.stringify(subjectSchema.parse(s))]);
 }

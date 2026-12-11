@@ -301,12 +301,13 @@ describe("filmDeps", () => {
     await modelCache(root).put("sketchfab:8d1d", src, { id: "sketchfab:8d1d", source: "sketchfab", name: "Concrete Mixer Truck", licence: "CC-BY", author: "doty", url: "https://sketchfab.com/3d-models/8d1d", triangles: 10, bytes: 3, keptAt: "2026-12-11T00:00:00.000Z" });
     mkdirSync(path.join(root, "videos", w.videoId, "subject"), { recursive: true });
     for (const side of ["front", "side", "back"]) writeFileSync(path.join(root, "videos", w.videoId, "subject", `${side}.jpg`), side);
+    writeFileSync(path.join(root, "videos", w.videoId, "subject", "model.glb"), "own"); // this film's copy: another film re-slimming the shared one cannot move its pieces
     const pieces = [{ n: 1, node: 4, triangles: 8, size: [2, 1, 1] as [number, number, number], center: [0, 0.5, 0] as [number, number, number] }];
     await saveSubject(db.pool, w.videoId, { status: "chosen", model: { id: "sketchfab:8d1d", source: "sketchfab", name: "Concrete Mixer Truck", author: "doty", licence: "CC-BY", url: "https://sketchfab.com/3d-models/8d1d", triangles: 10, size: [2, 1, 1], pieces, smallPieces: 0, pictures: ["front", "side", "back"].map((x) => `videos/${w.videoId}/subject/${x}.jpg`) } });
     const deps = await filmDeps(a);
     await deps.ai({ ...request({ mode: "ok" }), step: "build", seed: "film", keepWork: true });
     const mango = path.join(root, "videos", w.videoId, "mango");
-    expect(readFileSync(path.join(mango, "assets", "models", "sketchfab-8d1d.glb"), "utf8")).toBe("glb");
+    expect(readFileSync(path.join(mango, "assets", "models", "sketchfab-8d1d.glb"), "utf8")).toBe("own");
     expect(JSON.parse(readFileSync(path.join(mango, "subject.json"), "utf8"))).toEqual({ file: "assets/models/sketchfab-8d1d.glb", pieces });
     expect(readFileSync(path.join(root, "engine", "videos", w.videoId, "engine", "work", "ref", "subject", "side.jpg"), "utf8")).toBe("side");
     expect(await modelsUsed(mango)).toEqual([expect.objectContaining({ id: "sketchfab:8d1d", file: "assets/models/sketchfab-8d1d.glb", author: "doty", licence: "CC-BY" })]);

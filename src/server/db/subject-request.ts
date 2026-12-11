@@ -2,7 +2,7 @@ import type pg from "pg";
 import { canonicalJson, sha256Hex } from "@/server/core/content-hash";
 import { uuidv7 } from "@/server/core/ids";
 import type { SourceDeps } from "@/server/models/sources";
-import { loadSubject, needsSubject, nextSubject, saveSubject } from "@/server/models/subject";
+import { loadLiveSubject, needsSubject, nextSubject, saveSubject } from "@/server/models/subject";
 import { pickOffered } from "@/server/models/subject-search";
 import { approvalState } from "./approvals";
 import { loadFilm } from "./films";
@@ -29,7 +29,7 @@ export async function requestSubject(db: pg.Pool, queue: EnqueueOnly, videoId: s
     const busy = await c.query("select 1 from stage_runs where video_id = $1 and name = 'subject' and status in ('queued', 'running', 'needs_decision')", [videoId]);
     if (busy.rowCount) return { ok: false, message: "A model is already being prepared." };
     const stageRunId = uuidv7();
-    const next = nextSubject(await loadSubject(c, videoId), { do: "try", id, words: w, stageRunId });
+    const next = nextSubject(await loadLiveSubject(c, videoId), { do: "try", id, words: w, stageRunId });
     if (typeof next === "string") return { ok: false, message: next };
     const n = await c.query<{ n: string }>("select count(*)::text as n from stage_runs where video_id = $1 and name = 'subject'", [videoId]);
     const hash = sha256Hex(canonicalJson({ stage: "subject", id, n: Number(n.rows[0]!.n) }));
@@ -55,7 +55,7 @@ export async function changeSubject(db: pg.Pool, videoId: string, a: { do: "conf
     const film = await loadFilm(c, videoId);
     if (!film || !needsSubject(film)) return { ok: false, message: "This film does not use a subject model." };
     if ((await approvalState(c, videoId, "script")).approved) return { ok: false, message: LOCKED };
-    const cur = await loadSubject(c, videoId);
+    const cur = await loadLiveSubject(c, videoId);
     if (a.do === "clear" && cur?.status === "trying") return { ok: false, message: "A model is already being prepared." };
     const next = nextSubject(cur, a);
     if (typeof next === "string") return { ok: false, message: next };

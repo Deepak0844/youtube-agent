@@ -10,7 +10,7 @@ import { setSetting } from "@/server/db/settings";
 import { changeSubject, requestSubject } from "@/server/db/subject-request";
 import { addContent } from "@/server/db/videos";
 import type { SourceDeps } from "@/server/models/sources";
-import { loadSubject, saveSubject, type SubjectModel } from "@/server/models/subject";
+import { loadLiveSubject, loadSubject, saveSubject, type SubjectModel } from "@/server/models/subject";
 import { withTestDb, type TestDb } from "./../support/db";
 
 // A subject pick becomes one queued 'subject' run: only for a kit-2 film, before its script is approved, one at a time,
@@ -52,6 +52,16 @@ describe("subject request", () => {
     expect(runs.rowCount).toBe(1);
     expect(enqueued).toEqual([runs.rows[0]!.id]);
     expect(await loadSubject(db.pool, id)).toEqual({ status: "trying", id: SUIT, words: WORDS, stageRunId: runs.rows[0]!.id });
+  });
+  it("a pick whose run ended without saving (crash, timeout, cancel) does not lock the film", async () => {
+    const id = await film();
+    await ask(id);
+    await db.pool.query("update stage_runs set status = 'failed' where video_id = $1 and name = 'subject'", [id]);
+    expect(await loadLiveSubject(db.pool, id)).toEqual({ status: "failed", id: SUIT, message: "Preparing that model stopped. Try again or pick another." });
+    expect(await changeSubject(db.pool, id, { do: "clear" })).toEqual({ ok: true });
+    await ask(id);
+    await db.pool.query("update stage_runs set status = 'cancelled' where video_id = $1 and name = 'subject'", [id]);
+    expect(await ask(id)).toEqual({ ok: true });
   });
   it("refuses a second pick while one is being prepared", async () => {
     const id = await film();

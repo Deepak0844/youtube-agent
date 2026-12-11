@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { KnownFailure } from "@/server/core/paid-call";
 import { modelCache } from "@/server/models/cache";
@@ -17,9 +17,11 @@ export const subjectFile = (m: Pick<SubjectModel, "id">): string => `film/assets
  * Copies the kept GLB into `<workDir>/film/assets/models/` (temp file and rename), writes `film/subject.json` for the kit's
  * loadSubject, puts the three pieces pictures in `refDir` (seeded as ref/subject/) and credits the model.
  */
-export async function placeSubject(o: { root: string; workDir: string; filmDir: string; refDir: string; model: SubjectModel }): Promise<void> {
+export async function placeSubject(o: { root: string; videoId: string; workDir: string; filmDir: string; refDir: string; model: SubjectModel }): Promise<void> {
   const m = o.model;
-  const kept = await modelCache(o.root).get(m.id).catch(() => null);
+  // The film's own copy (its piece numbers belong to it); a pick prepared before films kept one uses the shared store.
+  const own = path.join(o.root, "videos", o.videoId, "subject", "model.glb");
+  const kept = (await stat(own).then((x) => x.isFile(), () => false)) ? { file: own } : await modelCache(o.root).get(m.id).catch(() => null);
   if (!kept) throw new KnownFailure("The picked subject model is no longer kept by the app. Pick it again on the script step.");
   const film = path.join(o.workDir, "film");
   const rel = subjectFile(m).slice("film/".length);

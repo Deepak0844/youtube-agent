@@ -460,7 +460,7 @@ export async function filmDeps(a: FilmWiringArgs): Promise<FilmWiring> {
         const seeded = r.seed === "review" ? { refDirs: [{ from: reviewDir, to: "review" }] } : animi ? await animiSeeds(r.seed, scratch, style as AnimiStyleId) : await seedsFor(r.seed, scratch, style as FilmStyle, filmDir, kitVersion);
         // The owner's picked subject goes into every drawing run's film by the app's hand, with its pieces pictures as ref/subject/.
         const picked = subject?.status === "chosen" && r.seed === "film" && r.step !== "treatment" ? subject.model : null;
-        if (picked) await placeSubject({ root, workDir, filmDir, refDir: path.join(scratch, "subject"), model: picked });
+        if (picked) await placeSubject({ root, videoId, workDir, filmDir, refDir: path.join(scratch, "subject"), model: picked });
         const seeds = picked ? { ...seeded, refDirs: [...(seeded.refDirs ?? []), { from: path.join(scratch, "subject"), to: "subject" }] } : seeded;
         const engine: EngineDeps = { db, config: ctx.config.engine, seeds, tools: judging ? () => [] : tools, ...(a.childRegistry && { registry: a.childRegistry }), ...(openCode && { openCode }), ...a.engine, root: judging ? path.join(engineRoot, "review") : engineRoot };
         const res = await runEngine(engine, {

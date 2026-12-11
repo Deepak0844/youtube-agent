@@ -19,6 +19,7 @@ import { videoIdOf, type AttemptHandler } from "./attempt";
 const ID = /^(sketchfab|nasa|polyhaven):([\w-]{1,80})$/;
 const SIDES = ["front", "side", "back"] as const;
 const GONE = "That model is no longer offered. Search again.";
+export const STOPPED = "Preparing that model stopped. Try again or pick another.";
 
 export interface SubjectStageDeps {
   root: string;
@@ -62,6 +63,9 @@ export function subjectAttempt(d: SubjectStageDeps): AttemptHandler {
         const meta: KeptModel = { id: base, source: cand.source, name: cand.name, licence: cand.licence, author: cand.author, url: cand.url, triangles: s.facts.triangles, bytes: (await stat(s.file)).size, keptAt: new Date().toISOString() };
         const file = await cache.put(base, s.file, meta);
         const dir = path.join(d.root, "videos", videoId, "subject");
+        // The film keeps its own copy: the piece numbers below belong to this file, and another film's pick re-slims the shared one.
+        await mkdir(dir, { recursive: true });
+        await copyFile(file, path.join(dir, "model.glb"));
         const page = path.join(dir, "page");
         await layPiecesPage(page, file, s.facts.pieces);
         const stills = await d.drawPieces(ctx, page);
@@ -82,7 +86,11 @@ export function subjectAttempt(d: SubjectStageDeps): AttemptHandler {
       ctx.log(`subject model ready: ${model.name} (${model.source}), ${model.pieces.length} pieces`);
       return { files: [], result: { id: base, pieces: model.pieces.length } };
     } catch (e) {
-      if (!(e instanceof ToolMessage || e instanceof KnownFailure)) throw e;
+      if (!(e instanceof ToolMessage || e instanceof KnownFailure)) {
+        // Any other end (a network error, a bad file): the pick is settled too, so the film is never stuck at "preparing".
+        if (!ctx.signal.aborted) await settle({ status: "failed", id: cur.id, message: STOPPED }).catch(() => undefined);
+        throw e;
+      }
       await settle({ status: "failed", id: cur.id, message: e.message.slice(0, 600) });
       throw new KnownFailure(e.message.slice(0, 600));
     } finally {

@@ -13,7 +13,7 @@ import { costByStep, FILM_STEP_LABELS, FILM_STEP_VERBS, filmEta, moneyLine, stop
 import { isEnginePause, istTime } from "@/server/engine/limit";
 import { filmStyle, hasLookGate, is3d, isBlender } from "@/server/core/film-form";
 import { loadFilm, type FilmRow, lastFilmRunEnd } from "@/server/db/films";
-import { loadSubject, needsSubject, type Subject } from "@/server/models/subject";
+import { loadLiveSubject, needsSubject, type Subject } from "@/server/models/subject";
 import { subjectWords } from "@/server/models/subject-search";
 import { redactLine } from "@/server/core/log-redact";
 import { STAGE_NAMES, stagePlan, type RunStatus, type StageName } from "@/server/core/pipeline-plan";
@@ -198,7 +198,7 @@ async function filmNewObjects(videoId: string, render: { status?: RunStatus; res
 /** The subject picker's data: the search words (the topic's, or the ones last used) and the pieces pictures as signed links. */
 async function filmSubject(db: pg.Pool, film: FilmRow, sign: Awaited<ReturnType<typeof mediaSigner>>): Promise<NonNullable<FilmPanelData["subject"]>> {
   const needed = needsSubject(film);
-  const state = needed ? await loadSubject(db, film.videoId) : null;
+  const state = needed ? await loadLiveSubject(db, film.videoId) : null;
   const words = state?.status === "trying" ? state.words : subjectWords(film.brief.topic);
   const model = state?.status === "ready" || state?.status === "chosen" ? state.model : null;
   const pictures = (model?.pictures ?? []).map((f) => sign?.(f) ?? null).filter((x): x is string => x !== null);

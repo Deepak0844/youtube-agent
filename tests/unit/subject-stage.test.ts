@@ -71,6 +71,17 @@ describe("subject stage", () => {
     expect((stored as { message: string }).message).toMatch(/could not be slimmed/);
     expect(stopped).toBe(1);
   });
+  it("keeps the film's own copy of the slimmed model, so another film's pick cannot change it", async () => {
+    await attempt()(ctx);
+    const own = await readFile(path.join(root, "videos", ID, "subject", "model.glb"));
+    expect(own.length).toBeGreaterThan(0);
+  });
+  it("any other error still settles the pick as failed, so the film is never stuck at 'preparing'", async () => {
+    const boom = new Error("socket hang up");
+    const failing = subjectAttempt({ root, box, sources, subjects: { load: async () => stored, save: async (_id, s) => { stored = s; } }, drawPieces: async () => { throw boom; } });
+    await expect(failing(ctx)).rejects.toBe(boom);
+    expect(stored).toEqual({ status: "failed", id: SUIT, message: "Preparing that model stopped. Try again or pick another." });
+  });
   it("does nothing for a pick that is no longer being prepared", async () => {
     stored = { status: "code", reason: "" };
     await expect(attempt()(ctx)).rejects.toThrow(/no longer being prepared/);
