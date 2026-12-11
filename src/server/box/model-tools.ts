@@ -42,19 +42,27 @@ async function save(res: Response, to: string, room: number): Promise<number> {
   return n;
 }
 
-/** A preview picture from a fixed host, or nothing. */
-async function preview(url: string | null, sources: SourceDeps): Promise<McpContent | null> {
+/** A preview picture from a fixed host (JPEG or PNG, at most 1.5 MB), or nothing. */
+export async function fetchPreview(url: string | null, sources: SourceDeps): Promise<{ data: Buffer; type: "image/jpeg" | "image/png" } | null> {
   if (!url) return null;
   try {
     const res = await getDownload(url, sources, 15_000);
     const type = res.headers.get("content-type")?.split(";")[0];
     if (!res.ok || (type !== "image/jpeg" && type !== "image/png")) { await res.body?.cancel().catch(() => undefined); return null; }
     const data = Buffer.from(await res.arrayBuffer());
-    return data.length > MAX_PREVIEW ? null : { type: "image", data: data.toString("base64"), mimeType: type };
+    return data.length > MAX_PREVIEW ? null : { data, type };
   } catch {
     return null;
   }
 }
+
+async function preview(url: string | null, sources: SourceDeps): Promise<McpContent | null> {
+  const p = await fetchPreview(url, sources);
+  return p ? { type: "image", data: p.data.toString("base64"), mimeType: p.type } : null;
+}
+
+/** Names and authors come from the sources' own pages: no control characters, cut short. */
+export const cleanText = (v: unknown, n: number): string => String(v ?? "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/ +/g, " ").trim().slice(0, n);
 
 /** What slimming needs: the film's box and the model sources. */
 export interface SlimDeps { box: Box; videoId: string; root: string; signal: AbortSignal; sources: SourceDeps }
@@ -126,9 +134,7 @@ export function modelTools(d: { box: Box; videoId: string; root: string; workDir
         const { found, notes } = await searchModels(what, d.sources).catch((e: unknown) => ({ found: [] as ModelCandidate[], notes: [`The search failed: ${short(e)}`] }));
         const all = [...kept, ...found.filter((f) => !kept.some((k) => k.id === `kept:${f.id}`))].slice(0, 8);
         for (const c of all) offered.set(c.id, c);
-        // Names and authors come from the sources' own pages: strip control characters and cut them short before the AI reads them.
-        const clean = (v: unknown, n: number) => String(v ?? "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/ +/g, " ").trim().slice(0, n);
-        const lines = all.map((c) => `${c.id} | ${clean(c.name, 100)} | ${c.source} | ${c.licence} by ${clean(c.author, 80)} | ${c.triangles ?? "?"} triangles`);
+        const lines = all.map((c) => `${c.id} | ${cleanText(c.name, 100)} | ${c.source} | ${c.licence} by ${cleanText(c.author, 80)} | ${c.triangles ?? "?"} triangles`);
         const out: McpContent[] = say([all.length ? lines.join("\n") : "No usable model found. Build it in code with parts.js.", ...notes].join("\n"));
         for (const c of all) { const p = await preview(c.preview, d.sources); if (p) out.push({ type: "text", text: `preview of ${c.id}:` }, p); }
         return out;
