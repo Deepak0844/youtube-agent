@@ -283,3 +283,12 @@ describe("kit 2: filled places and tight framing", () => {
     for (const k of ["palettes.site", "surround(scene", "camera: [x, z]", "fills at least half the picture", "a third of the picture", "Never cut off"]) expect(guide(), k).toContain(k);
   });
 });
+
+describe("pieces page camera", () => {
+  it("sets near and far from the framing distance, and drops the stage's 120 m fog, so a model in centimetres is not cut away or faded out (blank pictures for an 82,800 unit tower)", () => {
+    const page = readFileSync(path.resolve("engine-kit/anything-3d/pieces/index.html"), "utf8");
+    expect(page).toMatch(/camera\.near = dist \/ 100; camera\.far = dist \* 20; camera\.updateProjectionMatrix\(\)/);
+    expect(page.indexOf("camera.near")).toBeGreaterThan(page.indexOf("const dist ="));
+    expect(page).toContain("scene.fog = null"); // stage() fades everything past 120 m into the backdrop: the pictures were empty
+  });
+});
