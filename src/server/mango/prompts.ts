@@ -303,6 +303,8 @@ If input/notes.md exists, the owner sent the last version back: follow the notes
   reread: "This is a new session and you have read nothing yet: first read ref/guides/DIRECTOR.md, ref/style/STYLE.md, input/brief.md, film/TREATMENT.md, film/FACTS.md and film/lines.json (and film/TURNS.json, film/STORY.json or film/RIDDLE.json if the film has one), even where the task below says you have read them.",
   shapeFix: (problems: readonly string[], sidecar: string) => `The app checked the script shape and found problems:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix film/lines.json and ${sidecar} in this one round so they agree, then stop. No more searches.`,
   fix: () => `The app rendered the film and these checks failed (input/checks.md). Fix them all in this one round, check with your tools, then stop. ${BATCH}`,
+  /** Said after `reread` when a drawing carries on in a new session because its saved chat was too big to reopen. */
+  handoff: "You are carrying on a film you already started drawing, in a new session (the old chat was too big to reopen). Everything you made is in film/: the page and the files beside it, with the owner's notes in input/notes.md and the checks in input/checks.md when they exist. Do not draw finished shots again. Read what you need in one reply (read them together), then look once at the page as it is now (a contact sheet or one still) so you see what is on screen, then do the task below.",
   /** Said instead of the task when a run was stopped part way (usage limit, restart) and its session goes on. */
   resume: (task: string) => `You were stopped part way. Continue where you left off and finish this task:\n\n${task}`,
 };

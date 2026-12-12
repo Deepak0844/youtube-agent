@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FilmBrief } from "@/server/mango/prompts";
-import { newFilmState, report, runFilm, type AiRequest, type FilmDeps, type FilmState } from "@/server/mango/steps";
+import { BIG_CHAT_USD, newFilmState, report, runFilm, type AiRequest, type FilmDeps, type FilmState } from "@/server/mango/steps";
 
 // The order of a film's steps, what each AI run may see, the two approval stops, pauses and the single fix round.
 const brief: FilmBrief = { topic: "How a microwave heats food", size: "1080x1920", seconds: [60, 90], lang: "en" };
@@ -720,5 +720,50 @@ describe("the subject model check", () => {
     await runFilm(w.deps, s);
     expect(await runFilm(w.deps, s, { approve: true })).toEqual({ status: "failed", message: "Most of the subject model is hidden. Retry checks the same drawing again, free." });
     expect(s.done).not.toContain("build");
+  });
+});
+
+describe("a big saved chat starts a fresh session", () => {
+  const open3d: FilmBrief = { ...brief, style: "anything-3d" };
+  /** A film at the look step of a drawing that already has a session and a saved chat of this price. */
+  const drawn = (b: FilmBrief, o: { reloadUsd?: number; open?: "look" } = {}) => {
+    const w = world();
+    const s = newFilmState(b);
+    s.done = ["treatment", "voice"];
+    s.session = "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e00";
+    if (o.reloadUsd !== undefined) s.reloadUsd = o.reloadUsd;
+    if (o.open) s.open = o.open;
+    s.voice = { durations: { n01: 2 }, words: { n01: [] }, warnings: [] } as unknown as FilmState["voice"];
+    return { w, s };
+  };
+  const lookRun = async (x: ReturnType<typeof drawn>) => { await runFilm(x.w.deps, x.s).catch(() => undefined); return x.w.runs.find((r) => r.step === "look" || r.step === "build"); };
+
+  it("starts anew above the limit, with the handoff, and not at the limit", async () => {
+    const big = await lookRun(drawn(open3d, { reloadUsd: BIG_CHAT_USD + 0.01 }));
+    expect(big).toMatchObject({ session: { resume: false }, keepWork: true });
+    expect(big!.session.id).not.toBe("0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e00");
+    expect(big!.prompt).toContain("in one reply");
+    expect(big!.prompt).toContain("new session");
+    const edge = await lookRun(drawn(open3d, { reloadUsd: BIG_CHAT_USD }));
+    expect(edge!.session).toMatchObject({ id: "0190f3a2-7c1e-7a55-9d3b-2f6c8a1b4e00", resume: true });
+  });
+
+  it("keeps the session when the size is not known", async () => {
+    expect((await lookRun(drawn(open3d)))!.session.resume).toBe(true);
+  });
+
+  it("a run cut off part way with a big chat starts anew and is not told it was stopped", async () => {
+    const r = await lookRun(drawn(open3d, { reloadUsd: 1.4, open: "look" }));
+    expect(r!.session.resume).toBe(false);
+    expect(r!.prompt).not.toContain("You were stopped part way");
+  });
+
+  it("leaves other films alone: another style, and kit 1", async () => {
+    const plain = drawn(brief, { reloadUsd: 1.4 });
+    plain.s.drawing = true; // this style draws in its own session already
+    expect((await lookRun(plain))!.session.resume).toBe(true);
+    const old = drawn(open3d, { reloadUsd: 1.4 });
+    delete old.s.kit;
+    expect((await lookRun(old))!.session.resume).toBe(true);
   });
 });

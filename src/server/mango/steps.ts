@@ -67,6 +67,9 @@ export interface FilmDeps {
   newId(): string;
 }
 
+/** The price (US dollars) of writing a saved chat into the cache again, over which a drawing run starts a new session. About 100k tokens. */
+export const BIG_CHAT_USD = 0.4;
+const DRAWING_STEPS: readonly AiStep[] = ["look", "build", "fix", "change"];
 export type Gate = "treatment" | "look";
 export interface ReportRow { step: string; minutes: number; turns: number; input: number; output: number; cacheRead: number; cacheWrite: number; usd: number }
 export interface FilmState {
@@ -165,6 +168,13 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
 
   /** One AI run in the film's session: the first one starts it, every later one continues it. */
   const ai = async (step: AiStep, task: string, o: { search?: boolean; optional?: boolean } = {}) => {
+    // A big saved chat (mostly the pictures it looked at) costs more to reopen than a new session costs to start: the page, the
+    // notes and the pictures are all files, so a new session reads them again and takes a fresh still. Anything in 3D drawing only.
+    const fresh = s.session !== undefined && isOpen3d(s.brief.style) && (deps.kit ?? s.kit) === 2 && DRAWING_STEPS.includes(step) && (s.reloadUsd ?? 0) > BIG_CHAT_USD;
+    if (fresh) {
+      delete s.session;
+      delete s.reloadUsd; // the new chat is small: the old figure no longer holds
+    }
     const resume = s.session !== undefined;
     const session = { id: s.session ?? deps.newId(), resume };
     const interrupted = s.open === step;
@@ -173,7 +183,7 @@ export async function runFilm(deps: FilmDeps, s: FilmState, decision?: { approve
     await deps.save(s);
     const from = deps.now();
     // A new session after the plan (the old one was lost) has not read how this app works: it is told first.
-    const asked = !resume && step !== "treatment" ? `${animi ? ANIMI_PROMPTS.here() : MANGO_PROMPTS.here(s.brief.style, deps.kit ?? s.kit, deps.subject)}\n\n${PROMPTS.reread}\n\n${task}` : task;
+    const asked = !resume && step !== "treatment" ? `${animi ? ANIMI_PROMPTS.here() : MANGO_PROMPTS.here(s.brief.style, deps.kit ?? s.kit, deps.subject)}\n\n${PROMPTS.reread}\n\n${fresh ? `${MANGO_PROMPTS.handoff}\n\n` : ""}${task}` : task;
     // Only the film's first run starts from an empty folder: every later one needs the files the earlier runs wrote.
     const r = await deps.ai({ step, prompt: interrupted && resume ? PROMPTS.resume(task) : asked, session, seed: step === "treatment" ? "treatment" : "film", search: o.search ?? step === "treatment", inputs: inputs(), keepWork: resume || step !== "treatment" });
     // Refused before anything started (the film is over its limit): nothing changed, so the open step and its session stay
